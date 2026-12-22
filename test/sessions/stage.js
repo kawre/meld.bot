@@ -19,7 +19,7 @@ import { startRun } from '../../src/lib/run.ts'
  * @property {string} seen gdzie i kiedy to się wydarzyło albo przed czym chroni
  * @property {string} [agent] z kim rozmawia użytkownik; domyślnie Byte
  * @property {Record<string, Function>} accounts konto → zachowanie programu. Funkcja działa w osobnym procesie,
- *   więc nie widzi niczego spoza siebie. Dostaje `(event, io)`: `event.type` to `prompt`, `steer` albo `cancel`.
+ *   więc nie widzi niczego spoza siebie. Dostaje `(event, io)`: `event.type` to `prompt`, `steer`, `cancel` albo `permission`.
  *   Dla `grok` to zwykły `fetch`. Pierwsze konto jest domyślne.
  * @property {Record<string, string>} [team] agent → konto
  * @property {(tool: object, signal: AbortSignal) => Promise<boolean>} [permission] okno z pytaniem o zgodę
@@ -47,16 +47,18 @@ const search = () => print({ method: 'item/completed', params: { threadId: state
 const heard = (id) => print({ method: 'item/completed', params: { threadId: state.thread, item: { type: 'userMessage', clientId: id } } })
 const end = (status = 'completed', error = null) => print({ method: 'turn/completed', params: { threadId: state.thread, turn: { status, error } } })
 lines.on('line', (line) => {
-  const { id, method, params } = JSON.parse(line)
+  const { id, method, params, result } = JSON.parse(line)
   const ok = (result = {}) => print({ id, result })
   const no = (message) => print({ id, error: { code: -32600, message } })
   const text = params?.input?.at(-1)?.text
-  const io = { state, wait, print, die, say, search, heard, end, ok, no }
+  const askPermission = (command) => print({ id: 'zgoda', method: 'item/commandExecution/requestApproval', params: { threadId: state.thread, itemId: 'p', command } })
+  const io = { state, wait, print, die, say, search, heard, end, ok, no, askPermission }
   if (method === 'account/read') ok({ account: { type: 'chatgpt', planType: 'plus' } })
   else if (method === 'config/read') ok({ config: {} })
-  else if (method === 'thread/start') { state.thread = 't' + ++turn; ok({ thread: { id: state.thread } }) }
+  else if (method === 'thread/start') { state.thread = 't' + ++turn; state.options = params; ok({ thread: { id: state.thread } }) }
   else if (method === 'turn/start') { ok({ turn: { id: 'u' + turn } }); play({ type: 'prompt', n: turn, text }, io) }
   else if (method === 'turn/steer') play({ type: 'steer', id: params.clientUserMessageId, text }, io)
+  else if (id === 'zgoda') play({ type: 'permission', decision: result.decision }, io)
   else if (method === 'turn/interrupt') { ok(); play({ type: 'cancel' }, io); end('interrupted') }
   else if (id !== undefined) ok()
 })`)
@@ -68,11 +70,13 @@ const io = { state, wait, print, die,
   say: (text) => assistant({ type: 'text', text }),
   search: (id = 's1') => assistant({ type: 'tool_use', id, name: 'WebSearch', input: {} }),
   found: (id = 's1') => print({ type: 'user', uuid: 'x', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'wynik' }] } }),
+  askPermission: (command) => print({ type: 'control_request', request_id: 'zgoda', request: { subtype: 'can_use_tool', tool_name: 'PowerShell', input: { command } } }),
   heard: (uuid) => print({ type: 'user', isReplay: true, uuid, message: { content: [] } }),
   end: (result, more) => print({ type: 'result', subtype: 'success', is_error: false, result, ...more }),
 }
 lines.on('line', (line) => {
-  const { uuid, priority, message } = JSON.parse(line)
+  const { uuid, priority, message, response } = JSON.parse(line)
+  if (response) return play({ type: 'permission', ...response.response }, io)
   play({ type: count++ ? 'steer' : 'prompt', id: uuid, priority, text: message.content.at(-1).text }, io)
 })`)
 
@@ -102,8 +106,8 @@ const node = () => process.execPath
 export function openStage(t, { accounts, team = {}, agent = 'byte', permission = () => assert.fail('nieoczekiwane pytanie o zgodę') }) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-sesja-'))
   const build = {
-    chatgpt: (play) => createChatGPT({ folder, command: node, before: ['-e', codex(play), '--'] }),
-    claude: (play) => createClaude({ folder, command: node, before: ['-e', claude(play), '--'] }),
+    chatgpt: (play) => createChatGPT({ folder, ask: permission, command: node, before: ['-e', codex(play), '--'] }),
+    claude: (play) => createClaude({ folder, ask: permission, command: node, before: ['-e', claude(play), '--'] }),
     antigravity: (play) => createAntigravity({ folder, ask: permission, command: node, args: ['-e', agy(play)] }),
     grok: (play) => createGrok({ fetch: play }),
   }

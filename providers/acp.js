@@ -36,7 +36,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const cancelled = { outcome: { outcome: 'cancelled' } }
     if (!turn || turn.signal.aborted) return cancelled
     const { signal } = turn
-    const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2).slice(0, 1500) : ''
+    const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     const allowed = await ask({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed

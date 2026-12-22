@@ -45,7 +45,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     const { text } = params.input.at(-1)
     if (text === 'limit') end('failed', { message: 'koniec limitu', codexErrorInfo: 'usageLimitExceeded' })
     else if (text === 'padnij') process.exit(1)
-    else if (text === 'polecenie') send({ id: 'z', method: 'item/commandExecution/requestApproval', params: {} })
+    else if (text === 'polecenie') send({ id: 'z', method: 'item/commandExecution/requestApproval', params: { threadId, itemId: 'p', command: 'rm' } })
     else if (text !== 'czekaj') { say(JSON.stringify({ start, input: params.input, effort: params.effort })); end('completed') }
   }
   else if (method === 'turn/interrupt') { send({ id, result: {} }); end('interrupted') }
@@ -56,7 +56,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 function chatgpt(t, ...extra) {
   let provider
   const folder = temp(t, () => provider.stop())
-  provider = createChatGPT({ folder, command: node, before: ['-e', CODEX, '--', ...extra] })
+  provider = createChatGPT({ folder, ask: async () => false, command: node, before: ['-e', CODEX, '--', ...extra] })
   return provider
 }
 
@@ -69,10 +69,10 @@ test('ChatGPT: plan i modele, brak logowania i brak programu', async (t) => {
   await assert.rejects(createChatGPT({ folder: '', command: () => null }).describe(), { code: 'missing' })
 })
 
-test('ChatGPT: rozmowa bez zapisu, poleceń i serwerów MCP', async (t) => {
+test('ChatGPT: rozmowa bez zapisu i serwerów MCP, polecenia tylko za zgodą', async (t) => {
   const provider = chatgpt(t)
   const { start, input, effort } = JSON.parse(await read(provider, [user('raz', [image]), bot('dwa'), user('trzy')], { think: true }))
-  assert.deepEqual([start.sandbox, start.approvalPolicy, start.ephemeral, start.model], ['read-only', 'never', true, 'm'])
+  assert.deepEqual([start.sandbox, start.approvalPolicy, start.ephemeral, start.model], ['read-only', 'untrusted', true, 'm'])
   assert.deepEqual(start.config.mcp_servers, { komputer: { enabled: false } })
   assert.equal(start.baseInstructions, 'Bądź "miły".')
   assert.equal(effort, 'high')
@@ -117,10 +117,11 @@ test('Claude: plan bez danych osobowych, brak logowania i brak programu', async 
   await assert.rejects(createClaude({ folder: '', command: () => null }).describe(), { code: 'missing' })
 })
 
-test('Claude: rozmowa z samą wyszukiwarką, bez ustawień użytkownika', async (t) => {
+test('Claude: wyszukiwarka i polecenia, bez ustawień użytkownika', async (t) => {
   const { args, content } = JSON.parse(await read(claude(t), [user('raz', [image]), bot('dwa'), user('trzy')], { model: 'opus' }))
   const value = (flag) => args[args.indexOf(flag) + 1]
-  assert.deepEqual([value('--tools'), value('--setting-sources'), value('--model'), value('--effort')], ['WebSearch', '', 'opus', 'low'])
+  assert.deepEqual([value('--tools'), value('--setting-sources'), value('--model'), value('--effort')], [`WebSearch,${process.platform === 'win32' ? 'PowerShell' : 'Bash'}`, '', 'opus', 'low'])
+  assert.equal(value('--allowedTools'), 'WebSearch')
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
   assert.equal(value('--system-prompt'), 'Bądź "miły".')
   assert.deepEqual(content.map(({ type }) => type), ['text', 'image', 'text'])

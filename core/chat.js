@@ -5,7 +5,7 @@ import { createTalk } from './talk.js'
 
 const MAX_NOTES = 4000
 const PROGRESS =
-  'Gdy korzystasz z narzędzi, np. wyszukiwarki, przed każdym krokiem napisz użytkownikowi jedno krótkie zdanie: co teraz robisz albo co już wiesz. Odpowiedź końcowa ma być zrozumiała bez tych zdań. Gdy nie potrzebujesz narzędzi, odpowiadaj od razu, bez zapowiedzi. Użytkownik może dopisać coś w trakcie Twojej pracy; wtedy od razu to uwzględnij.'
+  'Gdy korzystasz z narzędzi, np. wyszukiwarki, przed każdym krokiem napisz użytkownikowi jedno krótkie zdanie: co teraz robisz albo co już wiesz. Odpowiedź końcowa ma być zrozumiała bez tych zdań. Gdy nie potrzebujesz narzędzi, odpowiadaj od razu, bez zapowiedzi. Gdy użytkownik prosi o coś na swoim komputerze, a masz narzędzie do poleceń, użyj go zamiast podawać polecenie do wklejenia; aplikacja sama pyta użytkownika o zgodę. Użytkownik może dopisać coś w trakcie Twojej pracy; wtedy od razu to uwzględnij.'
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const isLocal = (url) => LOCAL.has(url.hostname)
 

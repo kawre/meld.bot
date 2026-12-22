@@ -13,13 +13,23 @@ import { createFileSettings } from './settings.js'
 
 const dist = path.join(import.meta.dirname, '../dist')
 
+const MAX_LINES = 24
+const MAX_LENGTH = 1500
+
+/** Okno mieści tylko początek długiego polecenia, więc mówimy wprost, że reszty nie widać. */
+function shorten(text) {
+  const short = text.split('\n').slice(0, MAX_LINES).join('\n').slice(0, MAX_LENGTH)
+  return short === text ? text : `${short}\n\n⚠ To nie wszystko: ukryte znaki: ${text.length - short.length}.`
+}
+
 /** Agent potrafi zmieniać pliki i uruchamiać polecenia, więc o każde takie działanie pytamy. */
-async function askPermission({ title, detail }, signal) {
+async function showQuestion({ title, detail }, signal) {
+  if (signal.aborted) return false
   const options = {
     type: 'question',
     title: 'Meldbot',
     message: `Prośba o zgodę\n${title}`,
-    detail,
+    detail: shorten(detail),
     buttons: ['Odmów', 'Zezwól raz'],
     defaultId: 0,
     cancelId: 0,
@@ -31,11 +41,19 @@ async function askPermission({ title, detail }, signal) {
   return response === 1
 }
 
+// Zespół może pytać naraz, a okna mają się pokazywać po kolei.
+let last = Promise.resolve()
+function askPermission(tool, signal) {
+  const answer = last.then(() => showQuestion(tool, signal))
+  last = answer.catch(() => {})
+  return answer
+}
+
 export function serveLocal() {
   const folder = (name) => path.join(app.getPath('userData'), name)
   const accounts = [
-    createChatGPT({ folder: folder('chatgpt') }),
-    createClaude({ folder: folder('claude') }),
+    createChatGPT({ folder: folder('chatgpt'), ask: askPermission }),
+    createClaude({ folder: folder('claude'), ask: askPermission }),
     createAntigravity({ folder: folder('antigravity'), ask: askPermission }),
   ]
   app.on('will-quit', () => accounts.forEach((account) => account.stop?.()))

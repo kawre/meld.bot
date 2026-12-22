@@ -6,10 +6,11 @@ import { createConnection, findCommand, localApps, signedOut } from './process.j
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
-// Sam czat: bez powłoki, wtyczek, przeglądarki, plików i sterowania komputerem. Piaskownica i tak jest tylko do odczytu.
+// Wyszukiwarka i polecenia, każde za zgodą. Bez wtyczek, przeglądarki i sterowania komputerem.
+// Bez `unified_exec_tty`, bo do raz uruchomionego programu Codex wpisywałby kolejne polecenia już bez pytania.
 // `code_mode_host` musi zostać włączony: przez niego działa wyszukiwarka. Sam nie ma dostępu do plików ani sieci.
 const DISABLED = [
-  'shell_tool', 'unified_exec', 'view_image', 'apps', 'plugins', 'hooks', 'multi_agent',
+  'unified_exec_tty', 'view_image', 'apps', 'plugins', 'hooks', 'multi_agent',
   'browser_use', 'browser_use_external', 'computer_use',
 ]
 const ARGS = ['app-server', ...DISABLED.flatMap((feature) => ['--disable', feature])]
@@ -20,10 +21,23 @@ const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudge
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
 export function createChatGPT({
   folder,
+  ask,
   command = () => findCommand('codex', [localApps('Programs', 'OpenAI', 'Codex', 'bin')]),
   before = [],
 }) {
   const turns = new Map()
+
+  /** Pyta o polecenie albo zmianę pliku. Innych próśb nie obsługujemy, więc Codex dostaje odmowę. */
+  async function askUser(method, { threadId, itemId, command, cwd, reason }) {
+    const kind = { 'item/commandExecution/requestApproval': 'polecenie', 'item/fileChange/requestApproval': 'zmiana plików' }[method]
+    if (!kind) return undefined
+    const turn = turns.get(threadId)
+    if (!turn || turn.signal.aborted) return { decision: 'cancel' }
+    const changes = turn.changes.get(itemId)?.map(({ path, diff }) => `${path}\n${diff}`)
+    const detail = [reason, command, ...(changes ?? []), cwd && `Folder: ${cwd}`].filter(Boolean).join('\n\n')
+    const allowed = await ask({ title: `ChatGPT: ${kind}`, detail }, turn.signal)
+    return { decision: turn.signal.aborted ? 'cancel' : allowed ? 'accept' : 'decline' }
+  }
 
   const connection = createConnection({
     label: 'ChatGPT',
@@ -31,16 +45,20 @@ export function createChatGPT({
     args: [...before, ...ARGS],
     folder,
     async greet(link) {
-      await link.call('initialize', { clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' } })
+      await link.call('initialize', {
+        clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' },
+        // Potrzebne do zamykania poleceń, które przetrwały odpowiedź.
+        capabilities: { experimentalApi: true },
+      })
       link.notify('initialized', {})
     },
     onNotify(method, params) {
       const turn = turns.get(params?.threadId)
+      if (method === 'item/started' && params.item.type === 'fileChange') turn?.changes.set(params.item.id, params.item.changes)
       if (method === 'item/completed') turn?.onItem(params.item)
       if (method === 'turn/completed') turn?.done(params.turn)
     },
-    // Czat nie ma działań wymagających zgody, więc każdą prośbę odrzucamy.
-    onRequest: async (method) => (method.endsWith('/requestApproval') ? { decision: 'decline' } : undefined),
+    onRequest: askUser,
   })
 
   async function connect() {
@@ -61,6 +79,8 @@ export function createChatGPT({
       held = null
     }
     turns.set(threadId, {
+      signal,
+      changes: new Map(),
       done: resolve,
       onItem({ type, text, phase, clientId }) {
         // Nie każdy model oznacza komentarze; wtedy poznajemy je po tym, że praca trwa dalej.
@@ -95,7 +115,9 @@ export function createChatGPT({
       .finally(() => {
         signal.removeEventListener('abort', interrupt)
         turns.delete(threadId)
-        link.call('thread/unsubscribe', { threadId }).catch(() => {})
+        // Długie polecenie działałoby dalej po odpowiedzi albo zatrzymaniu, a nikt by go już nie widział.
+        link.call('thread/backgroundTerminals/clean', { threadId }).catch(() => {})
+          .then(() => link.call('thread/unsubscribe', { threadId })).catch(() => {})
       })
 
     return {
@@ -116,7 +138,7 @@ export function createChatGPT({
     via: 'Codex',
     login: LOGIN,
     install: 'https://learn.chatgpt.com/codex/cli',
-    note: 'Odpowiedzi zużywają limity Twojego konta. To sam czat z wyszukiwarką, bez dostępu do poleceń.',
+    note: 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zmianą pliku agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select' }],
 
     async describe() {
@@ -143,7 +165,8 @@ export function createChatGPT({
       const { thread } = await link.call('thread/start', {
         cwd: folder,
         model: model || null,
-        approvalPolicy: 'never',
+        approvalPolicy: 'untrusted',
+        approvalsReviewer: 'user',
         sandbox: 'read-only',
         ephemeral: true,
         baseInstructions: instructions,

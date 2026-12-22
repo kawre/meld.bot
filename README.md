@@ -24,15 +24,17 @@ Meldbot uruchamia oficjalny program dostawcy, zalogowany na Twoje konto. Działa
 
 | Konto | Program | Logowanie | Co może |
 | --- | --- | --- | --- |
-| ChatGPT | [Codex CLI](https://learn.chatgpt.com/codex/cli) | `codex login` | czat i wyszukiwarka |
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | czat i wyszukiwarka |
-| Google | [Antigravity CLI](https://antigravity.google) | `agy login` | agent, pyta o zgodę |
+| ChatGPT | [Codex CLI](https://learn.chatgpt.com/codex/cli) | `codex login` | wyszukiwarka i polecenia, pyta o zgodę |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | wyszukiwarka i polecenia, pyta o zgodę |
+| Google | [Antigravity CLI](https://antigravity.google) | `agy login` | wyszukiwarka i polecenia, pyta o zgodę |
 
 Do ekranu wyboru wrócisz w ustawieniach: „Zobacz wszystkie konta”.
 
-### Antigravity
+### Polecenia
 
-`agy` to agent: może uruchamiać polecenia i zapisywać pliki, ale wcześniej Meldbot pyta o zgodę. Bez pytania `agy` zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
+Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
+
+Bez pytania działa to, na co pozwalają Twoje własne reguły w `~/.codex/rules`. `agy` bez pytania zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 
 Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
 

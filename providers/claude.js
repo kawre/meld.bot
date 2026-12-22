@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
-import { findCommand, run, signedOut } from './process.js'
+import { findCommand, killTree, run, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -14,17 +14,22 @@ const models = [
   { value: 'haiku', name: 'Claude Haiku' },
 ]
 
-// Sam czat: z narzędzi tylko wyszukiwarka, bez plików, poleceń, wtyczek i ustawień użytkownika.
-const CHAT_ONLY = [
+const SHELL = process.platform === 'win32' ? 'PowerShell' : 'Bash'
+// Wyszukiwarka i polecenia, każde za zgodą. Bez wtyczek i ustawień użytkownika.
+const OPTIONS = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
   // Potwierdza, od którego miejsca odpowiedź uwzględnia dopisaną wiadomość.
   '--replay-user-messages',
-  '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--permission-mode', 'default',
+  '--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch', '--permission-mode', 'default',
+  // Pytania o zgodę przychodzą na stdout. Reguła `ask` obejmuje też polecenia, które Claude uznaje za bezpieczne.
+  // Proces kończy się z odpowiedzią, więc polecenia w tle nie miałyby kiedy się skończyć.
+  '--permission-prompt-tool', 'stdio',
+  '--settings', JSON.stringify({ permissions: { ask: [SHELL] }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } }),
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
 
 /** @returns {import('../core/ports.js').Provider} */
-export function createClaude({ folder, command = () => findCommand('claude'), before = [] }) {
+export function createClaude({ folder, ask, command = () => findCommand('claude'), before = [] }) {
   const start = (args) => run({ label: 'Claude', command, args: [...before, ...args], folder })
 
   return {
@@ -33,7 +38,7 @@ export function createClaude({ folder, command = () => findCommand('claude'), be
     via: 'Claude Code',
     login: LOGIN,
     install: 'https://code.claude.com/docs/en/setup',
-    note: 'Odpowiedzi zużywają limity Twojego konta. To sam czat z wyszukiwarką, bez dostępu do plików i poleceń.',
+    note: 'Odpowiedzi zużywają limity Twojego konta. Przed każdym poleceniem na komputerze agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
 
     async describe() {
@@ -53,14 +58,14 @@ export function createClaude({ folder, command = () => findCommand('claude'), be
     },
 
     async reply({ messages, think, instructions }, { model }, signal) {
-      const child = start([...CHAT_ONLY, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, signal)
+      const child = start([...OPTIONS, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+      return answer(child, messages, ask, signal)
     },
   }
 }
 
-function answer(child, messages, signal) {
-  const kill = () => child.kill()
+function answer(child, messages, ask, signal) {
+  const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
 
@@ -68,16 +73,31 @@ function answer(child, messages, signal) {
   const waiting = new Map()
   // Rozpoczęte wyszukiwania. Gdy trwają, dopisek czeka na ich wynik, żeby nie przepadł.
   const tools = new Set()
+  // Otwarte pytania o zgodę; dopisek może je unieważnić.
+  const questions = new Map()
   const interrupted = () => [...waiting.values()].some(({ now }) => now)
   let open = true
 
+  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`)
+  async function askUser({ request_id: id, request }) {
+    const question = new AbortController()
+    questions.set(id, question)
+    const stop = AbortSignal.any([signal, question.signal])
+    const { tool_name: tool, input } = request
+    const detail = typeof input?.command === 'string' ? input.command : JSON.stringify(input, null, 2)
+    const allowed = request.subtype === 'can_use_tool' && (await ask({ title: `Claude: ${tool}`, detail }, stop).catch(() => false))
+    questions.delete(id)
+    if (stop.aborted) return
+    const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Użytkownik nie wyraził zgody.' }
+    send({ type: 'control_response', response: { subtype: 'success', request_id: id, response } })
+  }
   const say = (messages, extra) => {
     const content = toParts(messages).map(({ text, image }) =>
       image
         ? { type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }
         : { type: 'text', text },
     )
-    child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content }, ...extra })}\n`)
+    send({ type: 'user', message: { role: 'user', content }, ...extra })
   }
   say(messages)
 
@@ -88,6 +108,8 @@ function answer(child, messages, signal) {
     try {
       for await (const line of createInterface({ input: child.stdout })) {
         const event = parse(line)
+        if (event?.type === 'control_request') void askUser(event)
+        if (event?.type === 'control_cancel_request') questions.get(event.request_id)?.abort()
         const content = Array.isArray(event?.message?.content) ? event.message.content : []
         if (event?.type === 'assistant') {
           problem = event.error ?? problem

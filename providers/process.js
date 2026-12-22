@@ -26,6 +26,13 @@ export function run({ label, command, args, folder }) {
   return child
 }
 
+/** Kończy program razem z poleceniami, które uruchomił. Windows sam zamyka tylko wskazany proces. */
+export function killTree(child) {
+  if (process.platform !== 'win32' || child.exitCode !== null || !child.pid) return void child.kill()
+  const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
+  spawn(taskkill, ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
+}
+
 export const signedOut = (label, login) => new ChatError('setup', `${label}: brak logowania. Uruchom w terminalu: ${login}`)
 
 /**
