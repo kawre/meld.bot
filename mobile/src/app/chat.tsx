@@ -2,13 +2,13 @@ import moreIcon from '@expo/material-symbols/more_vert.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, type LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { KeyboardGestureArea, KeyboardStickyView } from 'react-native-keyboard-controller'
-import Animated, { useSharedValue, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
+import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { KeyboardEvents, KeyboardGestureArea, KeyboardStickyView } from 'react-native-keyboard-controller'
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
-import { Composer, type Draft } from '../Composer'
+import { Composer, type Draft, useCard } from '../Composer'
 import { Face } from '../Face'
 import { Glass } from '../Glass'
 import { haptics } from '../haptics'
@@ -20,8 +20,12 @@ import { Welcome } from '../Welcome'
 
 /** Wiąże gest chowania klawiatury z polem wiadomości. */
 const INPUT = 'composer'
+/** Miejsce nad kartą, w którym gaśnie rozmowa. */
+const TOP = 8
 /** Odstęp pola od otwartej klawiatury. */
 const GAP = 8
+/** Klawiatura potrzebuje chwili, żeby się zapowiedzieć; z fizyczną nie pokaże się wcale. */
+const WAIT = 350
 const EMPTY: Draft = { text: '', files: [] }
 /** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
 const drafts = new Map<string, Draft>()
@@ -86,13 +90,39 @@ export default function ChatScreen() {
 
   const { bottom } = useSafeAreaInsets()
   const rest = Math.max(bottom - 6, 10)
-  const [height, setHeight] = useState(104 + rest)
-  const covered = useSharedValue(height)
-  const measure = ({ nativeEvent }: LayoutChangeEvent) => {
-    const next = Math.round(nativeEvent.layout.height)
-    setHeight(next)
-    covered.value = withTiming(next, { duration: 150 })
-  }
+  const { field, row } = useCard()
+  const [content, setContent] = useState(field)
+  const [focused, setFocused] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
+  const wide = focused || draft.text !== '' || draft.files.length > 0
+  const spread = useSharedValue(wide ? 1 : 0)
+  useEffect(() => {
+    spread.value = withSpring(wide ? 1 : 0, { duration: 340, dampingRatio: 1 })
+  }, [wide, spread])
+  useEffect(() => {
+    const listeners = [
+      KeyboardEvents.addListener('keyboardWillShow', () => setKeyboard(true)),
+      KeyboardEvents.addListener('keyboardDidHide', () => setKeyboard(false)),
+    ]
+    return () => listeners.forEach((listener) => listener.remove())
+  }, [])
+
+  // Karta zwykle rozwija się razem z klawiaturą. Wtedy rozmowa jedzie w górę jednym systemowym ruchem, od razu
+  // o tyle wyżej (`lift`), a miejsce pod nią zmienia się osobno tylko przy schowanej klawiaturze.
+  const [tall, setTall] = useState(wide)
+  useEffect(() => {
+    if (keyboard) return
+    const timer = setTimeout(() => setTall(wide), focused ? WAIT : 0)
+    return () => clearTimeout(timer)
+  }, [keyboard, wide, focused])
+  const full = TOP + content + row + rest
+  const height = wide ? full : full - field
+  const under = tall ? full : full - field
+  const covered = useSharedValue(under)
+  useEffect(() => {
+    covered.value = withTiming(under, { duration: 150 })
+  }, [under, covered])
+  const above = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - spread.value) * field - full - 2 }] }), [field, full])
 
   const title = useMemo(() => () => <Title agent={agent} />, [agent])
 
@@ -101,28 +131,34 @@ export default function ChatScreen() {
     <>
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={height - rest + GAP} textInputNativeID={INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} covered={covered} lift={rest - GAP} onRetry={() => retry(false)} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} covered={covered} lift={rest - GAP - (tall ? 0 : field)} onRetry={() => retry(false)} />
         ) : (
-          <Welcome key={agent} agent={agent} covered={height} onPick={write} />
+          <Welcome key={agent} agent={agent} covered={full} onPick={write} />
         )}
         {isIOS && <Shade />}
         {chat && away && (
-          <KeyboardStickyView style={[styles.jump, { bottom: height + 2 }]} offset={{ opened: rest - GAP }} pointerEvents="box-none">
+          <KeyboardStickyView style={styles.jump} offset={{ opened: rest - GAP }} pointerEvents="box-none">
             {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
-            <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
-                <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
-              </Pressable>
+            <Animated.View style={above}>
+              <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
+                  <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
+                </Pressable>
+              </Animated.View>
             </Animated.View>
           </KeyboardStickyView>
         )}
-        <KeyboardStickyView style={styles.composer} offset={{ opened: rest - GAP }} onLayout={measure}>
+        <KeyboardStickyView style={styles.composer} offset={{ opened: rest - GAP }}>
           <Composer
             agent={agent}
             busy={busy}
             draft={draft}
             inputId={INPUT}
             bottom={rest}
+            open={wide}
+            spread={spread}
+            onFocus={setFocused}
+            onContent={setContent}
             onText={write}
             onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
             onAgent={pickAgent}
@@ -185,7 +221,7 @@ function Title({ agent }: { agent: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   composer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  jump: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   jumpGlass: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   shade: {
     position: 'absolute',
