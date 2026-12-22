@@ -2,6 +2,7 @@
   "expo": {
     "name": "Meldbot",
     "slug": "meldbot",
+    "scheme": "meldbot",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,8 +12,8 @@
       "supportsTablet": true
     },
     "plugins": [
-      "expo-secure-store",
-      "expo-font"
+      "expo-router",
+      "expo-secure-store"
     ]
   }
 }

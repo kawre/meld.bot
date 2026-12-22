@@ -2,7 +2,7 @@ import { ArrowUpLeft } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { skin } from '../skin'
-import type { Appearance } from '../skin/contract'
+import type { Activity, Appearance } from '../skin/contract'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -14,28 +14,34 @@ const reduced = () => motion.matches
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
 /**
- * Postać stoi, a po najechaniu na chwilę zmienia wyraz oczu i wraca do swojego.
+ * Postać stoi, a po najechaniu na chwilę robi losową minę i wraca do swojej.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
-export function useGlance(seat: RefObject<HTMLElement | null>, enabled = true) {
-  const [glad, setGlad] = useState(false)
+export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false) {
+  const own = look.expression
+  const [face, setFace] = useState<string | null>(null)
+  const last = useRef(own)
   useEffect(() => {
-    if (!enabled) return
+    if (busy) return
     const area = seat.current!.closest('button') ?? seat.current!
     let timer: ReturnType<typeof setTimeout>
     const enter = () => {
       clearTimeout(timer)
-      setGlad(true)
-      timer = setTimeout(() => setGlad(false), 1100)
+      // Dwa najechania z rzędu nie dają tej samej miny, a własna nie wyglądałaby na reakcję.
+      const others = skin.glances.filter((id) => id !== own && id !== last.current)
+      last.current = others[Math.floor(Math.random() * others.length)] ?? own
+      setFace(last.current)
+      timer = setTimeout(() => setFace(null), 1100)
     }
     area.addEventListener('pointerenter', enter)
     return () => {
       clearTimeout(timer)
       area.removeEventListener('pointerenter', enter)
-      setGlad(false)
+      setFace(null)
     }
-  }, [seat, enabled])
-  return glad
+  }, [seat, own, busy])
+  const activity: Activity = busy ? 'working' : face ? 'glance' : 'idle'
+  return { look: face ? { ...look, expression: face } : look, activity }
 }
 
 type FaceProps = {
@@ -48,11 +54,11 @@ type FaceProps = {
 
 export function Face({ look, size, busy, plush }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
-  const glad = useGlance(seat, !busy)
+  const figure = useGlance(seat, look, busy)
   const variant = plush ? 'large' : 'flat'
   return (
     <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
-      <skin.Figure look={look} size={size} variant={variant} activity={busy ? 'working' : glad ? 'glance' : 'idle'} />
+      <skin.Figure {...figure} size={size} variant={variant} />
     </span>
   )
 }

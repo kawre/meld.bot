@@ -7,13 +7,12 @@ type Props = { agent: AgentId; working: boolean }
 
 /** Jedna postać na wątek. Podczas pracy zastępuje ją znak pracy. */
 export const Companion = memo(function Companion({ agent, working }: Props) {
-  const look = useAgent(agent)
   const seat = useRef<HTMLDivElement>(null)
-  const glad = useGlance(seat, !working)
+  const figure = useGlance(seat, useAgent(agent), working)
 
   return (
     <div ref={seat} className="companion" aria-hidden="true">
-      <skin.Figure look={look} size={62} variant="companion" activity={working ? 'working' : glad ? 'glance' : 'idle'} />
+      <skin.Figure {...figure} size={62} variant="companion" />
     </div>
   )
 })

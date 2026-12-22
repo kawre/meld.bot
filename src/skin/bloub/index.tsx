@@ -4,16 +4,16 @@ import type { CSSProperties } from 'react'
 import type { FigureProps, Skin } from '../contract'
 import './bloub.css'
 import { Drops } from './Drops'
-import { dress, PAPER, shapes } from './values'
+import { dress, glances, PAPER, shapes } from './values'
 
-// Spokojnie przed siebie.
-const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0.22 })
+// Spokojnie przed siebie, zawsze tak samo: po minie oczy wracają dokładnie na swoje miejsce.
+const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 })
 // Patrzy na odpowiedź nad sobą. Kąt jest mały, żeby u trójkątnego Atlasa było widać oba oczy.
-const up: GazeScript = () => ({ yaw: 16, pitch: 16, mix: 1, spin: 0, wander: 0.22 })
+const up: GazeScript = () => ({ yaw: 16, pitch: 16, mix: 1, spin: 0, wander: 0 })
 
 function Figure({ look, variant, activity, size }: FigureProps) {
   const working = activity === 'working'
-  const face = { ...dress(look, activity), size, initialPhase: 1, paused: true }
+  const face = { ...dress(look), size, initialPhase: 1, paused: true }
   if (variant === 'large') return <PlushBot {...face} fps={30} eyeScale={1.2} />
   if (variant === 'flat') {
     if (working) return <Drops color={look.color} inFace />
@@ -30,4 +30,4 @@ function Figure({ look, variant, activity, size }: FigureProps) {
   )
 }
 
-export const bloub: Skin = { shapes, newShape: 'droplet', Figure, Working: Drops }
+export const bloub: Skin = { shapes, newShape: 'droplet', glances, Figure, Working: Drops }

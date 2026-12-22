@@ -6,11 +6,12 @@ const shapes = ['a', 'b', 'c']
 export const skin: Skin = {
   shapes,
   newShape: 'b',
+  glances: ['!', '?'],
   Figure: ({ look, variant, activity }) => (
     <svg data-letters={variant} viewBox="0 0 40 40" fontSize="20" textAnchor="middle">
       <circle cx="20" cy="20" r="18" fill={look.color} />
       <text x="20" y="27">
-        {activity === 'working' ? '…' : activity === 'glance' ? '!' : shapes.includes(look.shape) ? look.shape : 'a'}
+        {activity === 'working' ? '…' : activity === 'glance' ? look.expression : shapes.includes(look.shape) ? look.shape : 'a'}
       </text>
     </svg>
   ),
