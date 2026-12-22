@@ -6,16 +6,16 @@ const MAX_NOTES = 4000
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const isLocal = (url) => LOCAL.has(url.hostname)
 
-/** Agenci: kim są i, dla Szefa, w czym są dobrzy. */
+/** Szef zespołu i główny agent aplikacji. */
+const LEAD = 'meldbot'
+/** Agenci: kim są i, dla szefa, w czym są dobrzy. */
 const profiles = new Map([
   ['meldbot', 'Jesteś Meld Botem. Pomagaj w codziennych sprawach. Trudne pojęcia tłumacz na prostym przykładzie.'],
   ['byte', 'Masz na imię Byte. Pomagasz programować. Wskaż przyczynę błędu, zaproponuj najmniejszą czytelną poprawkę i test. Odróżniaj wykonane testy od proponowanych.'],
   ['luna', 'Masz na imię Luna. Pomagasz pisać i redagować. Podaj gotowy tekst, zachowaj głos autora i fakty. Dopasuj ton do odbiorcy i usuń zbędne słowa.'],
   ['atlas', 'Masz na imię Atlas. Pomagasz podejmować decyzje i planować. Porównuj opcje według tych samych kryteriów, zaznacz założenia i zaproponuj pierwszy krok.'],
-  ['szef', 'Masz na imię Szef. Odpowiadasz za cały wynik.'],
 ])
 const skills = {
-  meldbot: 'sprawy codzienne, proste wyjaśnienia, szukanie informacji',
   byte: 'programowanie, błędy, testy',
   luna: 'pisanie i redagowanie tekstów',
   atlas: 'planowanie, porównywanie opcji, decyzje',
@@ -129,7 +129,7 @@ export function createChat({ providers, settings }) {
     },
 
     async reply({ chat, messages, think, agent }, signal) {
-      const id = agentIds().includes(agent) ? agent : 'meldbot'
+      const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'Model nie jest jeszcze podłączony. Uzupełnij ustawienia.')
       const history = readMessages(messages)
       const today = new Date().toISOString().slice(0, 10)
@@ -138,9 +138,10 @@ export function createChat({ providers, settings }) {
         const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
         return provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
       }
-      if (id !== 'szef') return ask(id, history, { chat: typeof chat === 'string' ? chat : '' })
+      const thread = typeof chat === 'string' ? chat : ''
+      if (id !== LEAD) return ask(id, history, { chat: thread })
 
-      const team = agentIds().filter((id) => id !== 'szef').flatMap((id) => {
+      const team = agentIds().filter((id) => id !== LEAD).flatMap((id) => {
         const { provider, config } = jobOf(id)
         const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
         return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
@@ -148,7 +149,8 @@ export function createChat({ providers, settings }) {
       return lead({
         team,
         ask,
-        think: (profile, extra, messages) => ask('szef', messages, { profile, extra }),
+        plan: (extra) => ask(LEAD, history, { chat: thread, extra }),
+        summarize: (extra, messages) => ask(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),
         messages: history,
         signal,
       })

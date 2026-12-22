@@ -14,7 +14,7 @@ export type Message = {
   files?: Attachment[]
   /** Stan doręczenia wiadomości użytkownika. Starsze rozmowy nie mają potwierdzeń. */
   delivery?: 'received' | 'failed' | 'cancelled'
-  /** Kto pracował nad odpowiedzią Szefa. Nie trafia do modelu. */
+  /** Kto pracował nad odpowiedzią szefa. Nie trafia do modelu. */
   team?: Member[]
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
   error?: string

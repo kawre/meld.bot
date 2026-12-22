@@ -9,10 +9,10 @@ type Agents = Record<AgentId, Agent>
 
 const builtIn: Agents = {
   meldbot: {
-    name: 'Meld Bot', role: 'Na co dzień', shape: 'ghost', color: '#B49AFF', expression: 'curious',
+    name: 'Meld Bot', role: 'Szef zespołu', shape: 'ghost', color: '#B49AFF', expression: 'curious',
     prompts: [
+      ['Zleć zespołowi', 'Rozdziel to zadanie między zespół i połącz wyniki: '],
       ['Wyjaśnij mi', 'Wyjaśnij mi na prostym przykładzie, jak działa '],
-      ['Podsuń pomysły', 'Zaproponuj trzy różne pomysły na '],
     ],
   },
   byte: {
@@ -36,15 +36,10 @@ const builtIn: Agents = {
       ['Porównaj opcje', 'Porównaj koszty, czas i ryzyko tych opcji. Którą warto wybrać?\n'],
     ],
   },
-  szef: {
-    name: 'Szef', role: 'Kieruje zespołem', shape: 'octopus', color: '#73B7FF', expression: 'attentive',
-    prompts: [
-      ['Zleć zespołowi', 'Rozdziel to zadanie między zespół i połącz wyniki: '],
-      ['Trzy spojrzenia', 'Niech Byte, Luna i Atlas niezależnie ocenią ten pomysł: '],
-    ],
-  },
 }
 
+/** Szef zespołu: ekran początkowy i rozmowy bez agenta należą do niego. */
+export const LEAD = 'meldbot'
 const STORE = 'meldbot.agents'
 const listeners = new Set<() => void>()
 let looks: Record<AgentId, Look> = {}
@@ -85,6 +80,6 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener)
 }
 export const useAgents = () => useSyncExternalStore(subscribe, () => current)
-/** Rozmowy usuniętego agenta przejmuje Meld Bot. */
-export const agentOf = (agents: Agents, id = 'meldbot') => agents[id] ?? agents.meldbot
+/** Rozmowy usuniętego agenta przejmuje szef. */
+export const agentOf = (agents: Agents, id = LEAD) => agents[id] ?? agents[LEAD]
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

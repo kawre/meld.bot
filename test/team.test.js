@@ -65,14 +65,14 @@ const iskra = {
   custom: { name: 'Iskra', role: 'Nauka języków', shape: 'droplet', color: '#73B7FF' },
 }
 
-test('własny agent odpowiada, pracuje dla Szefa i daje się usunąć', async () => {
-  const a = fake('a', ({ profile }) => (profile === 'szef-plan' ? tasks('agent-abc12345') : 'ok'))
+test('własny agent odpowiada, pracuje dla szefa i daje się usunąć', async () => {
+  const a = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('agent-abc12345') : 'ok'))
   const chat = createChat({ providers: [a], settings: memory() })
   chat.assign({ 'agent-abc12345': iskra })
   assert.equal(chat.status().agents['agent-abc12345'].custom.name, 'Iskra')
   await run(chat, 'agent-abc12345')
   assert.match(a.calls[0].instructions, /Iskra[\s\S]*Nauka języków[\s\S]*Ucz hiszpańskiego/)
-  const parts = await run(chat, 'szef')
+  const parts = await run(chat, 'meldbot')
   assert.match(a.calls[1].instructions, /agent-abc12345 \(Iskra\): Nauka języków/)
   assert.equal(parts[0].team[0].agent, 'agent-abc12345')
 
@@ -105,13 +105,24 @@ const tasks = (...ids) => `\`\`\`json\n${JSON.stringify({ zadania: ids.map((agen
 
 test('Szef na proste pytanie odpowiada sam', async () => {
   const chat = createChat({ providers: [fake('a', () => 'Cześć! Użyj {klamr}.')], settings: memory() })
-  assert.deepEqual(await run(chat, 'szef'), ['Cześć! Użyj {klamr}.'])
+  assert.deepEqual(await run(chat, 'meldbot'), ['Cześć! Użyj {klamr}.'])
+})
+
+test('zwykła odpowiedź szefa płynie fragmentami, a plan nie trafia do użytkownika', async () => {
+  const say = (...parts) => {
+    const boss = { ...fake('a'), reply: async () => (async function* () { yield* parts })() }
+    return run(createChat({ providers: [boss], settings: memory() }), 'meldbot')
+  }
+  assert.deepEqual(await say(' ', 'Cześć', ', co słychać?'), [' Cześć', ', co słychać?'])
+  assert.deepEqual(await say('{"a"', ':1}'), ['{"a":1}'])
+  const [first] = await say('{"zadania":[{"agent":"byte",', '"zadanie":"x"}]}')
+  assert.equal(first.team[0].agent, 'byte')
 })
 
 test('Szef zleca pracę równolegle na różnych kontach i składa wynik', async () => {
   const both = Promise.withResolvers()
   let started = 0
-  const boss = fake('a', ({ profile }) => (profile === 'szef-plan' ? tasks('byte', 'luna', 'szef', 'obcy') : 'Całość'))
+  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna', 'meldbot', 'obcy') : 'Całość'))
   const crew = fake('b', async ({ profile }) => {
     if (++started === 2) both.resolve()
     await both.promise
@@ -120,7 +131,7 @@ test('Szef zleca pracę równolegle na różnych kontach i składa wynik', async
   const chat = createChat({ providers: [boss, crew], settings: memory() })
   chat.assign({ byte: { provider: 'b', model: '' }, luna: { provider: 'b', model: '' } })
 
-  const parts = await run(chat, 'szef')
+  const parts = await run(chat, 'meldbot')
   assert.equal(parts.at(-1), 'Całość')
   assert.deepEqual(parts[0].team.map(({ agent, label, state }) => [agent, label, state]), [['byte', 'B', 'working'], ['luna', 'B', 'working']])
   assert.deepEqual(parts.at(-2).team.map(({ state, text }) => [state, text]), [['done', 'wynik byte'], ['done', 'wynik luna']])
@@ -129,28 +140,28 @@ test('Szef zleca pracę równolegle na różnych kontach i składa wynik', async
   assert.match(boss.calls[1].text, /wynik byte[\s\S]*wynik luna/)
 })
 
-test('Szef radzi sobie bez jednej osoby, a bez całego zespołu zgłasza błąd', async () => {
-  const boss = fake('a', ({ profile }) => (profile === 'szef-plan' ? tasks('byte', 'luna') : 'Część'))
+test('szef radzi sobie bez jednej osoby, a bez całego zespołu zgłasza błąd', async () => {
+  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna') : 'Część'))
   const crew = fake('b', ({ profile }) => {
     if (profile === 'byte' || boss.broken) throw new ChatError('limit', 'koniec limitu')
     return 'ok'
   })
   const chat = createChat({ providers: [boss, crew], settings: memory() })
   chat.assign({ byte: { provider: 'b', model: '' }, luna: { provider: 'b', model: '' } })
-  const parts = await run(chat, 'szef')
+  const parts = await run(chat, 'meldbot')
   assert.deepEqual(parts.at(-2).team.map(({ state }) => state), ['failed', 'done'])
   assert.match(boss.calls[1].text, /Nie udało się: koniec limitu/)
   boss.broken = true
-  await assert.rejects(run(chat, 'szef'), { code: 'limit' })
+  await assert.rejects(run(chat, 'meldbot'), { code: 'limit' })
 })
 
-test('przerwanie kończy pracę Szefa bez podsumowania', async () => {
+test('przerwanie kończy pracę szefa bez podsumowania', async () => {
   const stop = new AbortController()
   const boss = fake('a', ({ profile }) => {
     if (profile === 'byte') stop.abort()
-    return profile === 'szef-plan' ? tasks('byte') : 'nie powinno się pojawić'
+    return profile === 'meldbot' ? tasks('byte') : 'nie powinno się pojawić'
   })
   const chat = createChat({ providers: [boss], settings: memory() })
-  assert.equal((await run(chat, 'szef', stop.signal)).filter((part) => typeof part === 'string').length, 0)
+  assert.equal((await run(chat, 'meldbot', stop.signal)).filter((part) => typeof part === 'string').length, 0)
   assert.equal(boss.calls.length, 2)
 })

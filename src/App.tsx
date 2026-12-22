@@ -10,7 +10,7 @@ import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
-import { type AgentId, agentOf, syncAgents, useAgents } from './lib/agents'
+import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { getStatus } from './lib/api'
 import { useChats } from './lib/useChats'
 import { useNarrow } from './lib/useNarrow'
@@ -39,9 +39,10 @@ export function App({ initial }: { initial: Chat[] }) {
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
   const agents = useAgents()
-  const [picked, choose] = useState<AgentId>('meldbot')
-  const selected = agents[picked] ? picked : 'meldbot'
-  const agent = active ? active.agent ?? 'meldbot' : selected
+  const [picked, choose] = useState<AgentId>(LEAD)
+  const selected = agents[picked] ? picked : LEAD
+  const owner = (chat: Chat) => (chat.agent && agents[chat.agent] ? chat.agent : LEAD)
+  const agent = active ? owner(active) : selected
   const draft = useRef<(text: string) => void>(null)
   const [drafting, setDrafting] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -77,9 +78,16 @@ export function App({ initial }: { initial: Chat[] }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  function go(id: string | null) {
+  /** Bez rozmowy: czysty ekran z podanym agentem, domyślnie z szefem. */
+  function go(id: string | null, who = LEAD) {
     open(id)
+    choose(who)
     if (narrow) setSidebar(false)
+  }
+
+  function visit(id: AgentId) {
+    const own = chats.filter((chat) => owner(chat) === id).sort((a, b) => b.updatedAt - a.updatedAt)
+    go(own[0]?.id ?? null, id)
   }
 
   async function share(chat: Chat) {
@@ -177,9 +185,13 @@ export function App({ initial }: { initial: Chat[] }) {
           narrow={narrow}
           chats={chats}
           activeId={active?.id}
+          agent={agent}
           busy={replying}
           onToggle={setSidebar}
           onOpen={go}
+          onAgent={visit}
+          onNew={() => go(null, agent)}
+          onCreate={status?.editable ? () => setTuning({}) : undefined}
           onRemove={(chat) => {
             remove(chat)
             setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
@@ -202,32 +214,24 @@ export function App({ initial }: { initial: Chat[] }) {
                   <PanelLeft size={17} />
                 </button>
                 {active && (
-                  <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null)}>
+                  <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null, agent)}>
                     <SquarePen size={16} />
                   </button>
                 )}
               </>
             )}
+            <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
             {active && (
-              <>
-                <Island key={active.id} agent={agent} status={status} onSettings={() => setTuning({ id: agents[agent] ? agent : 'meldbot' })} />
-                <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
-                  {narrow ? <Share size={16} /> : 'Udostępnij'}
-                </button>
-              </>
+              <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
+                {narrow ? <Share size={16} /> : 'Udostępnij'}
+              </button>
             )}
           </header>
 
           {active ? (
             <Thread key={active.id} chat={active} turn={turn} drafting={drafting} input={input} onRetry={() => retry(think)} />
           ) : (
-            <Welcome
-              status={status}
-              selected={selected}
-              choose={choose}
-              insert={(text) => draft.current?.(text)}
-              onEdit={(id) => setTuning({ id })}
-            />
+            <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
           )}
           <div className="column dock">
             {elsewhere && (
@@ -284,10 +288,7 @@ export function App({ initial }: { initial: Chat[] }) {
           agent={tuning.id}
           status={status}
           onStatus={setStatus}
-          onCreated={(id) => {
-            go(null)
-            choose(id)
-          }}
+          onCreated={(id) => go(null, id)}
           onClose={() => setTuning(null)}
         />
       )}

@@ -1,6 +1,6 @@
 import { PLUSH_SHAPES } from '@meowsora/bloub/plush'
 import { useState, type CSSProperties } from 'react'
-import { type AgentId, type Look, useAgents } from '../lib/agents'
+import { type AgentId, LEAD, type Look, useAgents } from '../lib/agents'
 import { saveTeam } from '../lib/api'
 import { useAccounts } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
@@ -26,7 +26,7 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
   const { accounts } = useAccounts(status)
   const saved = agent ? status.agents[agent] : undefined
   const [job, setJob] = useState<Assignment>(() => {
-    const { provider, model } = saved ?? status.agents.meldbot
+    const { provider, model } = saved ?? status.agents[LEAD]
     return { provider, model }
   })
   const [look, setLook] = useState<Look>(

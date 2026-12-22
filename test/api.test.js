@@ -32,7 +32,7 @@ test('profil wybiera instrukcję, nieznane i starsze rozmowy używają Meld Bota
   })
   for (const [agent, expected] of [
     ['byte', /Byte.*programować/], ['luna', /Luna.*redagować/], ['atlas', /Atlas.*planować/],
-    ['meldbot', /Meld Botem/], ['szef', /Szef[\s\S]*byte: programowanie/], [undefined, /Meld Botem/], ['../byte', /Meld Botem/],
+    ['meldbot', /Meld Botem[\s\S]*byte: programowanie/], ['szef', /Meld Botem/], [undefined, /Meld Botem/], ['../byte', /Meld Botem/],
   ]) {
     await events(await api(post('/api/chat', { ...hello, agent })))
     assert.match(instructions, expected)

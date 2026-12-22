@@ -41,7 +41,7 @@
  */
 
 /**
- * Fragment odpowiedzi dla interfejsu: tekst albo stan pracy zespołu Szefa.
+ * Fragment odpowiedzi dla interfejsu: tekst albo stan pracy zespołu.
  * @typedef {string | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', text?: string}[]}} Part
  */
 

@@ -236,7 +236,7 @@ function Prose({ text }: { text: string }) {
 
 const states = { working: 'pracuje', done: 'gotowe', failed: 'nie udało się' }
 
-/** Kto i co robi dla Szefa; wynik każdej osoby da się rozwinąć. */
+/** Kto i co robi dla szefa; wynik każdej osoby da się rozwinąć. */
 function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   return (

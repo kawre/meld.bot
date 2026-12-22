@@ -184,52 +184,17 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   flex: 1;
   min-height: 0;
   overflow: auto;
-  container-type: inline-size;
   display: flex;
   padding: calc(var(--bar) + env(safe-area-inset-top)) 12px 24px;
 }
-.team { width: min(100%, 860px); margin: auto; text-align: center; }
-.team h1 { font-size: clamp(24px, 4.5cqw, 34px); font-weight: 550; letter-spacing: -0.045em; }
-.agents { display: grid; grid-template-columns: repeat(var(--cols), 1fr); row-gap: 24px; margin: 32px 0 42px; }
-.agents button { position: relative; display: grid; justify-items: center; border-radius: 22px; }
+.hero { display: grid; justify-items: center; margin: auto; text-align: center; }
+.hero .agent-face { width: 208px; height: 208px; margin-bottom: -10px; background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 18%, transparent), transparent); }
+.hero .agent-face svg { transform: none; }
+.hero h1 { font-size: 28px; font-weight: 550; letter-spacing: -0.045em; }
+.hero p { margin-bottom: 24px; color: var(--muted); }
 .agent-face { display: grid; flex: none; place-items: center; pointer-events: none; }
 /* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
 .agent-face svg { display: block; width: 100%; height: 100%; transform: scale(1.4); }
-.agents .agent-face {
-  position: relative;
-  width: min(94cqw / var(--cols), 156px);
-  aspect-ratio: 1;
-  transition: transform 250ms var(--ease);
-}
-.agents .agent-face::before {
-  content: '';
-  position: absolute;
-  inset: -15%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 25%, transparent), transparent);
-  opacity: 0;
-  transition: opacity 240ms;
-}
-.agents .agent-face svg { position: relative; transform: scale(1.09); }
-.agents button[aria-pressed=true] .agent-face::before { opacity: 1; }
-.agents button[aria-pressed=true] .agent-face { transform: translateY(-4%) scale(1.09); }
-.agents strong {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 11px;
-  border-radius: 20px;
-  font-weight: 600;
-  font-size: 16px;
-  letter-spacing: -0.02em;
-}
-.agents button[aria-pressed=true] strong { color: #20192a; background: var(--tint); }
-.agents small { font-size: 13px; color: var(--muted); margin-top: 5px; }
-.agents .via { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12px; }
-.agents .new-agent { align-content: start; color: var(--muted); }
-.agents .new-agent .agent-face::before { inset: 27%; border: 1.5px dashed var(--edge); border-radius: 50%; background: none; opacity: 1; }
-.agents .new-agent .agent-face svg { width: 26px; height: 26px; transform: none; }
-.agents[data-rows='2'] { row-gap: 14px; margin-block: 20px 26px; }
-.agents[data-rows='2'] .agent-face { max-width: 116px; }
 .starters { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
 .starters button {
   display: flex;
@@ -242,19 +207,11 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 }
 .starters svg { color: var(--muted); }
 @media (hover: hover) {
-  .agents button:hover .agent-face { transform: translateY(-6%) scale(1.08); }
   .starters button:hover { background: var(--raised); }
 }
-@container (max-width: 520px) {
-  .agents { grid-template-columns: repeat(3, 1fr); max-width: 380px; margin: 16px auto 24px; row-gap: 12px; }
-  .agents .agent-face { width: min(30cqw, 116px); }
-  .agents strong { font-size: 15px; }
-  .starters button { padding: 8px 10px; }
-}
 @media (max-height: 620px) {
-  .agents .agent-face { max-width: 76px; }
-  .agents { margin-block: 12px; }
-  .team h1 { font-size: 22px; }
+  .hero .agent-face { width: 132px; height: 132px; margin-bottom: 0; }
+  .hero p { margin-bottom: 14px; }
 }
 
 /* Ekran powitalny: podłączanie kont */
@@ -331,7 +288,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .accounts { margin-block: 16px 10px; }
 }
 
-/* Praca zespołu w odpowiedzi Szefa */
+/* Praca zespołu w odpowiedzi szefa */
 .from-bot .crew { display: grid; gap: 2px; width: min(420px, 100%); min-width: min(300px, 62vw); margin-inline: -4px; padding: 0; list-style: none; }
 .from-bot .crew li { margin: 0; }
 .crew summary { display: flex; align-items: center; gap: 9px; min-height: 36px; padding-right: 2px; list-style: none; cursor: pointer; }
@@ -671,6 +628,17 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .search { width: 100%; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--raised); font-size: 14px; }
 .search::placeholder { color: var(--muted); opacity: 1; }
 .live-avatar { display: grid; flex: none; }
+.member-face { position: relative; display: grid; flex: none; }
+/* Szef ma gwiazdkę, a od zespołu oddziela go kreska. */
+.star { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border: 2px solid var(--rail); border-radius: 50%; color: #fff; background: var(--accent); }
+.member-face .dot { position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border: 2px solid var(--rail); }
+.tiles .tile:first-child { margin-bottom: 17px; }
+.tiles .tile:first-child::after { content: ''; position: absolute; inset: auto 0 -11px; border-bottom: 1px solid var(--line); }
+.crew-list { margin-bottom: 12px; }
+.crew-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 10px; border-radius: 14px; line-height: 1.3; text-align: left; }
+.crew-list button[aria-current] { background: var(--active); }
+.crew-list strong { display: block; font-size: 14px; font-weight: 500; }
+.crew-list small { color: var(--muted); font-size: 12px; }
 .sidebar li { position: relative; }
 .chat-link { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
 .chat-link > :last-child { flex: 1; min-width: 0; }
@@ -678,7 +646,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .line > :first-child { flex: 1; min-width: 0; }
 .line time { color: var(--muted); font-size: 12px; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.tile .dot { position: absolute; top: 7px; right: 7px; width: 11px; height: 11px; border: 2px solid var(--rail); background: var(--ink); }
 .chat-link :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-link strong { font-size: 14px; font-weight: 500; }
 .chat-link small { min-height: 20px; color: var(--muted); font-size: 13px; }

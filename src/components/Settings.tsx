@@ -103,7 +103,7 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
                 </button>
               </li>
             </ul>
-            <p>Odpowiedzi zużywają limity wybranych kont. Szef korzysta też z kont agentów, którym zleca pracę.</p>
+            <p>Odpowiedzi zużywają limity wybranych kont. Meld Bot korzysta też z kont agentów, którym zleca pracę.</p>
             {status.providers
               .filter(({ login }) => !login)
               .map((item) => (

@@ -1,7 +1,7 @@
-// Szef: dzieli zadanie między agentów, a z ich wyników składa jedną odpowiedź.
+// Szef zespołu: na proste pytania odpowiada sam, większe dzieli między agentów i składa jedną odpowiedź.
 import { ChatError } from './ports.js'
 
-const plan = (team) => `Kierujesz zespołem agentów:
+const planFor = (team) => `Jesteś szefem zespołu i odpowiadasz za cały wynik. Twoi agenci:
 ${team.map(({ id, name, role }) => `- ${id}${name === id ? '' : ` (${name})`}: ${role}`).join('\n')}
 
 Proste pytania, rozmowę i prośby o doprecyzowanie załatw samodzielnie, zwykłą odpowiedzią.
@@ -15,21 +15,33 @@ const SUMMARY =
 /**
  * @param {object} options
  * @param {{id: string, name: string, role: string, label: string, provider: string, model: string}[]} options.team agenci gotowi do pracy; `label` to ich konto
- * @param {(profile: string, instructions: string, messages: object[]) => Promise<AsyncIterable<string>>} options.think pytanie do modelu Szefa
+ * @param {(instructions: string) => Promise<AsyncIterable<string>>} options.plan szef odpowiada albo rozdziela pracę
+ * @param {(instructions: string, messages: object[]) => Promise<AsyncIterable<string>>} options.summarize szef składa wyniki
  * @param {(agent: string, messages: object[]) => Promise<AsyncIterable<string>>} options.ask pytanie do agenta
  * @param {object[]} options.messages
  * @param {AbortSignal} options.signal
  * @returns {Promise<AsyncIterable<import('./ports.js').Part>>}
  */
-export async function lead({ team, think, ask, messages, signal }) {
+export async function lead({ team, plan, summarize, ask, messages, signal }) {
   // Błąd połączenia zgłaszamy, zanim zacznie się odpowiedź.
-  const first = await think('szef-plan', plan(team), messages)
+  const first = await plan(team.length > 0 ? planFor(team) : '')
   return work()
 
   async function* work() {
-    const answer = await collect(first)
-    if (signal.aborted) return
-    const tasks = readTasks(answer, team)
+    let answer = ''
+    let tasks = null
+    let direct = false
+    for await (const part of first) {
+      answer += part
+      // Zwykła odpowiedź płynie od razu; to, co wygląda na JSON, czeka na całość.
+      if (direct) yield part
+      else if (/^\s*[^\s{`]/.test(answer) && !(tasks = readTasks(answer, team))) {
+        direct = true
+        yield answer
+      }
+    }
+    if (signal.aborted || direct) return
+    tasks ??= readTasks(answer, team)
     if (!tasks) {
       yield answer
       return
@@ -58,11 +70,11 @@ export async function lead({ team, think, ask, messages, signal }) {
 
     const results = crew.map(({ agent, task, state, text }) =>
       `## ${agent}\nZadanie: ${task}\n${state === 'done' ? `Wynik:\n${text}` : `Nie udało się: ${text}`}`)
-    yield* await think('szef-wynik', SUMMARY, extend(messages, `Wyniki zespołu:\n\n${results.join('\n\n')}`))
+    yield* await summarize(SUMMARY, extend(messages, `Wyniki zespołu:\n\n${results.join('\n\n')}`))
   }
 
   async function run(member) {
-    const text = await collect(await ask(member.agent, extend(messages, `Twoje zadanie od Szefa, zrób tylko tę część:\n${member.task}`)))
+    const text = await collect(await ask(member.agent, extend(messages, `Twoje zadanie od szefa zespołu, zrób tylko tę część:\n${member.task}`)))
     if (!text.trim()) throw new ChatError('model', 'Model nie zwrócił odpowiedzi.')
     Object.assign(member, { state: 'done', text })
   }
@@ -79,7 +91,7 @@ const extend = (messages, note) => {
   return [...messages.slice(0, -1), { ...last, text: [last.text, note].filter(Boolean).join('\n\n---\n\n') }]
 }
 
-/** Zadania z odpowiedzi Szefa albo null, gdy odpowiedział sam. */
+/** Zadania z odpowiedzi szefa albo null, gdy odpowiedział sam. */
 function readTasks(answer, team) {
   let tasks
   try {
