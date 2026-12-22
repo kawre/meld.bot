@@ -1,5 +1,5 @@
 import { ArrowUp, Lightbulb, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import type { Attachment } from '../types'
@@ -7,6 +7,8 @@ import { Files } from './Files'
 
 type Props = {
   busy: boolean
+  /** Kolor rozmowy na przycisku wysyłania. */
+  color?: string
   think: boolean
   onThink(value: boolean): void
   /** Zwraca false, gdy wiadomości nie można teraz wysłać; szkic zostaje w polu. */
@@ -17,7 +19,7 @@ type Props = {
 
 const isTouch = matchMedia('(pointer: coarse)').matches
 
-export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, color, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
@@ -89,6 +91,7 @@ export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Pro
   return (
     <form
       className="composer"
+      style={color ? ({ '--accent': color } as CSSProperties) : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
@@ -132,7 +135,7 @@ export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Pro
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : 'Napisz do Meldbota'}
+          placeholder={dictation.listening ? 'Słucham…' : 'Napisz do Meld Bota'}
           aria-label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}

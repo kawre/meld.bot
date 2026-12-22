@@ -2,7 +2,7 @@ import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { Ball, Balls } from './components/Balls'
+import { Ball, chatColor, Welcome } from './components/Balls'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
@@ -61,7 +61,7 @@ export function App({ initial }: { initial: Chat[] }) {
   async function share(chat: Chat) {
     const text = chat.messages
       .filter((message) => message.text)
-      .map((message) => `${message.role === 'user' ? 'Ty' : 'Meldbot'}: ${message.text}`)
+      .map((message) => `${message.role === 'user' ? 'Ty' : 'Meld Bot'}: ${message.text}`)
       .join('\n\n')
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: chat.title, text })
@@ -95,6 +95,7 @@ export function App({ initial }: { initial: Chat[] }) {
         narrow={narrow}
         chats={chats}
         activeId={active?.id}
+        busy={busy}
         onToggle={setSidebar}
         onOpen={go}
         onRemove={(chat) => {
@@ -128,8 +129,8 @@ export function App({ initial }: { initial: Chat[] }) {
           {active && (
             <>
               <div className="title">
-                <Ball size={22} />
-                Meldbot
+                <Ball size={22} color={chatColor(active.id)} />
+                Meld Bot
               </div>
               <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
                 {narrow ? <Share size={16} /> : 'Udostępnij'}
@@ -141,11 +142,12 @@ export function App({ initial }: { initial: Chat[] }) {
         {active ? (
           <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
         ) : (
-          <Balls />
+          <Welcome />
         )}
         <div className="column dock">
           <Composer
             busy={isBusy}
+            color={active ? chatColor(active.id) : undefined}
             think={think}
             onThink={setThink}
             onNotice={(text) => setToast({ text })}
