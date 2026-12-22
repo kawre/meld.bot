@@ -2,6 +2,8 @@
 
 Minimalistyczny czat z Grokiem. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
 
+W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meldbot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Każdy profil używa tego samego skonfigurowanego modelu z własną instrukcją. Wybór zostaje zapisany w historii danego wątku.
+
 ## Desktop
 
 ```bash

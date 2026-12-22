@@ -13,6 +13,25 @@ const post = (path, body, headers = {}, host = 'localhost') =>
   })
 const hello = { messages: [{ role: 'user', text: 'Cześć' }] }
 
+test('wybiera profil agenta i używa Meldbota dla starszych rozmów lub nieznanej roli', async () => {
+  let instructions
+  const api = createApi({
+    getConfig: () => config,
+    fetch: async (_, init) => {
+      instructions = JSON.parse(init.body).instructions
+      return new Response('ok')
+    },
+  })
+  for (const [agent, expected] of [
+    ['byte', /Byte.*programować/], ['luna', /Luna.*redagować/], ['atlas', /Atlas.*planować/],
+    ['meldbot', /Meldbotem/], [undefined, /Meldbotem/], ['constructor', /Meldbotem/],
+  ]) {
+    const response = await api(post('/api/chat', { ...hello, agent }))
+    assert.equal(await response.text(), 'ok')
+    assert.match(instructions, expected)
+  }
+})
+
 test('przekazuje rozmowę do modelu i strumień z powrotem', async () => {
   let sent
   const api = createApi({

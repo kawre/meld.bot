@@ -1,5 +1,6 @@
 import { BloubBot } from '@meowsora/bloub'
 import { Check } from 'lucide-react'
+import { Mark } from './Mark'
 
 export const agents = {
   meldbot: { name: 'Meldbot', role: 'Na co dzień', shape: 'ghost', color: '#A58BFF' },
@@ -25,6 +26,7 @@ export function AgentPicker({ selected, choose }: { selected: AgentId; choose(id
   return (
     <div className="welcome">
       <div className="agents" role="group" aria-label="Wybierz agenta">
+        <h1><Mark size={32} /> Wybierz agenta</h1>
         {(Object.keys(agents) as AgentId[]).map((id) => (
           <button key={id} aria-pressed={selected === id} onClick={() => choose(id)}>
             {selected === id && <Check size={16} aria-hidden />}
