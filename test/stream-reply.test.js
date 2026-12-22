@@ -29,7 +29,7 @@ test('potwierdzenie pojawia się po otwarciu strumienia, przed pierwszym słowem
   assert.equal(confirmations, 1)
   stream.enqueue(encoder.encode('data: {"type":"te'))
   stream.enqueue(encoder.encode('xt","text":"Cześć"}\n\ndata: {"type":"done"}\n\n'))
-  assert.deepEqual(await first, { done: false, value: 'Cześć' })
+  assert.deepEqual(await first, { done: false, value: { type: 'text', text: 'Cześć' } })
   assert.equal((await reply.next()).done, true)
   assert.equal(confirmations, 1)
 })

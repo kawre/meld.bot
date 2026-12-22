@@ -6,7 +6,7 @@ Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli
 
 Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz plusem w pasku; Meld Bot też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Meld Bota zużywa limity kont wszystkich, którzy nad nim pracują.
 
- Wybór zostaje zapisany w historii danego wątku.
+Podczas pracy agenci piszą, co właśnie robią, np. czego szukają. Możesz im wtedy coś dopisać: agent uwzględni to od razu, bez zaczynania od nowa. Dopisek do Meld Bota dostaje cały pracujący zespół. Jeśli odpowiedź zdążyła się skończyć, dopisek staje się następnym pytaniem.
 
 ## Desktop
 
@@ -74,12 +74,16 @@ npm test
 
 Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
 
-- `core/`: rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
+- `core/`: rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
 - `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów
 - `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
 - `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
 - `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
+
+### Problematyczne sesje
+
+`test/sessions/` odtwarza rozmowy, które kiedyś się zepsuły: atrapa zastępuje tylko program z kontem, reszta (adapter, rdzeń, API, stan czatu) jest prawdziwa. Nowy przypadek to nowy plik z polami `seen` (co się stało), `accounts` (jak zachował się program) i `play` (co robi użytkownik i co ma zobaczyć). Po każdej sesji test sprawdza też wspólne zasady: nic nie wisi, żadna wiadomość nie ginie, a plan szefa nie trafia na ekran.
 
 ### Nowa subskrypcja
 

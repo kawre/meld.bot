@@ -36,13 +36,24 @@
  * @property {{label: string, url: string}} [link]
  * @property {() => Promise<{plan?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]
  *   dane znane dopiero po połączeniu, np. lista modeli; ChatError 'missing' to brak programu, 'setup' brak logowania
- * @property {(request: ChatRequest, config: Record<string, string>, signal: AbortSignal) => Promise<AsyncIterable<string>>} reply
- *   kolejne fragmenty tekstu; koniec iteracji to pełna odpowiedź, wszystko inne to ChatError
+ * @property {(request: ChatRequest, config: Record<string, string>, signal: AbortSignal) => Promise<Reply>} reply
+ *   koniec iteracji to pełna odpowiedź, wszystko inne to ChatError
  */
 
 /**
- * Fragment odpowiedzi dla interfejsu: tekst albo stan pracy zespołu.
- * @typedef {string | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', text?: string}[]}} Part
+ * Odpowiedź w toku. Dostawca, który umie przyjąć wiadomość w trakcie, ma `steer` i oddaje `steered`
+ * w miejscu, od którego ją uwzględnia. Bez tego zdarzenia dopisek wraca do użytkownika jako następne pytanie.
+ * Dostawcy bez `steer` rdzeń sam przerywa i pyta ich ponownie.
+ * @typedef {AsyncIterable<string | Step | Steered> & {steer?: (message: Note) => void}} Reply
+ */
+
+/** Wiadomość dopisana w trakcie odpowiedzi. @typedef {ChatRequest['messages'][number] & {id: string}} Note */
+/** Tekst od ostatniego zdarzenia był komunikatem z pracy, nie odpowiedzią. @typedef {{step: true}} Step */
+/** Od tego miejsca odpowiedź uwzględnia dopisek. @typedef {{steered: string}} Steered */
+
+/**
+ * Fragment odpowiedzi dla interfejsu; `notes` to komunikaty agenta z pracy.
+ * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]}} Part
  */
 
 /**

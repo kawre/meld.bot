@@ -28,7 +28,7 @@ export function createApi({ chat, password, trusted = false }) {
     const name = `${req.method} ${url.pathname}`
     if (name === 'GET /api/status') return json(status())
     if (name.startsWith('GET /api/providers/') && chat.editable) return json(await chat.describe(url.pathname.split('/')[3]))
-    if (name !== 'POST /api/chat' && !(name === 'POST /api/settings' && chat.editable)) {
+    if (name !== 'POST /api/chat' && name !== 'POST /api/steer' && !(name === 'POST /api/settings' && chat.editable)) {
       return fail(404, 'not-found', 'Nie ma takiego adresu.')
     }
 
@@ -43,6 +43,10 @@ export function createApi({ chat, password, trusted = false }) {
       if (body.agents) chat.assign(body.agents)
       else chat.configure(body)
       return json(status())
+    }
+    if (url.pathname === '/api/steer') {
+      chat.steer(body)
+      return json({})
     }
     const gone = new AbortController()
     const text = await chat.reply(body, AbortSignal.any([req.signal, gone.signal]))
@@ -74,7 +78,7 @@ export function createApi({ chat, password, trusted = false }) {
   }
 }
 
-/** Strumień dla interfejsu: fragmenty `text`, a na końcu zawsze `done` albo `error`. */
+/** Strumień dla interfejsu: fragmenty `text`, `step`, `steered` i `team`, a na końcu zawsze `done` albo `error`. */
 function toEvents(text, gone) {
   const encoder = new TextEncoder()
   const iterator = text[Symbol.asyncIterator]()
@@ -83,7 +87,7 @@ function toEvents(text, gone) {
       let event
       try {
         const { done, value } = await iterator.next()
-        event = done ? { type: 'done' } : typeof value === 'string' ? { type: 'text', text: value } : { type: 'team', ...value }
+        event = done ? { type: 'done' } : typeof value === 'string' ? { type: 'text', text: value } : { type: Object.keys(value)[0], ...value }
       } catch (error) {
         event =
           error instanceof ChatError

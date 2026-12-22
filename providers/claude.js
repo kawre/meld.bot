@@ -1,6 +1,7 @@
 // Subskrypcja Claude przez oficjalne, niezmodyfikowane Claude Code (`claude -p`).
 // Loguje się samo `claude`; regulamin Anthropic zabrania aplikacjom oferowania logowania Claude.ai
 // i pośredniczenia w danych logowania, więc Meldbot tylko podaje polecenie.
+import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 import { findCommand, run, signedOut } from './process.js'
@@ -16,6 +17,8 @@ const models = [
 // Sam czat: z narzędzi tylko wyszukiwarka, bez plików, poleceń, wtyczek i ustawień użytkownika.
 const CHAT_ONLY = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+  // Potwierdza, od którego miejsca odpowiedź uwzględnia dopisaną wiadomość.
+  '--replay-user-messages',
   '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--permission-mode', 'default',
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
@@ -56,36 +59,91 @@ export function createClaude({ folder, command = () => findCommand('claude'), be
   }
 }
 
-async function* answer(child, messages, signal) {
+function answer(child, messages, signal) {
   const kill = () => child.kill()
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
-  const content = toParts(messages).map(({ text, image }) =>
-    image
-      ? { type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }
-      : { type: 'text', text },
-  )
-  child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`)
 
-  let result
-  let problem
-  try {
-    for await (const line of createInterface({ input: child.stdout })) {
-      const event = parse(line)
-      if (event?.type === 'assistant') problem = event.error ?? problem
-      if (event?.type === 'result') result = event
+  // Dopiski wysłane, ale jeszcze nieprzeczytane przez Claude; `now` przerywa pisanie.
+  const waiting = new Map()
+  // Rozpoczęte wyszukiwania. Gdy trwają, dopisek czeka na ich wynik, żeby nie przepadł.
+  const tools = new Set()
+  const interrupted = () => [...waiting.values()].some(({ now }) => now)
+  let open = true
+
+  const say = (messages, extra) => {
+    const content = toParts(messages).map(({ text, image }) =>
+      image
+        ? { type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }
+        : { type: 'text', text },
+    )
+    child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content }, ...extra })}\n`)
+  }
+  say(messages)
+
+  async function* read() {
+    let result
+    let problem
+    let text = ''
+    try {
+      for await (const line of createInterface({ input: child.stdout })) {
+        const event = parse(line)
+        const content = Array.isArray(event?.message?.content) ? event.message.content : []
+        if (event?.type === 'assistant') {
+          problem = event.error ?? problem
+          for (const block of content) {
+            // Przerwana odpowiedź przychodzi urwana w pół zdania, więc ją pomijamy.
+            if (block.type === 'text' && !interrupted()) text += block.text
+            if (block.type !== 'tool_use') continue
+            tools.add(block.id)
+            if (text.trim()) {
+              yield text
+              yield { step: true }
+            }
+            text = ''
+          }
+        }
+        if (event?.type === 'user') {
+          for (const block of content) if (block.type === 'tool_result') tools.delete(block.tool_use_id)
+          if (waiting.has(event.uuid)) {
+            if (text) yield text
+            text = ''
+            yield { steered: waiting.get(event.uuid).id }
+            waiting.delete(event.uuid)
+          }
+        }
+        if (event?.type === 'result') {
+          tools.clear()
+          // Nieprzeczytany dopisek zaczyna następną turę w tym samym procesie.
+          if (waiting.size > 0) continue
+          result = event
+          break
+        }
+      }
+    } finally {
+      open = false
+      signal.removeEventListener('abort', kill)
+      kill()
     }
-  } finally {
-    signal.removeEventListener('abort', kill)
-    kill()
+    if (signal.aborted) return
+    if (!result) throw new ChatError('model', 'Claude zakończył pracę bez odpowiedzi. Ponów.')
+    if (result.is_error || result.subtype !== 'success') {
+      if (problem === 'authentication_failed') throw signedOut('Claude', LOGIN)
+      throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'nieznany błąd'}`)
+    }
+    yield text || result.result
   }
-  if (signal.aborted) return
-  if (!result) throw new ChatError('model', 'Claude zakończył pracę bez odpowiedzi. Ponów.')
-  if (result.is_error || result.subtype !== 'success') {
-    if (problem === 'authentication_failed') throw signedOut('Claude', LOGIN)
-    throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'nieznany błąd'}`)
+
+  return {
+    [Symbol.asyncIterator]: read,
+    steer(message) {
+      if (!open) return
+      const uuid = randomUUID()
+      const now = tools.size === 0
+      waiting.set(uuid, { id: message.id, now })
+      say([message], { uuid, priority: now ? 'now' : 'next' })
+    },
   }
-  yield result.result
 }
 
 function parse(line) {

@@ -76,16 +76,19 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
   const agent = chat.agent ?? 'meldbot'
   const { name, color } = useAgent(agent)
   const last = chat.messages.at(-1)
-  const prompt = last?.role === 'user' ? last : chat.messages.at(-2)
-  const delivery = turn ? (turn.accepted ? 'received' : 'pending') : prompt?.delivery
-  const acknowledged = delivery === 'received' && (turn || (last?.role === 'assistant' && !last.error))
-  const beat = useHandoff(acknowledged ? prompt?.id : undefined, still)
+  const all = turn ? [...chat.messages, ...turn.tail] : chat.messages
+  const deliveryOf = (message: Message): Delivery => {
+    if (turn && message === last) return turn.accepted ? 'received' : 'pending'
+    return message.delivery ?? (turn?.tail.includes(message) ? 'pending' : undefined)
+  }
+  // Ostatnie, co agent już przeczytał: pytanie albo dopisek.
+  const heard = all.findLastIndex((message) => message.role === 'user' && deliveryOf(message) === 'received')
+  const acknowledged = turn ? turn.accepted : last?.role === 'assistant' && !last.error
+  const beat = useHandoff(acknowledged ? all[heard]?.id : undefined, still)
   const working = Boolean(turn?.accepted || beat)
-  const live = turn?.reply.text || turn?.reply.team ? turn.reply : undefined
-  const rows = beat === 'nod' && last?.role === 'assistant'
-    ? chat.messages.slice(0, -1)
-    : live && beat !== 'nod' ? [...chat.messages, live] : chat.messages
+  const rows = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
   const tail = rows.at(-1)
+  const delivery = tail?.role === 'user' ? deliveryOf(tail) : undefined
   const aim = turn && !turn.accepted ? 'prompt' : drafting ? 'input' : tail?.role === 'user' ? 'prompt' : 'answer'
 
   // Gdy rośnie dymek, zachowaj dół w polu widzenia, chyba że czytelnik przewinął historię.
@@ -116,7 +119,7 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
       if (added) {
         row.animate([
           { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)' },
-          { marginTop: '0px', height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
+          { marginTop: getComputedStyle(row).marginTop, height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
         ], { duration: 255, easing: 'cubic-bezier(.36,.05,.22,1)' })
       } else if (tail.role === 'assistant' && before.height !== height) {
         const [growing] = row.getAnimations()
@@ -148,10 +151,10 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
           return (
             <Fragment key={message.id}>
               {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
-              <div className={`row ${message.role}${isLast ? ' is-last' : ''}`}>
+              <div className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step}>
                 <Bubble message={message} target={isLast ? target : undefined}
-                  pending={isLast && delivery === 'pending'} />
-                {!isLast && message.role === 'assistant' && message.text && (
+                  pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
+                {!isLast && message.role === 'assistant' && message.text && !message.step && (
                   <div className="actions"><CopyButton text={message.text} /></div>
                 )}
               </div>
@@ -170,7 +173,7 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
           <span className="sr-only" role="status">
             {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
           </span>
-          {tail?.role === 'user' && delivery && <Receipt status={delivery} />}
+          {delivery && <Receipt status={delivery} />}
           {!turn && tail && tail === last && (
             <div className="actions">
               {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
@@ -240,17 +243,24 @@ function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   return (
     <ul className="crew" aria-label="Zespół">
-      {team.map(({ agent, task, state, text }) => (
+      {team.map(({ agent, task, state, notes = [], text }) => (
         <li key={agent} data-state={state}>
           <details>
             <summary>
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
-              <small>{states[state]}</small>
+              <small>{(state === 'working' && notes.at(-1)) || states[state]}</small>
               <ChevronRight size={15} />
             </summary>
             <div className="crew-work">
               <p>{task}</p>
+              {notes.length > 0 && (
+                <ul className="crew-notes">
+                  {notes.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              )}
               {text && <Prose text={text} />}
             </div>
           </details>

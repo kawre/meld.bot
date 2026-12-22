@@ -92,7 +92,7 @@ export function App({ initial }: { initial: Chat[] }) {
 
   async function share(chat: Chat) {
     const text = chat.messages
-      .filter((message) => message.text)
+      .filter((message) => message.text && !message.step)
       .map((message) => `${message.role === 'user' ? 'Ty' : agentOf(agents, chat.agent).name}: ${message.text}`)
       .join('\n\n')
     try {

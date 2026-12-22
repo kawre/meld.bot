@@ -1,5 +1,6 @@
 // Subskrypcja ChatGPT przez oficjalne `codex app-server`, przeznaczone do wbudowywania w inne aplikacje.
 // Loguje się samo `codex`; Meldbot nie czyta jego tokenów.
+import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConnection, findCommand, localApps, signedOut } from './process.js'
 import { toParts } from './transcript.js'
@@ -10,6 +11,8 @@ const DISABLED = [
   'shell_tool', 'unified_exec', 'code_mode_host', 'apps', 'plugins', 'hooks', 'multi_agent',
   'browser_use', 'browser_use_external', 'computer_use',
 ]
+const toInput = (messages) =>
+  toParts(messages).map(({ text, image }) => (image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] }))
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -31,7 +34,7 @@ export function createChatGPT({
     },
     onNotify(method, params) {
       const turn = turns.get(params?.threadId)
-      if (method === 'item/completed' && params.item.type === 'agentMessage') turn?.texts.push(params.item.text)
+      if (method === 'item/completed') turn?.onItem(params.item)
       if (method === 'turn/completed') turn?.done(params.turn)
     },
     // Czat nie ma działań wymagających zgody, więc każdą prośbę odrzucamy.
@@ -45,16 +48,37 @@ export function createChatGPT({
     return { link, account }
   }
 
-  async function* answer(link, threadId, input, effort, signal) {
+  /** Odpowiedź rusza od razu, a zdarzenia zbiera kolejka, bo dopisek może przyjść w każdej chwili. */
+  function answer(link, threadId, messages, effort, signal) {
+    const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
-    const turn = { texts: [], done: resolve }
-    turns.set(threadId, turn)
-    let interrupt = () => {}
-    try {
-      const started = await link.call('turn/start', { threadId, input, effort })
-      interrupt = () => void link.call('turn/interrupt', { threadId, turnId: started.turn.id }).catch(() => {})
-      signal.addEventListener('abort', interrupt, { once: true })
-      if (signal.aborted) interrupt()
+    let held = null
+    const release = (step) => {
+      if (held) out.push(held)
+      if (held && step) out.push({ step: true })
+      held = null
+    }
+    turns.set(threadId, {
+      done: resolve,
+      onItem({ type, text, phase, clientId }) {
+        // Nie każdy model oznacza komentarze; wtedy poznajemy je po tym, że praca trwa dalej.
+        if (type !== 'userMessage' && type !== 'reasoning') release(true)
+        if (type === 'agentMessage') held = text
+        if (phase === 'commentary') release(true)
+        if (type === 'userMessage' && clientId) {
+          release(false)
+          out.push({ steered: clientId })
+        }
+      },
+    })
+    const started = link.call('turn/start', { threadId, input: toInput(messages), effort })
+    const interrupt = () =>
+      void started.then(({ turn }) => link.call('turn/interrupt', { threadId, turnId: turn.id })).catch(() => {})
+    signal.addEventListener('abort', interrupt, { once: true })
+    if (signal.aborted) interrupt()
+
+    async function finish() {
+      await started
       const { status, error } = await Promise.race([promise, link.closed])
       if (signal.aborted) return
       if (status !== 'completed') {
@@ -62,11 +86,25 @@ export function createChatGPT({
         const code = LIMITS.has(error?.codexErrorInfo) ? 'limit' : 'model'
         throw new ChatError(code, `ChatGPT: ${error?.message ?? 'odpowiedź została przerwana'}`)
       }
-      yield turn.texts.join('\n\n')
-    } finally {
-      signal.removeEventListener('abort', interrupt)
-      turns.delete(threadId)
-      link.call('thread/unsubscribe', { threadId }).catch(() => {})
+      release(false)
+    }
+    finish()
+      .then(() => out.close(), out.close)
+      .finally(() => {
+        signal.removeEventListener('abort', interrupt)
+        turns.delete(threadId)
+        link.call('thread/unsubscribe', { threadId }).catch(() => {})
+      })
+
+    return {
+      [Symbol.asyncIterator]: () => out[Symbol.asyncIterator](),
+      steer(message) {
+        // Odmowa znaczy, że odpowiedź właśnie się skończyła.
+        started
+          .then(({ turn }) =>
+            link.call('turn/steer', { threadId, expectedTurnId: turn.id, clientUserMessageId: message.id, input: toInput([message]) }))
+          .catch(() => {})
+      },
     }
   }
 
@@ -109,10 +147,7 @@ export function createChatGPT({
         baseInstructions: instructions,
         config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      const input = toParts(messages).map(({ text, image }) =>
-        image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] },
-      )
-      return answer(link, thread.id, input, think ? 'high' : 'low', signal)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal)
     },
 
     stop: () => connection.stop(),

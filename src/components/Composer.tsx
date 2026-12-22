@@ -38,7 +38,7 @@ export function Composer({ busy, input, onDrafting, agent, insertRef, think, onT
   const menuArea = useRef<HTMLDivElement>(null)
   const hasDraft = text.length > 0 || files.length > 0
   useEffect(() => onDrafting(hasDraft), [hasDraft, onDrafting])
-  const canSend = !busy && (text.trim() !== '' || files.length > 0)
+  const canSend = text.trim() !== '' || files.length > 0
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
   // Na telefonie autofokus od razu wysuwałby klawiaturę.
@@ -148,7 +148,7 @@ export function Composer({ busy, input, onDrafting, agent, insertRef, think, onT
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : `${name} · Napisz…`}
+          placeholder={dictation.listening ? 'Słucham…' : busy ? `${name} pracuje · Dopisz…` : `${name} · Napisz…`}
           aria-label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
@@ -174,12 +174,13 @@ export function Composer({ busy, input, onDrafting, agent, insertRef, think, onT
             <Mic size={16} />
           </button>
         )}
-        {busy ? (
-          <button key="stop" type="button" className="round send" aria-label="Zatrzymaj" onClick={onStop}>
+        {busy && (
+          <button key="stop" type="button" className={canSend ? 'round' : 'round send'} aria-label="Zatrzymaj" title="Zatrzymaj" onClick={onStop}>
             <Square size={12} fill="currentColor" />
           </button>
-        ) : (
-          <button key="send" type="submit" className="round send" aria-label="Wyślij" disabled={!canSend}>
+        )}
+        {(!busy || canSend) && (
+          <button key="send" type="submit" className="round send" aria-label={busy ? 'Dopisz' : 'Wyślij'} disabled={!canSend}>
             <ArrowUp size={18} strokeWidth={2.25} />
           </button>
         )}

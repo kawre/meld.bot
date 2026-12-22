@@ -61,7 +61,7 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
   const ask1 = async (messages, options = {}) => {
     let text = ''
     const request = { chat: 'c', messages, think: false, profile: options.profile, instructions: options.profile ?? 'Bądź miły.' }
-    for await (const part of await provider.reply(request, { model: 'b' }, options.signal ?? signal)) text += part
+    for await (const part of await provider.reply(request, { model: 'b' }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
   return { provider, reply: ask1, folder }
@@ -86,7 +86,7 @@ test('ACP: kontynuuje sesję, a po zmianie historii zaczyna nową z pełnym kont
 test('ACP: pyta o zgodę i przekazuje odmowę', async (t) => {
   const asked = []
   const { reply } = start(t, { ask: async ({ title }) => void asked.push(title) })
-  assert.equal(await reply([user('narzędzie')]), 'krok\n\nnie')
+  assert.equal(await reply([user('narzędzie')]), 'krok|nie')
   assert.match(await reply([user('narzędzie cicho')]), /nie dostałem zgody/)
   assert.deepEqual(asked, ['Agent: rm', 'Agent: rm'])
 })

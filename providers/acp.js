@@ -2,6 +2,7 @@
 // i rozmawia z nim przez stdin/stdout. Kolejna subskrypcja z agentem ACP to tylko nowa konfiguracja.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConnection, signedOut } from './process.js'
 import { toParts } from './transcript.js'
@@ -34,9 +35,10 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const turn = turns.get(sessionId)
     const cancelled = { outcome: { outcome: 'cancelled' } }
     if (!turn || turn.signal.aborted) return cancelled
+    const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2).slice(0, 1500) : ''
-    const allowed = await ask({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, turn.signal)
-    if (turn.signal.aborted) return cancelled
+    const allowed = await ask({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
+    if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
     return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled
@@ -80,55 +82,91 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     await set('thought_level', think ? 'high' : 'low')
   }
 
-  async function* prompt(link, session, messages, fresh, signal) {
-    if (signal.aborted) return
-    const queue = []
-    let wake = () => {}
-    let result = null
-    let answer = ''
+  /**
+   * ACP nie ma dopisywania w trakcie, a drugi prompt obok pierwszego potrafi zawiesić agenta.
+   * Przerywamy więc pracę i w tej samej sesji, z całym kontekstem, wysyłamy dopisek.
+   */
+  function prompt(link, session, messages, fresh, signal) {
+    const out = createChannel()
+    const waiting = []
+    const log = [...messages]
+    let text = ''
     let part
-
+    let open = true
     const turn = { signal, denied: false }
+
+    const settle = (step) => {
+      if (!text) return
+      log.push({ role: 'assistant', text })
+      if (step) out.push({ step: true })
+      text = ''
+    }
+    const cancel = () => {
+      turn.cut.abort()
+      link.notify('session/cancel', { sessionId: session.id })
+    }
+
+    async function run() {
+      let next = toParts(messages, fresh)
+      for (;;) {
+        const cut = new AbortController()
+        Object.assign(turn, { cut, signal: AbortSignal.any([signal, cut.signal]) })
+        const { stopReason } = await link.call('session/prompt', { sessionId: session.id, prompt: next.map(toBlock) })
+        const answered = text !== ''
+        settle(false)
+        if (waiting.length > 0 && !signal.aborted) {
+          const added = waiting.splice(0)
+          log.push(...added)
+          for (const { id } of added) out.push({ steered: id })
+          next = added.flatMap((message) => toParts([message]))
+          continue
+        }
+        open = false
+        session.seen = trace(log)
+        if (stopReason === 'refusal') throw new ChatError('model', 'Model odmówił odpowiedzi.')
+        if (stopReason !== 'end_turn') throw new ChatError('model', 'Odpowiedź została ucięta, bo osiągnęła limit.')
+        // Po odmowie agent potrafi skończyć bez słowa.
+        if (!answered && turn.denied) out.push('Nie zrobiłem tego, bo nie dostałem zgody.')
+        return
+      }
+    }
+
+    if (signal.aborted) {
+      out.close()
+      return out
+    }
     turns.set(session.id, turn)
     listeners.set(session.id, (update) => {
+      // Tekst sprzed użycia narzędzia i każda wcześniejsza wiadomość to komunikaty z pracy.
+      if (update.sessionUpdate === 'tool_call') settle(true)
       if (update.sessionUpdate !== 'agent_message_chunk' || update.content?.type !== 'text') return
-      // Między krokami agent zaczyna nową wiadomość; bez odstępu zlałaby się z poprzednią.
-      const text = (answer && update.messageId !== part ? '\n\n' : '') + update.content.text
+      if (update.messageId !== part) settle(true)
       part = update.messageId
-      answer += text
-      queue.push(text)
-      wake()
+      const added = text ? update.content.text : update.content.text.trimStart()
+      if (!added) return
+      text += added
+      out.push(added)
     })
-    const cancel = () => link.notify('session/cancel', { sessionId: session.id })
     signal.addEventListener('abort', cancel, { once: true })
     // Sprzątanie zależy od agenta, nie od czytającego: po przerwaniu nikt już nie czyta.
-    link
-      .call('session/prompt', { sessionId: session.id, prompt: toParts(messages, fresh).map(toBlock) })
-      .then(
-        ({ stopReason }) => {
-          session.seen = trace([...messages, { role: 'assistant', text: answer }])
-          result = { stopReason }
-        },
-        (error) => (result = { error }),
-      )
+    run()
+      .then(() => out.close(), out.close)
       .finally(() => {
+        open = false
         signal.removeEventListener('abort', cancel)
         listeners.delete(session.id)
         turns.delete(session.id)
         if (!session.kept) close(link, session.id)
-        wake()
       })
 
-    for (;;) {
-      while (queue.length > 0) yield queue.shift()
-      if (result) break
-      await new Promise((resolve) => (wake = resolve))
+    return {
+      [Symbol.asyncIterator]: () => out[Symbol.asyncIterator](),
+      steer(message) {
+        if (!open) return
+        waiting.push(message)
+        cancel()
+      },
     }
-    if (result.error) throw result.error
-    if (result.stopReason === 'refusal') throw new ChatError('model', 'Model odmówił odpowiedzi.')
-    if (result.stopReason !== 'end_turn') throw new ChatError('model', 'Odpowiedź została ucięta, bo osiągnęła limit.')
-    // Po odmowie agent potrafi skończyć bez słowa.
-    if (!answer && turn.denied) yield 'Nie zrobiłem tego, bo nie dostałem zgody.'
   }
 
   return {
@@ -175,7 +213,16 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   }
 }
 
-const trace = (messages) => JSON.stringify(messages.map(({ role, text }) => [role, text]))
+/** Kto co powiedział; podział na wiadomości i odstępy nie mają znaczenia. */
+const trace = (messages) => {
+  const turns = []
+  for (const { role, text } of messages) {
+    const words = text.replace(/\s+/g, '')
+    if (turns.at(-1)?.[0] === role) turns.at(-1)[1] += words
+    else if (words) turns.push([role, words])
+  }
+  return JSON.stringify(turns)
+}
 
 const toBlock = ({ text, image }) =>
   image ? { type: 'image', mimeType: image.type, data: image.data } : { type: 'text', text }

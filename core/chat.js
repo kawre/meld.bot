@@ -1,8 +1,11 @@
 // Rdzeń: rozmowa i ustawienia. Nie zna HTTP, Electrona ani żadnego konkretnego dostawcy.
-import { lead } from './lead.js'
+import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
+import { createTalk } from './talk.js'
 
 const MAX_NOTES = 4000
+const PROGRESS =
+  'Gdy korzystasz z narzędzi, np. wyszukiwarki, przed każdym krokiem napisz użytkownikowi jedno krótkie zdanie: co teraz robisz albo co już wiesz. Odpowiedź końcowa ma być zrozumiała bez tych zdań. Gdy nie potrzebujesz narzędzi, odpowiadaj od razu, bez zapowiedzi. Użytkownik może dopisać coś w trakcie Twojej pracy; wtedy od razu to uwzględnij.'
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const isLocal = (url) => LOCAL.has(url.hostname)
 
@@ -27,6 +30,8 @@ const skills = {
  * @param {import('./ports.js').Settings} ports.settings
  */
 export function createChat({ providers, settings }) {
+  // Trwające odpowiedzi, do których można coś dopisać.
+  const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
   const active = () => find(settings.load().provider) ?? providers[0]
   const configOf = ({ id, fields }) => {
@@ -51,6 +56,27 @@ export function createChat({ providers, settings }) {
     const config = configOf(provider)
     if (own && saved.model) config.model = saved.model
     return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', custom: saved?.custom }
+  }
+
+  /** Otwiera odpowiedź i przyjmuje do niej dopiski, dopóki trwa. */
+  async function track(chat, talk, signal) {
+    const forget = () => talks.get(chat) === talk && talks.delete(chat)
+    if (chat) talks.set(chat, talk)
+    // Po przerwaniu nikt już nie czyta strumienia, więc sam się nie skończy.
+    signal.addEventListener('abort', forget, { once: true })
+    try {
+      await talk.open()
+    } catch (error) {
+      forget()
+      throw error
+    }
+    return (async function* () {
+      try {
+        yield* talk
+      } finally {
+        forget()
+      }
+    })()
   }
 
   return {
@@ -133,27 +159,39 @@ export function createChat({ providers, settings }) {
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'Model nie jest jeszcze podłączony. Uzupełnij ustawienia.')
       const history = readMessages(messages)
       const today = new Date().toISOString().slice(0, 10)
-      const ask = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
+      const talk = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
         const { provider, config, notes, think: always } = jobOf(who)
-        const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
-        return provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
+        const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. ${PROGRESS} Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
+        const ask = (messages, signal) =>
+          provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
+        return createTalk(ask, messages, signal)
       }
       const thread = typeof chat === 'string' ? chat : ''
-      if (id !== LEAD) return ask(id, history, { chat: thread })
+      if (id !== LEAD) return track(thread, talk(id, history, { chat: thread }), signal)
 
       const team = agentIds().filter((id) => id !== LEAD).flatMap((id) => {
         const { provider, config } = jobOf(id)
         const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
         return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
       })
-      return lead({
+      const work = createLead({
         team,
-        ask,
-        plan: (extra) => ask(LEAD, history, { chat: thread, extra }),
-        summarize: (extra, messages) => ask(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),
+        ask: talk,
+        plan: (extra) => talk(LEAD, history, { chat: thread, extra }),
+        summarize: (extra, messages) => talk(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),
         messages: history,
         signal,
       })
+      return track(thread, work, signal)
+    },
+
+    /** Przekazuje wiadomość do trwającej odpowiedzi. Uwzględnienie potwierdza dopiero `steered` w jej strumieniu. */
+    steer({ chat, message }) {
+      const [read] = readMessages([message])
+      if (typeof message.id !== 'string' || !message.id || message.id.length > 64) throw new ChatError('invalid', 'Nieprawidłowa wiadomość.')
+      const talk = talks.get(chat)
+      if (!talk) throw new ChatError('not-found', 'Ta odpowiedź już się skończyła.')
+      talk.steer({ ...read, id: message.id })
     },
   }
 }

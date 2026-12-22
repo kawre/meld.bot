@@ -14,6 +14,8 @@ export type Message = {
   files?: Attachment[]
   /** Stan doręczenia wiadomości użytkownika. Starsze rozmowy nie mają potwierdzeń. */
   delivery?: 'received' | 'failed' | 'cancelled'
+  /** Komunikat z pracy, po którym przyszło coś dalej. */
+  step?: boolean
   /** Kto pracował nad odpowiedzią szefa. Nie trafia do modelu. */
   team?: Member[]
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
@@ -28,12 +30,24 @@ export type Member = {
   label: string
   task: string
   state: 'working' | 'done' | 'failed'
+  /** Komunikaty z pracy; brak w starszych rozmowach. */
+  notes?: string[]
   /** Wynik albo powód niepowodzenia. */
   text?: string
 }
 
-/** Trwa tylko w czasie żądania. Częściowa odpowiedź nie trafia do historii modelu. */
-export type Turn = { accepted: boolean; reply: Message }
+/**
+ * Trwa tylko w czasie żądania. `tail` to wszystko po pytaniu: komunikaty z pracy, zespół, odpowiedź
+ * i dopiski użytkownika. Dopisek bez `delivery` czeka, aż agent go uwzględni.
+ */
+export type Turn = { accepted: boolean; tail: Message[] }
+
+/** Zdarzenie ze strumienia odpowiedzi. */
+export type Part =
+  | { type: 'text'; text: string }
+  | { type: 'step' }
+  | { type: 'steered'; steered: string }
+  | { type: 'team'; team: Member[] }
 
 export type Chat = {
   agent?: import('./lib/agents').AgentId

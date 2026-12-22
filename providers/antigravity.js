@@ -4,7 +4,7 @@ import { createAcpProvider } from './acp.js'
 import { findCommand, localApps } from './process.js'
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
-export const createAntigravity = ({ folder, ask }) =>
+export const createAntigravity = ({ folder, ask, ...program }) =>
   createAcpProvider({
     id: 'antigravity',
     label: 'Antigravity',
@@ -17,4 +17,5 @@ export const createAntigravity = ({ folder, ask }) =>
     folder,
     ask,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
+    ...program,
   })

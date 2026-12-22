@@ -295,13 +295,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .crew summary { display: flex; align-items: center; gap: 9px; min-height: 36px; padding-right: 2px; list-style: none; cursor: pointer; }
 .crew summary::-webkit-details-marker, .settings summary::-webkit-details-marker { display: none; }
 .crew strong { font-weight: 600; }
-.crew small { flex: 1; color: var(--muted); font-size: 13px; }
+.crew summary > :not(small) { flex: none; }
+.crew small { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .crew [data-state='failed'] small { color: var(--error); }
 .crew summary > svg, .settings summary svg { color: var(--muted); transition: transform 0.18s var(--ease); }
 .crew details[open] summary > svg, .settings details[open] summary svg { transform: rotate(90deg); }
 .crew-work { margin: 2px 0 10px 16px; padding-left: 18px; border-left: 2px solid var(--line); font-size: 14px; }
 .crew-work > * { margin: 0 0 10px; }
-.crew-work > p:first-child { color: var(--muted); }
+.crew-work > :is(p:first-child, .crew-notes) { color: var(--muted); }
 
 /* Pole wiadomości */
 .dock { position: relative; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
@@ -386,6 +387,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .from-bot :is(code, pre) { background: var(--pressed); }
 .from-bot pre code { background: none; }
 .actions { display: flex; flex: none; }
+/* Komunikat z pracy wygląda jak każda wiadomość, bo dopiero po fakcie wiadomo, że nie był odpowiedzią. Kolejne stoją bliżej siebie. */
+.row[data-step] + .row.assistant { margin-top: -10px; }
 .row { transform-origin: left top; }
 .row.user { transform-origin: right top; }
 .row.assistant { align-items: flex-start; }
