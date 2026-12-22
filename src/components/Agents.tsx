@@ -42,9 +42,9 @@ const subscribe = (update: () => void) => {
 }
 const reduced = () => motion.matches
 
-type FaceProps = { agent?: AgentId; size: number; busy?: boolean; plush?: boolean; wink?: boolean }
+type FaceProps = { agent?: AgentId; size: number; busy?: boolean; /** Animowana twarz; `busy` zamienia ją w trzy kropki. */ alive?: boolean; plush?: boolean; wink?: boolean }
 
-export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plush, wink }: FaceProps) {
+export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, alive, plush, wink }: FaceProps) {
   const { shape, color, expression } = agents[agent]
   const still = useSyncExternalStore(subscribe, reduced)
   const face = { shape, color, expression, size, fps: 30 }
@@ -54,7 +54,7 @@ export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plus
         <PlushBot {...face} follow={!still} frozenAt={still ? 1 : undefined}
           initialPhase={Object.keys(agents).indexOf(agent) * 1.7} eyeScale={1.2} state={wink && !still ? 'wink' : 'idle'} />
       ) : (
-        <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !busy ? 1 : undefined} />
+        <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !(busy || alive) ? 1 : undefined} />
       )}
     </span>
   )

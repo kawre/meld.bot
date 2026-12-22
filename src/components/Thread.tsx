@@ -4,8 +4,10 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Chat, Message } from '../types'
 import { Files } from './Files'
-import { Avatar, type AgentId } from './Agents'
+import { agents, Avatar, type AgentId } from './Agents'
 
+/** Awatar przy odpowiedzi, wystaje z lewego dolnego rogu dymka. */
+const FACE = 40
 const HOUR = 3600e3
 
 function stamp(time: number) {
@@ -52,7 +54,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
             <Fragment key={message.id}>
               {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
               <div className={`row ${message.role}${isLast ? ' is-last' : ''}`}>
-                <Bubble message={message} agent={chat.agent} writing={isLast && busy} />
+                <Bubble message={message} agent={chat.agent} />
                 {!(isLast && busy) && (message.role === 'assistant' || isLast) && (
                   <div className="actions">
                     {message.role === 'assistant' && message.text && <CopyButton text={message.text} />}
@@ -65,9 +67,11 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
         })}
         {waiting && (
           <div className="row assistant is-last">
-            <div className="from-bot">
-              <Avatar size={26} agent={chat.agent} busy />
-              <Status text="Myśli…" />
+            <div className="typing" role="status" aria-label={`${agents[chat.agent ?? 'meldbot'].name} odpowiada`}>
+              <Avatar size={FACE} agent={chat.agent} alive />
+              <i />
+              <i />
+              <i />
             </div>
           </div>
         )}
@@ -76,7 +80,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
   )
 }
 
-const Bubble = memo(function Bubble({ message, agent, writing }: { message: Message; agent?: AgentId; writing: boolean }) {
+const Bubble = memo(function Bubble({ message, agent }: { message: Message; agent?: AgentId }) {
   if (message.role === 'user') {
     return (
       <div className="from-user">
@@ -87,7 +91,7 @@ const Bubble = memo(function Bubble({ message, agent, writing }: { message: Mess
   }
   return (
     <div className="from-bot">
-      <Avatar size={26} agent={agent} />
+      <Avatar size={FACE} agent={agent} />
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -107,7 +111,6 @@ const Bubble = memo(function Bubble({ message, agent, writing }: { message: Mess
       >
         {message.text}
       </Markdown>
-      {writing && message.role === 'assistant' && <Status text="Pisze…" />}
       {message.error && (
         <p className="error" role="alert">
           {message.error}
@@ -116,15 +119,6 @@ const Bubble = memo(function Bubble({ message, agent, writing }: { message: Mess
     </div>
   )
 })
-
-function Status({ text }: { text: string }) {
-  return (
-    <p className="status" role="status">
-      <i className="spinner" aria-hidden="true" />
-      {text}
-    </p>
-  )
-}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)

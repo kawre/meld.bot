@@ -29,18 +29,15 @@ export function useChats(initial: Chat[], onRefused: () => void) {
     setBusy((ids) => [...ids, chatId])
 
     let text = ''
-    let shownAt = 0
     const show = (error?: string) => {
-      shownAt = performance.now()
       const message = { ...reply, text, ...(error && { error }) }
       patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...history, message] }))
     }
     try {
       for await (const chunk of streamReply(chatId, agent, history, think, controller.signal)) {
         if (controller.signal.aborted) return
+        // Odpowiedź pokazujemy dopiero w całości.
         text += chunk
-        // Model bywa szybszy niż ekran, a każda zmiana przelicza cały Markdown.
-        if (performance.now() - shownAt > 40) show()
       }
       if (!controller.signal.aborted) show(text ? undefined : 'Model nie zwrócił odpowiedzi. Ponów.')
     } catch (error) {
