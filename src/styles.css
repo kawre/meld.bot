@@ -631,8 +631,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .search::placeholder { color: var(--muted); opacity: 1; }
 .live-avatar { position: relative; display: grid; flex: none; }
 /* Kropki w rogu mówią, kto pracuje, i nie zasłaniają postaci. Szefowi na ten czas zastępują gwiazdkę. */
-.working-badge { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 30px; height: 19px; border: 2px solid var(--rail); border-radius: 10px; background: var(--pressed); }
-.working-badge .reply-drops { width: 27px; height: 17px; }
+.working-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 14px; border: 2px solid var(--rail); border-radius: 7px; background: var(--pressed); }
+.working-badge .reply-drops { width: 19px; height: 12px; }
 .live-avatar:has(.working-badge) + .star { display: none; }
 .member-face { position: relative; display: grid; flex: none; }
 /* Szef ma gwiazdkę, a od zespołu oddziela go kreska. */
