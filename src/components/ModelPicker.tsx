@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Account } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { ModelIcon } from './ModelIcon'
@@ -14,6 +14,12 @@ type Props = {
 /** Modele ze wszystkich działających kont na jednej liście. */
 export function ModelPicker({ status, accounts, value, onChange }: Props) {
   const [open, setOpen] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  // Otwarta lista zaczyna od wybranego modelu.
+  useLayoutEffect(() => {
+    const chosen = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (open && chosen) list.current!.scrollTop = chosen.offsetTop - 84
+  }, [open])
   const groups = status.providers.flatMap((provider) => {
     const account = accounts.find((item) => item.provider.id === provider.id)
     if (account) return account.details ? [{ provider, models: account.details.fields.model?.options ?? [] }] : []
@@ -45,7 +51,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
         <ChevronDown size={16} />
       </button>
       {open && (
-        <div className="picker-list">
+        <div className="picker-list" ref={list}>
           {groups.map(({ provider, models }) => (
             <div key={provider.id} role="group" aria-label={provider.label}>
               <small>{provider.label}</small>

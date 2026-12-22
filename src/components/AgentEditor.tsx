@@ -59,7 +59,18 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
 
   return (
     <Modal title={agent ? look.name || 'Agent' : 'Nowy agent'} onClose={onClose}>
-      <SaveForm action={agent ? 'Zapisz' : 'Utwórz agenta'} onSave={save}>
+      <SaveForm
+        action={agent ? 'Zapisz' : 'Utwórz agenta'}
+        onSave={save}
+        extra={
+          agent &&
+          own && (
+            <button type="button" className="quiet danger" onClick={() => void remove(agent)}>
+              {error || (sure ? 'Na pewno? Jego rozmowy przejmie Meld Bot' : 'Usuń agenta')}
+            </button>
+          )
+        }
+      >
         {own && (
           <>
             <div className="look">
@@ -141,16 +152,6 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
           />
         </label>
       </SaveForm>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {agent && own && (
-        <button type="button" className="quiet danger" onClick={() => void remove(agent)}>
-          {sure ? 'Na pewno? Jego rozmowy przejmie Meld Bot' : 'Usuń agenta'}
-        </button>
-      )}
     </Modal>
   )
 }

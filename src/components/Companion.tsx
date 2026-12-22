@@ -21,7 +21,7 @@ const staticGaze: Record<Aim, GazeScript> = {
   prompt: () => ({ yaw: 23, pitch: 9, mix: 1, spin: 0, wander: 0 }),
 }
 
-function createGaze() {
+export function createGaze() {
   let yaw = 14
   let pitch = 20
   let fromYaw = yaw
@@ -55,7 +55,7 @@ function createGaze() {
 
 // Radosna przerwa tylko przy widocznej, zakończonej odpowiedzi.
 // Losowe odstępy unikają ciągłego powtarzania gestu przy czytaniu.
-function useIdleJoy(seat: RefObject<HTMLDivElement | null>, idle: boolean) {
+export function useIdleJoy(seat: RefObject<HTMLElement | null>, idle: boolean) {
   const [joy, setJoy] = useState<'excited' | 'wink' | null>(null)
   useEffect(() => {
     if (!idle) return

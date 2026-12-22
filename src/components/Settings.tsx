@@ -31,21 +31,9 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
 
-  return (
-    <Modal title={status?.locked ? 'Odblokuj Meldbota' : 'Ustawienia'} onClose={onClose}>
-      {!status?.locked && (
-        <div className="themes" role="group" aria-label="Motyw">
-          {themes.map(({ value, label, Icon }) => (
-            <button key={value} type="button" aria-pressed={theme === value} onClick={() => onTheme(value)}>
-              <Icon size={15} /> {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!status && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
-
-      {status?.locked && (
+  if (status?.locked) {
+    return (
+      <Modal title="Odblokuj Meldbota" onClose={onClose}>
         <SaveForm
           action="Odblokuj"
           onSave={async (field) => {
@@ -64,84 +52,113 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
         </SaveForm>
-      )}
+      </Modal>
+    )
+  }
 
-      {status?.editable && (
-        <>
-          <ul className="roster" aria-label="Agenci">
-            {Object.entries(agents).map(([id, { name, role }]) => {
-              const job = status.agents[id]
-              if (!job) return null
-              const models = accounts.find(({ provider }) => provider.id === job.provider)?.details?.fields.model
-              const model = job.model || models?.value
-              return (
-                <li key={id}>
-                  <button type="button" aria-label={`Edytuj: ${name}`} onClick={() => onAgent(id)}>
-                    <Avatar agent={id} size={34} />
-                    <span className="roster-name">
-                      <strong>{name}</strong>
-                      <small>{role}</small>
-                    </span>
-                    <span className="roster-model">
-                      <ModelIcon provider={job.provider} model={model} size={15} />
-                      {job.ready ? (models?.options.find(({ value }) => value === model)?.name ?? (model || 'Domyślny')) : 'Brak konta'}
-                    </span>
-                    <ChevronRight size={15} />
-                  </button>
-                </li>
-              )
-            })}
-            <li>
-              <button type="button" onClick={() => onAgent()}>
-                <span className="roster-new">
-                  <Plus size={17} />
-                </span>
-                <strong>Nowy agent</strong>
-              </button>
-            </li>
-          </ul>
-          <p>Odpowiedzi zużywają limity wybranych kont. Szef korzysta też z kont agentów, którym zleca pracę.</p>
-          {status.providers
-            .filter(({ login }) => !login)
-            .map((item) => (
-              <KeyForm
-                key={item.id}
-                provider={item}
-                used={Object.values(status.agents).some((agent) => agent.provider === item.id)}
-                onSave={async (values) => {
-                  onStatus(await saveSettings(item.id, values))
-                  onClose()
-                }}
-              />
-            ))}
-          <button type="button" className="quiet" onClick={onAccounts}>
-            Zobacz wszystkie konta
-          </button>
-        </>
-      )}
+  return (
+    <Modal title="Ustawienia" onClose={onClose}>
+      <div className="modal-content">
+        <div className="themes" role="group" aria-label="Motyw">
+          {themes.map(({ value, label, Icon }) => (
+            <button key={value} type="button" aria-pressed={theme === value} onClick={() => onTheme(value)}>
+              <Icon size={15} /> {label}
+            </button>
+          ))}
+        </div>
 
-      {status && !status.editable && !status.locked && provider && <p>{summary(status.ready, provider)}</p>}
+        {!status && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
 
-      {status?.protected && !status.locked && (
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            setPassword('')
-            onStatus({ ...status, ready: false, locked: true })
-            onClose()
-          }}
-        >
-          Zablokuj na tym urządzeniu
-        </button>
+        {status?.editable && (
+          <>
+            <ul className="roster" aria-label="Agenci">
+              {Object.entries(agents).map(([id, { name, role }]) => {
+                const job = status.agents[id]
+                if (!job) return null
+                const models = accounts.find(({ provider }) => provider.id === job.provider)?.details?.fields.model
+                const model = job.model || models?.value
+                return (
+                  <li key={id}>
+                    <button type="button" aria-label={`Edytuj: ${name}`} onClick={() => onAgent(id)}>
+                      <Avatar agent={id} size={34} />
+                      <span className="roster-name">
+                        <strong>{name}</strong>
+                        <small>{role}</small>
+                      </span>
+                      <span className="roster-model">
+                        <ModelIcon provider={job.provider} model={model} size={15} />
+                        {job.ready ? (models?.options.find(({ value }) => value === model)?.name ?? (model || 'Domyślny')) : 'Brak konta'}
+                      </span>
+                      <ChevronRight size={15} />
+                    </button>
+                  </li>
+                )
+              })}
+              <li>
+                <button type="button" onClick={() => onAgent()}>
+                  <span className="roster-new">
+                    <Plus size={17} />
+                  </span>
+                  <strong>Nowy agent</strong>
+                </button>
+              </li>
+            </ul>
+            <p>Odpowiedzi zużywają limity wybranych kont. Szef korzysta też z kont agentów, którym zleca pracę.</p>
+            {status.providers
+              .filter(({ login }) => !login)
+              .map((item) => (
+                <KeyForm
+                  key={item.id}
+                  provider={item}
+                  used={Object.values(status.agents).some((agent) => agent.provider === item.id)}
+                  onSave={async (values) => {
+                    onStatus(await saveSettings(item.id, values))
+                    onClose()
+                  }}
+                />
+              ))}
+          </>
+        )}
+
+        {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
+      </div>
+      {(status?.editable || status?.protected) && (
+        <div className="modal-actions">
+          {status.editable && (
+            <button type="button" className="quiet" onClick={onAccounts}>
+              Zobacz wszystkie konta
+            </button>
+          )}
+          {status.protected && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setPassword('')
+                onStatus({ ...status, ready: false, locked: true })
+                onClose()
+              }}
+            >
+              Zablokuj na tym urządzeniu
+            </button>
+          )}
+        </div>
       )}
     </Modal>
   )
 }
 
-type SaveFormProps = { action: string; children: ReactNode; onSave(field: (name: string) => string): Promise<void> }
+type SaveFormProps = {
+  action: string
+  children: ReactNode
+  /** Formularz wewnątrz treści okna, z przyciskiem zaraz pod polami. */
+  inline?: boolean
+  /** Dodatkowy przycisk na dole okna. */
+  extra?: ReactNode
+  onSave(field: (name: string) => string): Promise<void>
+}
 
-export function SaveForm({ action, children, onSave }: SaveFormProps) {
+export function SaveForm({ action, children, inline, extra, onSave }: SaveFormProps) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -159,20 +176,24 @@ export function SaveForm({ action, children, onSave }: SaveFormProps) {
 
   return (
     <form
+      className={inline ? undefined : 'modal-form'}
       onSubmit={(event) => {
         event.preventDefault()
         void submit(new FormData(event.currentTarget))
       }}
     >
-      {children}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <button className="primary" disabled={saving}>
-        {action}
-      </button>
+      {inline ? children : <div className="modal-content">{children}</div>}
+      <div className={inline ? 'inline-actions' : 'modal-actions'}>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={saving}>
+          {action}
+        </button>
+        {extra}
+      </div>
     </form>
   )
 }
@@ -188,7 +209,7 @@ function KeyForm({ provider, used, onSave }: KeyFormProps) {
       <summary>
         <ChevronRight size={15} /> {label} na klucz API
       </summary>
-      <SaveForm action="Zapisz" onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
+      <SaveForm inline action="Zapisz" onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
         {fields.map(({ name, label, type, required, placeholder, filled, value }) => (
           <label key={name}>
             {label}

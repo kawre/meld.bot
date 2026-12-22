@@ -2,6 +2,7 @@ import { PanelLeft, Plus, Search, Settings2, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Chat } from '../types'
 import { Avatar } from './Agents'
+import { LiveAvatar } from './LiveAvatar'
 
 type Props = {
   open: boolean
@@ -118,7 +119,7 @@ export function Sidebar(props: Props) {
             />
           ) : (
             <button className="home" aria-current={activeId ? undefined : 'page'} onClick={() => pick(null)}>
-              <Avatar size={56} />
+              <LiveAvatar size={56} />
               Meld Bot
             </button>
           )}
@@ -136,7 +137,7 @@ export function Sidebar(props: Props) {
                     aria-current={chat.id === activeId ? 'page' : undefined}
                     onClick={() => pick(chat.id)}
                   >
-                    <Avatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
+                    <LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
                     <span>
                       <span className="line">
                         <strong>{chat.title}</strong>
@@ -182,7 +183,7 @@ export function Sidebar(props: Props) {
                 onClick={() => pick(chat.id)}
                 {...hover(chat)}
               >
-                <Avatar size={42} agent={chat.agent} busy={busy.includes(chat.id)} />
+                <LiveAvatar size={42} agent={chat.agent} busy={busy.includes(chat.id)} />
                 {chat.unread && <i className="dot" />}
               </button>
             ))}
