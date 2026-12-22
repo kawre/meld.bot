@@ -45,6 +45,12 @@ export type Status = {
 export type Provider = {
   id: string
   label: string
+  /** Program z kontem użytkownika, np. Codex. */
+  via?: string
+  /** Polecenie logowania w tym programie. */
+  login?: string
+  /** Strona z jego instalacją. */
+  install?: string
   note?: string
   link?: { label: string; url: string }
   /** Część danych, np. listę modeli, trzeba dociągnąć przez GET /api/providers/:id. */
@@ -65,7 +71,8 @@ export type Field = {
 }
 
 export type ProviderDetails = {
-  note?: string
+  /** Plan konta. */
+  plan?: string
   fields: Record<string, { value: string; options: { value: string; name: string }[] }>
 }
 

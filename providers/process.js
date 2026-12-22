@@ -1,0 +1,108 @@
+// Wspólne dla dostawców, którzy uruchamiają program zalogowany na konto użytkownika.
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createInterface } from 'node:readline'
+import { ChatError } from '../core/ports.js'
+
+/** Szuka programu za każdym razem od nowa, żeby świeżo zainstalowany działał bez restartu. */
+export function findCommand(name, extra = []) {
+  const file = process.platform === 'win32' ? `${name}.exe` : name
+  const folders = [...(process.env.PATH ?? '').split(path.delimiter), path.join(os.homedir(), '.local', 'bin'), ...extra]
+  return folders.filter(Boolean).map((folder) => path.join(folder, file)).find((full) => existsSync(full)) ?? null
+}
+
+/** Folder programów użytkownika w Windows; gdzie indziej pusty. */
+export const localApps = (...parts) => process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, ...parts)
+
+/** Uruchamia program w osobnym, pustym folderze. */
+export function run({ label, command, args, folder }) {
+  const file = command()
+  if (!file) throw new ChatError('missing', `Nie znaleziono programu, przez który działa ${label}.`)
+  mkdirSync(folder, { recursive: true })
+  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  child.stdin.on('error', () => {})
+  return child
+}
+
+export const signedOut = (label, login) => new ChatError('setup', `${label}: brak logowania. Uruchom w terminalu: ${login}`)
+
+/**
+ * JSON-RPC przez stdin/stdout. Jeden proces, uruchamiany przy pierwszym użyciu i ponownie po awarii.
+ * @param {object} options
+ * @param {string} options.label
+ * @param {() => string | null} options.command
+ * @param {string[]} options.args
+ * @param {string} options.folder
+ * @param {(link: object) => Promise<unknown>} options.greet powitanie wymagane przez protokół
+ * @param {(method: string, params: object) => void} options.onNotify
+ * @param {(method: string, params: object) => Promise<object | undefined>} options.onRequest `undefined` to odmowa
+ */
+export function createConnection({ label, command, args, folder, greet, onNotify, onRequest }) {
+  let current = null
+
+  function start() {
+    const child = run({ label, command, args, folder })
+    const pending = new Map()
+    const stopped = () => new ChatError('model', `${label} przestało działać. Ponów.`)
+    const closed = Promise.withResolvers()
+    let open = true
+    let nextId = 0
+
+    const send = (message) => open && child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`)
+    const link = {
+      notify: (method, params) => send({ method, params }),
+      kill: () => child.kill(),
+      /** Odrzucana, gdy proces się kończy. */
+      closed: closed.promise,
+      call: (method, params) =>
+        new Promise((resolve, reject) => {
+          if (!open) return reject(stopped())
+          const id = ++nextId
+          pending.set(id, { resolve, reject })
+          send({ id, method, params })
+        }),
+    }
+    closed.promise.catch(() => {})
+
+    const fail = () => {
+      open = false
+      if (current === ready) current = null
+      for (const { reject } of pending.values()) reject(stopped())
+      pending.clear()
+      closed.reject(stopped())
+    }
+    child.on('error', fail)
+    child.on('close', fail)
+
+    createInterface({ input: child.stdout }).on('line', async (line) => {
+      let message
+      try {
+        message = JSON.parse(line)
+      } catch {
+        return
+      }
+      const { id, method, params, result, error } = message
+      if (method === undefined) {
+        const waiting = pending.get(id)
+        pending.delete(id)
+        if (error) waiting?.reject(Object.assign(new ChatError('model', `${label}: ${error.message}`), { rpc: error.code }))
+        else waiting?.resolve(result)
+      } else if (id === undefined) {
+        onNotify(method, params)
+      } else {
+        const answer = await onRequest(method, params).catch(() => undefined)
+        send(answer ? { id, result: answer } : { id, error: { code: -32601, message: 'Method not found' } })
+      }
+    })
+
+    const ready = greet(link).then(() => link)
+    return ready
+  }
+
+  return {
+    get: async () => (current ??= start()),
+    stop: () => void current?.then((link) => link.kill(), () => {}),
+  }
+}

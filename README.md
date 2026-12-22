@@ -1,6 +1,6 @@
 # Meldbot
 
-Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
+Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
 
 W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meld Bot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Każdy profil używa tego samego skonfigurowanego modelu z własną instrukcją. Wybór zostaje zapisany w historii danego wątku.
 
@@ -12,13 +12,23 @@ npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/
 npm run package:installer   # instalator Windows
 ```
 
-Przy pierwszej wiadomości aplikacja poprosi o klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+Na ekranie powitalnym wybierz subskrypcję albo podaj klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+
+### Subskrypcje
+
+Meldbot uruchamia oficjalny program dostawcy, zalogowany na Twoje konto. Działa to tylko na desktopie i zużywa limity konta. Meldbot nie oferuje logowania i nie czyta tokenów.
+
+| Konto | Program | Logowanie | Co może |
+| --- | --- | --- | --- |
+| ChatGPT | [Codex CLI](https://learn.chatgpt.com/codex/cli) | `codex login` | czat i wyszukiwarka |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | czat i wyszukiwarka |
+| Google | [Antigravity CLI](https://antigravity.google) | `agy login` | agent, pyta o zgodę |
+
+Do ekranu wyboru wrócisz w ustawieniach: „Zobacz wszystkie konta”.
 
 ### Antigravity
 
-Zainstaluj [Antigravity CLI](https://antigravity.google), zaloguj się poleceniem `agy login` i wybierz Antigravity w ustawieniach Meldbota. Działa tylko na desktopie i zużywa limity Twojego konta.
-
-Meldbot uruchamia oficjalne `agy acp` i nie ma dostępu do Twojego logowania. `agy` to agent: może uruchamiać polecenia i zapisywać pliki, ale wcześniej Meldbot pyta o zgodę. Bez pytania `agy` zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
+`agy` to agent: może uruchamiać polecenia i zapisywać pliki, ale wcześniej Meldbot pyta o zgodę. Bez pytania `agy` zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 
 Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
 
@@ -61,7 +71,7 @@ npm test
 Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
 
 - `core/`: rozmowa i ustawienia (`chat.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
-- `providers/`: dostawcy modeli: `grok.js`, `antigravity.js` i wspólny `acp.js` dla agentów z Agent Client Protocol
+- `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów
 - `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
 - `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
 - `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA

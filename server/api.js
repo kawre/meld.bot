@@ -5,7 +5,7 @@ import { isLocal } from '../core/chat.js'
 import { ChatError } from '../core/ports.js'
 
 const MAX_BODY = 60 * 1024 * 1024
-const STATUS = { invalid: 400, 'not-found': 404, limit: 429, setup: 503 }
+const STATUS = { invalid: 400, 'not-found': 404, limit: 429, setup: 503, missing: 503 }
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } })
 const fail = (status, code, error) => json({ code, error }, status)

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, agents, Welcome, type AgentId } from './components/Agents'
+import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
@@ -22,6 +23,7 @@ type Toast = { text: string; action?: string; run?(): void }
 export function App({ initial }: { initial: Chat[] }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [settings, setSettings] = useState(false)
+  const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const { chats, active, busy, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
@@ -98,6 +100,41 @@ export function App({ initial }: { initial: Chat[] }) {
     addEventListener('keydown', listener)
     return () => removeEventListener('keydown', listener)
   }, [])
+
+  const dialog = settings && (
+    <Settings
+      status={status}
+      theme={theme}
+      onTheme={setTheme}
+      onStatus={setStatus}
+      onAccounts={() => {
+        setSettings(false)
+        setWelcomed(false)
+      }}
+      onClose={() => setSettings(false)}
+    />
+  )
+
+  // Konta podłącza się tylko tam, gdzie ustawienia są w aplikacji. Zanim przyjdzie status, zgadujemy po oknie.
+  if (!welcomed && (status ? status.editable : window.desktop)) {
+    return (
+      <div className="app">
+        {window.desktop && <div className="titlebar" />}
+        <Onboarding
+          status={status}
+          onStatus={setStatus}
+          onDone={(provider) => {
+            setWelcomed(true)
+            if (provider) setToast({ text: `Połączono z ${provider.label}` })
+          }}
+          onKey={() => {
+            setWelcomed(true)
+            openSettings()
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="app" data-sidebar={sidebar}>
@@ -225,7 +262,7 @@ export function App({ initial }: { initial: Chat[] }) {
         )}
       </div>
 
-      {settings && <Settings status={status} theme={theme} onTheme={setTheme} onStatus={setStatus} onClose={() => setSettings(false)} />}
+      {dialog}
     </div>
   )
 }

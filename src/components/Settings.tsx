@@ -8,6 +8,8 @@ type Props = {
   theme: Theme
   onTheme(theme: Theme): void
   onStatus(status: Status): void
+  /** Otwiera ekran powitalny z kontami. */
+  onAccounts(): void
   onClose(): void
 }
 
@@ -17,7 +19,7 @@ const themes = [
   { value: 'dark', label: 'Ciemny', Icon: Moon },
 ] as const
 
-export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
+export function Settings({ status, theme, onTheme, onStatus, onAccounts, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -133,6 +135,11 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
             {status.locked ? 'Odblokuj' : 'Zapisz'}
           </button>
         )}
+        {status?.editable && (
+          <button type="button" className="quiet" onClick={onAccounts}>
+            Zobacz wszystkie konta
+          </button>
+        )}
         {status?.protected && !status.locked && (
           <button
             type="button"
@@ -191,7 +198,7 @@ function ProviderForm({ provider, details }: { provider: Provider; details?: Pro
         )
       })}
       <p>
-        {details?.note} {provider.note}{' '}
+        {details?.plan && `Połączono: ${details.plan}.`} {provider.note}{' '}
         {provider.link && (
           <a href={provider.link.url} target="_blank" rel="noreferrer">
             {provider.link.label}
