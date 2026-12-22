@@ -4,8 +4,8 @@ import { View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { G, Path } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
+import { dress, glances, PAPER } from '../../src/skin/bloub/values'
 
-const PAPER = '#191621'
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
 /** Jak długo dotknięta postać ma inny wyraz oczu, w milisekundach. */
@@ -20,7 +20,7 @@ type Props = { agent?: AgentId; size: number }
  * Stoi nieruchomo; dotknięta na chwilę zmienia wyraz oczu na losowy i wraca do swojego.
  */
 export const Face = memo(function Face({ agent, size }: Props) {
-  const { shape, color, expression } = useAgent(agent)
+  const { shape, color, expression } = dress(useAgent(agent))
   const engine = useMemo(() => {
     const radii = SHAPES.find(({ id }) => id === shape)?.radii ?? null
     const next = new BotEngine(BODY_RADIUS, 'idle', radii, find(expression))
@@ -54,8 +54,8 @@ export const Face = memo(function Face({ agent, size }: Props) {
   }
   const glance = () => {
     if (reduced) return
-    const others = EXPRESSIONS.filter(({ id }) => id !== expression && id !== last.current)
-    last.current = others[Math.floor(Math.random() * others.length)].id
+    const others = glances.filter((id) => id !== expression && id !== last.current)
+    last.current = others[Math.floor(Math.random() * others.length)]
     clearTimeout(timer.current)
     turn(last.current)
     timer.current = setTimeout(() => turn(expression), GLANCE)

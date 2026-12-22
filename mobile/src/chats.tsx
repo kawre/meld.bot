@@ -3,9 +3,9 @@ import { Alert, Share } from 'react-native'
 import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import { useChats } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
-import type { HeldAction } from './held-types'
+import { ask } from './ask'
+import type { Command } from './held-types'
 import { usePersisted } from './storage'
-import { isIOS } from './theme'
 
 type Value = ReturnType<typeof useChats> & {
   /** Agent, z którym zacznie się nowa rozmowa. */
@@ -16,7 +16,7 @@ type Value = ReturnType<typeof useChats> & {
   /** Pyta o zgodę i usuwa rozmowę. */
   askRemove(chat: Chat, onRemoved?: () => void): void
   /** Polecenia rozmowy, te same w menu czatu i na liście. */
-  actionsOf(chat: Chat, onRemoved?: () => void): HeldAction[]
+  actionsOf(chat: Chat, onRemoved?: () => void): Command[]
 }
 
 /** Rozmowy agenta od najnowszej; te po usuniętych agentach przejmuje szef, jak na komputerze. */
@@ -60,9 +60,8 @@ export function ChatsProvider({ initial, children }: { initial: Chat[]; children
       },
     ])
   }, [])
-  const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): HeldAction[] => [
-    // Okienko z polem tekstowym ma tylko iPhone.
-    ...(isIOS ? [{ title: 'Zmień nazwę', symbol: 'pencil', onPress: () => askName(chat, latest.current.rename) } as const] : []),
+  const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): Command[] => [
+    { title: 'Zmień nazwę', symbol: 'pencil', onPress: () => askName(chat, latest.current.rename) },
     { title: 'Udostępnij', symbol: 'square.and.arrow.up', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
     { title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
@@ -71,16 +70,15 @@ export function ChatsProvider({ initial, children }: { initial: Chat[]; children
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {
-  Alert.prompt('Zmień nazwę', undefined, [
-    { text: 'Anuluj', style: 'cancel' },
-    {
-      text: 'Zapisz',
-      onPress: (value?: string) => {
-        const name = value?.trim().slice(0, 80)
-        if (name && name !== title) rename(id, name)
-      },
+  ask({
+    title: 'Zmień nazwę',
+    action: 'Zapisz',
+    value: title,
+    onAnswer: (text) => {
+      const name = text.slice(0, 80)
+      if (name !== title) rename(id, name)
     },
-  ], 'plain-text', title)
+  })
 }
 
 /** Systemowe udostępnianie całej rozmowy jako tekstu, bez komunikatów z pracy. */

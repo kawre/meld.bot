@@ -7,8 +7,10 @@ import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { syncAgents } from '../../../src/lib/agents'
 import { getStatus } from '../../../src/lib/api'
 import type { Chat } from '../../../src/types'
+import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { restoreCode, saveCode } from '../connection'
+import { loadLayout } from '../groups'
 import { Pair } from '../Pair'
 import { loadChats } from '../storage'
 import { colors, hasGlass, isIOS } from '../theme'
@@ -41,7 +43,7 @@ export default function Layout() {
     }
   }, [])
   useEffect(() => {
-    void loadChats().then(setChats)
+    void Promise.all([loadChats(), loadLayout()]).then(([chats]) => setChats(chats))
     void restoreCode().then(check)
   }, [check])
 
@@ -76,6 +78,7 @@ export default function Layout() {
                   }}
                 />
               </Stack>
+              <AskHost />
             </ChatsProvider>
           ) : (
             <Pair problem={state === 'code' || state === 'network' ? state : null} onCode={(code) => void saveCode(code).then(check)} onRetry={check} />

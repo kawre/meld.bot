@@ -1,30 +1,37 @@
 import { Link } from 'expo-router'
 import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native'
-import type { HeldProps } from './held-types'
+import { accessOf, type HeldAction, type HeldProps } from './held-types'
 import { colors } from './theme'
 
+/** Expo Router rozpoznaje pozycje menu po typie elementu, więc to zwykła funkcja, a nie komponent. */
+function item(action: HeldAction, index: number) {
+  const { title, symbol } = action
+  // Dwie grupy mogą nazywać się tak samo.
+  const key = `${index}-${title}`
+  if (action.items) return <Link.Menu key={key} title={title} icon={symbol}>{action.items.map(item)}</Link.Menu>
+  return (
+    <Link.MenuAction key={key} icon={symbol} isOn={action.checked} destructive={action.destructive} onPress={action.onPress}>{title}</Link.MenuAction>
+  )
+}
+
 /**
- * Systemowe menu kontekstowe. Expo Router podpina je tylko pod link, więc wiadomość też nim jest,
- * ale jej zwykły widok nie reaguje na dotknięcie.
+ * Systemowe menu kontekstowe. Expo Router podpina je tylko pod link, więc wiadomość i nagłówek grupy też nim są,
+ * ale ich widok nie prowadzi donikąd.
  */
-export function Held({ actions, href, style, label, accessible, children }: HeldProps) {
+export function Held({ actions, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
   const access: ViewProps = {
-    accessible: accessible ?? Boolean(href),
+    accessible: accessible ?? Boolean(href ?? onPress),
     accessibilityLabel: label,
-    accessibilityActions: actions.map(({ title }) => ({ name: title, label: title })),
-    onAccessibilityAction: ({ nativeEvent }) => actions.find(({ title }) => title === nativeEvent.actionName)?.onPress(),
+    accessibilityState: { expanded },
+    ...accessOf(actions),
   }
   return (
     <Link href={href ?? '/chat'} asChild>
       <Link.Trigger>
-        {href ? <Row {...access} look={style}>{children}</Row> : <Still {...access} look={style}>{children}</Still>}
+        {href ? <Row {...access} look={style}>{children}</Row> : <Still {...access} look={style} onTap={onPress}>{children}</Still>}
       </Link.Trigger>
       {href ? <Link.Preview /> : null}
-      <Link.Menu>
-        {actions.map(({ title, symbol, destructive, onPress }) => (
-          <Link.MenuAction key={title} icon={symbol} destructive={destructive} onPress={onPress}>{title}</Link.MenuAction>
-        ))}
-      </Link.Menu>
+      <Link.Menu>{actions.map(item)}</Link.Menu>
     </Link>
   )
 }
@@ -35,17 +42,16 @@ function Row({ look, ...props }: PressableProps & Look) {
   return <Pressable {...props} role="button" style={({ pressed }) => [look, pressed && { backgroundColor: colors.active }]} />
 }
 
-function Still({ look, children, accessible, accessibilityLabel, accessibilityActions, onAccessibilityAction }: ViewProps & Look) {
+/** Bierze z linku tylko opis dla czytnika, a pomija jego przejście do ekranu. */
+function Still({ look, onTap, children, accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }: ViewProps & Look & { onTap?(): void }) {
+  const access = { accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }
+  if (!onTap) return <View {...access} collapsable={false} style={StyleSheet.flatten(look)}>{children}</View>
   return (
-    <View
-      collapsable={false}
-      accessible={accessible}
-      accessibilityLabel={accessibilityLabel}
-      accessibilityActions={accessibilityActions}
-      onAccessibilityAction={onAccessibilityAction}
-      style={StyleSheet.flatten(look)}
-    >
+    // Puste przytrzymanie sprawia, że puszczenie palca po otwarciu menu nie liczy się jako dotknięcie.
+    <Pressable {...access} role="button" onPress={onTap} onLongPress={() => {}} delayLongPress={350} style={({ pressed }) => [look, pressed && styles.pressed]}>
       {children}
-    </View>
+    </Pressable>
   )
 }
+
+const styles = StyleSheet.create({ pressed: { opacity: 0.5 } })
