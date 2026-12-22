@@ -8,7 +8,8 @@ import { Files } from './Files'
 
 type Props = {
   busy: boolean
-  /** Kolor rozmowy na przycisku wysyłania. */
+  input: React.RefObject<HTMLTextAreaElement | null>
+  onDrafting(value: boolean): void
   agent: AgentId
   insertRef: React.Ref<(text: string) => void>
   think: boolean
@@ -21,11 +22,10 @@ type Props = {
 
 const isTouch = matchMedia('(pointer: coarse)').matches
 
-export function Composer({ busy, agent, insertRef, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, input, onDrafting, agent, insertRef, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
-  const input = useRef<HTMLTextAreaElement>(null)
   const { name, color } = agents[agent]
   const starter = useRef('')
   useImperativeHandle(insertRef, () => (prefix) => {
@@ -36,6 +36,8 @@ export function Composer({ busy, agent, insertRef, think, onThink, onSend, onSto
   }, [])
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
+  const hasDraft = text.length > 0 || files.length > 0
+  useEffect(() => onDrafting(hasDraft), [hasDraft, onDrafting])
   const canSend = !busy && (text.trim() !== '' || files.length > 0)
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 

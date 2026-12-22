@@ -293,65 +293,181 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .from-bot :is(code, pre) { background: var(--pressed); }
 .from-bot pre code { background: none; }
 .actions { display: flex; flex: none; }
-.row.assistant { padding-left: 30px; }
-.row .from-bot { position: relative; padding-left: 22px; }
-.from-bot > .reply-face {
+.row { transform-origin: left top; }
+.row.user { transform-origin: right top; }
+.row.assistant { align-items: flex-start; }
+.row.assistant .actions { padding-top: 3px; }
+.thread { overflow-anchor: none; }
+.reply-seat { display: flex; align-items: center; gap: 5px; margin-top: -13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.from-user p { transition: background-color .24s, box-shadow .24s; }
+.from-user[data-pending='true'] p { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
+.receipt {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 3px 8px 0 auto;
+  order: 1;
+  color: var(--muted);
+}
+.receipt[data-delivery='received'] { color: color-mix(in srgb, var(--agent) 50%, #181026); }
+[data-theme='dark'] .receipt[data-delivery='received'] { color: var(--agent); }
+.receipt[data-delivery='failed'] { color: var(--error); }
+@media (prefers-reduced-motion: no-preference) {
+  .receipt[data-delivery='pending'] path { transform-origin: center; animation: clock-turn 2.4s linear infinite; }
+  .receipt[data-delivery='received'] svg { animation: tick-pop .46s var(--ease); }
+  .receipt[data-delivery='received'] path { stroke-dasharray: 30; animation: tick-draw .34s ease-out backwards; }
+  .receipt[data-delivery='received'] path + path { animation-delay: .08s; }
+}
+@keyframes clock-turn { to { rotate: 360deg; } }
+@keyframes tick-pop { 0% { scale: .58; } 60% { scale: 1.24; } }
+@keyframes tick-draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+
+/* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
+.companion {
+  position: relative;
+  width: 60px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.companion > * { position: absolute; }
+.companion::before {
+  content: '';
   position: absolute;
-  bottom: -6px;
-  left: -29px;
-  margin: 0;
-  transform-origin: 50% 65%;
+  bottom: 1px;
+  width: 34px;
+  height: 5px;
+  background: color-mix(in srgb, var(--agent) 18%, transparent);
+  border-radius: 50%;
+  filter: blur(2px);
 }
-.row:not(.is-last) .from-bot > .reply-face {
-  scale: 0;
-  translate: 1.5px 5px;
-  rotate: -16deg;
-}
-@media (prefers-reduced-motion: no-preference) {
-  /* Krótkie ugięcie, wyskok i skurczenie przy lądowaniu. */
-  .row:not(.is-last) .from-bot > .reply-face {
-    transition:
-      scale 460ms linear(0, -0.08 18%, 0.04 38%, 0.17 56%, 0.54 78%, 1),
-      translate 460ms linear(0, 0.48 16%, -1.7 34%, -2.35 47%, -2.45 53%, -2.2 62%, -1.3 77%, 1),
-      rotate 460ms cubic-bezier(0.55, -0.55, 0.35, 1);
-  }
-}
-@property --ripple-height {
-  syntax: '<length>';
+.companion-body { transform: scale(1); z-index: 1; }
+.companion-body svg { display: block; transform-origin: 50% 77%; }
+.companion[data-aim='input'] .companion-body svg { rotate: 7deg; scale: 1.035 .97; }
+.companion[data-aim='prompt'] .companion-body svg { rotate: -5deg; }
+.companion[data-working='true'] .companion-body { transform: scale(0); }
+.companion[data-working='true']::before { transform: scale(0); }
+
+/* Faza każdej kropli biegnie osobno. Amplituda wygasza ruch, rozmiar i kolor
+   od aktualnej klatki, niezależnie od chwili zakończenia odpowiedzi. */
+@property --crest {
+  syntax: '<number>';
   inherits: false;
-  initial-value: 0px;
+  initial-value: 0;
 }
-.from-bot.pending { height: 38px; background: transparent; border-color: transparent; }
-.reply-face { display: grid; place-items: center; width: 40px; height: 40px; }
-.reply-face > * { grid-area: 1 / 1; }
-.reply-face .agent-face { transform: scale(1); }
-.pending .agent-face { transform: scale(0); }
-.reply-drops { position: absolute; overflow: visible; transform: scale(0); pointer-events: none; }
-.pending .reply-drops { transform: scale(1); }
-.pending .reply-drops circle:first-child { cx: 17px; }
-.pending .reply-drops circle:last-child { cx: 47px; }
+@property --amplitude {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.reply-drops {
+  overflow: visible;
+  transform: scale(0);
+  --low: color-mix(in oklab, var(--agent) 66%, #33205e);
+  --high: color-mix(in oklab, var(--agent) 59%, #fff8df);
+}
+[data-theme='light'] .reply-drops {
+  --low: color-mix(in oklab, var(--agent) 58%, #352562);
+  --high: var(--agent);
+}
+.reply-drops circle {
+  --lift: calc(var(--crest) * var(--amplitude));
+  --tone: color-mix(in oklab, var(--low), var(--high) calc(var(--crest) * 100%));
+  fill: color-mix(in oklab, var(--agent), var(--tone) calc(var(--amplitude) * 100%));
+  r: calc(5.6px - var(--amplitude) * 1.15px + var(--lift) * 3px);
+  cy: calc(20px + var(--amplitude) * 2px - var(--lift) * 8px);
+}
+[data-working='true'] .reply-drops { transform: scale(1); }
+[data-working='true'] .reply-drops circle:first-child { cx: 16px; }
+[data-working='true'] .reply-drops circle:last-child { cx: 48px; }
 @media (prefers-reduced-motion: no-preference) {
-  /* Zatrzymaj falę w bieżącej fazie i sprowadź krople do środka. */
+  .companion::before { transition: transform .36s var(--ease); }
+  .companion-body { transition: transform 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
+  .companion-body svg { transition: rotate 350ms var(--ease), scale 350ms var(--ease); }
+  /* Skala znika na opakowaniu, a ukłon jest na samym SVG.
+     Dzięki temu ruch powrotny zaczyna się dokładnie od aktualnego rozmiaru. */
+  .companion[data-working='true'] .companion-body {
+    transition: transform 180ms ease-in 270ms;
+  }
+  .companion[data-working='true'] .companion-body svg { animation: nod-and-dive 450ms; }
+  .reply-drops { transition: transform 170ms ease-in 195ms; }
   .reply-drops circle {
-    animation: ripple 1.05s ease-in-out infinite paused;
-    transition: cx 260ms cubic-bezier(.45, 0, .22, 1), --ripple-height 180ms ease-out;
+    animation: ripple 1.26s ease-in-out infinite paused;
+    transition: cx 260ms cubic-bezier(.45, 0, .22, 1), --amplitude 200ms ease-out;
   }
-  .reply-drops circle:nth-child(2) { animation-delay: -0.88s; }
-  .reply-drops circle:last-child { animation-delay: -0.71s; }
-  .pending .reply-drops circle {
-    --ripple-height: 5px;
+  .reply-drops circle:nth-child(2) { animation-delay: -0.84s; }
+  .reply-drops circle:last-child { animation-delay: -0.42s; }
+  [data-working='true'] .reply-drops { transition: transform 160ms ease-out 265ms; }
+  [data-working='true'] .reply-drops circle {
+    --amplitude: 1;
     animation-play-state: running;
+    transition: cx 360ms cubic-bezier(.2, 1.4, .36, 1) 325ms, --amplitude 280ms ease-out 355ms;
   }
-  .from-bot:not(.pending) .reply-drops {
-    transition: transform 165ms ease-in 195ms;
-  }
-  .from-bot:not(.pending) .agent-face {
-    transition: transform 330ms cubic-bezier(.22, 1.55, .4, 1) 145ms;
-  }
+}
+@keyframes nod-and-dive {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  26% { transform: translateY(3px) rotate(7deg) scale(1.12, .78); animation-timing-function: ease-out; }
+  53% { transform: translateY(-7px) rotate(-6deg) scale(.93, 1.12); animation-timing-function: ease-in; }
+  80% { transform: translateY(1px) scale(.9, .64); }
+  100% { transform: none; }
 }
 @keyframes ripple {
-  0%, 62%, 100% { transform: translateY(0); }
-  31% { transform: translateY(calc(-1 * var(--ripple-height))); }
+  0%, 94%, 100% { --crest: 0; }
+  41% { --crest: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-working='true'] .reply-drops circle { --amplitude: 1; cy: 20px; }
+  .reply-drops circle:nth-child(2) { --crest: .85; }
+  .reply-drops circle:last-child { --crest: .4; }
+}
+/* Bloub zmienia wyraz oczu, a dwie nierówne parabole nadają podskokom ciężar. */
+@media (prefers-reduced-motion: no-preference) {
+  .companion[data-joy='true'] .companion-body svg {
+    animation: happy-hop 1060ms 105ms both;
+  }
+  .companion[data-joy='true']::before { animation: happy-shadow 1060ms 105ms both; }
+  .twinkle {
+    position: absolute;
+    top: 5px;
+    right: -1px;
+    width: 10px;
+    height: 10px;
+    background: var(--agent);
+    clip-path: polygon(50% 0, 62% 35%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 35%);
+    animation: twinkle 560ms 235ms both;
+  }
+  .twinkle + .twinkle {
+    right: auto;
+    left: 0;
+    top: 11px;
+    width: 8px;
+    height: 8px;
+    animation-delay: 585ms;
+  }
+}
+@keyframes happy-hop {
+  0%, 100% { transform: none; }
+  13% { transform: scale(1.13, .78) rotate(-5deg); animation-timing-function: ease-out; }
+  30% { transform: translateY(-6px) rotate(9deg) scale(.96, 1.04); animation-timing-function: ease-in; }
+  47% { transform: scale(1.12, .8) rotate(3deg); animation-timing-function: ease-out; }
+  63% { transform: translateY(-5px) rotate(-8deg) scale(.98, 1.02); animation-timing-function: ease-in; }
+  77% { transform: scale(1.06, .9); }
+  89% { transform: scale(.99, 1.025); }
+}
+@keyframes happy-shadow {
+  0%, 13%, 47%, 77%, 100% { scale: 1; }
+  30% { scale: .54; }
+  63% { scale: .73; }
+}
+@keyframes twinkle {
+  0% { transform: scale(0) rotate(-30deg); }
+  40% { transform: translateY(-3px) scale(1.1) rotate(0deg); }
+  100% { transform: translateY(-7px) scale(0) rotate(30deg); }
 }
 .elsewhere {
   position: absolute;
@@ -521,7 +637,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .search { font-size: 16px; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }
-  .row.assistant .actions { width: 100%; }
+  .row.assistant .actions { padding-top: 0; }
   .scrim {
     display: block;
     position: absolute;

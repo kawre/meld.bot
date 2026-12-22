@@ -72,16 +72,29 @@ export async function saveSettings(provider: string, values: Record<string, stri
 }
 
 /** Oddaje kolejne fragmenty odpowiedzi modelu. */
-export async function* streamReply(chat: string, agent: Chat['agent'], messages: Message[], think: boolean, signal: AbortSignal): AsyncGenerator<string> {
+export async function* streamReply(
+  chat: string,
+  agent: Chat['agent'],
+  messages: Message[],
+  think: boolean,
+  signal: AbortSignal,
+  onAccepted: () => void,
+): AsyncGenerator<string> {
   const history = messages
     .filter(({ text, files }) => text || files?.length)
     .map(({ role, text, files }) => ({ role, text, files }))
   const response = await call('/api/chat', { chat, agent, messages: history, think }, signal)
-  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   const broken = () => new ApiError('Połączenie zostało przerwane. Ponów odpowiedź.')
-
+  if (signal.aborted) {
+    await response.body?.cancel().catch(() => {})
+    return
+  }
+  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw broken()
+  // API otwiera strumień dopiero po przyjęciu żądania przez adapter dostawcy.
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
   try {
+    onAccepted()
     for (;;) {
       const { done, value } = await reader.read().catch(() => {
         throw broken()

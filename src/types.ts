@@ -12,9 +12,14 @@ export type Message = {
   /** Czas wysłania; brak w rozmowach z pierwszych wersji. */
   at?: number
   files?: Attachment[]
+  /** Stan doręczenia wiadomości użytkownika. Starsze rozmowy nie mają potwierdzeń. */
+  delivery?: 'received' | 'failed' | 'cancelled'
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
   error?: string
 }
+
+/** Trwa tylko w czasie żądania. Częściowa odpowiedź nie trafia do historii modelu. */
+export type Turn = { accepted: boolean; reply: Message }
 
 export type Chat = {
   agent?: import('./components/Agents').AgentId

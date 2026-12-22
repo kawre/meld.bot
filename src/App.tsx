@@ -22,7 +22,7 @@ type Toast = { text: string; action?: string; run?(): void }
 export function App({ initial }: { initial: Chat[] }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [settings, setSettings] = useState(false)
-  const { chats, active, busy, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
+  const { chats, active, turn, replying, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
   const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
@@ -35,12 +35,13 @@ export function App({ initial }: { initial: Chat[] }) {
   const [selected, choose] = useState<AgentId>('meldbot')
   const agent = active ? active.agent ?? 'meldbot' : selected
   const draft = useRef<(text: string) => void>(null)
-  const isBusy = active !== null && busy.includes(active.id)
+  const [drafting, setDrafting] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
 
   // Inna rozmowa, która czeka na przeczytanie albo właśnie odpowiada.
   const elsewhere =
     chats.find((chat) => chat.unread && chat.id !== active?.id) ??
-    chats.find((chat) => busy.includes(chat.id) && chat.id !== active?.id)
+    chats.find((chat) => replying.includes(chat.id) && chat.id !== active?.id)
 
   useTheme(theme)
   useVisibleHeight()
@@ -108,7 +109,7 @@ export function App({ initial }: { initial: Chat[] }) {
           sidebar={sidebar}
           tabs={tabs}
           activeId={active?.id}
-          busy={busy}
+          busy={replying}
           onSidebar={setSidebar}
           onSearch={() => {
             setSearching(!(sidebar && searching))
@@ -129,7 +130,7 @@ export function App({ initial }: { initial: Chat[] }) {
           narrow={narrow}
           chats={chats}
           activeId={active?.id}
-          busy={busy}
+          busy={replying}
           onToggle={setSidebar}
           onOpen={go}
           onRemove={(chat) => {
@@ -174,7 +175,7 @@ export function App({ initial }: { initial: Chat[] }) {
           </header>
 
           {active ? (
-            <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
+            <Thread key={active.id} chat={active} turn={turn} drafting={drafting} input={input} onRetry={() => retry(think)} />
           ) : (
             <Welcome selected={selected} choose={choose} insert={(text) => draft.current?.(text)} />
           )}
@@ -187,7 +188,9 @@ export function App({ initial }: { initial: Chat[] }) {
               </button>
             )}
             <Composer
-              busy={isBusy}
+              busy={Boolean(turn)}
+              input={input}
+              onDrafting={setDrafting}
               insertRef={draft}
               agent={agent}
               think={think}

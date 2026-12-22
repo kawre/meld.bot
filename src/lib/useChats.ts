@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, Chat, Message } from '../types'
+import type { Attachment, Chat, Message, Turn } from '../types'
 import { ApiError, streamReply } from './api'
 import { saveChats } from './db'
 
@@ -9,7 +9,8 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 export function useChats(initial: Chat[], onRefused: () => void) {
   const [chats, setChats] = useState(initial)
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string[]>([])
+  const [turns, setTurns] = useState<Record<string, Turn>>({})
+  const replying = Object.keys(turns).filter((id) => turns[id].accepted)
   const running = useRef(new Map<string, AbortController>())
   const opened = useRef(activeId)
   usePersisted(chats)
@@ -25,26 +26,51 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   async function answer(chatId: string, agent: Chat['agent'], history: Message[], think: boolean) {
     const controller = new AbortController()
     const reply: Message = { id: newId(), role: 'assistant', text: '', at: Date.now() }
-    running.current.set(chatId, controller)
-    setBusy((ids) => [...ids, chatId])
-
+    const prompt = history.at(-1)!
+    const earlier = history.slice(0, -1)
+    let accepted = false
     let text = ''
-    const show = (error?: string) => {
-      const message = { ...reply, text, ...(error && { error }) }
-      patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...history, message] }))
+    let lastPaint = -Infinity
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    function publish() {
+      timer = undefined
+      if (running.current.get(chatId) !== controller) return
+      lastPaint = performance.now()
+      const turn = { accepted, reply: { ...reply, text } }
+      setTurns((all) => ({ ...all, [chatId]: turn }))
     }
+
+    function complete(error?: string) {
+      const sent: Message = { ...prompt, delivery: accepted ? 'received' : 'failed' }
+      const message = { ...reply, text, ...(error && { error }) }
+      patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...earlier, sent, message] }))
+    }
+
+    running.current.set(chatId, controller)
+    publish()
     try {
-      for await (const chunk of streamReply(chatId, agent, history, think, controller.signal)) {
+      const stream = streamReply(chatId, agent, history, think, controller.signal, () => {
+        accepted = true
+        publish()
+      })
+      for await (const chunk of stream) {
         if (controller.signal.aborted) return
-        // Odpowiedź pokazujemy dopiero w całości.
         text += chunk
+        // Łącz drobne fragmenty przed kosztownym renderowaniem Markdowna.
+        if (!timer) {
+          const wait = lastPaint + 64 - performance.now()
+          if (wait <= 0) publish()
+          else timer = setTimeout(publish, wait)
+        }
       }
-      if (!controller.signal.aborted) show(text ? undefined : 'Model nie zwrócił odpowiedzi. Ponów.')
+      if (!controller.signal.aborted) complete(text ? undefined : 'Model nie zwrócił odpowiedzi. Ponów.')
     } catch (error) {
       if (controller.signal.aborted) return
-      show(error instanceof ApiError ? error.message : 'Coś poszło nie tak. Ponów odpowiedź.')
+      complete(error instanceof ApiError ? error.message : 'Coś poszło nie tak. Ponów odpowiedź.')
       if (error instanceof ApiError && (error.code === 'setup' || error.code === 'password')) onRefused()
     } finally {
+      clearTimeout(timer)
       // Po zatrzymaniu mogła już ruszyć nowa odpowiedź, jej stanu nie ruszamy.
       if (running.current.get(chatId) === controller) {
         finish(chatId)
@@ -60,11 +86,20 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   function finish(chatId: string) {
     running.current.delete(chatId)
-    setBusy((ids) => ids.filter((id) => id !== chatId))
+    setTurns(({ [chatId]: _, ...rest }) => rest)
   }
 
   function stop(chatId: string) {
+    const turn = turns[chatId]
+    if (!turn) return
     running.current.get(chatId)?.abort()
+    patch(chatId, (chat) => {
+      const messages = chat.messages.slice()
+      const prompt = messages.at(-1)!
+      messages[messages.length - 1] = { ...prompt, delivery: turn.accepted ? 'received' : 'cancelled' }
+      if (turn.reply.text) messages.push({ ...turn.reply, error: 'Odpowiedź zatrzymana.' })
+      return { ...chat, messages }
+    })
     finish(chatId)
   }
 
@@ -98,7 +133,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, busy, open, send, stop, retry, remove, restore }
+  return { chats, active, turn: active ? turns[active.id] : undefined, replying, open, send, stop, retry, remove, restore }
 }
 
 /** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */

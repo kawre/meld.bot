@@ -1,13 +1,12 @@
-import { Check, Copy, RotateCw } from 'lucide-react'
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Check, CheckCheck, CircleAlert, Clock3, Copy, RotateCw, Square } from 'lucide-react'
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Chat, Message } from '../types'
+import type { Chat, Message, Turn } from '../types'
 import { Files } from './Files'
-import { agents, Avatar, type AgentId } from './Agents'
+import { agents, useReducedMotion } from './Agents'
+import { Companion } from './Companion'
 
-/** Awatar przy odpowiedzi, wystaje z lewego dolnego rogu dymka. */
-const FACE = 40
 const HOUR = 3600e3
 
 function stamp(time: number) {
@@ -19,25 +18,114 @@ function stamp(time: number) {
   return `${date.toLocaleDateString('pl', { day: 'numeric', month: 'long' })}, ${hour}`
 }
 
-export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onRetry(): void }) {
-  const scroller = useRef<HTMLDivElement>(null)
-  const pinned = useRef(true)
-  const last = chat.messages.at(-1)
-  const waiting = busy && last?.role === 'user'
-  // Kropki i gotowa odpowiedź zajmują ten sam wiersz, bez ponownego montowania awatara.
-  const rows = waiting ? [...chat.messages, undefined] : chat.messages
+type Delivery = Message['delivery'] | 'pending'
+const receipts = {
+  pending: { icon: Clock3, text: 'Wysyłanie' },
+  received: { icon: CheckCheck, text: 'Odebrano' },
+  failed: { icon: CircleAlert, text: 'Nie potwierdzono odbioru' },
+  cancelled: { icon: Square, text: 'Wysyłanie zatrzymane' },
+}
 
-  // Trzymamy się dołu, dopóki użytkownik sam nie przewinie w górę.
-  useLayoutEffect(() => {
-    if (last?.role === 'user') pinned.current = true
-    if (pinned.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
-  }, [last])
-
-  const retry = (
-    <button className="icon" aria-label="Ponów odpowiedź" title="Ponów odpowiedź" onClick={onRetry}>
-      <RotateCw size={15} />
-    </button>
+function Receipt({ status }: { status: NonNullable<Delivery> }) {
+  const { icon: Icon, text } = receipts[status]
+  return (
+    <span className="receipt" data-delivery={status} role="img" aria-label={text} title={text}>
+      <Icon size={15} strokeWidth={2.25} />
+    </span>
   )
+}
+
+// Bardzo szybka odpowiedź może przyjść w tej samej klatce co potwierdzenie.
+// Krótka sekwencja dotyczy tylko prezentacji. Nigdy nie wstrzymuje żądania ani zapisu.
+function useHandoff(receivedId: string | undefined, still: boolean) {
+  const seen = useRef(receivedId)
+  const [beat, setBeat] = useState<'nod' | 'dots' | null>(null)
+  useLayoutEffect(() => {
+    const fresh = receivedId && receivedId !== seen.current
+    seen.current = receivedId
+    if (!fresh || still) {
+      setBeat(null)
+      return
+    }
+    setBeat('nod')
+    const dots = setTimeout(() => setBeat('dots'), 410)
+    const settle = setTimeout(() => setBeat(null), 910)
+    return () => {
+      clearTimeout(dots)
+      clearTimeout(settle)
+    }
+  }, [receivedId, still])
+  return beat
+}
+
+type ThreadProps = {
+  chat: Chat
+  turn?: Turn
+  drafting: boolean
+  input: RefObject<HTMLTextAreaElement | null>
+  onRetry(): void
+}
+
+export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const column = useRef<HTMLDivElement>(null)
+  const target = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true)
+  const still = useReducedMotion()
+  const agent = chat.agent ?? 'meldbot'
+  const last = chat.messages.at(-1)
+  const prompt = last?.role === 'user' ? last : chat.messages.at(-2)
+  const delivery = turn ? (turn.accepted ? 'received' : 'pending') : prompt?.delivery
+  const acknowledged = delivery === 'received' && (turn || (last?.role === 'assistant' && !last.error))
+  const beat = useHandoff(acknowledged ? prompt?.id : undefined, still)
+  const working = Boolean(turn?.accepted || beat)
+  const live = turn?.reply.text ? turn.reply : undefined
+  const rows = beat === 'nod' && last?.role === 'assistant'
+    ? chat.messages.slice(0, -1)
+    : live && beat !== 'nod' ? [...chat.messages, live] : chat.messages
+  const tail = rows.at(-1)
+  const aim = turn && !turn.accepted ? 'prompt' : drafting ? 'input' : tail?.role === 'user' ? 'prompt' : 'answer'
+
+  // Gdy rośnie dymek, zachowaj dół w polu widzenia, chyba że czytelnik przewinął historię.
+  useLayoutEffect(() => {
+    const panel = scroller.current!
+    const follow = () => {
+      if (pinned.current) panel.scrollTop = panel.scrollHeight
+    }
+    const observer = new ResizeObserver(follow)
+    observer.observe(column.current!)
+    observer.observe(panel)
+    follow()
+    return () => observer.disconnect()
+  }, [])
+
+  const previous = useRef<{ id: string; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const bubble = target.current
+    const row = bubble?.parentElement
+    const panel = scroller.current!
+    if (!bubble || !row || !tail) return
+    const before = previous.current
+    const added = before?.id !== tail.id
+    const height = bubble.offsetHeight
+    previous.current = { id: tail.id, height }
+    if (added && tail.role === 'user') pinned.current = true
+    if (!still && (turn || beat || !added)) {
+      if (added) {
+        row.animate([
+          { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)' },
+          { marginTop: '0px', height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
+        ], { duration: 255, easing: 'cubic-bezier(.36,.05,.22,1)' })
+      } else if (tail.role === 'assistant' && before.height !== height) {
+        const [growing] = row.getAnimations()
+        const from = growing ? row.offsetHeight : before.height
+        growing?.cancel()
+        row.animate({ height: [from + 'px', height + 'px'], clipPath: ['inset(0)', 'inset(0)'] },
+          { duration: 180, easing: 'ease-out' })
+      }
+    }
+    if (pinned.current) panel.scrollTop = panel.scrollHeight
+  }, [tail, turn, beat, still])
 
   return (
     <div
@@ -47,55 +135,63 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
       }}
     >
-      <div className="column messages">
+      <div className="column messages" ref={column} style={{ '--agent': agents[agent].color } as CSSProperties}>
         {rows.map((message, index) => {
-          // Godzina pojawia się na początku i po dłuższej przerwie.
-          const before = chat.messages[index - 1]?.at ?? 0
-          const isLast = index === rows.length - 1
-          const role = message?.role ?? 'assistant'
-          const key = role === 'assistant' ? 'reply-' + chat.messages[index - 1]?.id : message?.id
+          const before = rows[index - 1]?.at ?? 0
+          const isLast = message === tail
           return (
-            <Fragment key={key}>
-              {message?.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
-              <div className={`row ${role}${isLast ? ' is-last' : ''}`}>
-                <Bubble message={message} agent={chat.agent} />
-                {message && !(isLast && busy) && (message.role === 'assistant' || isLast) && (
-                  <div className="actions">
-                    {message.role === 'assistant' && message.text && <CopyButton text={message.text} />}
-                    {isLast && retry}
-                  </div>
+            <Fragment key={message.id}>
+              {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
+              <div className={`row ${message.role}${isLast ? ' is-last' : ''}`}>
+                <Bubble message={message} target={isLast ? target : undefined}
+                  pending={isLast && delivery === 'pending'} />
+                {!isLast && message.role === 'assistant' && message.text && (
+                  <div className="actions"><CopyButton text={message.text} /></div>
                 )}
               </div>
             </Fragment>
           )
         })}
+        <div className="reply-seat">
+          <Companion
+            agent={agent}
+            aim={aim}
+            input={input}
+            target={target}
+            working={working}
+            success={last?.role === 'assistant' && !last.error}
+          />
+          <span className="sr-only" role="status">
+            {turn ? turn.accepted ? `${agents[agent].name} odpowiada` : 'Wysyłanie' : ''}
+          </span>
+          {tail?.role === 'user' && delivery && <Receipt status={delivery} />}
+          {!turn && tail && tail === last && (
+            <div className="actions">
+              {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
+              <button className="icon" aria-label="Ponów odpowiedź" title="Ponów odpowiedź" onClick={onRetry}>
+                <RotateCw size={15} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
-const Bubble = memo(function Bubble({ message, agent }: { message: Message | undefined; agent?: AgentId }) {
-  if (message?.role === 'user') {
+type BubbleProps = { message: Message; pending: boolean; target?: RefObject<HTMLDivElement | null> }
+
+const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
+  if (message.role === 'user') {
     return (
-      <div className="from-user">
+      <div className="from-user" ref={target} data-pending={pending}>
         {message.files && <Files files={message.files} />}
         {message.text && <p>{message.text}</p>}
       </div>
     )
   }
   return (
-    <div className={message ? 'from-bot' : 'from-bot pending'}>
-      <div className="reply-face" role={message ? undefined : 'status'}
-        aria-label={message ? undefined : `${agents[agent ?? 'meldbot'].name} odpowiada`}>
-        <svg className="reply-drops" width="64" height="40" viewBox="0 0 64 40" aria-hidden="true">
-          <g fill={agents[agent ?? 'meldbot'].color} filter="url(#meld)">
-            <circle cx="32" cy="20" r="5.6" />
-            <circle cx="32" cy="20" r="5.6" />
-            <circle cx="32" cy="20" r="5.6" />
-          </g>
-        </svg>
-        <Avatar size={FACE} agent={agent} />
-      </div>
+    <div className="from-bot" ref={target}>
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -113,9 +209,9 @@ const Bubble = memo(function Bubble({ message, agent }: { message: Message | und
           ),
         }}
       >
-        {message?.text ?? ''}
+        {message.text}
       </Markdown>
-      {message?.error && (
+      {message.error && (
         <p className="error" role="alert">
           {message.error}
         </p>
