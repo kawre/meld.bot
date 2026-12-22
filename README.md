@@ -106,8 +106,8 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 
 Formularz w ustawieniach, walidacja i szyfrowanie powstają z opisu pól (`fields`). Przed podłączeniem subskrypcji sprawdź, czy jej regulamin pozwala na użycie w innych aplikacjach.
 
-Rozmowy są zapisywane tylko na urządzeniu i nie synchronizują się między nimi. Załączniki: obrazy i pliki tekstowe do 400 kB.
+Kliknięcie agenta otwiera ostatnią rozmowę z nim; starsze znajdziesz i usuniesz przez lupę. Rozmowy są zapisywane tylko na urządzeniu i nie synchronizują się między nimi. Załączniki: obrazy i pliki tekstowe do 400 kB.
 
 Dyktowanie działa tylko w przeglądarce i PWA; mowę rozpoznaje dostawca przeglądarki (np. Google lub Apple).
 
-Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B historia, Shift+Enter nowa linia.
+Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B panel agentów, Shift+Enter nowa linia.

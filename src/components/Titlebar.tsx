@@ -32,8 +32,8 @@ export function Titlebar({ narrow, sidebar, tabs, activeId, busy, onSidebar, onS
           <div className="titlebar-left">
             <button
               className="tool"
-              aria-label="Historia rozmów"
-              title="Historia rozmów (Ctrl+B)"
+              aria-label="Panel agentów"
+              title="Panel agentów (Ctrl+B)"
               aria-expanded={sidebar}
               aria-controls="history"
               onClick={() => onSidebar(!sidebar)}
@@ -46,7 +46,7 @@ export function Titlebar({ narrow, sidebar, tabs, activeId, busy, onSidebar, onS
             <button className="tool" aria-label="Dalej" title="Dalej" disabled={!forward} onClick={forward}>
               <ArrowRight size={15} />
             </button>
-            <button className="tool" aria-label="Szukaj" title="Szukaj" onClick={onSearch}>
+            <button className="tool" aria-label="Szukaj" title="Szukaj rozmów" onClick={onSearch}>
               <Search size={15} />
             </button>
           </div>

@@ -46,7 +46,6 @@ export function App({ initial }: { initial: Chat[] }) {
   const owner = (chat: Chat) => (chat.agent && agents[chat.agent] ? chat.agent : LEAD)
   const agent = active ? owner(active) : selected
   const draft = useRef<(text: string) => void>(null)
-  const [drafting, setDrafting] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
 
   // Inna rozmowa, która czeka na przeczytanie albo właśnie odpowiada.
@@ -209,7 +208,7 @@ export function App({ initial }: { initial: Chat[] }) {
               <>
                 <button
                   className="icon outlined"
-                  aria-label="Historia rozmów"
+                  aria-label="Panel agentów"
                   aria-expanded={sidebar}
                   aria-controls="history"
                   onClick={() => setSidebar(true)}
@@ -232,7 +231,7 @@ export function App({ initial }: { initial: Chat[] }) {
           </header>
 
           {active ? (
-            <Thread key={active.id} chat={active} turn={turn} drafting={drafting} input={input} onRetry={() => retry(think)} />
+            <Thread key={active.id} chat={active} turn={turn} onRetry={() => retry(think)} />
           ) : (
             <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
           )}
@@ -247,7 +246,6 @@ export function App({ initial }: { initial: Chat[] }) {
             <Composer
               busy={Boolean(turn)}
               input={input}
-              onDrafting={setDrafting}
               insertRef={draft}
               agent={agent}
               think={think}

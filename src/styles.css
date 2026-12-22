@@ -194,6 +194,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .hero h1 { font-size: 28px; font-weight: 550; letter-spacing: -0.045em; }
 .hero p { margin-bottom: 24px; color: var(--muted); }
 .agent-face { display: grid; flex: none; place-items: center; pointer-events: none; }
+.agent-face[data-plush='true'] { pointer-events: auto; }
 /* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
 .agent-face svg { display: block; width: 100%; height: 100%; transform: scale(1.4); }
 .starters { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
@@ -429,7 +430,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   height: 48px;
   display: grid;
   place-items: center;
-  pointer-events: none;
 }
 .companion > * { position: absolute; }
 .companion::before {
@@ -444,8 +444,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 }
 .companion-body { transform: scale(1); z-index: 1; }
 .companion-body svg { display: block; transform-origin: 50% 77%; }
-.companion[data-aim='input'] .companion-body svg { rotate: 7deg; scale: 1.035 .97; }
-.companion[data-aim='prompt'] .companion-body svg { rotate: -5deg; }
 .companion[data-working='true'] .companion-body { transform: scale(0); }
 .companion[data-working='true']::before { transform: scale(0); }
 
@@ -486,7 +484,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   .companion::before { transition: transform .36s var(--ease); }
   .companion-body { transition: transform 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
-  .companion-body svg { transition: rotate 350ms var(--ease), scale 350ms var(--ease); }
   /* Skala znika na opakowaniu, a ukłon jest na samym SVG.
      Dzięki temu ruch powrotny zaczyna się dokładnie od aktualnego rozmiaru. */
   .companion[data-working='true'] .companion-body {
@@ -528,7 +525,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .companion[data-joy='true'] .companion-body svg {
     animation: happy-hop 1060ms 105ms both;
   }
-  .live-avatar[data-joy='true'] .agent-face { animation: happy-hop 1060ms 105ms both; }
+  .agent-face[data-joy='true']:not([data-plush='true']),
+  .agent-face[data-plush='true'][data-joy='true'] svg { animation: happy-hop 1060ms 105ms both; }
   .companion[data-joy='true']::before { animation: happy-shadow 1060ms 105ms both; }
   .twinkle {
     position: absolute;
@@ -664,6 +662,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .chat-link[aria-current] { background: var(--active); }
 .remove { position: absolute; top: 50%; right: 8px; margin-top: -16px; background: var(--pressed); }
 .empty { padding: 12px; color: var(--muted); font-size: 14px; }
+.sidebar-foot { display: flex; align-items: center; justify-content: space-between; }
 .account { display: flex; align-items: center; gap: 10px; border-radius: 18px; font-size: 14px; text-align: left; }
 .tip {
   position: fixed;

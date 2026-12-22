@@ -48,7 +48,7 @@ function preview(chat: Chat) {
     .trim()
 }
 
-/** Szef z gwiazdką, pod nim jego agenci. Po rozwinięciu także lista rozmów. */
+/** Szef z gwiazdką, pod nim jego agenci. Starsze rozmowy pokazuje dopiero wyszukiwarka. */
 export function Sidebar(props: Props) {
   const { open, narrow, searching, chats, activeId, agent, busy, helping } = props
   const { onSearching, onToggle, onOpen, onAgent, onNew, onCreate, onRemove, onSettings } = props
@@ -57,15 +57,17 @@ export function Sidebar(props: Props) {
   const [tip, setTip] = useState<{ agent?: AgentId; title: string; text: string; top: number; left: number } | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const wide = open || narrow
-  const needle = wide && searching ? query.trim().toLocaleLowerCase('pl') : ''
+  const needle = query.trim().toLocaleLowerCase('pl')
   const found = chats
     .filter((chat) => chat.title.toLocaleLowerCase('pl').includes(needle))
     .sort((a, b) => b.updatedAt - a.updatedAt)
 
   useEffect(() => {
-    if (open && searching) search.current?.focus()
-    else setQuery('')
-  }, [open, searching])
+    if (open && searching) return search.current?.focus()
+    setQuery('')
+    // Zamknięty panel wraca do agentów.
+    if (searching) onSearching(false)
+  }, [open, searching, onSearching])
 
   const hover = (content: { agent?: AgentId; title: string; text: string }) => ({
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
@@ -75,8 +77,9 @@ export function Sidebar(props: Props) {
     },
     onPointerLeave: () => setTip(null),
   })
-  const pick = (id: string | null) => {
+  const pick = (id: string) => {
     setTip(null)
+    onSearching(false)
     onOpen(id)
   }
   /** Awatar agenta zbiera stan wszystkich jego rozmów. */
@@ -106,8 +109,8 @@ export function Sidebar(props: Props) {
   const toggle = (
     <button
       className="icon outlined"
-      aria-label="Historia rozmów"
-      title="Historia rozmów (Ctrl+B)"
+      aria-label="Panel agentów"
+      title="Panel agentów (Ctrl+B)"
       aria-expanded={open}
       onClick={() => onToggle(!open)}
     >
@@ -157,7 +160,7 @@ export function Sidebar(props: Props) {
             </button>
           )}
           <nav onScroll={() => setTip(null)}>
-            {!needle && (
+            {!searching && (
               <>
                 <div className="section">
                   <h2>Zespół</h2>
@@ -182,52 +185,53 @@ export function Sidebar(props: Props) {
                 </ul>
               </>
             )}
-            <div className="section">
-              <h2>Rozmowy</h2>
-              {newButton}
-            </div>
-            <ul>
-              {found.map((chat) => (
-                <li key={chat.id} {...hover({ agent: chat.agent, title: chat.title, text: line(chat) })}>
-                  <button
-                    className="chat-link"
-                    aria-label={label(chat)}
-                    aria-current={chat.id === activeId ? 'page' : undefined}
-                    onClick={() => pick(chat.id)}
-                  >
-                    <LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
-                    <span>
-                      <span className="line">
-                        <strong>{chat.title}</strong>
-                        <time>{shortTime(chat.updatedAt)}</time>
+            {searching && (
+              <ul>
+                {found.map((chat) => (
+                  <li key={chat.id} {...hover({ agent: chat.agent, title: chat.title, text: line(chat) })}>
+                    <button
+                      className="chat-link"
+                      aria-label={label(chat)}
+                      aria-current={chat.id === activeId ? 'page' : undefined}
+                      onClick={() => pick(chat.id)}
+                    >
+                      <LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
+                      <span>
+                        <span className="line">
+                          <strong>{chat.title}</strong>
+                          <time>{shortTime(chat.updatedAt)}</time>
+                        </span>
+                        <span className="line">
+                          <small>{line(chat)}</small>
+                          {chat.unread && <i className="dot" />}
+                        </span>
                       </span>
-                      <span className="line">
-                        <small>{line(chat)}</small>
-                        {chat.unread && <i className="dot" />}
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    className="icon remove"
-                    aria-label={`Usuń: ${chat.title}`}
-                    onClick={() => {
-                      setTip(null)
-                      onRemove(chat)
-                    }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {needle && found.length === 0 && <p className="empty">Brak pasujących rozmów.</p>}
+                    </button>
+                    <button
+                      className="icon remove"
+                      aria-label={`Usuń: ${chat.title}`}
+                      onClick={() => {
+                        setTip(null)
+                        onRemove(chat)
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {searching && found.length === 0 && <p className="empty">Brak pasujących rozmów.</p>}
           </nav>
-          <button className="account" onClick={onSettings}>
-            <span className="icon outlined">
-              <Settings2 size={16} />
-            </span>
-            Ustawienia
-          </button>
+          <div className="sidebar-foot">
+            <button className="account" onClick={onSettings}>
+              <span className="icon outlined">
+                <Settings2 size={16} />
+              </span>
+              Ustawienia
+            </button>
+            {newButton}
+          </div>
         </>
       ) : (
         <>

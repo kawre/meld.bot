@@ -62,12 +62,10 @@ function useHandoff(receivedId: string | undefined, still: boolean) {
 type ThreadProps = {
   chat: Chat
   turn?: Turn
-  drafting: boolean
-  input: RefObject<HTMLTextAreaElement | null>
   onRetry(): void
 }
 
-export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
+export function Thread({ chat, turn, onRetry }: ThreadProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
@@ -89,7 +87,6 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
   const rows = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
   const tail = rows.at(-1)
   const delivery = tail?.role === 'user' ? deliveryOf(tail) : undefined
-  const aim = turn && !turn.accepted ? 'prompt' : drafting ? 'input' : tail?.role === 'user' ? 'prompt' : 'answer'
 
   // Gdy rośnie dymek, zachowaj dół w polu widzenia, chyba że czytelnik przewinął historię.
   useLayoutEffect(() => {
@@ -162,14 +159,7 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
           )
         })}
         <div className="reply-seat">
-          <Companion
-            agent={agent}
-            aim={aim}
-            input={input}
-            target={target}
-            working={working}
-            success={last?.role === 'assistant' && !last.error}
-          />
+          <Companion agent={agent} working={working} />
           <span className="sr-only" role="status">
             {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
           </span>
