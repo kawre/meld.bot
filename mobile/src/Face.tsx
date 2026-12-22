@@ -1,5 +1,5 @@
 import { BODY_RADIUS, BotEngine, EXPRESSIONS, HALF_VIEWBOX, SHAPES } from '@meowsora/bloub'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { G, Path } from 'react-native-svg'
@@ -8,6 +8,8 @@ import { type AgentId, useAgent } from '../../src/lib/agents'
 const PAPER = '#191621'
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
+/** Jak długo dotknięta postać ma inny wyraz oczu, w milisekundach. */
+const GLANCE = 1100
 /** Bez samodzielnego mrugania i rozglądania się. */
 const STILL = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 0, blink: 0 }
 
@@ -15,7 +17,7 @@ type Props = { agent?: AgentId; size: number }
 
 /**
  * Postać agenta: ten sam silnik co na komputerze, narysowany przez react-native-svg.
- * Stoi nieruchomo; tylko dotykana zmienia wyraz oczu, a puszczona wraca do swojego.
+ * Stoi nieruchomo; dotknięta na chwilę zmienia wyraz oczu na losowy i wraca do swojego.
  */
 export const Face = memo(function Face({ agent, size }: Props) {
   const { shape, color, expression } = useAgent(agent)
@@ -30,14 +32,18 @@ export const Face = memo(function Face({ agent, size }: Props) {
   const clock = useRef(time)
   const frame = useRef(0)
   const reduced = useReducedMotion()
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const last = useRef('')
+  useEffect(() => () => {
+    cancelAnimationFrame(frame.current)
+    clearTimeout(timer.current)
+  }, [engine])
 
-  const turn = useCallback((expression: string) => {
-    if (reduced) return
+  const turn = (next: string) => {
     cancelAnimationFrame(frame.current)
     const from = clock.current
     const start = performance.now()
-    engine.setExpression(find(expression), from)
+    engine.setExpression(find(next), from)
     const tick = () => {
       const passed = Math.min((performance.now() - start) / 1000, BotEngine.SHAPE_MORPH)
       clock.current = from + passed
@@ -45,13 +51,20 @@ export const Face = memo(function Face({ agent, size }: Props) {
       if (passed < BotEngine.SHAPE_MORPH) frame.current = requestAnimationFrame(tick)
     }
     frame.current = requestAnimationFrame(tick)
-  }, [engine, reduced])
-  const rest = () => turn(expression)
+  }
+  const glance = () => {
+    if (reduced) return
+    const others = EXPRESSIONS.filter(({ id }) => id !== expression && id !== last.current)
+    last.current = others[Math.floor(Math.random() * others.length)].id
+    clearTimeout(timer.current)
+    turn(last.current)
+    timer.current = setTimeout(() => turn(expression), GLANCE)
+  }
 
   const { bodyPath, eyes } = engine.sample(time)
   return (
     // Samo patrzy na dotyk, więc przycisk pod spodem i przewijanie działają jak zwykle.
-    <View onTouchStart={() => turn('excited')} onTouchEnd={rest} onTouchCancel={rest}>
+    <View onTouchStart={glance}>
       <Svg width={size} height={size} viewBox={`${-HALF_VIEWBOX} ${-HALF_VIEWBOX} ${BOX} ${BOX}`}>
         <Path d={bodyPath} fill={color} />
         {eyes.map(({ side, matrix, alpha, d }) => (

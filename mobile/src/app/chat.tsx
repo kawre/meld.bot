@@ -1,31 +1,34 @@
-import editIcon from '@expo/material-symbols/edit_square.xml'
+import moreIcon from '@expo/material-symbols/more_vert.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native'
+import { HeaderHeightContext } from 'expo-router/react-navigation'
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardGestureArea, KeyboardStickyView } from 'react-native-keyboard-controller'
-import { useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { useSharedValue, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
-import { Composer } from '../Composer'
+import { Composer, type Draft } from '../Composer'
 import { Face } from '../Face'
+import { Glass } from '../Glass'
 import { haptics } from '../haptics'
 import { Icon } from '../Icon'
 import { Label } from '../Label'
-import { Thread } from '../Thread'
-import { colors, isIOS } from '../theme'
+import { Thread, type ThreadHandle } from '../Thread'
+import { colors, hasGlass, isIOS } from '../theme'
 import { Welcome } from '../Welcome'
 
 /** Wiąże gest chowania klawiatury z polem wiadomości. */
 const INPUT = 'composer'
 /** Odstęp pola od otwartej klawiatury. */
 const GAP = 8
-/** Niewysłane teksty czekają, aż użytkownik wróci do rozmowy. */
-const drafts = new Map<string, string>()
+const EMPTY: Draft = { text: '', files: [] }
+/** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
+const drafts = new Map<string, Draft>()
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>()
-  const { chats, active, picked, turn, open, start, send, stop, retry } = useConversations()
+  const { chats, active, picked, turn, open, start, send, stop, retry, actionsOf } = useConversations()
   const isPreview = useIsPreview()
   // Lista podaje rozmowę w adresie; po otwarciu ekran pokazuje już tę, która jest aktywna.
   const chat = id ? chats.find((one) => one.id === id) ?? null : active
@@ -40,17 +43,20 @@ export default function ChatScreen() {
   }, [id, isPreview]))
 
   const slot = chat?.id ?? agent
-  const [text, setText] = useState(() => drafts.get(slot) ?? '')
+  const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
   const [shown, setShown] = useState(slot)
+  const [away, setAway] = useState(false)
   if (shown !== slot) {
     setShown(slot)
-    setText(drafts.get(slot) ?? '')
+    setDraft(drafts.get(slot) ?? EMPTY)
+    setAway(false)
   }
-  const write = (value: string) => {
-    setText(value)
-    if (value) drafts.set(slot, value)
-    else drafts.delete(slot)
-  }
+  useEffect(() => {
+    if (draft.text || draft.files.length > 0) drafts.set(shown, draft)
+    else drafts.delete(shown)
+  }, [draft, shown])
+  const write = (text: string) => setDraft((now) => ({ ...now, text }))
+  const thread = useRef<ThreadHandle>(null)
 
   const stopped = useRef(false)
   const answering = useRef<string | null>(null)
@@ -72,7 +78,7 @@ export default function ChatScreen() {
 
   const { bottom } = useSafeAreaInsets()
   const rest = Math.max(bottom - 6, 10)
-  const [height, setHeight] = useState(54 + rest)
+  const [height, setHeight] = useState(58 + rest)
   const covered = useSharedValue(height)
   const measure = ({ nativeEvent }: LayoutChangeEvent) => {
     const next = Math.round(nativeEvent.layout.height)
@@ -87,22 +93,35 @@ export default function ChatScreen() {
     <>
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={height - rest + GAP} textInputNativeID={INPUT}>
         {chat ? (
-          <Thread key={chat.id} chat={chat} turn={current} covered={covered} lift={rest - GAP} onRetry={() => retry(false)} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} covered={covered} lift={rest - GAP} onRetry={() => retry(false)} />
         ) : (
           <Welcome key={agent} agent={agent} covered={height} onPick={write} />
+        )}
+        {isIOS && <Shade />}
+        {chat && away && (
+          <KeyboardStickyView style={[styles.jump, { bottom: height + 2 }]} offset={{ opened: rest - GAP }} pointerEvents="box-none">
+            {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
+            <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
+                <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
+              </Pressable>
+            </Animated.View>
+          </KeyboardStickyView>
         )}
         <KeyboardStickyView style={styles.composer} offset={{ opened: rest - GAP }} onLayout={measure}>
           <Composer
             agent={agent}
             busy={busy}
-            text={text}
+            draft={draft}
             inputId={INPUT}
             bottom={rest}
             onText={write}
-            onSend={(message) => {
+            onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
+            onSend={() => {
               haptics.sent()
-              send(message, [], false, agent)
-              write('')
+              send(draft.text.trim(), draft.files, false, agent)
+              drafts.delete(slot)
+              setDraft(EMPTY)
             }}
             onStop={() => {
               if (!active) return
@@ -115,32 +134,40 @@ export default function ChatScreen() {
       </KeyboardGestureArea>
       <Stack.Screen options={{ title: name, headerTitle: title }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          hidden={!chat}
-          icon={isIOS ? 'square.and.pencil' : editIcon}
-          accessibilityLabel="Nowa rozmowa"
-          onPress={() => start(agent)}
-        />
+        <Stack.Toolbar.Menu hidden={!chat} icon={isIOS ? 'ellipsis' : moreIcon} accessibilityLabel="Akcje rozmowy">
+          <Stack.Toolbar.MenuAction icon={isIOS ? 'square.and.pencil' : undefined} onPress={() => start(agent)}>Nowa rozmowa</Stack.Toolbar.MenuAction>
+          {chat && actionsOf(chat, () => router.back()).map(({ title, symbol, destructive, onPress }) => (
+            <Stack.Toolbar.MenuAction key={title} icon={isIOS ? symbol : undefined} destructive={destructive} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>
+          ))}
+        </Stack.Toolbar.Menu>
       </Stack.Toolbar>
     </>
   )
 }
 
-/** Agent w pasku nawigacji; dotknięcie otwiera wybór innego. */
+/** Pasek nie ma tła, więc rozmowa gaśnie pod nim ku górze; na iOS 26 system jeszcze ją rozmywa. */
+function Shade() {
+  const height = use(HeaderHeightContext) ?? 0
+  return <View style={[styles.shade, { height: height + 20 }]} pointerEvents="none" />
+}
+
+/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera wybór innego. */
 function Title({ agent }: { agent: string }) {
   const { name } = useAgent(agent)
+  const { width } = useWindowDimensions()
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${name}, zmień agenta`}
       hitSlop={8}
-      style={({ pressed }) => [styles.title, pressed && styles.dimmed]}
+      style={({ pressed }) => pressed && !hasGlass && styles.dimmed}
       onPress={() => router.push('/agents')}
     >
-      <Face agent={agent} size={32} />
-      {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
-      <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>{name}</Label>
-      <Icon name="chevronDown" size={10} color={colors.muted} />
+      <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
+        <Face agent={agent} size={36} />
+        {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
+        <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
+      </Glass>
     </Pressable>
   )
 }
@@ -148,6 +175,16 @@ function Title({ agent }: { agent: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   composer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  jump: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  jumpGlass: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  shade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundImage: 'linear-gradient(to bottom, rgba(18, 18, 18, 0.92), rgba(18, 18, 18, 0.7) 55%, rgba(18, 18, 18, 0))',
+  },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingLeft: 6, paddingRight: 16, borderRadius: 22, borderCurve: 'continuous' },
+  name: { flexShrink: 1 },
   dimmed: { opacity: 0.5 },
 })

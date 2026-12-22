@@ -6,6 +6,9 @@ import { colors } from './theme'
 const names = {
   chevronDown: { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
+  file: { ios: 'doc.text', android: 'description', web: 'description' },
+  plus: { ios: 'plus', android: 'add', web: 'add' },
   retry: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
   send: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },

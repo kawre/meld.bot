@@ -54,7 +54,16 @@ export default function Layout() {
             <ChatsProvider initial={chats}>
               <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
                 <Stack.Screen name="index" options={{ title: 'Meldbot', headerLargeTitleEnabled: true }} />
-                <Stack.Screen name="chat" options={{ title: '' }} />
+                <Stack.Screen
+                  name="chat"
+                  options={{
+                    title: '',
+                    headerTitleAlign: 'center',
+                    // Same pływające przyciski, bez paska pod nimi; przygaszenie rysuje ekran.
+                    headerBlurEffect: 'none',
+                    scrollEdgeEffects: { top: 'soft' },
+                  }}
+                />
                 <Stack.Screen
                   name="agents"
                   options={{

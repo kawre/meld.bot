@@ -7,6 +7,7 @@ import type { Chat } from '../../../src/types'
 import { useConversations } from '../chats'
 import { Face } from '../Face'
 import { Held } from '../Held'
+import type { HeldAction } from '../held-types'
 import { Icon } from '../Icon'
 import { Label } from '../Label'
 import { preview, when } from '../summary'
@@ -16,7 +17,7 @@ import { colors, isIOS } from '../theme'
 /** Lista jak w Wiadomościach: agenci przypięci na górze, pod nimi rozmowy. */
 export default function List() {
   const agents = useAgents()
-  const { chats, replying, working, open, start, askRemove } = useConversations()
+  const { chats, replying, working, open, start, askRemove, actionsOf } = useConversations()
   const [query, setQuery] = useState('')
   const wanted = query.trim().toLowerCase()
   const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(wanted))
@@ -76,7 +77,7 @@ export default function List() {
             </View>
           )
         }
-        renderItem={({ item }) => <Row chat={item} working={replying.includes(item.id)} onRemove={askRemove} />}
+        renderItem={({ item }) => <Row chat={item} working={replying.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
       <Stack.Screen options={{ headerSearchBarOptions: search }} />
       <Stack.Toolbar placement="right">
@@ -109,9 +110,9 @@ function Pin({ agent, working, onPress }: { agent: string; working: boolean; onP
   )
 }
 
-type RowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void }
+type RowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
 
-const Row = memo(function Row({ chat, working, onRemove }: RowProps) {
+const Row = memo(function Row({ chat, working, onRemove, actionsOf }: RowProps) {
   const { name, color } = useAgent(chat.agent ?? LEAD)
   const last = working ? 'pracuje…' : preview(chat)
   const time = when(chat.updatedAt)
@@ -121,7 +122,7 @@ const Row = memo(function Row({ chat, working, onRemove }: RowProps) {
         href={{ pathname: '/chat', params: { id: chat.id } }}
         style={styles.row}
         label={[chat.unread && 'Nieprzeczytana', chat.title, name, time, last].filter(Boolean).join(', ')}
-        actions={[{ title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => onRemove(chat) }]}
+        actions={actionsOf(chat)}
       >
         <View style={[styles.dot, chat.unread && { backgroundColor: color }]} />
         <Face agent={chat.agent} size={50} />

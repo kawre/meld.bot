@@ -2,7 +2,12 @@ import type { Href } from 'expo-router'
 import type { ReactNode } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 
-export type HeldAction = { title: string; symbol: 'doc.on.doc' | 'arrow.clockwise' | 'trash'; destructive?: boolean; onPress(): void }
+export type HeldAction = {
+  title: string
+  symbol: 'doc.on.doc' | 'arrow.clockwise' | 'pencil' | 'square.and.arrow.up' | 'trash'
+  destructive?: boolean
+  onPress(): void
+}
 
 export type HeldProps = {
   /** Polecenia w menu pod przytrzymaniem. */

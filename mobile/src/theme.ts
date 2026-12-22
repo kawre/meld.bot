@@ -22,7 +22,7 @@ export const type = {
   title1: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
   title3: { fontSize: 20, lineHeight: 25, fontWeight: '600' },
   headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  body: { fontSize: 17, lineHeight: 22 },
+  body: { fontSize: 17, lineHeight: 23 },
   subheadline: { fontSize: 15, lineHeight: 20 },
   footnote: { fontSize: 13, lineHeight: 18 },
   caption1: { fontSize: 12, lineHeight: 16 },

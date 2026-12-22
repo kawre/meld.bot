@@ -6,9 +6,7 @@ import { colors } from './theme'
 /** Android: przytrzymanie otwiera okienko z tymi samymi poleceniami. iPhone ma Held.ios.tsx. */
 export function Held({ actions, href, style, label, accessible, children }: HeldProps) {
   const choose = () => {
-    // Samo usuwanie i tak pyta o zgodę, więc nie pytamy dwa razy.
-    if (actions.length === 1 && actions[0].destructive) return actions[0].onPress()
-    Alert.alert('Wiadomość', undefined, [
+    Alert.alert(href ? 'Rozmowa' : 'Wiadomość', undefined, [
       ...actions.map(({ title, onPress }) => ({ text: title, onPress })),
       { text: 'Anuluj', style: 'cancel' },
     ], { cancelable: true })
