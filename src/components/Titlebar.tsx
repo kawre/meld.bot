@@ -1,84 +1,45 @@
-import { ArrowLeft, ArrowRight, PanelLeft, Search, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import type { Chat } from '../types'
-import { Avatar } from './Agents'
+import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
 
 type Props = {
   narrow: boolean
   sidebar: boolean
-  tabs: Chat[]
-  activeId?: string
-  busy: string[]
+  /** Tytuł otwartej rozmowy; na ekranie startowym pusto. */
+  title?: string
   onSidebar(open: boolean): void
   onSearch(): void
-  onOpen(id: string): void
-  onClose(id: string): void
   /** Brak funkcji oznacza, że nie ma dokąd przejść. */
   back?: () => void
   forward?: () => void
 }
 
-/** Górny pasek: nawigacja, otwarte rozmowy jako karty i miejsce na przyciski okna. */
-export function Titlebar({ narrow, sidebar, tabs, activeId, busy, onSidebar, onSearch, onOpen, onClose, back, forward }: Props) {
-  const strip = useRef<HTMLElement>(null)
-  useEffect(() => {
-    strip.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [activeId, tabs.length])
-
+/** Górny pasek: nawigacja, tytuł rozmowy i miejsce na przyciski okna. */
+export function Titlebar({ narrow, sidebar, title, onSidebar, onSearch, back, forward }: Props) {
   return (
     <div className="titlebar">
       {!narrow && (
-        <>
-          <div className="titlebar-left">
-            <button
-              className="tool"
-              aria-label="Panel agentów"
-              title="Panel agentów (Ctrl+B)"
-              aria-expanded={sidebar}
-              aria-controls="history"
-              onClick={() => onSidebar(!sidebar)}
-            >
-              <PanelLeft size={15} />
-            </button>
-            <button className="tool" aria-label="Wstecz" title="Wstecz" disabled={!back} onClick={back}>
-              <ArrowLeft size={15} />
-            </button>
-            <button className="tool" aria-label="Dalej" title="Dalej" disabled={!forward} onClick={forward}>
-              <ArrowRight size={15} />
-            </button>
-            <button className="tool" aria-label="Szukaj" title="Szukaj rozmów" onClick={onSearch}>
-              <Search size={15} />
-            </button>
-          </div>
-          <nav
-            className="tabs"
-            aria-label="Otwarte rozmowy"
-            ref={strip}
-            onWheel={({ currentTarget, deltaY }) => {
-              currentTarget.scrollLeft += deltaY
-            }}
+        <div className="titlebar-left">
+          <button
+            className="tool"
+            aria-label="Panel agentów"
+            title="Panel agentów (Ctrl+B)"
+            aria-expanded={sidebar}
+            aria-controls="history"
+            onClick={() => onSidebar(!sidebar)}
           >
-            {tabs.map((chat) => (
-              <div
-                key={chat.id}
-                className="tab"
-                aria-current={chat.id === activeId ? 'page' : undefined}
-                // Środkowy przycisk myszy zamyka kartę, jak w przeglądarce.
-                onAuxClick={(event) => event.button === 1 && onClose(chat.id)}
-              >
-                <button title={chat.title} onClick={() => onOpen(chat.id)}>
-                  <Avatar size={22} agent={chat.agent} busy={busy.includes(chat.id)} />
-                  <span>{chat.title}</span>
-                </button>
-                {chat.unread && <i className="dot" />}
-                <button className="tab-close" aria-label={`Zamknij kartę: ${chat.title}`} onClick={() => onClose(chat.id)}>
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-          </nav>
-        </>
+            <PanelLeft size={15} />
+          </button>
+          <button className="tool" aria-label="Wstecz" title="Wstecz" disabled={!back} onClick={back}>
+            <ArrowLeft size={15} />
+          </button>
+          <button className="tool" aria-label="Dalej" title="Dalej" disabled={!forward} onClick={forward}>
+            <ArrowRight size={15} />
+          </button>
+          <button className="tool" aria-label="Szukaj" title="Szukaj rozmów" onClick={onSearch}>
+            <Search size={15} />
+          </button>
+        </div>
       )}
+      {title && <h1 className="titlebar-title">{title}</h1>}
     </div>
   )
 }

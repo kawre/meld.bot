@@ -145,33 +145,27 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 @media (hover: hover) { .island-more:hover { background: var(--mine); } }
 @media (prefers-reduced-motion: reduce) { .island, .island * { transition: none !important; } }
 
-/* Górny pasek: nawigacja, karty, przyciski okna */
+/* Górny pasek: nawigacja, tytuł rozmowy, przyciski okna */
 .titlebar { position: relative; z-index: 2; flex: none; display: flex; height: var(--titlebar); }
 .titlebar-left { flex: none; display: flex; align-items: center; gap: 2px; min-width: var(--side); padding: 0 12px; transition: min-width 0.24s var(--ease); }
 .tool { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .tool:disabled { opacity: 0.4; cursor: default; }
-.tabs { flex: 1; display: flex; align-items: flex-end; gap: 2px; min-width: 0; padding: 0 8px 0 16px; overflow-x: auto; scrollbar-width: none; }
-.tab {
-  position: relative;
-  flex: 0 1 172px;
-  display: flex;
-  align-items: center;
-  min-width: 92px;
-  height: 34px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+/* Tytuł stoi na środku panelu rozmowy, nie okna, i nie wchodzi pod przyciski. */
+.titlebar-title {
+  position: absolute;
+  inset-block: 0;
+  left: calc((100% + var(--side) - 8px) / 2);
+  max-width: calc(100% - var(--side) - 292px);
+  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
+  line-height: var(--titlebar);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: left 0.24s var(--ease);
 }
-.tab > button:first-child { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 12px; }
-.tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Aktywna karta zlewa się z panelem: o piksel zachodzi na jego krawędź. */
-.tab[aria-current] { height: 35px; margin-bottom: -1px; border-color: var(--line); color: var(--ink); background: var(--paper); }
-.tab .dot { margin-right: 12px; }
-.tab-close { position: absolute; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--pressed); opacity: 0; }
-.tab-close:focus-visible { opacity: 1; }
 .titlebar :focus-visible { outline-offset: -2px; }
 
 /* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
@@ -636,8 +630,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .share:hover, .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
   .chat-link:hover, .home:hover, .tile:hover { background: var(--active); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
-  .tool:not(:disabled):hover, .tab:not([aria-current]):hover { color: var(--ink); background: var(--raised); }
-  .tab:hover .tab-close { opacity: 1; }
+  .tool:not(:disabled):hover { color: var(--ink); background: var(--raised); }
   li:hover :is(time, .dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
 }
@@ -712,6 +705,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 /* Telefon i wąskie okno: historia jako wysuwany panel */
 @media (max-width: 760px) {
   .app { --side: min(84vw, 320px); }
+  .titlebar-title { left: 50%; max-width: calc(100% - 300px); }
   .sidebar {
     position: absolute;
     inset: 0 auto 0 0;

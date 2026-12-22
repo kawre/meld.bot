@@ -17,7 +17,7 @@ import { useChats } from './lib/useChats'
 import { usePersisted } from './lib/usePersisted'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
-import { useTabs } from './lib/useTabs'
+import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import type { Chat, Status, Theme } from './types'
 
@@ -34,7 +34,7 @@ export function App({ initial }: { initial: Chat[] }) {
   usePersisted(chats)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
-  const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
+  const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   const [think, setThink] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -165,13 +165,9 @@ export function App({ initial }: { initial: Chat[] }) {
         <Titlebar
           narrow={narrow}
           sidebar={sidebar}
-          tabs={tabs}
-          activeId={active?.id}
-          busy={replying}
+          title={active?.title}
           onSidebar={setSidebar}
           onSearch={() => setSearching(true)}
-          onOpen={go}
-          onClose={close}
           back={back}
           forward={forward}
         />
