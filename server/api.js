@@ -122,13 +122,6 @@ function toInput(messages) {
   })
 }
 
-const profiles = new Map([
-  ['meldbot', 'Jesteś Meldbotem, rzeczowym i życzliwym asystentem.'],
-  ['byte', 'Masz na imię Byte. Pomagasz programować. Diagnozuj przyczyny błędów, proponuj minimalne poprawki i pokazuj, jak je przetestować.'],
-  ['luna', 'Masz na imię Luna. Pomagasz pisać i redagować. Dopasuj styl do odbiorcy, zachowaj sens oryginału i podaj gotowy tekst.'],
-  ['atlas', 'Masz na imię Atlas. Pomagasz analizować dane i planować. Oddzielaj fakty od założeń, porównuj warianty i wskazuj kolejny krok.'],
-])
-
 async function chat(body, { apiKey, baseUrl, model }, request, signal) {
   if (!apiKey) return fail(503, 'setup', 'Model nie jest jeszcze podłączony. Dodaj klucz API.')
   let input
@@ -152,7 +145,7 @@ async function chat(body, { apiKey, baseUrl, model }, request, signal) {
       body: JSON.stringify({
         model,
         input,
-        instructions: `${profiles.get(body.agent) ?? profiles.get('meldbot')} Odpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${new Date().toISOString().slice(0, 10)}.`,
+        instructions: `Jesteś Meldbotem, rzeczowym i życzliwym asystentem. Odpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${new Date().toISOString().slice(0, 10)}.`,
         reasoning: { effort: body.think ? 'high' : 'low' },
         store: false,
         stream: true,

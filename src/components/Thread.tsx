@@ -4,7 +4,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Chat, Message } from '../types'
 import { Files } from './Files'
-import { Avatar, agents } from './Agents'
+import { Ball } from './Balls'
 
 const HOUR = 3600e3
 
@@ -65,8 +65,8 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
         })}
         {waiting && (
           <div className="row assistant">
-            <div className="from-bot waiting" role="status" aria-label={`${agents[chat.agent ?? 'meldbot'].name} myśli`}>
-              <Avatar id={chat.agent ?? 'meldbot'} size={36} busy />
+            <div className="from-bot waiting" role="status" aria-label="Meldbot myśli">
+              <Ball size={20} busy />
             </div>
           </div>
         )}

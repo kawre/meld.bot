@@ -132,7 +132,7 @@ export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Pro
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : 'Napisz wiadomość…'}
+          placeholder={dictation.listening ? 'Słucham…' : 'Napisz do Meldbota'}
           aria-label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}

@@ -2,7 +2,7 @@ import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { agents, AgentPicker, Avatar, type AgentId } from './components/Agents'
+import { Ball, Balls } from './components/Balls'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
@@ -29,8 +29,6 @@ export function App({ initial }: { initial: Chat[] }) {
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
   const isBusy = active !== null && busy.includes(active.id)
-  const [selected, choose] = useState<AgentId>('meldbot')
-  const agent = active ? active.agent ?? 'meldbot' : selected
 
   useTheme(theme)
   useVisibleHeight()
@@ -63,7 +61,7 @@ export function App({ initial }: { initial: Chat[] }) {
   async function share(chat: Chat) {
     const text = chat.messages
       .filter((message) => message.text)
-      .map((message) => `${message.role === 'user' ? 'Ty' : agents[chat.agent ?? 'meldbot'].name}: ${message.text}`)
+      .map((message) => `${message.role === 'user' ? 'Ty' : 'Meldbot'}: ${message.text}`)
       .join('\n\n')
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: chat.title, text })
@@ -130,8 +128,8 @@ export function App({ initial }: { initial: Chat[] }) {
           {active && (
             <>
               <div className="title">
-                <Avatar id={agent} size={26} />
-                {agents[agent].name}
+                <Ball size={22} />
+                Meldbot
               </div>
               <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
                 {narrow ? <Share size={16} /> : 'Udostępnij'}
@@ -143,7 +141,7 @@ export function App({ initial }: { initial: Chat[] }) {
         {active ? (
           <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
         ) : (
-          <AgentPicker selected={selected} choose={choose} />
+          <Balls />
         )}
         <div className="column dock">
           <Composer
@@ -156,7 +154,7 @@ export function App({ initial }: { initial: Chat[] }) {
                 openSettings()
                 return false
               }
-              send(text, files, think, agent)
+              send(text, files, think)
               return true
             }}
             onStop={() => active && stop(active.id)}

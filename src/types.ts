@@ -17,7 +17,6 @@ export type Message = {
 }
 
 export type Chat = {
-  agent?: import('./components/Agents').AgentId
   id: string
   title: string
   updatedAt: number

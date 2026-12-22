@@ -1,4 +1,4 @@
-import type { Chat, Message, Status } from '../types'
+import type { Message, Status } from '../types'
 
 const PASSWORD = 'meldbot.password'
 let password = ''
@@ -68,11 +68,11 @@ export async function saveSettings(settings: { apiKey: string; baseUrl: string; 
 }
 
 /** Oddaje kolejne fragmenty odpowiedzi modelu. */
-export async function* streamReply(messages: Message[], think: boolean, signal: AbortSignal, agent: Chat['agent']): AsyncGenerator<string> {
+export async function* streamReply(messages: Message[], think: boolean, signal: AbortSignal): AsyncGenerator<string> {
   const history = messages
     .filter(({ text, files }) => text || files?.length)
     .map(({ role, text, files }) => ({ role, text, files }))
-  const response = await call('/api/chat', { messages: history, think, agent }, signal)
+  const response = await call('/api/chat', { messages: history, think }, signal)
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   const broken = () => new ApiError('Połączenie zostało przerwane. Ponów odpowiedź.')
 
