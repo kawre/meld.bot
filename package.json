@@ -15,7 +15,8 @@
     "desktop": "npm run build && electron .",
     "package": "npm run build && electron-builder",
     "package:installer": "npm run build && electron-builder --win nsis",
-    "icons": "pwa-assets-generator"
+    "icons": "pwa-assets-generator",
+    "phone": "node --env-file-if-exists=.env server/phone.js"
   },
   "build": {
     "appId": "app.meldbot.desktop",
@@ -55,6 +56,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "lucide-react": "^1.95.0",
+    "qrcode-terminal": "^0.12.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

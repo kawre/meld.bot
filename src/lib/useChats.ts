@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment, Chat, Message, Turn } from '../types'
-import { saveChats } from './db'
 import { type Run, startRun } from './run'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -15,7 +14,6 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const helping = Object.values(turns).flatMap(({ tail }) => tail.flatMap(({ team }) => team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent))
   const running = useRef(new Map<string, Run>())
   const opened = useRef(activeId)
-  usePersisted(chats)
   useEffect(() => {
     opened.current = activeId
   }, [activeId])
@@ -94,26 +92,4 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
   return { chats, active, turn: active ? turns[active.id] : undefined, replying, helping, open, send, stop, retry, remove, restore }
-}
-
-/** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */
-function usePersisted(chats: Chat[]) {
-  const latest = useRef(chats)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => {
-    latest.current = chats
-    timer.current ??= setTimeout(() => {
-      timer.current = undefined
-      saveChats(latest.current)
-    }, 400)
-  }, [chats])
-  useEffect(() => {
-    const flush = () => saveChats(latest.current)
-    document.addEventListener('visibilitychange', flush)
-    addEventListener('pagehide', flush)
-    return () => {
-      document.removeEventListener('visibilitychange', flush)
-      removeEventListener('pagehide', flush)
-    }
-  }, [])
 }

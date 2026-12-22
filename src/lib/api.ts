@@ -8,6 +8,14 @@ try {
   // Zablokowany zapis: hasło trzeba podać po każdym uruchomieniu.
 }
 
+// W przeglądarce API jest pod tym samym adresem. Aplikacja mobilna podaje adres komputera i fetch, który umie czytać strumień.
+let origin = ''
+let request: typeof fetch = (...args) => fetch(...args)
+export function connect(options: { origin: string; fetch: typeof fetch }) {
+  origin = options.origin
+  request = options.fetch
+}
+
 export function setPassword(value: string) {
   password = value
   try {
@@ -29,7 +37,7 @@ export class ApiError extends Error {
 async function call(path: string, body?: unknown, signal?: AbortSignal) {
   let response: Response
   try {
-    response = await fetch(path, {
+    response = await request(origin + path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         ...(body !== undefined && { 'content-type': 'application/json' }),
@@ -40,9 +48,9 @@ async function call(path: string, body?: unknown, signal?: AbortSignal) {
     })
   } catch {
     throw new ApiError(
-      navigator.onLine
-        ? 'Nie udało się połączyć z serwerem. Ponów za chwilę.'
-        : 'Brak internetu. Ponów po odzyskaniu połączenia.',
+      navigator.onLine === false
+        ? 'Brak internetu. Ponów po odzyskaniu połączenia.'
+        : 'Nie udało się połączyć z serwerem. Ponów za chwilę.',
     )
   }
   if (!response.ok) {
@@ -101,7 +109,8 @@ export async function* streamReply(
   }
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw broken()
   // API otwiera strumień dopiero po przyjęciu żądania przez adapter dostawcy.
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
   let buffer = ''
   try {
     onAccepted()
@@ -111,7 +120,7 @@ export async function* streamReply(
       })
       // Bez zdarzenia końcowego odpowiedź jest urwana.
       if (done) throw broken()
-      buffer += value
+      buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
       buffer = lines.pop()!
       for (const line of lines) {

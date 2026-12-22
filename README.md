@@ -54,6 +54,18 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
 
 Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
 
+## Telefon (Expo Go)
+
+1. Zainstaluj na telefonie [Expo Go](https://expo.dev/go) i połącz go z tą samą siecią Wi-Fi co komputer.
+2. Raz: `npm install` oraz `npm install --prefix mobile`.
+3. `npm run phone`, a potem zeskanuj kod QR (iPhone: aparatem, Android: w Expo Go).
+
+Kod QR od razu paruje telefon. Aplikacja korzysta z agentów i kont z komputera, więc musi on być włączony. Rozmowy z telefonu zostają na telefonie. Polecenia i zmiany w plikach są stąd wyłączone.
+
+Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
+
+Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/`, wspólnej z wersją na komputer.
+
 ## Okno u siebie, aplikacja na VPS-ie
 
 Potrzebny jest tylko folder `electron/`, Node.js i działający klucz SSH.

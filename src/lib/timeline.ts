@@ -12,7 +12,7 @@ export function createTimeline(newId: () => string) {
 
   const place = (message: Message) => {
     const at = tail.findIndex(isWaiting)
-    tail = at < 0 ? [...tail, message] : tail.toSpliced(at, 0, message)
+    tail = at < 0 ? [...tail, message] : [...tail.slice(0, at), message, ...tail.slice(at)]
   }
   const swap = (old: Message, next: Message) => {
     tail = tail.map((message) => (message === old ? next : message))

@@ -5,7 +5,10 @@ import { createTalk } from './talk.js'
 
 const MAX_NOTES = 4000
 const PROGRESS =
-  'Gdy korzystasz z narzędzi, np. wyszukiwarki, przed każdym krokiem napisz użytkownikowi jedno krótkie zdanie: co teraz robisz albo co już wiesz. Odpowiedź końcowa ma być zrozumiała bez tych zdań. Gdy nie potrzebujesz narzędzi, odpowiadaj od razu, bez zapowiedzi. Gdy użytkownik prosi o coś na swoim komputerze, a masz narzędzie do poleceń, użyj go zamiast podawać polecenie do wklejenia; aplikacja sama pyta użytkownika o zgodę. Użytkownik może dopisać coś w trakcie Twojej pracy; wtedy od razu to uwzględnij.'
+  'Gdy korzystasz z narzędzi, np. wyszukiwarki, przed każdym krokiem napisz użytkownikowi jedno krótkie zdanie: co teraz robisz albo co już wiesz. Odpowiedź końcowa ma być zrozumiała bez tych zdań. Gdy nie potrzebujesz narzędzi, odpowiadaj od razu, bez zapowiedzi. Użytkownik może dopisać coś w trakcie Twojej pracy; wtedy od razu to uwzględnij.'
+/** Zasady przy komputerze; inne miejsce, np. telefon, podaje własne. */
+const DESKTOP =
+  'Gdy użytkownik prosi o coś na swoim komputerze, a masz narzędzie do poleceń, użyj go zamiast podawać polecenie do wklejenia; aplikacja sama pyta użytkownika o zgodę.'
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const isLocal = (url) => LOCAL.has(url.hostname)
 
@@ -28,8 +31,9 @@ const skills = {
  * @param {object} ports
  * @param {import('./ports.js').Provider[]} ports.providers pierwszy jest domyślny
  * @param {import('./ports.js').Settings} ports.settings
+ * @param {string} [ports.setting] skąd pisze użytkownik i czego tam nie można
  */
-export function createChat({ providers, settings }) {
+export function createChat({ providers, settings, setting = DESKTOP }) {
   // Trwające odpowiedzi, do których można coś dopisać.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -161,7 +165,7 @@ export function createChat({ providers, settings }) {
       const today = new Date().toISOString().slice(0, 10)
       const talk = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
         const { provider, config, notes, think: always } = jobOf(who)
-        const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. ${PROGRESS} Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
+        const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. ${PROGRESS} ${setting} Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
         const ask = (messages, signal) =>
           provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
         return createTalk(ask, messages, signal)

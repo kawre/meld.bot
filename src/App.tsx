@@ -13,6 +13,7 @@ import { Titlebar } from './components/Titlebar'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { getStatus } from './lib/api'
 import { useChats } from './lib/useChats'
+import { usePersisted } from './lib/usePersisted'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
 import { useTabs } from './lib/useTabs'
@@ -29,6 +30,7 @@ export function App({ initial }: { initial: Chat[] }) {
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const { chats, active, turn, replying, helping, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
+  usePersisted(chats)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
   const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
