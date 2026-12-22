@@ -22,7 +22,7 @@ export default {
   },
   async permission(tool) {
     asked.push(tool)
-    return true
+    return 'once'
   },
   async play(app) {
     app.ask('Ile mam plików?')

@@ -16,7 +16,7 @@ export default {
   permission: (_tool, signal) =>
     new Promise((resolve) => signal.addEventListener('abort', () => {
       closed = true
-      resolve(true)
+      resolve('all')
     })),
   async play(app) {
     app.ask('Posprzątaj')

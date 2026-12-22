@@ -2,6 +2,7 @@
 // Loguje się samo `codex`; Meldbot nie czyta jego tokenów.
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
+import { createConsent } from './consent.js'
 import { createConnection, findCommand, localApps, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
@@ -35,7 +36,7 @@ export function createChatGPT({
     if (!turn || turn.signal.aborted) return { decision: 'cancel' }
     const changes = turn.changes.get(itemId)?.map(({ path, diff }) => `${path}\n${diff}`)
     const detail = [reason, command, ...(changes ?? []), cwd && `Folder: ${cwd}`].filter(Boolean).join('\n\n')
-    const allowed = await ask({ title: `ChatGPT: ${kind}`, detail }, turn.signal)
+    const allowed = await turn.consent({ title: `ChatGPT: ${kind}`, detail }, turn.signal)
     return { decision: turn.signal.aborted ? 'cancel' : allowed ? 'accept' : 'decline' }
   }
 
@@ -80,6 +81,7 @@ export function createChatGPT({
     }
     turns.set(threadId, {
       signal,
+      consent: createConsent(ask),
       changes: new Map(),
       done: resolve,
       onItem({ type, text, phase, clientId }) {

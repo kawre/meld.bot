@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
+import { createConsent } from './consent.js'
 import { createConnection, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
@@ -21,7 +22,7 @@ const AUTH_REQUIRED = -32000
  * @param {() => string | null} options.command ścieżka do agenta, null gdy go nie ma
  * @param {string[]} options.args
  * @param {string} options.folder osobny folder roboczy agenta
- * @param {(tool: {title: string, detail: string}, signal: AbortSignal) => Promise<boolean>} options.ask pytanie o zgodę
+ * @param {import('./consent.js').Ask} options.ask pytanie o zgodę
  * @param {(session: object) => string | undefined} [options.planOf] nazwa planu konta
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
@@ -37,7 +38,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     if (!turn || turn.signal.aborted) return cancelled
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
-    const allowed = await ask({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
+    const allowed = await turn.consent({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
@@ -93,7 +94,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     let text = ''
     let part
     let open = true
-    const turn = { signal, denied: false }
+    const turn = { signal, denied: false, consent: createConsent(ask) }
 
     const settle = (step) => {
       if (!text) return

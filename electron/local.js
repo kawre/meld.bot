@@ -22,7 +22,7 @@ function shorten(text) {
   return short === text ? text : `${short}\n\n⚠ To nie wszystko: ukryte znaki: ${text.length - short.length}.`
 }
 
-/** Agent potrafi zmieniać pliki i uruchamiać polecenia, więc o każde takie działanie pytamy. */
+/** Agent potrafi zmieniać pliki i uruchamiać polecenia, więc o każde takie działanie pytamy. Ostatni przycisk zwalnia z pytań tylko tego agenta i tylko w tej odpowiedzi. */
 async function showQuestion({ title, detail }, signal) {
   if (signal.aborted) return false
   const options = {
@@ -30,7 +30,7 @@ async function showQuestion({ title, detail }, signal) {
     title: 'Meldbot',
     message: `Prośba o zgodę\n${title}`,
     detail: shorten(detail),
-    buttons: ['Odmów', 'Zezwól raz'],
+    buttons: ['Odmów', 'Zezwól raz', 'Zezwalaj do końca tej odpowiedzi'],
     defaultId: 0,
     cancelId: 0,
     noLink: true,
@@ -38,7 +38,7 @@ async function showQuestion({ title, detail }, signal) {
   }
   const [win] = BrowserWindow.getAllWindows()
   const { response } = await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))
-  return response === 1
+  return [false, 'once', 'all'][response] ?? false
 }
 
 // Zespół może pytać naraz, a okna mają się pokazywać po kolei.

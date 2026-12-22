@@ -22,7 +22,7 @@ import { startRun } from '../../src/lib/run.ts'
  *   więc nie widzi niczego spoza siebie. Dostaje `(event, io)`: `event.type` to `prompt`, `steer`, `cancel` albo `permission`.
  *   Dla `grok` to zwykły `fetch`. Pierwsze konto jest domyślne.
  * @property {Record<string, string>} [team] agent → konto
- * @property {(tool: object, signal: AbortSignal) => Promise<boolean>} [permission] okno z pytaniem o zgodę
+ * @property {(tool: object, signal: AbortSignal) => Promise<'once' | 'all' | false>} [permission] okno z pytaniem o zgodę
  * @property {(app: ReturnType<typeof openStage>) => Promise<void>} play co robi użytkownik i co ma zobaczyć
  */
 
@@ -70,7 +70,7 @@ const io = { state, wait, print, die,
   say: (text) => assistant({ type: 'text', text }),
   search: (id = 's1') => assistant({ type: 'tool_use', id, name: 'WebSearch', input: {} }),
   found: (id = 's1') => print({ type: 'user', uuid: 'x', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'wynik' }] } }),
-  askPermission: (command) => print({ type: 'control_request', request_id: 'zgoda', request: { subtype: 'can_use_tool', tool_name: 'PowerShell', input: { command } } }),
+  askPermission: (command, id = 'zgoda') => print({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'PowerShell', input: { command } } }),
   heard: (uuid) => print({ type: 'user', isReplay: true, uuid, message: { content: [] } }),
   end: (result, more) => print({ type: 'result', subtype: 'success', is_error: false, result, ...more }),
 }

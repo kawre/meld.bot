@@ -32,7 +32,7 @@ Do ekranu wyboru wrócisz w ustawieniach: „Zobacz wszystkie konta”.
 
 ### Polecenia
 
-Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
+Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę, chyba że pozwolisz agentowi na wszystko do końca tej odpowiedzi; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
 
 Bez pytania działa to, na co pozwalają Twoje własne reguły w `~/.codex/rules`. `agy` bez pytania zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 

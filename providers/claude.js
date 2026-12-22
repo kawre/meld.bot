@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
+import { createConsent } from './consent.js'
 import { findCommand, killTree, run, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
@@ -59,12 +60,12 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
 
     async reply({ messages, think, instructions }, { model }, signal) {
       const child = start([...OPTIONS, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, ask, signal)
+      return answer(child, messages, createConsent(ask), signal)
     },
   }
 }
 
-function answer(child, messages, ask, signal) {
+function answer(child, messages, consent, signal) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -85,7 +86,7 @@ function answer(child, messages, ask, signal) {
     const stop = AbortSignal.any([signal, question.signal])
     const { tool_name: tool, input } = request
     const detail = typeof input?.command === 'string' ? input.command : JSON.stringify(input, null, 2)
-    const allowed = request.subtype === 'can_use_tool' && (await ask({ title: `Claude: ${tool}`, detail }, stop).catch(() => false))
+    const allowed = request.subtype === 'can_use_tool' && (await consent({ title: `Claude: ${tool}`, detail }, stop).catch(() => false))
     questions.delete(id)
     if (stop.aborted) return
     const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Użytkownik nie wyraził zgody.' }

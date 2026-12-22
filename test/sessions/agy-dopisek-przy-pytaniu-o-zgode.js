@@ -20,7 +20,7 @@ export default {
       end()
     },
   },
-  permission: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve(true))),
+  permission: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve('all'))),
   async play(app) {
     app.ask('Posprzątaj')
     await app.sees('Usuwam plik.')
