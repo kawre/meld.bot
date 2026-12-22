@@ -1,9 +1,8 @@
-import { BloubBot, EXPRESSIONS, type ExpressionId, type GazeScript } from '@meowsora/bloub'
-import { PlushBot } from '@meowsora/bloub/plush'
 import { ArrowUpLeft } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
-import { type Agent, type AgentId, useAgent } from '../lib/agents'
-import { Drops } from './Drops'
+import { type AgentId, useAgent } from '../lib/agents'
+import { skin } from '../skin'
+import type { Activity, Appearance } from '../skin/contract'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -18,18 +17,19 @@ export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
  * Postać stoi, a po najechaniu na chwilę robi losową minę i wraca do swojej.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
-export function useGlance(seat: RefObject<HTMLElement | null>, own: ExpressionId, enabled = true) {
-  const [face, setFace] = useState<ExpressionId | null>(null)
-  const last = useRef<ExpressionId>(own)
+export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false) {
+  const own = look.expression
+  const [face, setFace] = useState<string | null>(null)
+  const last = useRef(own)
   useEffect(() => {
-    if (!enabled) return
+    if (busy) return
     const area = seat.current!.closest('button') ?? seat.current!
     let timer: ReturnType<typeof setTimeout>
     const enter = () => {
       clearTimeout(timer)
       // Dwa najechania z rzędu nie dają tej samej miny, a własna nie wyglądałaby na reakcję.
-      const others = EXPRESSIONS.filter(({ id }) => id !== own && id !== last.current)
-      last.current = others[Math.floor(Math.random() * others.length)].id
+      const others = skin.glances.filter((id) => id !== own && id !== last.current)
+      last.current = others[Math.floor(Math.random() * others.length)] ?? own
       setFace(last.current)
       timer = setTimeout(() => setFace(null), 1100)
     }
@@ -39,34 +39,26 @@ export function useGlance(seat: RefObject<HTMLElement | null>, own: ExpressionId
       area.removeEventListener('pointerenter', enter)
       setFace(null)
     }
-  }, [seat, own, enabled])
-  return face ?? own
+  }, [seat, own, busy])
+  const activity: Activity = busy ? 'working' : face ? 'glance' : 'idle'
+  return { look: face ? { ...look, expression: face } : look, activity }
 }
 
-// Spokojnie przed siebie, zawsze tak samo: po minie oczy wracają dokładnie na swoje miejsce.
-const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 })
-
 type FaceProps = {
-  look: Pick<Agent, 'shape' | 'color' | 'expression'>
+  look: Appearance
   size: number
   busy?: boolean
+  /** Duża postać; jej pole wyznacza styl ekranu. */
   plush?: boolean
 }
 
-export function Face({ look: { shape, color, expression }, size, busy, plush }: FaceProps) {
+export function Face({ look, size, busy, plush }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
-  const face = {
-    shape, color, size, expression: useGlance(seat, expression, !busy), fps: 30, initialPhase: 1, paused: true,
-  }
+  const figure = useGlance(seat, look, busy)
+  const variant = plush ? 'large' : 'flat'
   return (
-    <span className="agent-face" ref={seat} data-working={busy} data-plush={plush} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
-      {plush ? (
-        <PlushBot {...face} eyeScale={1.2} />
-      ) : busy ? (
-        <Drops color={color} />
-      ) : (
-        <BloubBot {...face} paper="#191621" gaze={ahead} />
-      )}
+    <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
+      <skin.Figure {...figure} size={size} variant={variant} />
     </span>
   )
 }
