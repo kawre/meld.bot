@@ -520,52 +520,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .reply-drops circle:nth-child(2) { --crest: .85; }
   .reply-drops circle:last-child { --crest: .4; }
 }
-/* Bloub zmienia wyraz oczu, a dwie nierówne parabole nadają podskokom ciężar. */
-@media (prefers-reduced-motion: no-preference) {
-  .companion[data-joy='true'] .companion-body svg {
-    animation: happy-hop 1060ms 105ms both;
-  }
-  .agent-face[data-joy='true']:not([data-plush='true']),
-  .agent-face[data-plush='true'][data-joy='true'] svg { animation: happy-hop 1060ms 105ms both; }
-  .companion[data-joy='true']::before { animation: happy-shadow 1060ms 105ms both; }
-  .twinkle {
-    position: absolute;
-    top: 5px;
-    right: -1px;
-    width: 10px;
-    height: 10px;
-    background: var(--agent);
-    clip-path: polygon(50% 0, 62% 35%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 35%);
-    animation: twinkle 560ms 235ms both;
-  }
-  .twinkle + .twinkle {
-    right: auto;
-    left: 0;
-    top: 11px;
-    width: 8px;
-    height: 8px;
-    animation-delay: 585ms;
-  }
-}
-@keyframes happy-hop {
-  0%, 100% { transform: none; }
-  13% { transform: scale(1.13, .78) rotate(-5deg); animation-timing-function: ease-out; }
-  30% { transform: translateY(-6px) rotate(9deg) scale(.96, 1.04); animation-timing-function: ease-in; }
-  47% { transform: scale(1.12, .8) rotate(3deg); animation-timing-function: ease-out; }
-  63% { transform: translateY(-5px) rotate(-8deg) scale(.98, 1.02); animation-timing-function: ease-in; }
-  77% { transform: scale(1.06, .9); }
-  89% { transform: scale(.99, 1.025); }
-}
-@keyframes happy-shadow {
-  0%, 13%, 47%, 77%, 100% { scale: 1; }
-  30% { scale: .54; }
-  63% { scale: .73; }
-}
-@keyframes twinkle {
-  0% { transform: scale(0) rotate(-30deg); }
-  40% { transform: translateY(-3px) scale(1.1) rotate(0deg); }
-  100% { transform: translateY(-7px) scale(0) rotate(30deg); }
-}
 .elsewhere {
   position: absolute;
   z-index: 1;
@@ -630,8 +584,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   font-weight: 500;
 }
 .home[aria-current] { background: var(--active); }
-.search { width: 100%; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--raised); font-size: 14px; }
-.search::placeholder { color: var(--muted); opacity: 1; }
 .live-avatar { position: relative; display: grid; flex: none; }
 /* Kropki w rogu mówią, kto pracuje, i nie zasłaniają postaci. Szefowi na ten czas zastępują gwiazdkę. */
 .working-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 14px; border: 2px solid var(--rail); border-radius: 7px; background: var(--pressed); }
@@ -648,7 +600,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .crew-list button[aria-current] { background: var(--active); }
 .crew-list strong { display: block; font-size: 14px; font-weight: 500; }
 .crew-list small { color: var(--muted); font-size: 12px; }
-.sidebar li { position: relative; }
 .chat-link { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
 .chat-link > :last-child { flex: 1; min-width: 0; }
 .line { display: flex; align-items: center; gap: 8px; }
@@ -661,7 +612,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .sidebar nav :focus-visible { outline-offset: -2px; }
 .chat-link[aria-current] { background: var(--active); }
 .remove { position: absolute; top: 50%; right: 8px; margin-top: -16px; background: var(--pressed); }
-.empty { padding: 12px; color: var(--muted); font-size: 14px; }
 .sidebar-foot { display: flex; align-items: center; justify-content: space-between; }
 .account { display: flex; align-items: center; gap: 10px; border-radius: 18px; font-size: 14px; text-align: left; }
 .tip {
@@ -694,6 +644,17 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 @media (hover: none) {
   .row:not(.is-last) .actions { display: none; }
 }
+
+/* Szukanie rozmów: stała wysokość, żeby okno nie skakało przy pisaniu. */
+.settings:has(.found) { width: min(520px, calc(100vw - 28px)); }
+.search { flex: none; padding: 2px 22px 12px; }
+.found { flex: 0 1 440px; min-height: 0; margin: 0; padding: 0 12px 14px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.found li { position: relative; }
+.found :focus-visible { outline-offset: -2px; }
+.found .chat-link[data-selected='true'] { background: var(--active); }
+.gone { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 0 14px 0 60px; color: var(--muted); font-size: 14px; }
+.gone button { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.empty { padding: 12px 10px; color: var(--muted); font-size: 14px; }
 
 /* Ustawienia */
 :is(.settings, .picker-list, .welcome, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
@@ -768,7 +729,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .topbar { padding-inline: 12px; }
   .share { width: 36px; padding: 0; }
   .themes svg { display: none; }
-  .search { font-size: 16px; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }
   .row.assistant .actions { padding-top: 0; }

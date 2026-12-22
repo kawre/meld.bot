@@ -12,7 +12,7 @@ export function Modal({ title, onClose, children }: Props) {
     const element = dialog.current!
     if (!element.open) element.showModal()
     // Domyślnie fokus dostałby przycisk zamykania.
-    const target = element.querySelector<HTMLElement>('details[open] input:required, .modal-form input:required') ?? element
+    const target = element.querySelector<HTMLElement>('[data-autofocus], details[open] input:required, .modal-form input:required') ?? element
     target.focus()
   }, [])
 

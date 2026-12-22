@@ -15,38 +15,31 @@ const reduced = () => motion.matches
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
 /**
- * Postać stoi, dopóki nie najedzie na nią kursor: wtedy podskakuje i ożywa.
+ * Postać stoi, a po najechaniu na chwilę zmienia wyraz oczu i wraca do swojego.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
-export function useHover(seat: RefObject<HTMLElement | null>, enabled = true) {
-  const still = useReducedMotion()
-  const [hovered, setHovered] = useState(false)
-  const [joy, setJoy] = useState(false)
+export function useGlance(seat: RefObject<HTMLElement | null>, enabled = true) {
+  const [glad, setGlad] = useState(false)
   useEffect(() => {
-    if (still || !enabled) return
+    if (!enabled) return
     const area = seat.current!.closest('button') ?? seat.current!
     let timer: ReturnType<typeof setTimeout>
     const enter = () => {
       clearTimeout(timer)
-      setHovered(true)
-      setJoy(true)
-      timer = setTimeout(() => setJoy(false), 1200)
+      setGlad(true)
+      timer = setTimeout(() => setGlad(false), 1100)
     }
-    const leave = () => setHovered(false)
     area.addEventListener('pointerenter', enter)
-    area.addEventListener('pointerleave', leave)
     return () => {
       clearTimeout(timer)
       area.removeEventListener('pointerenter', enter)
-      area.removeEventListener('pointerleave', leave)
-      setHovered(false)
-      setJoy(false)
+      setGlad(false)
     }
-  }, [seat, still, enabled])
-  return { hovered, joy }
+  }, [seat, enabled])
+  return glad
 }
 
-// Spokojnie przed siebie; oczy ruszają się tylko u ożywionej postaci.
+// Spokojnie przed siebie.
 const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0.22 })
 
 type FaceProps = {
@@ -58,16 +51,16 @@ type FaceProps = {
 
 export function Face({ look: { shape, color, expression }, size, busy, plush }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
-  const { hovered, joy } = useHover(seat, !busy)
-  const face = { shape, color, size, fps: 30, initialPhase: 1, paused: !hovered }
+  const glad = useGlance(seat, !busy)
+  const face = { shape, color, size, expression: glad ? 'excited' : expression, fps: 30, initialPhase: 1, paused: true } as const
   return (
-    <span className="agent-face" ref={seat} data-working={busy} data-plush={plush} data-joy={joy} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
+    <span className="agent-face" ref={seat} data-working={busy} data-plush={plush} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
       {plush ? (
-        <PlushBot {...face} expression={expression} eyeScale={1.2} state={joy ? 'wink' : 'idle'} />
+        <PlushBot {...face} eyeScale={1.2} />
       ) : busy ? (
         <Drops color={color} />
       ) : (
-        <BloubBot {...face} expression={joy ? 'excited' : expression} paper="#191621" gaze={ahead} />
+        <BloubBot {...face} paper="#191621" gaze={ahead} />
       )}
     </span>
   )

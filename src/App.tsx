@@ -1,5 +1,6 @@
 import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { ChatSearch } from './components/ChatSearch'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
@@ -167,10 +168,7 @@ export function App({ initial }: { initial: Chat[] }) {
           activeId={active?.id}
           busy={replying}
           onSidebar={setSidebar}
-          onSearch={() => {
-            setSearching(!(sidebar && searching))
-            setSidebar(true)
-          }}
+          onSearch={() => setSearching(true)}
           onOpen={go}
           onClose={close}
           back={back}
@@ -181,23 +179,16 @@ export function App({ initial }: { initial: Chat[] }) {
       <div className="body">
         <Sidebar
           open={sidebar}
-          searching={searching}
-          onSearching={setSearching}
+          onSearch={() => setSearching(true)}
           narrow={narrow}
           chats={chats}
-          activeId={active?.id}
           agent={agent}
           busy={replying}
           helping={helping}
           onToggle={setSidebar}
-          onOpen={go}
           onAgent={visit}
           onNew={() => go(null, agent)}
           onCreate={status?.editable ? () => setTuning({}) : undefined}
-          onRemove={(chat) => {
-            remove(chat)
-            setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
-          }}
           onSettings={openSettings}
         />
         <div className="scrim" onClick={() => setSidebar(false)} />
@@ -284,6 +275,17 @@ export function App({ initial }: { initial: Chat[] }) {
       </div>
 
       {dialog}
+      {searching && (
+        <ChatSearch
+          chats={chats}
+          activeId={active?.id}
+          busy={replying}
+          onOpen={go}
+          onRemove={remove}
+          onRestore={restore}
+          onClose={() => setSearching(false)}
+        />
+      )}
       {tuning && status && (
         <AgentEditor
           agent={tuning.id}
