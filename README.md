@@ -2,9 +2,9 @@
 
 Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
 
-Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli między agentów i składa z ich wyników jedną odpowiedź. W zespole ma Byte'a (programowanie), Lunę (teksty), Atlasa (planowanie) i agentów, których sam dodasz. Z każdym możesz też porozmawiać bezpośrednio: są w pasku po lewej, pod szefem.
+Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli między agentów i składa z ich wyników jedną odpowiedź. W zespole ma Byte'a (programowanie), Lunę (teksty), Atlasa (planowanie) i agentów, których sam dodasz. Z każdym możesz też porozmawiać bezpośrednio: są w pasku po lewej, pod szefem. Agentów przypniesz, ułożysz i połączysz w grupy przeciąganiem albo z menu pod prawym przyciskiem myszy (Shift+F10, a na dotyku przytrzymanie palcem). Układ jest zapisany na urządzeniu.
 
-Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz plusem w pasku; Meld Bot też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Meld Bota zużywa limity kont wszystkich, którzy nad nim pracują.
+Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz plusem w pasku („Nowy agent”); Meld Bot też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Meld Bota zużywa limity kont wszystkich, którzy nad nim pracują.
 
 Podczas pracy agenci piszą, co właśnie robią, np. czego szukają. Możesz im wtedy coś dopisać: agent uwzględni to od razu, bez zaczynania od nowa. Dopisek do Meld Bota dostaje cały pracujący zespół. Jeśli odpowiedź zdążyła się skończyć, dopisek staje się następnym pytaniem.
 
@@ -92,7 +92,7 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów
 - `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
 - `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
-- `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
+- `src/lib/`: klient API, rozmowy, układ panelu (`layout.ts`), zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
 
 ### Problematyczne sesje
