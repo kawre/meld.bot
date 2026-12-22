@@ -2,7 +2,7 @@ import moreIcon from '@expo/material-symbols/more_vert.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Keyboard, type LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardGestureArea, KeyboardStickyView } from 'react-native-keyboard-controller'
 import Animated, { useSharedValue, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -25,6 +25,13 @@ const GAP = 8
 const EMPTY: Draft = { text: '', files: [] }
 /** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
 const drafts = new Map<string, Draft>()
+/** Wspólny szkic nowych rozmów, więc zmiana agenta nie gubi tekstu. */
+const NEW = 'nowa'
+
+function pickAgent() {
+  Keyboard.dismiss()
+  router.push('/agents')
+}
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>()
@@ -42,7 +49,7 @@ export default function ChatScreen() {
     router.setParams({ id: undefined })
   }, [id, isPreview]))
 
-  const slot = chat?.id ?? agent
+  const slot = chat?.id ?? NEW
   const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
@@ -78,7 +85,7 @@ export default function ChatScreen() {
 
   const { bottom } = useSafeAreaInsets()
   const rest = Math.max(bottom - 6, 10)
-  const [height, setHeight] = useState(58 + rest)
+  const [height, setHeight] = useState(104 + rest)
   const covered = useSharedValue(height)
   const measure = ({ nativeEvent }: LayoutChangeEvent) => {
     const next = Math.round(nativeEvent.layout.height)
@@ -117,6 +124,7 @@ export default function ChatScreen() {
             bottom={rest}
             onText={write}
             onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
+            onAgent={pickAgent}
             onSend={() => {
               haptics.sent()
               send(draft.text.trim(), draft.files, false, agent)
@@ -161,7 +169,7 @@ function Title({ agent }: { agent: string }) {
       accessibilityLabel={`${name}, zmień agenta`}
       hitSlop={8}
       style={({ pressed }) => pressed && !hasGlass && styles.dimmed}
-      onPress={() => router.push('/agents')}
+      onPress={pickAgent}
     >
       <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
         <Face agent={agent} size={36} />
