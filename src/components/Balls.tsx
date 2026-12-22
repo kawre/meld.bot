@@ -1,9 +1,9 @@
 // Tymczasowe kuleczki w miejscu awatarów. Podmiana wymaga zmian tylko w tym pliku:
-// - inne kolory rozmów: tablica `colors`,
+// - inne kolory rozmów: tablica `colors` (przy kilku każda rozmowa dostaje jeden na stałe),
 // - własna grafika: wrzuć plik do public/ i w `Ball` zamiast <span> zwróć
 //   <img className={className} src="/awatar.png" width={size} height={size} alt="" />
 //   (bez `color` to główny Meld Bot, z `color` konkretna rozmowa)
-const colors = ['#a58bff', '#56d6b0', '#ff8ea8', '#ffb547']
+const colors = ['#f69412']
 
 /** Każda rozmowa ma stały kolor, wyliczony z jej identyfikatora. */
 export const chatColor = (id: string) =>

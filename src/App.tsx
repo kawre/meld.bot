@@ -192,7 +192,7 @@ function useTheme(theme: Theme) {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && systemDark.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#ffffff')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121212' : '#ffffff')
     }
     window.desktop?.setTheme(theme)
     apply()

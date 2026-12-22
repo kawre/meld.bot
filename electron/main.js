@@ -14,12 +14,12 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 
-// Czarny motyw jest domyślny; wybór użytkownika przychodzi z interfejsu.
+// Ciemny motyw jest domyślny; wybór użytkownika przychodzi z interfejsu.
 nativeTheme.themeSource = 'dark'
 
 const colors = () =>
   nativeTheme.shouldUseDarkColors
-    ? { color: '#000000', symbolColor: '#ffffff' }
+    ? { color: '#121212', symbolColor: '#ffffff' }
     : { color: '#ffffff', symbolColor: '#000000' }
 
 function createWindow() {
