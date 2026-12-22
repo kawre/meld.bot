@@ -4,7 +4,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 
 export type HeldAction = {
   title: string
-  symbol: 'doc.on.doc' | 'arrow.clockwise' | 'pencil' | 'square.and.arrow.up' | 'trash'
+  symbol: 'doc.on.doc' | 'arrow.clockwise' | 'pencil' | 'square.and.pencil' | 'clock' | 'square.and.arrow.up' | 'trash'
   destructive?: boolean
   onPress(): void
 }

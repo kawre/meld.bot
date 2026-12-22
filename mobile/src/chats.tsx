@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Share } from 'react-native'
-import { agentOf, LEAD, useAgents } from '../../src/lib/agents'
+import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import { useChats } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
 import type { HeldAction } from './held-types'
@@ -18,6 +18,12 @@ type Value = ReturnType<typeof useChats> & {
   /** Polecenia rozmowy, te same w menu czatu i na liście. */
   actionsOf(chat: Chat, onRemoved?: () => void): HeldAction[]
 }
+
+/** Rozmowy agenta od najnowszej; te po usuniętych agentach przejmuje szef, jak na komputerze. */
+export const chatsOf = (chats: Chat[], agents: Record<string, Agent>, id: string) =>
+  chats
+    .filter(({ agent }) => (agent && agents[agent] ? agent : LEAD) === id)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
 
 const Context = createContext<Value | null>(null)
 

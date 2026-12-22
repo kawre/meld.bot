@@ -34,20 +34,21 @@ function pickAgent() {
 }
 
 export default function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const { chats, active, picked, turn, open, start, send, stop, retry, actionsOf } = useConversations()
   const isPreview = useIsPreview()
-  // Lista podaje rozmowę w adresie; po otwarciu ekran pokazuje już tę, która jest aktywna.
-  const chat = id ? chats.find((one) => one.id === id) ?? null : active
+  // Lista podaje w adresie rozmowę albo agenta do nowej; po otwarciu ekran pokazuje już tę, która jest aktywna.
+  const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
   const current = chat === active ? turn : undefined
-  const agent = chat ? chat.agent ?? LEAD : picked
+  const agent = chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
 
   useFocusEffect(useCallback(() => {
-    if (!id || isPreview) return
-    open(id)
-    router.setParams({ id: undefined })
-  }, [id, isPreview]))
+    if (isPreview || !(id || fresh)) return
+    if (id) open(id)
+    else start(fresh!)
+    router.setParams({ id: undefined, agent: undefined })
+  }, [id, fresh, isPreview]))
 
   const slot = chat?.id ?? NEW
   const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
@@ -95,7 +96,7 @@ export default function ChatScreen() {
 
   const title = useMemo(() => () => <Title agent={agent} />, [agent])
 
-  if (isPreview) return chat && <View style={styles.root}><Thread chat={chat} /></View>
+  if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
     <>
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={height - rest + GAP} textInputNativeID={INPUT}>
@@ -144,6 +145,7 @@ export default function ChatScreen() {
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu hidden={!chat} icon={isIOS ? 'ellipsis' : moreIcon} accessibilityLabel="Akcje rozmowy">
           <Stack.Toolbar.MenuAction icon={isIOS ? 'square.and.pencil' : undefined} onPress={() => start(agent)}>Nowa rozmowa</Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon={isIOS ? 'clock' : undefined} onPress={() => router.dismissTo({ pathname: '/history', params: { agent } })}>Poprzednie rozmowy</Stack.Toolbar.MenuAction>
           {chat && actionsOf(chat, () => router.back()).map(({ title, symbol, destructive, onPress }) => (
             <Stack.Toolbar.MenuAction key={title} icon={isIOS ? symbol : undefined} destructive={destructive} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>
           ))}

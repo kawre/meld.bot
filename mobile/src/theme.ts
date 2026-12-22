@@ -13,6 +13,8 @@ export const colors = {
   line: '#292929',
   edge: '#393939',
   error: '#ff8a80',
+  /** Gwiazdka szefa. */
+  star: '#f69412',
   /** Systemowa czerwień usuwania. */
   danger: '#ff453a',
 }

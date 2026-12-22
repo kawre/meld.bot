@@ -12,15 +12,16 @@ const names = {
   retry: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
   send: { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' },
+  star: { ios: 'star.fill', android: 'star', web: 'star' },
   stop: { ios: 'stop.fill', android: 'stop', web: 'stop' },
   trash: { ios: 'trash.fill', android: 'delete', web: 'delete' },
 } satisfies Record<string, SymbolViewProps['name']>
 
-type Props = { name: keyof typeof names; size: number; color?: string; bold?: boolean }
+type Props = { name: keyof typeof names; size: number; color?: string; bold?: boolean; /** Nie rośnie z tekstem. */ fixed?: boolean }
 
-export function Icon({ name, size, color = colors.ink, bold = false }: Props) {
+export function Icon({ name, size, color = colors.ink, bold = false, fixed = false }: Props) {
   const { fontScale } = useWindowDimensions()
-  const scaled = size * Math.min(fontScale, 1.4)
+  const scaled = fixed ? size : size * Math.min(fontScale, 1.4)
   return (
     <SymbolView
       name={names[name]}

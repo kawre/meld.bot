@@ -1,165 +1,112 @@
-import editIcon from '@expo/material-symbols/edit_square.xml'
+import addIcon from '@expo/material-symbols/add.xml'
 import { router, Stack, useFocusEffect } from 'expo-router'
-import { memo, useCallback, useMemo, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { LEAD, useAgent, useAgents } from '../../../src/lib/agents'
+import { useCallback, useMemo, useState } from 'react'
+import { SectionList, StyleSheet, View } from 'react-native'
+import { LEAD, useAgents } from '../../../src/lib/agents'
 import type { Chat } from '../../../src/types'
-import { useConversations } from '../chats'
-import { Face } from '../Face'
-import { Held } from '../Held'
+import { chatsOf, useConversations } from '../chats'
 import type { HeldAction } from '../held-types'
 import { Icon } from '../Icon'
 import { Label } from '../Label'
-import { preview, when } from '../summary'
-import { Swipe } from '../Swipe'
-import { colors, isIOS } from '../theme'
+import { AgentRow, ChatRow } from '../Rows'
+import { colors, hasGlass, isIOS } from '../theme'
 
-/** Lista jak w Wiadomościach: agenci przypięci na górze, pod nimi rozmowy. */
+type Item = { id: string; chat?: Chat }
+/** Sekcja bez tytułu to zwykła lista. */
+type Section = { key: string; title?: string; data: Item[] }
+
+/** Jeden wiersz na agenta, szef pierwszy. Wszystkie rozmowy znajduje szukanie. */
 export default function List() {
   const agents = useAgents()
-  const { chats, replying, working, open, start, askRemove, actionsOf } = useConversations()
+  const { chats, replying, working, open, askRemove, actionsOf } = useConversations()
+  const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
-  const wanted = query.trim().toLowerCase()
-  const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(wanted))
+  const wanted = query.trim().toLocaleLowerCase('pl')
+  const has = (...texts: string[]) => texts.some((text) => text.toLocaleLowerCase('pl').includes(wanted))
 
   // Na liście żadna rozmowa nie jest otwarta, więc odpowiedź, która teraz przyjdzie, będzie nieprzeczytana.
   useFocusEffect(useCallback(() => open(null), []))
 
-  const pinned = Object.entries(agents).filter(([, { name, role }]) => has(name, role))
-  const found = chats
-    .filter((chat) => has(chat.title, ...(wanted ? chat.messages.map(({ text }) => text) : [])))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+  const team = Object.keys(agents).sort((a, b) => Number(b === LEAD) - Number(a === LEAD))
+  const sections: Section[] = searching || wanted
+    ? [
+        { key: 'agenci', title: 'Agenci', data: wanted ? team.filter((id) => has(agents[id].name, agents[id].role)).map((id) => ({ id })) : [] },
+        {
+          key: 'rozmowy',
+          title: 'Rozmowy',
+          data: chats
+            .filter((chat) => !wanted || has(chat.title, ...chat.messages.map(({ text }) => text)))
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((chat) => ({ id: chat.id, chat })),
+        },
+      ].filter(({ data }) => data.length > 0)
+    : [{ key: 'zespol', data: team.map((id) => ({ id })) }]
 
-  const search = useMemo(() => ({
-    placeholder: 'Szukaj',
-    cancelButtonText: 'Anuluj',
-    autoCapitalize: 'none' as const,
-    textColor: colors.ink,
-    hintTextColor: colors.muted,
-    headerIconColor: colors.ink,
-    onChangeText: ({ nativeEvent }: { nativeEvent: { text: string } }) => setQuery(nativeEvent.text),
-    onCancelButtonPress: () => setQuery(''),
-    onClose: () => setQuery(''),
-  }), [])
+  const agentActions = useCallback((id: string, any: boolean): HeldAction[] => [
+    { title: 'Nowa rozmowa', symbol: 'square.and.pencil', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
+    ...(any ? [{ title: 'Poprzednie rozmowy', symbol: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) } as const] : []),
+  ], [])
+
+  const search = useMemo(() => {
+    const close = () => {
+      setSearching(false)
+      setQuery('')
+    }
+    return {
+      placeholder: 'Szukaj',
+      cancelButtonText: 'Anuluj',
+      autoCapitalize: 'none' as const,
+      // Od iOS 26 system sam kładzie takie pole na dole ekranu, na szkle.
+      placement: hasGlass ? 'integrated' as const : 'stacked' as const,
+      hideWhenScrolling: false,
+      obscureBackground: false,
+      textColor: colors.ink,
+      hintTextColor: colors.muted,
+      headerIconColor: colors.ink,
+      onChangeText: ({ nativeEvent }: { nativeEvent: { text: string } }) => setQuery(nativeEvent.text),
+      onFocus: () => setSearching(true),
+      onOpen: () => setSearching(true),
+      onCancelButtonPress: close,
+      onClose: close,
+    }
+  }, [])
 
   return (
     <>
-      <FlatList
-        data={found}
+      <SectionList<Item, Section>
+        sections={sections}
         keyExtractor={({ id }) => id}
+        stickySectionHeadersEnabled={false}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         style={styles.list}
         contentContainerStyle={styles.content}
-        ListHeaderComponent={
-          <View style={styles.pins}>
-            {pinned.map(([id]) => (
-              <Pin
-                key={id}
-                agent={id}
-                working={working.includes(id)}
-                onPress={() => {
-                  start(id)
-                  router.push('/chat')
-                }}
-              />
-            ))}
+        renderSectionHeader={({ section: { title } }) =>
+          title ? <Label kind="subheadline" muted accessibilityRole="header" style={styles.section}>{title}</Label> : null}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Icon name="search" size={34} color={colors.muted} />
+            <Label kind="title3">{wanted ? 'Brak wyników' : 'Brak rozmów'}</Label>
           </View>
         }
-        ListEmptyComponent={
-          wanted && pinned.length > 0 ? undefined : (
-            <View style={styles.empty}>
-              {wanted ? <Icon name="search" size={34} color={colors.muted} /> : null}
-              <Label kind={wanted ? 'title3' : 'subheadline'} muted={!wanted} style={styles.center}>
-                {wanted ? 'Brak wyników' : 'Tu pojawią się Twoje rozmowy z telefonu.'}
-              </Label>
-            </View>
-          )
-        }
-        renderItem={({ item }) => <Row chat={item} working={replying.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
+        renderItem={({ item: { id, chat } }) => {
+          if (chat) return <ChatRow chat={chat} working={replying.includes(id)} onRemove={askRemove} actionsOf={actionsOf} />
+          const own = chatsOf(chats, agents, id)
+          return <AgentRow id={id} chat={own[0]} unread={own.some(({ unread }) => unread)} working={working.includes(id)} actionsOf={agentActions} />
+        }}
       />
       <Stack.Screen options={{ headerSearchBarOptions: search }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={isIOS ? 'square.and.pencil' : editIcon}
-          accessibilityLabel="Nowa rozmowa"
-          onPress={() => router.push('/agents')}
-        />
+        <Stack.Toolbar.Button icon={isIOS ? 'plus' : addIcon} accessibilityLabel="Nowa rozmowa" onPress={() => router.push('/agents')} />
       </Stack.Toolbar>
     </>
   )
 }
 
-function Pin({ agent, working, onPress }: { agent: string; working: boolean; onPress(): void }) {
-  const { name, role, color } = useAgent(agent)
-  const { fontScale } = useWindowDimensions()
-  const columns = fontScale > 1.8 ? 2 : fontScale > 1.3 ? 3 : 4
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${role}${working ? ', pracuje' : ''}`}
-      accessibilityHint="Zaczyna nową rozmowę"
-      style={({ pressed }) => [styles.pin, { width: `${100 / columns}%` }, pressed && styles.dimmed]}
-      onPress={onPress}
-    >
-      <Face agent={agent} size={72} />
-      <Label kind="footnote" numberOfLines={1} style={styles.pinName}>{name}</Label>
-      <Label kind="caption1" muted numberOfLines={1} style={working && { color }}>{working ? 'pracuje…' : role}</Label>
-    </Pressable>
-  )
-}
-
-type RowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
-
-const Row = memo(function Row({ chat, working, onRemove, actionsOf }: RowProps) {
-  const { name, color } = useAgent(chat.agent ?? LEAD)
-  const last = working ? 'pracuje…' : preview(chat)
-  const time = when(chat.updatedAt)
-  return (
-    <Swipe onDelete={() => onRemove(chat)}>
-      <Held
-        href={{ pathname: '/chat', params: { id: chat.id } }}
-        style={styles.row}
-        label={[chat.unread && 'Nieprzeczytana', chat.title, name, time, last].filter(Boolean).join(', ')}
-        actions={actionsOf(chat)}
-      >
-        <View style={[styles.dot, chat.unread && { backgroundColor: color }]} />
-        <Face agent={chat.agent} size={50} />
-        <View style={styles.rowBody}>
-          <View style={styles.rowTop}>
-            <Label kind="headline" numberOfLines={1} style={styles.title}>{chat.title}</Label>
-            <Label kind="subheadline" muted>{time}</Label>
-            {isIOS && <Icon name="chevronRight" size={12} color={colors.muted} />}
-          </View>
-          <Label kind="subheadline" muted numberOfLines={2} style={working && { color }}>{last}</Label>
-        </View>
-      </Held>
-    </Swipe>
-  )
-})
-
 const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.paper },
-  content: { paddingBottom: 24 },
-  pins: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, paddingTop: 8, paddingBottom: 12, rowGap: 14 },
-  pin: { alignItems: 'center', paddingHorizontal: 4 },
-  pinName: { marginTop: 4 },
-  dimmed: { opacity: 0.5 },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.paper },
-  dot: { width: 10, height: 10, marginHorizontal: 5, borderRadius: 5 },
-  rowBody: {
-    flex: 1,
-    alignSelf: 'stretch',
-    minHeight: 81,
-    marginLeft: 10,
-    paddingRight: 16,
-    paddingVertical: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.edge,
-  },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { flex: 1 },
+  content: { paddingVertical: 8 },
+  section: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
   empty: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingTop: 48 },
-  center: { textAlign: 'center' },
 })

@@ -53,7 +53,8 @@ export default function Layout() {
           {state === 'open' && chats ? (
             <ChatsProvider initial={chats}>
               <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
-                <Stack.Screen name="index" options={{ title: 'Meldbot', headerLargeTitleEnabled: true }} />
+                {/* Na iPhonie zostają same przyciski; tytuł czyta tylko przycisk wstecz. */}
+                <Stack.Screen name="index" options={{ title: 'Meldbot', headerTitle: isIOS ? '' : undefined }} />
                 <Stack.Screen
                   name="chat"
                   options={{
