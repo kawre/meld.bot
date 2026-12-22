@@ -153,7 +153,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .agents { display: grid; grid-template-columns: repeat(4, 1fr); margin: 32px 0 42px; }
 .agents button { position: relative; display: grid; justify-items: center; border-radius: 22px; }
 .agent-face { display: grid; flex: none; place-items: center; pointer-events: none; }
-.agent-face svg { display: block; width: 100%; height: 100%; }
+/* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
+.agent-face svg { display: block; width: 100%; height: 100%; transform: scale(1.4); }
 .agents .agent-face {
   position: relative;
   width: min(23cqw, 168px);
@@ -306,8 +307,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .typing { display: flex; align-items: center; gap: 5px; margin: 0 0 -6px -28px; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typing 1.2s ease-in-out infinite; }
 .typing .agent-face { margin-right: 6px; }
-/* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
-:is(.typing, .from-bot) > .agent-face svg { transform: scale(1.4); }
 .typing i:nth-of-type(2) { animation-delay: 0.15s; }
 .typing i:nth-of-type(3) { animation-delay: 0.3s; }
 @keyframes typing { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; transform: translateY(-3px); } }

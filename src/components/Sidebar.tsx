@@ -136,7 +136,7 @@ export function Sidebar(props: Props) {
                     aria-current={chat.id === activeId ? 'page' : undefined}
                     onClick={() => pick(chat.id)}
                   >
-                    <Avatar size={32} agent={chat.agent} busy={busy.includes(chat.id)} />
+                    <Avatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
                     <span>
                       <span className="line">
                         <strong>{chat.title}</strong>
@@ -182,7 +182,7 @@ export function Sidebar(props: Props) {
                 onClick={() => pick(chat.id)}
                 {...hover(chat)}
               >
-                <Avatar size={34} agent={chat.agent} busy={busy.includes(chat.id)} />
+                <Avatar size={42} agent={chat.agent} busy={busy.includes(chat.id)} />
                 {chat.unread && <i className="dot" />}
               </button>
             ))}
@@ -197,7 +197,7 @@ export function Sidebar(props: Props) {
       {tip && (
         <div className="tip" style={{ top: tip.top, left: tip.left }} aria-hidden="true">
           <strong>
-            <Avatar size={14} agent={tip.chat.agent} />
+            <Avatar size={18} agent={tip.chat.agent} />
             <span>{tip.chat.title}</span>
           </strong>
           <p>{line(tip.chat)}</p>

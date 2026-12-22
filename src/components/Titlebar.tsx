@@ -70,7 +70,7 @@ export function Titlebar({ narrow, sidebar, tabs, activeId, busy, onSidebar, onS
                 onAuxClick={(event) => event.button === 1 && onClose(chat.id)}
               >
                 <button title={chat.title} onClick={() => onOpen(chat.id)}>
-                  <Avatar size={16} agent={chat.agent} busy={busy.includes(chat.id)} />
+                  <Avatar size={22} agent={chat.agent} busy={busy.includes(chat.id)} />
                   <span>{chat.title}</span>
                 </button>
                 {chat.unread && <i className="dot" />}

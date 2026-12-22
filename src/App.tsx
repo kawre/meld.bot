@@ -163,7 +163,7 @@ export function App({ initial }: { initial: Chat[] }) {
             {active && (
               <>
                 <div className="title">
-                  <Avatar size={22} agent={agent} />
+                  <Avatar size={26} agent={agent} />
                   {agents[agent].name}
                 </div>
                 <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
@@ -181,7 +181,7 @@ export function App({ initial }: { initial: Chat[] }) {
           <div className="column dock">
             {elsewhere && (
               <button className="elsewhere" onClick={() => go(elsewhere.id)}>
-                <Avatar size={16} agent={elsewhere.agent} busy={!elsewhere.unread} />
+                <Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />
                 <strong>{elsewhere.title}</strong>
                 {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
               </button>
