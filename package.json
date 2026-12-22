@@ -1,0 +1,67 @@
+{
+  "name": "meldbot",
+  "productName": "Meldbot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimalistyczny czat AI na desktop i telefon",
+  "type": "module",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "dev:desktop": "concurrently -k -s first -n ui,app \"vite --port 5173 --strictPort\" \"wait-on http-get://localhost:5173 && electron . --dev\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "test": "node --test",
+    "desktop": "npm run build && electron .",
+    "package": "npm run build && electron-builder",
+    "package:installer": "npm run build && electron-builder --win nsis",
+    "icons": "pwa-assets-generator"
+  },
+  "build": {
+    "appId": "app.meldbot.desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist",
+      "electron",
+      "server/api.js",
+      "server/csp.js",
+      "!electron/node_modules",
+      "!electron/package.json"
+    ],
+    "icon": "public/pwa-512x512.png",
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "win": {
+      "target": "zip"
+    }
+  },
+  "devDependencies": {
+    "@fontsource-variable/onest": "^5.3.2",
+    "@meowsora/bloub": "^2.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-react": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0",
+    "wait-on": "^9.5.1",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  }
+}

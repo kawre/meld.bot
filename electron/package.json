@@ -1,0 +1,15 @@
+{
+  "name": "meldbot-remote",
+  "productName": "Meldbot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Okno Meldbota działającego na VPS-ie",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron . --remote"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

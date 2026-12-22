@@ -1,0 +1,63 @@
+# Meldbot
+
+Minimalistyczny czat z Grokiem. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
+
+## Desktop
+
+```bash
+npm install
+npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/, Linux: AppImage, macOS: DMG)
+npm run package:installer   # instalator Windows
+```
+
+Przy pierwszej wiadomości aplikacja poprosi o klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+
+Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
+
+## PWA
+
+1. Skopiuj `.env.example` do `.env`, wpisz `XAI_API_KEY` i `MELDBOT_PASSWORD`.
+2. `npm install`, `npm run build`, `npm start`. Serwer działa na `http://localhost:5173`.
+3. Aby otworzyć aplikację na telefonie, wystaw ten port przez HTTPS, np. za Caddy:
+
+   ```
+   czat.twojadomena.pl {
+     reverse_proxy 127.0.0.1:5173
+   }
+   ```
+
+4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj hasło.
+
+Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
+
+## Okno u siebie, aplikacja na VPS-ie
+
+Potrzebny jest tylko folder `electron/`, Node.js i działający klucz SSH.
+
+1. Na VPS-ie: kroki 1 i 2 z sekcji PWA
+2. U siebie: `scp -r kawre@ADRES-VPS:meldbot/electron meldbot-okno`
+3. W `meldbot-okno/remote.json` wpisz ten sam adres (albo alias z `~/.ssh/config`, np. gdy SSH ma inny port)
+4. W `meldbot-okno`: `npm install`, potem `npm start`
+
+Nakładka sama zestawia tunel SSH i wznawia go po zerwaniu sieci.
+
+## Praca nad kodem
+
+```bash
+npm run dev           # wersja webowa, klucz z .env
+npm run dev:desktop   # okno Electrona z podglądem zmian, klucz z .env
+npm run desktop       # Electron na zbudowanych plikach
+npm test
+```
+
+- `server/api.js`: rozmowa z modelem (Responses API), wspólna dla serwera i Electrona
+- `server/index.js`: serwer PWA
+- `electron/`: okno, protokół `app://` i ustawienia (`local.js`), tryb zdalny (`remote.js`)
+- `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
+- `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
+
+Rozmowy są zapisywane tylko na urządzeniu i nie synchronizują się między nimi. Załączniki: obrazy i pliki tekstowe do 400 kB.
+
+Dyktowanie działa tylko w przeglądarce i PWA; mowę rozpoznaje dostawca przeglądarki (np. Google lub Apple).
+
+Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B historia, Shift+Enter nowa linia.
