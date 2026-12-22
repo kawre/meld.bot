@@ -35,7 +35,8 @@ export function useRise(filled: boolean, opened: number) {
   useKeyboardHandler({
     onStart: ({ height: target, target: input }) => {
       'worklet'
-      if (target > 0) ours.value = input !== -1
+      // Otwarta klawiatura ogłasza się czasem ponownie, już bez nazwy pola.
+      if (target > 0 && height.value === 0) ours.value = input !== -1
     },
     onMove: (event) => {
       'worklet'

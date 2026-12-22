@@ -94,7 +94,6 @@ export default function ChatScreen() {
   const filled = draft.text !== '' || draft.files.length > 0
   const { y, spread, open: wide, tall, onFocus } = useRise(filled, rest - GAP)
   const full = TOP + content + row + rest
-  const height = wide ? full : full - field
   const under = tall ? full : full - field
   const covered = useSharedValue(under)
   useEffect(() => {
@@ -108,7 +107,11 @@ export default function ChatScreen() {
   if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
     <>
-      <KeyboardGestureArea style={styles.root} interpolator="ios" offset={height - rest + GAP} textInputNativeID={INPUT}>
+      {/*
+        Android zaczyna chować klawiaturę, gdy palec dojedzie do karty. Na iPhonie `offset` dokleja do klawiatury
+        niewidoczny pas, przez który pole samo przeskakiwało, więc gest zaczyna się tam przy klawiaturze.
+      */}
+      <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rest + GAP} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
           <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} covered={covered} lift={rest - GAP - (tall ? 0 : field)} onRetry={() => retry(false)} />
         ) : (
