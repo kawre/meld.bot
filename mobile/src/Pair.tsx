@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, TextInput } from 'react-native'
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Face } from './Face'
-import { colors, fonts } from './theme'
+import { Label } from './Label'
+import { colors, type } from './theme'
 
 type Props = {
   /** Czego brakuje: kodu albo połączenia z komputerem. Null, gdy jeszcze sprawdzamy. */
@@ -12,25 +15,38 @@ type Props = {
 
 export function Pair({ problem, onCode, onRetry }: Props) {
   const [code, setCode] = useState('')
+  // Drugi raz ten sam ekran znaczy, że wpisany kod nie pasuje.
+  const [tried, setTried] = useState(false)
+  const { top, bottom } = useSafeAreaInsets()
   const submit = () => {
     const clean = code.trim().toLowerCase()
-    if (clean) onCode(clean)
+    if (!clean) return
+    setTried(true)
+    onCode(clean)
   }
   return (
-    <View style={styles.root}>
-      <Face size={170} live />
+    <KeyboardAwareScrollView
+      bottomOffset={90}
+      keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      alwaysBounceVertical={false}
+      contentContainerStyle={[styles.content, { paddingTop: top + 24, paddingBottom: bottom + 24 }]}
+    >
+      <Face size={160} live />
       {problem === null && <ActivityIndicator color={colors.muted} />}
       {problem === 'network' && (
         <>
-          <Text style={styles.title}>Nie widzę Twojego komputera</Text>
-          <Text style={styles.text}>Uruchom na nim „npm run phone” i połącz telefon z tą samą siecią Wi-Fi.</Text>
+          <Label kind="title1" style={styles.center}>Nie widzę Twojego komputera</Label>
+          <Label muted style={styles.text}>Uruchom na nim „npm run phone” i połącz telefon z tą samą siecią Wi-Fi.</Label>
           <Button label="Spróbuj ponownie" onPress={onRetry} />
         </>
       )}
       {problem === 'code' && (
         <>
-          <Text style={styles.title}>Połącz z komputerem</Text>
-          <Text style={styles.text}>Przepisz kod, który widać pod kodem QR.</Text>
+          <Label kind="title1" style={styles.center}>Połącz z komputerem</Label>
+          <Label muted style={[styles.text, tried && styles.wrong]} accessibilityLiveRegion="polite">
+            {tried ? 'Ten kod nie pasuje. Sprawdź go pod kodem QR i przepisz jeszcze raz.' : 'Przepisz kod, który widać pod kodem QR.'}
+          </Label>
           <TextInput
             value={code}
             onChangeText={setCode}
@@ -41,29 +57,39 @@ export function Pair({ problem, onCode, onRetry }: Props) {
             autoCorrect={false}
             autoComplete="off"
             keyboardAppearance="dark"
+            returnKeyType="go"
+            enablesReturnKeyAutomatically
+            clearButtonMode="while-editing"
             accessibilityLabel="Kod parowania"
             style={styles.input}
           />
-          <Button label="Połącz" onPress={submit} />
+          <Button label="Połącz" disabled={!code.trim()} onPress={submit} />
         </>
       )}
-    </View>
+    </KeyboardAwareScrollView>
   )
 }
 
-function Button({ label, onPress }: { label: string; onPress(): void }) {
+function Button({ label, disabled, onPress }: { label: string; disabled?: boolean; onPress(): void }) {
   return (
-    <Pressable accessibilityRole="button" style={styles.button} onPress={onPress}>
-      <Text style={styles.buttonText}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      style={({ pressed }) => [styles.button, (pressed || disabled) && styles.dimmed]}
+      onPress={onPress}
+    >
+      <Label kind="headline" style={styles.buttonText}>{label}</Label>
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 },
-  title: { color: colors.ink, fontFamily: fonts.bold, fontSize: 22, textAlign: 'center' },
-  text: { maxWidth: 320, color: colors.muted, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, textAlign: 'center' },
-  input: { alignSelf: 'stretch', height: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.edge, backgroundColor: colors.raised, color: colors.ink, fontFamily: fonts.medium, fontSize: 18, textAlign: 'center' },
-  button: { height: 48, justifyContent: 'center', paddingHorizontal: 26, borderRadius: 24, backgroundColor: colors.ink },
-  buttonText: { color: colors.paper, fontFamily: fonts.bold, fontSize: 16 },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
+  center: { textAlign: 'center' },
+  text: { maxWidth: 340, marginBottom: 8, textAlign: 'center' },
+  wrong: { color: colors.error },
+  input: { alignSelf: 'stretch', minHeight: 50, paddingHorizontal: 16, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.raised, color: colors.ink, fontSize: type.body.fontSize },
+  button: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: 50, paddingHorizontal: 24, borderRadius: 25, backgroundColor: colors.ink },
+  dimmed: { opacity: 0.4 },
+  buttonText: { color: colors.paper },
 })

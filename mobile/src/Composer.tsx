@@ -1,61 +1,77 @@
-import { Feather } from '@expo/vector-icons'
+import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useAgent } from '../../src/lib/agents'
-import { colors, fonts } from './theme'
+import { Glass } from './Glass'
+import { Icon } from './Icon'
+import { colors, type } from './theme'
 
 type Props = {
   agent?: string
   busy: boolean
   text: string
+  inputId: string
+  /** Odstęp od dolnej krawędzi ekranu. */
+  bottom: number
   onText(text: string): void
   onSend(text: string): void
   onStop(): void
 }
 
-export function Composer({ agent, busy, text, onText, onSend, onStop }: Props) {
+/** Pływające pole wiadomości; treść rozmowy przechodzi pod nim. */
+export function Composer({ agent, busy, text, inputId, bottom, onText, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const ready = text.trim() !== ''
   return (
-    <View style={styles.box}>
-      <TextInput
-        multiline
-        value={text}
-        onChangeText={onText}
-        placeholder={busy ? `${name} pracuje · Dopisz…` : `${name} · Napisz…`}
-        placeholderTextColor={colors.muted}
-        keyboardAppearance="dark"
-        selectionColor={color}
-        accessibilityLabel="Wiadomość"
-        style={styles.input}
-      />
-      {busy && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Zatrzymaj"
-          onPress={onStop}
-          style={[styles.round, { backgroundColor: ready ? colors.pressed : color }]}
-        >
-          <View style={[styles.square, { backgroundColor: ready ? colors.ink : colors.paper }]} />
-        </Pressable>
-      )}
-      {(!busy || ready) && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={busy ? 'Dopisz' : 'Wyślij'}
-          disabled={!ready}
-          onPress={() => onSend(text.trim())}
-          style={[styles.round, { backgroundColor: ready ? color : colors.pressed }]}
-        >
-          <Feather name="arrow-up" size={20} color={ready ? colors.paper : colors.muted} />
-        </Pressable>
-      )}
+    <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
+      <View style={styles.fade} pointerEvents="none" />
+      <Glass style={styles.box}>
+        <TextInput
+          multiline
+          nativeID={inputId}
+          value={text}
+          onChangeText={onText}
+          placeholder={busy ? 'Dopisz…' : 'Wiadomość'}
+          placeholderTextColor={colors.muted}
+          keyboardAppearance="dark"
+          selectionColor={color}
+          accessibilityLabel={`Wiadomość do ${name}`}
+          style={styles.input}
+        />
+        {busy && (
+          <Round label="Zatrzymaj" color={ready ? colors.pressed : color} onPress={onStop}>
+            <Icon name="stop" size={14} color={ready ? colors.ink : colors.paper} />
+          </Round>
+        )}
+        {ready && (
+          <Round label={busy ? 'Dopisz' : 'Wyślij'} color={color} onPress={() => onSend(text.trim())}>
+            <Icon name="send" size={17} color={colors.paper} bold />
+          </Round>
+        )}
+      </Glass>
     </View>
   )
 }
 
+function Round({ label, color, onPress, children }: { label: string; color: string; onPress(): void; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, { backgroundColor: color }, pressed && styles.pressed]}
+    >
+      {children}
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
-  box: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginHorizontal: 12, marginTop: 4, padding: 5, borderRadius: 26, borderWidth: 1, borderColor: colors.edge, backgroundColor: colors.raised },
-  input: { flex: 1, minHeight: 40, maxHeight: 140, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 9, color: colors.ink, fontFamily: fonts.regular, fontSize: 16 },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  square: { width: 12, height: 12, borderRadius: 3 },
+  root: { paddingHorizontal: 12, paddingTop: 10 },
+  // Tekst rozmowy gaśnie pod polem, zamiast wystawać spod niego.
+  fade: { ...StyleSheet.absoluteFill, backgroundImage: 'linear-gradient(to bottom, rgba(18, 18, 18, 0), rgba(18, 18, 18, 0.92) 70%)' },
+  box: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, minHeight: 44, padding: 5, borderRadius: 22, borderCurve: 'continuous' },
+  input: { flex: 1, minHeight: 34, maxHeight: 168, paddingHorizontal: 11, paddingTop: 6, paddingBottom: 6, color: colors.ink, fontSize: type.body.fontSize },
+  round: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
 })

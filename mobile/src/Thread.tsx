@@ -1,45 +1,92 @@
-import { Feather } from '@expo/vector-icons'
 import * as Clipboard from 'expo-clipboard'
-import { memo, useEffect, useRef, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import { HeaderHeightContext } from 'expo-router/react-navigation'
+import { memo, type Ref, use, useCallback, useEffect, useRef, useState } from 'react'
+import { FlatList, Pressable, type ScrollViewProps, StyleSheet, View } from 'react-native'
+import { KeyboardChatScrollView, type KeyboardChatScrollViewRef } from 'react-native-keyboard-controller'
+import { type SharedValue, useReducedMotion } from 'react-native-reanimated'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import type { Chat, Member, Message, Turn } from '../../src/types'
 import { Drops } from './Drops'
 import { Face } from './Face'
+import { Held } from './Held'
+import type { HeldAction } from './held-types'
+import { Icon } from './Icon'
+import { Label } from './Label'
 import { Markdown } from './Markdown'
-import { colors, fonts } from './theme'
+import { colors, isIOS } from './theme'
 
-type Props = { chat: Chat; turn?: Turn; onRetry(): void }
+type Props = {
+  chat: Chat
+  turn?: Turn
+  /** Ile dołu ekranu zasłania pole wiadomości. */
+  covered?: SharedValue<number>
+  /** O ile mniej niż klawiatura podnosi się pole. */
+  lift?: number
+  /** Brak w podglądzie na liście. */
+  onRetry?(): void
+}
 
-export function Thread({ chat, turn, onRetry }: Props) {
-  const list = useRef<FlatList<Message>>(null)
+export function Thread({ chat, turn, covered, lift = 0, onRetry }: Props) {
+  const scroller = useRef<KeyboardChatScrollViewRef>(null)
   // Nowa treść przewija na dół, chyba że czytelnik cofnął się w historii.
   const pinned = useRef(true)
+  const inset = useRef(0)
+  const still = useReducedMotion()
+  const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const rows = turn ? [...chat.messages, ...turn.tail] : chat.messages
   const last = rows.at(-1)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
-  useEffect(() => {
-    pinned.current = true
-    list.current?.scrollToEnd({ animated: true })
-  }, [asked])
+  // Dłuższa rozmowa pokazuje się dopiero, gdy stoi na końcu, bez mignięcia początkiem.
+  const [settled, setSettled] = useState(rows.length < 3)
 
-  const follow = () => {
-    if (pinned.current) list.current?.scrollToEnd({ animated: false })
-  }
+  const follow = useCallback((animated = false) => {
+    if (pinned.current) scroller.current?.scrollToEnd({ animated })
+  }, [])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      follow()
+      setSettled(true)
+    }, 60)
+    return () => clearTimeout(timer)
+  }, [follow])
+  const first = useRef(asked)
+  useEffect(() => {
+    if (first.current === asked) return
+    first.current = asked
+    pinned.current = true
+    follow(!still)
+  }, [asked, follow, still])
+
+  const renderScroll = useCallback((props: ScrollViewProps) => (
+    <Scroller
+      {...props}
+      scroller={scroller}
+      covered={covered}
+      lift={lift}
+      onInset={(bottom) => {
+        inset.current = bottom
+        follow()
+      }}
+    />
+  ), [covered, lift, follow])
+
   const isPending = (message: Message) => {
     if (!turn || message.role !== 'user') return false
     if (message === chat.messages.at(-1)) return !turn.accepted
     return turn.tail.includes(message) && !message.delivery
   }
+  const failed = Boolean(last && (last.error || last.role === 'user'))
 
   return (
     <FlatList
-      ref={list}
       data={rows}
       keyExtractor={({ id }) => id}
-      style={styles.list}
-      contentContainerStyle={styles.content}
+      renderScrollComponent={renderScroll}
+      style={[styles.list, !settled && styles.hidden]}
+      contentContainerStyle={[styles.content, isIOS && { paddingTop: top + 8 }]}
+      scrollIndicatorInsets={isIOS ? { top } : undefined}
+      initialNumToRender={20}
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={32}
@@ -48,26 +95,40 @@ export function Thread({ chat, turn, onRetry }: Props) {
         pinned.current = false
       }}
       onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-        if (contentSize.height - contentOffset.y - layoutMeasurement.height < 40) pinned.current = true
+        if (contentSize.height + inset.current - contentOffset.y - layoutMeasurement.height < 24) pinned.current = true
       }}
-      onContentSizeChange={follow}
-      onLayout={follow}
+      onContentSizeChange={() => follow()}
+      onLayout={() => follow()}
       renderItem={({ item, index }) => (
-        <Bubble message={item} pending={isPending(item)} close={item.role === 'assistant' && Boolean(rows[index - 1]?.step)} />
+        <Bubble
+          message={item}
+          pending={isPending(item)}
+          // Wiadomości tej samej osoby stoją blisko siebie, jak w Wiadomościach.
+          close={rows[index - 1]?.role === item.role}
+          onRetry={!turn && index === rows.length - 1 ? onRetry : undefined}
+        />
       )}
       ListFooterComponent={
         <View style={styles.seat}>
           {turn ? (
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${name} odpowiada`}>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${name} odpowiada`} style={styles.drops}>
               <Drops color={color} />
             </View>
           ) : (
             <>
-              <Face agent={chat.agent} size={52} live />
-              {last?.role === 'assistant' && last.text ? <CopyButton text={last.text} /> : null}
-              <Pressable accessibilityRole="button" accessibilityLabel="Ponów odpowiedź" hitSlop={8} style={styles.action} onPress={onRetry}>
-                <Feather name="rotate-cw" size={16} color={colors.muted} />
-              </Pressable>
+              <Face agent={chat.agent} size={48} live={Boolean(onRetry)} />
+              {failed && onRetry ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Ponów odpowiedź"
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+                  onPress={onRetry}
+                >
+                  <Icon name="retry" size={14} />
+                  <Label kind="subheadline" style={styles.strong}>Ponów</Label>
+                </Pressable>
+              ) : null}
             </>
           )}
         </View>
@@ -76,35 +137,60 @@ export function Thread({ chat, turn, onRetry }: Props) {
   )
 }
 
-const receipts = { received: null, failed: 'Nie potwierdzono odbioru', cancelled: 'Wysyłanie zatrzymane' }
-
-type BubbleProps = {
-  message: Message
-  pending: boolean
-  /** Kolejne wiadomości z jednej pracy stoją bliżej siebie. */
-  close: boolean
+type ScrollerProps = ScrollViewProps & {
+  ref?: Ref<KeyboardChatScrollViewRef>
+  scroller: { current: KeyboardChatScrollViewRef | null }
+  covered?: SharedValue<number>
+  lift: number
+  onInset(bottom: number): void
 }
 
-const Bubble = memo(function Bubble({ message, pending, close }: BubbleProps) {
-  const { role, text, team, error, delivery } = message
-  const copy = () => void Clipboard.setStringAsync(text)
-  if (role === 'user') {
-    const receipt = delivery && receipts[delivery]
-    return (
-      <View style={styles.mineRow}>
-        <Pressable onLongPress={copy} accessibilityHint="Przytrzymaj, aby skopiować" style={[styles.mine, pending && styles.pending]}>
-          <Text style={styles.text}>{text}</Text>
-        </Pressable>
-        {receipt && <Text style={styles.receipt}>{receipt}</Text>}
-      </View>
-    )
-  }
+/** Lista nie zmienia rozmiaru: klawiatura i rosnące pole tylko dokładają jej miejsca na dole. */
+function Scroller({ ref, scroller, covered, lift, onInset, ...props }: ScrollerProps) {
+  const attach = useCallback((node: KeyboardChatScrollViewRef | null) => {
+    // FlatList podaje własny ref, a przewijanie na koniec z odstępem umie tylko sam widok.
+    scroller.current = node
+    if (typeof ref === 'function') ref(node)
+    else if (ref) ref.current = node
+  }, [ref, scroller])
   return (
-    <Pressable onLongPress={copy} style={[styles.bot, close && styles.close]}>
+    <KeyboardChatScrollView
+      automaticallyAdjustContentInsets={false}
+      contentInsetAdjustmentBehavior="never"
+      {...props}
+      ref={attach}
+      offset={lift}
+      extraContentPadding={covered}
+      onContentInsetChange={({ bottom }) => onInset(bottom)}
+    />
+  )
+}
+
+const receipts = { received: null, failed: 'Nie potwierdzono odbioru', cancelled: 'Wysyłanie zatrzymane' }
+
+type BubbleProps = { message: Message; pending: boolean; close: boolean; onRetry?(): void }
+
+const Bubble = memo(function Bubble({ message, pending, close, onRetry }: BubbleProps) {
+  const { role, text, team, error, delivery } = message
+  const mine = role === 'user'
+  const receipt = mine && delivery ? receipts[delivery] : null
+  const actions: HeldAction[] = []
+  if (text) actions.push({ title: 'Kopiuj', symbol: 'doc.on.doc', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onRetry) actions.push({ title: 'Ponów', symbol: 'arrow.clockwise', onPress: onRetry })
+  const look = [styles.bubble, mine ? styles.mine : styles.bot, pending && styles.pending]
+  const body = mine ? <Label>{text}</Label> : (
+    <>
       {team && <Crew team={team} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Text style={[styles.text, styles.error]} accessibilityRole="alert">{error}</Text> : null}
-    </Pressable>
+      {error ? <Label style={styles.error} accessibilityRole="alert">{error}</Label> : null}
+    </>
+  )
+  return (
+    <View style={[mine ? styles.right : styles.left, close ? styles.near : styles.far]}>
+      {/* Sama karta zespołu nie ma czego kopiować, więc jej wiersze reagują tylko na dotknięcie. */}
+      {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : <View style={look}>{body}</View>}
+      {receipt && <Label kind="caption1" muted style={styles.receipt}>{receipt}</Label>}
+    </View>
   )
 })
 
@@ -115,14 +201,14 @@ function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <View style={styles.crew}>
+    <View>
       {team.map(({ agent, state, notes = [], task, text }) => {
         const { name, color } = agentOf(agents, agent)
         const expanded = open === agent
         return (
           <View key={agent}>
             <Pressable
-              style={styles.member}
+              style={({ pressed }) => [styles.member, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityState={{ expanded }}
               onPress={() => setOpen(expanded ? null : agent)}
@@ -130,15 +216,15 @@ function Crew({ team }: { team: Member[] }) {
               <View style={styles.memberFace}>
                 {state === 'working' ? <Drops color={color} size={6} /> : <Face agent={agent} size={32} />}
               </View>
-              <Text style={[styles.text, styles.name]}>{name}</Text>
-              <Text numberOfLines={1} style={[styles.note, styles.status, state === 'failed' && styles.error]}>
+              <Label kind="headline">{name}</Label>
+              <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>
                 {(state === 'working' && notes.at(-1)) || states[state]}
-              </Text>
-              <Feather name={expanded ? 'chevron-down' : 'chevron-right'} size={16} color={colors.muted} />
+              </Label>
+              <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
             </Pressable>
             {expanded && (
               <View style={styles.work}>
-                {[task, ...notes].map((line, index) => <Text key={index} style={styles.note}>{line}</Text>)}
+                {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
                 {text ? <Markdown text={text} /> : null}
               </View>
             )}
@@ -149,44 +235,27 @@ function Crew({ team }: { team: Member[] }) {
   )
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1600)
-    return () => clearTimeout(timer)
-  }, [copied])
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={copied ? 'Skopiowano' : 'Kopiuj'}
-      hitSlop={8}
-      style={styles.action}
-      onPress={() => void Clipboard.setStringAsync(text).then(() => setCopied(true))}
-    >
-      <Feather name={copied ? 'check' : 'copy'} size={16} color={colors.muted} />
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   list: { flex: 1 },
-  content: { gap: 14, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 16 },
-  text: { color: colors.ink, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
-  mineRow: { alignItems: 'flex-end', gap: 4 },
-  mine: { maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: colors.mine, backgroundColor: colors.mine },
-  pending: { borderColor: colors.edge, backgroundColor: colors.raised },
-  receipt: { color: colors.muted, fontFamily: fonts.regular, fontSize: 12 },
-  bot: { alignSelf: 'flex-start', maxWidth: '94%', gap: 12, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised },
-  close: { marginTop: -8 },
+  hidden: { opacity: 0 },
+  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
+  left: { alignItems: 'flex-start' },
+  right: { alignItems: 'flex-end' },
+  near: { marginTop: 3 },
+  far: { marginTop: 14 },
+  bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 19, borderCurve: 'continuous' },
+  mine: { maxWidth: '80%', backgroundColor: colors.mine },
+  bot: { maxWidth: '88%', backgroundColor: colors.raised },
+  pending: { opacity: 0.55 },
+  receipt: { marginTop: 3, marginRight: 6 },
   error: { color: colors.error },
-  seat: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingLeft: 4 },
-  action: { padding: 6 },
-  crew: { gap: 2 },
+  strong: { fontWeight: '600' },
+  seat: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginTop: 8 },
+  drops: { paddingLeft: 12 },
+  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.raised },
+  pressed: { opacity: 0.6 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
   memberFace: { width: 32, alignItems: 'center' },
-  name: { fontFamily: fonts.bold },
-  note: { color: colors.muted, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   status: { flex: 1 },
-  work: { gap: 8, marginLeft: 15, paddingLeft: 14, paddingBottom: 10, borderLeftWidth: 1, borderLeftColor: colors.edge },
+  work: { gap: 8, marginLeft: 15, paddingLeft: 14, paddingBottom: 10, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.muted },
 })

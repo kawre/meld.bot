@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Animated, Easing, View } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
 
 const DELAYS = [0, 140, 280]
 
 /** Trzy krople pracującego agenta. */
 export function Drops({ color, size = 10 }: { color: string; size?: number }) {
+  // Przy ograniczonym ruchu krople tylko przygasają, bez podskoków.
+  const still = useReducedMotion()
   const [waves] = useState(() => DELAYS.map(() => new Animated.Value(0)))
   useEffect(() => {
     const step = (wave: Animated.Value, toValue: number) =>
@@ -31,8 +34,8 @@ export function Drops({ color, size = 10 }: { color: string; size?: number }) {
             height: size,
             borderRadius: size,
             backgroundColor: color,
-            opacity: wave.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }),
-            transform: [
+            opacity: wave.interpolate({ inputRange: [0, 1], outputRange: [still ? 0.35 : 0.65, 1] }),
+            transform: still ? [] : [
               { translateY: wave.interpolate({ inputRange: [0, 1], outputRange: [size * 0.25, -size * 0.55] }) },
               { scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1.1] }) },
             ],
