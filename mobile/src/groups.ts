@@ -20,7 +20,7 @@ export async function loadLayout() {
   }
 }
 
-/** Przypięci agenci i grupy. Telefon ma własny układ, niezależny od komputera. */
+/** Kolejność agentów i grupy. Telefon ma własny układ, niezależny od komputera. */
 export function useLayout() {
   const agents = useAgents()
   const now = useSyncExternalStore(subscribe, read, read)

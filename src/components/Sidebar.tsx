@@ -1,13 +1,14 @@
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronUp, FolderInput, FolderMinus, FolderPlus, MessageCircle, PanelLeft, Pencil, Pin, PinOff, Plus, Search,
+  ArrowDown, ArrowUp, ChevronDown, ChevronUp, FolderInput, FolderMinus, FolderPlus, MessageCircle, PanelLeft, Pencil, Plus, Search,
   Settings2, SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, agentOf, LEAD, useAgents } from '../lib/agents'
 import {
-  addGroup, arrange, editGroup, emptyLayout, type Group, type Layout, move, moveGroup, type Place, placeOf, removeGroup, shift, shiftGroup,
+  addGroup, arrange, editGroup, emptyLayout, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
 } from '../lib/layout'
-import { type Dragged, useDrag } from '../lib/useDrag'
+import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
+import { useFlow } from '../lib/useFlow'
 import { useStored } from '../lib/useStored'
 import type { Chat } from '../types'
 import { Avatar } from './Agents'
@@ -47,6 +48,7 @@ type Menu = {
 type Tip = { agent?: AgentId; title: string; text: string; top: number; left: number }
 
 const FACES = 4
+const groupId = () => `g-${crypto.randomUUID().slice(0, 8)}`
 
 const itemOf = (target: Element): Dragged | null => {
   const { agent, head } = target.closest<HTMLElement>('[data-agent], [data-head]')?.dataset ?? {}
@@ -54,7 +56,7 @@ const itemOf = (target: Element): Dragged | null => {
   return head ? { kind: 'group', id: head } : null
 }
 
-/** Szef z gwiazdką, pod nim przypięci agenci, zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
+/** Szef z gwiazdką, pod nim zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
   const { open, narrow, chats, agent, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, onSettings } = props
@@ -70,13 +72,38 @@ export function Sidebar(props: Props) {
   const back = useRef<{ item: Dragged | null; opener: Element | null }>(null)
   const wide = open || narrow
 
+  /** Grupa, która właśnie powstała z dwóch agentów i czeka na nazwę. */
+  const fresh = useRef<string>(null)
+
   const { drag, start } = useDrag(
     root,
-    (item, { place, before }) =>
-      change((now) => (item.kind === 'group' ? moveGroup(now, item.id, before) : move(now, item.id, place, before))),
+    ({ kind, id }, { place, before, onto }) => {
+      if (kind === 'group') return change((now) => moveGroup(now, id, before))
+      if (!onto) return change((now) => move(now, id, place, before))
+      const group = groupId()
+      fresh.current = group
+      change((now) => move(addGroup(now, group, 'Nowa grupa', onto), id, group))
+    },
     (target, x, y) => openMenu(target, x, y, false),
   )
+  const spot = drag?.spot
   const held = drag?.kind === 'agent' ? drag.id : undefined
+  /** W trakcie przeciągania lista od razu pokazuje, jak będzie wyglądać. */
+  const shown =
+    !drag || !spot || spot.into ? layout : held ? move(layout, held, spot.place, spot.before) : moveGroup(layout, drag.id, spot.before)
+  useFlow(root, drag, wide)
+  useLayoutEffect(() => {
+    const id = fresh.current
+    const head = id && root.current!.querySelector<HTMLElement>(`[data-head="${id}"]`)
+    if (!head) return
+    fresh.current = null
+    head.scrollIntoView({ block: 'nearest' })
+    const nav = head.closest('nav')!
+    const { top, right } = nav.getBoundingClientRect()
+    const y = top - nav.scrollTop + head.closest<HTMLElement>('section')!.offsetTop
+    back.current = { item: { kind: 'group', id }, opener: null }
+    setMenu({ x: right + 6, y, keyboard: true, item: { kind: 'group', id }, view: 'name' })
+  })
   /** Czyje menu jest otwarte. */
   const marked = (id: string) => menu?.item?.id === id || undefined
 
@@ -135,104 +162,105 @@ export function Sidebar(props: Props) {
     onAgent(id)
   }
 
-  /** Kreska pokazuje, przed kim albo za kim wyląduje przeciągany element. */
-  const lineAt = (place: Place, ids: string[], at: number) => {
-    if (!drag?.spot || drag.spot.place !== place) return undefined
-    const { before } = drag.spot
-    if (before === ids[at]) return 'before'
-    return at === ids.length - 1 && !(before && ids.includes(before)) ? 'after' : undefined
-  }
-
-  const crew = (place: Place, ids: AgentId[]) =>
-    ids.map((id, at) => {
+  const crew = (ids: AgentId[]) =>
+    ids.map((id) => {
       const common = {
         'data-agent': id,
-        'data-line': lineAt(place, ids, at),
-        'data-held': held === id || undefined,
         'data-menu': marked(id),
         'aria-label': member(id, 0).label,
         'aria-current': agent === id ? ('true' as const) : undefined,
         onClick: () => choose(id),
       }
-      return wide ? (
-        <li key={id}>
-          <button {...common}>
-            {member(id, 40).face}
-            <span>
-              <strong>{agents[id].name}</strong>
-              <small>{agents[id].role}</small>
-            </span>
-          </button>
-        </li>
-      ) : (
-        <li key={id}>
-          <button className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
-            {member(id, 46).face}
-          </button>
+      return (
+        <li key={id} data-flow={id} data-held={held === id || undefined} data-onto={(held && spot?.onto === id) || undefined}>
+          {wide ? (
+            <button {...common}>{rowOf(id)}</button>
+          ) : (
+            <button className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
+              {member(id, 44).face}
+            </button>
+          )}
         </li>
       )
     })
+  const rowOf = (id: AgentId) => (
+    <>
+      {member(id, 40).face}
+      <span>
+        <strong>{agents[id].name}</strong>
+        <small>{agents[id].role}</small>
+      </span>
+    </>
+  )
 
-  /** Sekcja listy: miejsce, w które można upuścić agenta. */
-  const section = (place: Place, ids: AgentId[], head: ReactNode, empty: ReactNode, group?: Group) => {
-    const groupIds = layout.groups.map(({ id }) => id)
+  /** Kilka twarzy z grupy, a wśród nich zawsze ktoś, kto pracuje. */
+  const facesOf = (group: Group, size: number) => {
+    const states = group.agents.map((id) => ({ id, ...stateOf(id) }))
+    const rest = states.slice(FACES - 1)
+    const few = [...states.slice(0, FACES - 1), ...(rest.length > 0 ? [rest.find((one) => one.working) ?? rest[0]] : [])]
     return (
-      <section
-        key={place}
-        className="crew-section"
-        data-place={place}
-        data-group={group?.id}
-        data-over={held && drag?.spot?.place === place ? (group?.collapsed || ids.length === 0 ? 'into' : 'between') : undefined}
-        data-held={(group && drag?.id === group.id) || undefined}
-        data-line={group && drag?.kind === 'group' ? lineAt('', groupIds, groupIds.indexOf(group.id)) : undefined}
-      >
-        {head}
-        {!group?.collapsed && (ids.length > 0 ? <ul className="crew-list">{crew(place, ids)}</ul> : empty)}
-      </section>
+      <span className="faces">
+        {few.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} busy={one.working} />)}
+        {few.length === 0 && <UsersRound size={16} />}
+      </span>
     )
   }
-  /** Puste miejsce widać tylko wtedy, gdy jest co w nie upuścić. */
-  const hole = (icon: ReactNode, text: string) => held && <p className="hole">{wide ? text : icon}</p>
 
   const groupSection = (group: Group) => {
     const { id, name, collapsed } = group
-    const states = group.agents.map((one) => ({ id: one, ...stateOf(one) }))
-    const unread = states.some((one) => one.unread)
-    const working = states.some((one) => one.working)
-    // Zwinięta grupa pokazuje kilka twarzy, a wśród nich zawsze kogoś, kto pracuje.
-    const rest = states.slice(FACES - 1)
-    const shown = [...states.slice(0, FACES - 1), ...(rest.length > 0 ? [rest.find((one) => one.working) ?? rest[0]] : [])]
-    const faces = (size: number) => (
-      <span className="faces">
-        {shown.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} busy={one.working} />)}
-      </span>
-    )
-    const label = [`Grupa ${name}`, collapsed && working && 'ktoś pracuje', collapsed && unread && 'nowa odpowiedź'].filter(Boolean).join(', ')
+    const states = group.agents.map(stateOf)
+    const unread = collapsed && states.some((one) => one.unread)
+    const working = collapsed && states.some((one) => one.working)
+    const names = group.agents.map((one) => agents[one].name).join(', ') || 'Pusta grupa'
     const common = {
       'data-head': id,
       'data-menu': marked(id),
-      'aria-label': label,
+      // Zwinięta grupa pokazuje, że w środku jest otwarta rozmowa.
+      'data-current': (collapsed && group.agents.includes(agent)) || undefined,
+      'aria-label': [`Grupa ${name}`, working && 'ktoś pracuje', unread && 'nowa odpowiedź'].filter(Boolean).join(', '),
       'aria-expanded': !collapsed,
       onClick: () => {
         setTip(null)
         change((now) => editGroup(now, id, { collapsed: !collapsed }))
       },
     }
-    const names = group.agents.map((one) => agents[one].name).join(', ') || 'Pusta grupa'
-    const head = wide ? (
-      <button className="group-head" {...common}>
-        <span>{name}</span>
-        <ChevronDown size={14} />
-        {collapsed && faces(24)}
-        {collapsed && unread && <i className="dot" />}
-      </button>
-    ) : (
-      <button className={collapsed ? 'tile' : 'tile group-top'} {...common} {...hover({ title: name, text: names })}>
-        {!collapsed ? <ChevronUp size={15} /> : shown.length > 0 ? faces(21) : <UsersRound size={17} />}
-        {collapsed && unread && <i className="dot" />}
-      </button>
+    return (
+      <section
+        key={id}
+        className="crew-section"
+        data-place={id}
+        data-group=""
+        data-flow={id}
+        data-held={drag?.id === id || undefined}
+        data-into={(held && spot?.into && spot.place === id) || undefined}
+      >
+        <i className="group-back" />
+        <button className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
+          <span>{name}</span>
+          {wide && <ChevronDown size={14} />}
+          {collapsed && facesOf(group, wide ? 24 : 19)}
+          {unread && <i className="dot" />}
+        </button>
+        {!collapsed && group.agents.length > 0 && <ul className="crew-list">{crew(group.agents)}</ul>}
+        {!collapsed && group.agents.length === 0 && !(held && placeOf(layout, held) === id) && (
+          <p className="hole">{wide ? 'Przeciągnij tu agenta' : <Plus size={15} />}</p>
+        )}
+      </section>
     )
-    return section(id, group.agents, head, <p className="hole">{wide ? 'Pusta grupa' : <UsersRound size={16} />}</p>, group)
+  }
+
+  /** To, co trzyma kursor: ten sam element, tylko podniesiony. */
+  const lift = ({ id, left, top, width }: Drag) => {
+    const group = layout.groups.find((one) => one.id === id)
+    const target = spot?.onto ? 'Nowa grupa' : spot?.into ? layout.groups.find((one) => one.id === spot.place)?.name : undefined
+    return (
+      <div className="lift" data-wide={wide} data-group={group && ''} data-over={target && ''} data-joining={spot?.onto && ''} style={{ width, transform: `translate(${left}px, ${top}px)` }} aria-hidden="true">
+        <div>
+          {group ? <><span>{group.name}</span>{facesOf(group, wide ? 24 : 19)}</> : wide ? rowOf(id) : member(id, 44).face}
+        </div>
+        {target && <em>{target}</em>}
+      </div>
+    )
   }
 
   const show = (view: Menu['view']) => () => setMenu((now) => now && { ...now, view, keyboard: true })
@@ -245,10 +273,7 @@ export function Sidebar(props: Props) {
       { label: 'Nowa rozmowa', icon: <SquarePen size={16} />, run: () => onNew(id) },
       ...(place
         ? [
-            place === 'pinned'
-              ? { label: 'Odepnij', icon: <PinOff size={16} />, apart: true, run: () => change((now) => move(now, id, 'main')) }
-              : { label: 'Przypnij', icon: <Pin size={16} />, apart: true, run: () => change((now) => move(now, id, 'pinned')) },
-            { label: 'Przenieś do grupy', icon: <FolderInput size={16} />, stay: true, more: true, run: show('move') },
+            { label: 'Przenieś do grupy', icon: <FolderInput size={16} />, stay: true, more: true, apart: true, run: show('move') },
             ...steps((step) => shift(layout, id, step), (step) => change((now) => shift(now, id, step))),
           ]
         : []),
@@ -301,9 +326,9 @@ export function Sidebar(props: Props) {
         value: group?.name ?? '',
         action: group ? 'Zapisz' : 'Utwórz grupę',
         save: (name: string) => {
-          const fresh = `g-${crypto.randomUUID().slice(0, 8)}`
-          if (!item) back.current = { item: { kind: 'group', id: fresh }, opener: null }
-          change((now) => (group ? editGroup(now, group.id, { name }) : addGroup(now, fresh, name, id)))
+          const added = groupId()
+          if (!item) back.current = { item: { kind: 'group', id: added }, opener: null }
+          change((now) => (group ? editGroup(now, group.id, { name }) : addGroup(now, added, name, id)))
         },
       }
       return <ContextMenu key="name" {...common} label={group ? 'Zmień nazwę grupy' : 'Nowa grupa'} items={[]} naming={naming} />
@@ -358,28 +383,26 @@ export function Sidebar(props: Props) {
   )
   const sections = (
     <>
-      {(layout.pinned.length > 0 || held) &&
-        section('pinned', layout.pinned, wide && <h2>Przypięte</h2>, hole(<Pin size={16} />, 'Upuść, aby przypiąć'))}
-      {section(
-        'main',
-        layout.main,
-        wide && (
+      <section className="crew-section" data-place="main" data-flow="main">
+        {wide && (
           <div className="section">
             <h2>Zespół</h2>
-            <button className="icon outlined" {...adding}>
+            <button className="icon" {...adding}>
               <Plus size={17} />
             </button>
           </div>
-        ),
-        hole(<UsersRound size={16} />, 'Upuść poza grupą'),
-      )}
-      {layout.groups.map(groupSection)}
+        )}
+        <ul className="crew-list">{crew(shown.main)}</ul>
+      </section>
+      {shown.groups.map(groupSection)}
     </>
   )
 
   return (
     <aside
       className="sidebar"
+      data-rail={!wide || undefined}
+      data-joining={(spot?.onto || spot?.into) ? '' : undefined}
       id="history"
       aria-label="Agenci i rozmowy"
       inert={narrow && !open}
@@ -433,13 +456,11 @@ export function Sidebar(props: Props) {
               onClick={() => choose(LEAD)}
               {...hover({ agent: LEAD, title: agents[LEAD].name, text: agents[LEAD].role })}
             >
-              {member(LEAD, 46).face}
+              {member(LEAD, 44).face}
             </button>
             {sections}
-            <button className="tile" {...adding}>
-              <span className="roster-new">
-                <Plus size={17} />
-              </span>
+            <button className="icon add" data-flow="add" {...adding}>
+              <Plus size={18} />
             </button>
           </nav>
           {newButton}
@@ -458,12 +479,7 @@ export function Sidebar(props: Props) {
           <p>{tip.text}</p>
         </div>
       )}
-      {drag && (
-        <div className="ghost" style={{ left: drag.x + 12, top: drag.y + 10 }} aria-hidden="true">
-          {held && <Avatar size={26} agent={held} />}
-          {held ? agents[held]?.name : layout.groups.find(({ id }) => id === drag.id)?.name}
-        </div>
-      )}
+      {drag && lift(drag)}
       {menu && renderMenu(menu)}
     </aside>
   )

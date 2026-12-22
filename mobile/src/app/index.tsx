@@ -24,7 +24,7 @@ type Section = { key: string; title?: string; group?: Group; data: Item[] }
 
 const items = (ids: string[]): Item[] => ids.map((id) => ({ id }))
 
-/** Jeden wiersz na agenta: szef, przypięci, zespół i grupy. Wszystkie rozmowy znajduje szukanie. */
+/** Jeden wiersz na agenta: szef, zespół i grupy. Wszystkie rozmowy znajduje szukanie. */
 export default function List() {
   const agents = useAgents()
   const { chats, replying, working, open, askRemove, actionsOf } = useConversations()
@@ -42,8 +42,7 @@ export default function List() {
     const own = chatsOf(chats, agents, id)
     return { chat: own[0], unread: own.some(({ unread }) => unread) }
   }
-  const { pinned, main, groups } = layout
-  const divided = pinned.length > 0 || groups.length > 0
+  const { main, groups } = layout
   const sections: Section[] = searching || wanted
     ? [
         { key: 'agenci', title: 'Agenci', data: wanted ? items(Object.keys(agents).filter((id) => has(agents[id].name, agents[id].role))) : [] },
@@ -58,9 +57,8 @@ export default function List() {
       ].filter(({ data }) => data.length > 0)
     : [
         { key: 'szef', data: items([LEAD]) },
-        ...(pinned.length > 0 ? [{ key: 'pinned', title: 'Przypięte', data: items(pinned) }] : []),
-        // Bez przypiętych i grup cała lista jest jedna, więc nie potrzebuje nagłówka.
-        ...(main.length > 0 ? [{ key: 'main', title: divided ? 'Zespół' : undefined, data: items(main) }] : []),
+        // Bez grup cała lista jest jedna, więc nie potrzebuje nagłówka.
+        ...(main.length > 0 ? [{ key: 'main', title: groups.length > 0 ? 'Zespół' : undefined, data: items(main) }] : []),
         ...groups.map((group) => ({ key: group.id, title: group.name, group, data: group.collapsed ? [] : items(group.agents) })),
       ]
 
@@ -95,12 +93,9 @@ export default function List() {
     if (any) actions.push({ title: 'Poprzednie rozmowy', symbol: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) })
     // Szef jest zawsze pierwszy, więc nie ma swojego miejsca w układzie.
     if (!place) return actions
-    const inGroup = place !== 'pinned' && place !== 'main'
+    const inGroup = place !== 'main'
     return [
       ...actions,
-      place === 'pinned'
-        ? { title: 'Odepnij', symbol: 'pin.slash', onPress: to('main') }
-        : { title: 'Przypnij', symbol: 'pin', onPress: to('pinned') },
       {
         title: 'Przenieś do grupy',
         symbol: 'folder',

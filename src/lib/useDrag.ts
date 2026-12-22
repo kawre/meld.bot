@@ -1,39 +1,63 @@
 import { useEffect, useEffectEvent, useState, type PointerEvent, type RefObject } from 'react'
+import type { AgentId } from './agents'
 import type { Place } from './layout'
 
 export type Dragged = { kind: 'agent' | 'group'; id: string }
-/** Miejsce upuszczenia: przed `before` albo na końcu. Grupy przestawia się tylko między sobą, więc `place` mają puste. */
-export type Spot = { place: Place; before?: string }
-export type Drag = Dragged & { x: number; y: number; spot: Spot | null }
+/**
+ * Miejsce upuszczenia: przed `before` albo na końcu sekcji `place`. Grupy przestawia się tylko między sobą,
+ * więc `place` mają puste. `into`: sekcja nie pokazuje swoich agentów. `onto`: z tym agentem powstanie nowa grupa.
+ */
+export type Spot = { place: Place; before?: string; into?: boolean; onto?: AgentId }
+/** Podniesiony element: jego lewy górny róg i szerokość na ekranie. */
+export type Drag = Dragged & { left: number; top: number; width: number; spot: Spot | null }
 
 const START = 5
 const HOLD = 500
 const EDGE = 28
+/** Jak daleko od brzegu agenta zaczyna się jego środek, na którym upuszczenie tworzy grupę. */
+const RIM = 0.3
+
+type Slot = { id: string; top: number; bottom: number }
+type Area = Slot & { group: boolean; closed: boolean; agents: Slot[] }
 
 /**
- * Gdzie wyląduje element upuszczony w tym punkcie. Czyta układ z drzewa: `data-place` to sekcja,
- * `data-group` grupa, a `data-agent` agent. Poza panelem nie ma miejsca, więc upuszczenie nic nie zmienia.
+ * Układ panelu z chwili podniesienia, we współrzędnych listy. Miejsce upuszczenia liczymy zawsze z niego,
+ * a nie z tego, co widać: lista rozsuwa się pod kursorem i inaczej skakałaby tam i z powrotem.
  */
-function spotAt(root: HTMLElement, { kind }: Dragged, x: number, y: number): Spot | null {
-  const area = root.getBoundingClientRect()
-  if (x < area.left || x > area.right || y < area.top || y > area.bottom) return null
-  const view = root.querySelector('nav')!.getBoundingClientRect()
-  const line = Math.min(view.bottom, Math.max(view.top, y))
-  const upper = (element: Element) => {
-    const { top, height } = element.getBoundingClientRect()
-    return line < top + height / 2
-  }
-  if (kind === 'group') {
-    const before = [...root.querySelectorAll<HTMLElement>('[data-group]')].find(upper)
-    return { place: '', before: before?.dataset.group }
-  }
-  const distance = (element: Element) => {
+function survey(nav: HTMLElement): Area[] {
+  const shift = nav.scrollTop - nav.getBoundingClientRect().top
+  const slot = (element: HTMLElement, id: string): Slot => {
     const { top, bottom } = element.getBoundingClientRect()
-    return Math.max(top - line, line - bottom, 0)
+    return { id, top: top + shift, bottom: bottom + shift }
   }
-  const [section] = [...root.querySelectorAll<HTMLElement>('[data-place]')].sort((a, b) => distance(a) - distance(b))
-  const before = [...section.querySelectorAll<HTMLElement>('[data-agent]')].find(upper)
-  return { place: section.dataset.place!, before: before?.dataset.agent }
+  return [...nav.querySelectorAll<HTMLElement>('[data-place]')].map((section) => ({
+    ...slot(section, section.dataset.place!),
+    group: section.dataset.group !== undefined,
+    closed: section.querySelector('[aria-expanded="false"]') !== null,
+    agents: [...section.querySelectorAll<HTMLElement>('[data-agent]')].map((agent) => slot(agent, agent.dataset.agent!)),
+  }))
+}
+
+function spotAt(areas: Area[], { kind, id }: Dragged, line: number): Spot {
+  if (kind === 'group') {
+    const before = areas.find((area) => area.group && area.id !== id && line < (area.top + area.bottom) / 2)
+    return { place: '', before: before?.id }
+  }
+  const end = areas.at(-1)!
+  // Poniżej wszystkich grup jest puste miejsce, czyli wyjście z grupy.
+  if (end.group && line > end.bottom + 14) return { place: 'main' }
+  const area = areas.findLast(({ top }) => line >= top + 6) ?? areas[0]
+  const place = area.id
+  const others = area.agents.filter((agent) => agent.id !== id)
+  if (area.group && (area.closed || area.agents.length === 0)) return { place, into: true }
+  const held = areas.flatMap(({ agents }) => agents).find((agent) => agent.id === id)!
+  for (const [at, { id: other, top, bottom }] of others.entries()) {
+    const rim = (bottom - top) * (area.group ? 0.5 : RIM)
+    if (line < top + rim) return { place, before: other }
+    // Szpara zostaje po tej stronie, z której przyszedł agent, więc cel się nie rusza.
+    if (line < bottom - rim) return { place, onto: other, before: held.top < top ? other : others[at + 1]?.id }
+  }
+  return { place }
 }
 
 /** Przeciąganie myszą i przytrzymanie palcem. Samo kliknięcie zostaje zwykłym kliknięciem. */
@@ -55,12 +79,29 @@ export function useDrag(
     let state: 'waiting' | 'dragging' | 'over' = 'waiting'
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
+    let areas: Area[] = []
+    let grip = { x: 0, y: 0, width: 0, height: 0 }
 
     const swallow = (event: Event) => {
       event.preventDefault()
       event.stopPropagation()
     }
-    const update = () => setDrag({ ...item!, x, y, spot: spotAt(root.current!, item!, x, y) })
+    const pick = () => {
+      areas = survey(root.current!.querySelector('nav')!)
+      const { left, top, width, height } = target.closest('[data-agent], [data-head]')!.getBoundingClientRect()
+      grip = { x: press.x - left, y: press.y - top, width, height }
+    }
+    /** Poza panelem nie ma miejsca, więc element wraca tam, skąd go podniesiono. */
+    const spot = () => {
+      const area = root.current!.getBoundingClientRect()
+      if (x < area.left || x > area.right + EDGE || y < area.top || y > area.bottom) return null
+      const nav = root.current!.querySelector('nav')!
+      const view = nav.getBoundingClientRect()
+      // Liczy się środek podniesionego agenta, a nie to, za który brzeg się go trzyma.
+      const middle = item!.kind === 'agent' ? y - grip.y + grip.height / 2 : y
+      return spotAt(areas, item!, Math.min(view.bottom, Math.max(view.top, middle)) - view.top + nav.scrollTop)
+    }
+    const update = () => setDrag({ ...item!, left: x - grip.x, top: y - grip.y, width: grip.width, spot: spot() })
     // Przy krawędzi listy przewija się ona sama, tym szybciej, im bliżej brzegu.
     const scroll = () => {
       const nav = root.current!.querySelector('nav')!
@@ -87,6 +128,7 @@ export function useDrag(
         if (!far) return
         if (touch || !item) return setPress(null)
         state = 'dragging'
+        pick()
         document.documentElement.dataset.dragging = ''
         addEventListener('click', swallow, true)
         frame = requestAnimationFrame(scroll)
@@ -96,9 +138,9 @@ export function useDrag(
       update()
     }
     const up = () => {
-      const spot = state === 'dragging' && spotAt(root.current!, item!, x, y)
+      const place = state === 'dragging' && spot()
       finish()
-      if (spot) drop(item!, spot)
+      if (place) drop(item!, place)
       setPress(null)
     }
     const cancel = () => setPress(null)

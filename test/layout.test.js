@@ -4,47 +4,50 @@ import { addGroup, arrange, editGroup, move, moveGroup, placeOf, removeGroup, sh
 
 const team = ['byte', 'luna', 'atlas', 'iskra']
 const group = (id, agents = [], more = {}) => ({ id, name: id.toUpperCase(), agents, collapsed: false, ...more })
-const base = arrange({ pinned: ['byte'], main: ['luna'], groups: [group('g1', ['atlas', 'iskra']), group('g2')] }, team)
+const base = arrange({ main: ['byte', 'luna'], groups: [group('g1', ['atlas', 'iskra']), group('g2')] }, team)
 
 test('bez zapisu cały zespół jest na głównej liście', () => {
-  for (const saved of [undefined, null, {}]) assert.deepEqual(arrange(saved, team), { pinned: [], main: team, groups: [] })
+  for (const saved of [undefined, null, {}]) assert.deepEqual(arrange(saved, team), { main: team, groups: [] })
 })
 
 test('usunięci agenci znikają z układu, a nowi trafiają na koniec głównej listy', () => {
-  const saved = { pinned: ['byte', 'stary'], main: ['atlas'], groups: [group('g1', ['dawny', 'luna'])] }
-  assert.deepEqual(arrange(saved, team), { pinned: ['byte'], main: ['atlas', 'iskra'], groups: [group('g1', ['luna'])] })
+  const saved = { main: ['byte', 'stary', 'atlas'], groups: [group('g1', ['dawny', 'luna'])] }
+  assert.deepEqual(arrange(saved, team), { main: ['byte', 'atlas', 'iskra'], groups: [group('g1', ['luna'])] })
+})
+
+test('dawni przypięci otwierają główną listę', () => {
+  assert.deepEqual(arrange({ pinned: ['luna'], main: ['byte'], groups: [] }, team), { main: ['luna', 'byte', 'atlas', 'iskra'], groups: [] })
 })
 
 test('szef nigdy nie trafia do układu, bo nie ma go w zespole', () => {
-  const saved = { pinned: ['meldbot'], main: ['meldbot'], groups: [group('g1', ['meldbot'])] }
-  assert.deepEqual(arrange(saved, team), { pinned: [], main: team, groups: [group('g1')] })
+  const saved = { main: ['meldbot'], groups: [group('g1', ['meldbot'])] }
+  assert.deepEqual(arrange(saved, team), { main: team, groups: [group('g1')] })
 })
 
 test('uszkodzony zapis nie psuje panelu ani nie gubi agentów', () => {
-  for (const saved of [7, 'x', [], [1], { pinned: 3, main: {}, groups: 'x' }, { groups: [null, 5, { id: 'g1' }, group('', ['byte'])] }]) {
-    assert.deepEqual(arrange(saved, team), { pinned: [], main: team, groups: [] })
+  for (const saved of [7, 'x', [], [1], { main: {}, groups: 'x' }, { groups: [null, 5, { id: 'g1' }, group('', ['byte'])] }]) {
+    assert.deepEqual(arrange(saved, team), { main: team, groups: [] })
   }
   // Powtórzony agent zostaje w pierwszym miejscu, a powtórzona albo zagnieżdżona grupa znika.
   const saved = {
-    pinned: ['byte', 'byte'],
-    main: ['byte', 'luna', { id: 'g3' }],
+    main: ['byte', 'byte', 'luna', { id: 'g3' }],
     groups: [group('g1', ['byte', 'atlas', group('g3', ['iskra'])]), group('g1', ['luna']), group('main', ['luna'])],
   }
-  assert.deepEqual(arrange(saved, team), { pinned: ['byte'], main: ['luna', 'iskra'], groups: [group('g1', ['atlas'])] })
+  assert.deepEqual(arrange(saved, team), { main: ['luna', 'iskra'], groups: [group('g1', ['byte', 'atlas'])] })
 })
 
 test('agent przechodzi w nowe miejsce i jest tylko w jednym', () => {
-  assert.deepEqual(move(base, 'luna', 'pinned', 'byte').pinned, ['luna', 'byte'])
+  assert.deepEqual(move(base, 'luna', 'main', 'byte').main, ['luna', 'byte'])
   const inGroup = move(base, 'byte', 'g1', 'iskra')
-  assert.deepEqual([inGroup.pinned, inGroup.groups[0].agents], [[], ['atlas', 'byte', 'iskra']])
-  assert.deepEqual(move(base, 'atlas', 'main').main, ['luna', 'atlas'])
+  assert.deepEqual([inGroup.main, inGroup.groups[0].agents], [['luna'], ['atlas', 'byte', 'iskra']])
+  assert.deepEqual(move(base, 'atlas', 'main').main, ['byte', 'luna', 'atlas'])
   assert.deepEqual(move(base, 'atlas', 'g1').groups[0].agents, ['iskra', 'atlas'])
   assert.equal(placeOf(move(base, 'atlas', 'g2'), 'atlas'), 'g2')
 })
 
 test('niemożliwe przeniesienie nic nie zmienia', () => {
-  assert.equal(move(base, 'byte', 'pinned', 'byte'), base)
-  assert.equal(move(base, 'meldbot', 'pinned'), base)
+  assert.equal(move(base, 'byte', 'main', 'byte'), base)
+  assert.equal(move(base, 'meldbot', 'main'), base)
   // Grupa nie jest agentem, więc nie wejdzie do innej grupy.
   assert.equal(move(base, 'g1', 'g2'), base)
   assert.equal(move(base, 'luna', 'brak'), base)
@@ -65,9 +68,9 @@ test('przesuwanie o jedno miejsce zatrzymuje się na skraju', () => {
 
 test('grupę można dodać, zmienić, przestawić i usunąć bez utraty agentów', () => {
   const added = addGroup(base, 'g3', '  Nauka \n języków ', 'luna')
-  assert.deepEqual([added.main, added.groups[2]], [[], { id: 'g3', name: 'Nauka języków', agents: ['luna'] }])
+  assert.deepEqual([added.main, added.groups[2]], [['byte'], { id: 'g3', name: 'Nauka języków', agents: ['luna'] }])
   assert.equal(editGroup(base, 'g1', { collapsed: true }).groups[0].collapsed, true)
   assert.deepEqual(moveGroup(added, 'g3', 'g1').groups.map(({ id }) => id), ['g3', 'g1', 'g2'])
   const removed = removeGroup(base, 'g1')
-  assert.deepEqual([removed.main, removed.groups.map(({ id }) => id)], [['luna', 'atlas', 'iskra'], ['g2']])
+  assert.deepEqual([removed.main, removed.groups.map(({ id }) => id)], [['byte', 'luna', 'atlas', 'iskra'], ['g2']])
 })

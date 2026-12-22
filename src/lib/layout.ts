@@ -3,11 +3,11 @@ import type { AgentId } from './agents'
 /** Grupa agentów. Innych grup nie zawiera, więc jest tylko jeden poziom. */
 export type Group = { id: string; name: string; agents: AgentId[]; collapsed?: boolean }
 /** Układ panelu bez szefa: każdy agent jest dokładnie w jednym miejscu. */
-export type Layout = { pinned: AgentId[]; main: AgentId[]; groups: Group[] }
-/** `pinned`, `main` albo identyfikator grupy. */
+export type Layout = { main: AgentId[]; groups: Group[] }
+/** `main` albo identyfikator grupy. */
 export type Place = string
 
-export const emptyLayout: Layout = { pinned: [], main: [], groups: [] }
+export const emptyLayout: Layout = { main: [], groups: [] }
 
 export const cleanName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 32)
 
@@ -19,24 +19,23 @@ export function arrange(saved: unknown, team: AgentId[]): Layout {
   const { pinned, main, groups } = (saved ?? {}) as Record<string, unknown>
   const free = new Set<unknown>(team)
   const take = (list: unknown): AgentId[] => (Array.isArray(list) ? list.filter((id) => free.delete(id)) : [])
-  const places = new Set<unknown>(['pinned', 'main'])
-  const kept = {
-    pinned: take(pinned),
-    groups: (Array.isArray(groups) ? groups : []).flatMap((group): Group[] => {
-      const { id, name, agents, collapsed } = (group ?? {}) as Record<string, unknown>
-      if (typeof id !== 'string' || typeof name !== 'string' || !id || !cleanName(name) || places.has(id)) return []
-      places.add(id)
-      return [{ id, name: cleanName(name), agents: take(agents), collapsed: collapsed === true }]
-    }),
-  }
-  return { ...kept, main: [...take(main), ...(free as Set<AgentId>)] }
+  // Starszy zapis miał osobną sekcję przypiętych. Ci agenci otwierają teraz główną listę.
+  const first = take(pinned)
+  const places = new Set<unknown>(['main'])
+  const kept = (Array.isArray(groups) ? groups : []).flatMap((group): Group[] => {
+    const { id, name, agents, collapsed } = (group ?? {}) as Record<string, unknown>
+    if (typeof id !== 'string' || typeof name !== 'string' || !id || !cleanName(name) || places.has(id)) return []
+    places.add(id)
+    return [{ id, name: cleanName(name), agents: take(agents), collapsed: collapsed === true }]
+  })
+  return { main: [...first, ...take(main), ...(free as Set<AgentId>)], groups: kept }
 }
 
 const agentsIn = (layout: Layout, place: Place) =>
-  place === 'pinned' || place === 'main' ? layout[place] : layout.groups.find(({ id }) => id === place)?.agents
+  place === 'main' ? layout.main : layout.groups.find(({ id }) => id === place)?.agents
 
 export const placeOf = (layout: Layout, agent: AgentId): Place | undefined =>
-  ['pinned', 'main', ...layout.groups.map(({ id }) => id)].find((place) => agentsIn(layout, place)?.includes(agent))
+  ['main', ...layout.groups.map(({ id }) => id)].find((place) => agentsIn(layout, place)?.includes(agent))
 
 /** Wstawia przed wskazany element, a bez niego na koniec. */
 function insert<T>(list: T[], item: T, before: T | undefined) {
@@ -52,7 +51,6 @@ export function move(layout: Layout, agent: AgentId, place: Place, before?: Agen
     return here === place ? insert(rest, agent, before) : rest
   }
   return {
-    pinned: edit(layout.pinned, 'pinned'),
     main: edit(layout.main, 'main'),
     groups: layout.groups.map((group) => ({ ...group, agents: edit(group.agents, group.id) })),
   }
