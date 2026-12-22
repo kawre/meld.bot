@@ -6,11 +6,13 @@ import { createConnection, findCommand, localApps, signedOut } from './process.j
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
-// Sam czat: bez powłoki, wtyczek, przeglądarki i sterowania komputerem. Piaskownica i tak jest tylko do odczytu.
+// Sam czat: bez powłoki, wtyczek, przeglądarki, plików i sterowania komputerem. Piaskownica i tak jest tylko do odczytu.
+// `code_mode_host` musi zostać włączony: przez niego działa wyszukiwarka. Sam nie ma dostępu do plików ani sieci.
 const DISABLED = [
-  'shell_tool', 'unified_exec', 'code_mode_host', 'apps', 'plugins', 'hooks', 'multi_agent',
+  'shell_tool', 'unified_exec', 'view_image', 'apps', 'plugins', 'hooks', 'multi_agent',
   'browser_use', 'browser_use_external', 'computer_use',
 ]
+const ARGS = ['app-server', ...DISABLED.flatMap((feature) => ['--disable', feature])]
 const toInput = (messages) =>
   toParts(messages).map(({ text, image }) => (image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] }))
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
@@ -19,14 +21,14 @@ const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudge
 export function createChatGPT({
   folder,
   command = () => findCommand('codex', [localApps('Programs', 'OpenAI', 'Codex', 'bin')]),
-  args = ['app-server', ...DISABLED.flatMap((feature) => ['--disable', feature])],
+  before = [],
 }) {
   const turns = new Map()
 
   const connection = createConnection({
     label: 'ChatGPT',
     command,
-    args,
+    args: [...before, ...ARGS],
     folder,
     async greet(link) {
       await link.call('initialize', { clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' } })

@@ -102,7 +102,7 @@ const node = () => process.execPath
 export function openStage(t, { accounts, team = {}, agent = 'byte', permission = () => assert.fail('nieoczekiwane pytanie o zgodę') }) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-sesja-'))
   const build = {
-    chatgpt: (play) => createChatGPT({ folder, command: node, args: ['-e', codex(play)] }),
+    chatgpt: (play) => createChatGPT({ folder, command: node, before: ['-e', codex(play), '--'] }),
     claude: (play) => createClaude({ folder, command: node, before: ['-e', claude(play), '--'] }),
     antigravity: (play) => createAntigravity({ folder, ask: permission, command: node, args: ['-e', agy(play)] }),
     grok: (play) => createGrok({ fetch: play }),

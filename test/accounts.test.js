@@ -56,7 +56,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 function chatgpt(t, ...extra) {
   let provider
   const folder = temp(t, () => provider.stop())
-  provider = createChatGPT({ folder, command: node, args: ['-e', CODEX, '--', ...extra] })
+  provider = createChatGPT({ folder, command: node, before: ['-e', CODEX, '--', ...extra] })
   return provider
 }
 
