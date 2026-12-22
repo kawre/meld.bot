@@ -12,6 +12,7 @@
   --accent: #f69412;
   --error: #b3261e;
   --bar: 56px;
+  --titlebar: 40px;
   --side: 88px;
   --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
   color-scheme: light;
@@ -57,10 +58,12 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .app {
   position: relative;
   display: flex;
+  flex-direction: column;
   height: var(--height, 100dvh);
   padding-right: env(safe-area-inset-right);
   overflow: hidden;
 }
+.body { position: relative; flex: 1; display: flex; min-height: 0; }
 /* Rozmowa jest zaokrąglonym panelem osadzonym w ciemniejszej ramie. */
 .main {
   position: relative;
@@ -68,7 +71,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  margin: 8px 8px 8px 0;
+  margin: 0 8px 8px 0;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--paper);
@@ -103,21 +106,40 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--paper); background: var(--ink); }
 .share { flex: none; justify-content: center; margin-left: auto; padding: 0 16px; }
 
-/* Okno Electrona: przyciski systemu mają własny pasek nad panelem, za niego i za nagłówek przeciąga się okno */
-[data-desktop] .topbar { -webkit-app-region: drag; pointer-events: auto; }
-[data-desktop] .topbar button { -webkit-app-region: no-drag; }
-[data-desktop]:not([data-desktop='darwin']) {
-  --titlebar: 30px;
+/* Górny pasek: nawigacja, karty, przyciski okna */
+.titlebar { position: relative; z-index: 2; flex: none; display: flex; height: var(--titlebar); }
+.titlebar-left { flex: none; display: flex; align-items: center; gap: 2px; min-width: var(--side); padding: 0 12px; transition: min-width 0.24s var(--ease); }
+.tool { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
+.tool:disabled { opacity: 0.4; cursor: default; }
+.tabs { flex: 1; display: flex; align-items: flex-end; gap: 2px; min-width: 0; padding: 0 8px 0 16px; overflow-x: auto; scrollbar-width: none; }
+.tab {
+  position: relative;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
 }
-[data-desktop]:not([data-desktop='darwin']) .main { margin-top: var(--titlebar); }
-[data-desktop]:not([data-desktop='darwin']) .app::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto var(--side);
-  height: var(--titlebar);
-  -webkit-app-region: drag;
-}
-[data-desktop='darwin'] .sidebar { padding-top: 48px; }
+.tab.is-chat { flex: 0 1 172px; min-width: 92px; }
+.tab > button:first-child { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 12px; }
+.tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Aktywna karta zlewa się z panelem: o piksel zachodzi na jego krawędź. */
+.tab[aria-current] { height: 35px; margin-bottom: -1px; border-color: var(--line); color: var(--ink); background: var(--paper); }
+.tab .dot { margin-right: 12px; }
+.tab-close { position: absolute; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--pressed); opacity: 0; }
+.tab-close:focus-visible { opacity: 1; }
+.titlebar :focus-visible { outline-offset: -2px; }
+
+/* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
+[data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
+[data-desktop] :is(.titlebar, .topbar) button { -webkit-app-region: no-drag; }
+[data-desktop]:not([data-desktop='darwin']) .titlebar { padding-right: 142px; }
+[data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
 
 /* Pusty ekran */
 .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-top: var(--bar); }
@@ -265,6 +287,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .tile[aria-current] { background: var(--active); }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
+.section { display: flex; align-items: center; justify-content: space-between; padding-left: 10px; }
+.section h2 { font-size: 13px; font-weight: 600; }
+.section .icon { width: 28px; height: 28px; border: 0; color: var(--muted); background: none; }
 .home {
   display: grid;
   justify-items: center;
@@ -318,6 +343,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .share:hover, .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
   .chat-link:hover, .home:hover, .tile:hover { background: var(--active); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
+  .tool:not(:disabled):hover, .tab:not([aria-current]):hover { color: var(--ink); background: var(--raised); }
+  .tab:hover .tab-close { opacity: 1; }
   li:hover :is(time, .dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
 }
@@ -381,7 +408,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }
   .row.assistant .actions { width: 100%; }
-  [data-desktop]:not([data-desktop='darwin']) .app::before { left: 0; }
   .scrim {
     display: block;
     position: absolute;

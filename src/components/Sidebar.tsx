@@ -1,11 +1,13 @@
 import { PanelLeft, Plus, Search, Settings2, Trash2 } from 'lucide-react'
-import { useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Chat } from '../types'
 import { Ball, chatColor } from './Balls'
 
 type Props = {
   open: boolean
   narrow: boolean
+  searching: boolean
+  onSearching(value: boolean): void
   chats: Chat[]
   activeId?: string
   busy: string[]
@@ -35,8 +37,8 @@ function preview(chat: Chat) {
 }
 
 /** Wąski pasek z kuleczkami, po rozwinięciu lista rozmów z podglądem. */
-export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen, onRemove, onSettings }: Props) {
-  const [searching, setSearching] = useState(false)
+export function Sidebar(props: Props) {
+  const { open, narrow, searching, chats, activeId, busy, onSearching, onToggle, onOpen, onRemove, onSettings } = props
   const [query, setQuery] = useState('')
   const [tip, setTip] = useState<{ chat: Chat; top: number; left: number } | null>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -46,16 +48,10 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
     .filter((chat) => chat.title.toLocaleLowerCase('pl').includes(needle))
     .sort((a, b) => b.updatedAt - a.updatedAt)
 
-  function toggleSearch() {
-    if (wide && searching) return closeSearch()
-    onToggle(true)
-    setSearching(true)
-    requestAnimationFrame(() => search.current?.focus())
-  }
-  function closeSearch() {
-    setSearching(false)
-    setQuery('')
-  }
+  useEffect(() => {
+    if (open && searching) search.current?.focus()
+    else setQuery('')
+  }, [open, searching])
 
   const hover = (chat: Chat) => ({
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
@@ -85,7 +81,7 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
     </button>
   )
   const searchButton = (
-    <button className="icon outlined" aria-label="Szukaj" title="Szukaj" aria-pressed={wide && searching} onClick={toggleSearch}>
+    <button className="icon outlined" aria-label="Szukaj" title="Szukaj" aria-pressed={searching} onClick={() => onSearching(!searching)}>
       <Search size={16} />
     </button>
   )
@@ -99,11 +95,12 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
     <aside className="sidebar" id="history" aria-label="Rozmowy" inert={narrow && !open}>
       {wide ? (
         <>
-          <div className="sidebar-head">
-            {toggle}
-            {searchButton}
-            {newButton}
-          </div>
+          {narrow && (
+            <div className="sidebar-head">
+              {toggle}
+              {searchButton}
+            </div>
+          )}
           {searching ? (
             <input
               ref={search}
@@ -116,7 +113,7 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
               onKeyDown={(event) => {
                 if (event.key !== 'Escape') return
                 event.stopPropagation()
-                closeSearch()
+                onSearching(false)
               }}
             />
           ) : (
@@ -125,6 +122,10 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
               Meld Bot
             </button>
           )}
+          <div className="section">
+            <h2>Rozmowy</h2>
+            {newButton}
+          </div>
           <nav onScroll={() => setTip(null)}>
             <ul>
               {found.map((chat) => (
@@ -171,7 +172,6 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
         </>
       ) : (
         <>
-          {toggle}
           <nav className="tiles" onScroll={() => setTip(null)}>
             {found.map((chat) => (
               <button
@@ -188,7 +188,6 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
             ))}
           </nav>
           {newButton}
-          {searchButton}
           <button className="icon outlined" aria-label="Ustawienia" title="Ustawienia" onClick={onSettings}>
             <Settings2 size={16} />
           </button>

@@ -22,8 +22,8 @@ const colors = () =>
     ? { color: '#0e0e0e', symbolColor: '#ffffff' }
     : { color: '#fafafa', symbolColor: '#000000' }
 
-// Przyciski okna leżą na wąskim pasku nad panelem (ta sama wysokość co --titlebar w styles.css).
-const overlay = () => ({ ...colors(), height: 30 })
+// Przyciski okna leżą na górnym pasku obok kart (ta sama wysokość co --titlebar w styles.css).
+const overlay = () => ({ ...colors(), height: 40 })
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -35,7 +35,7 @@ function createWindow() {
     backgroundColor: colors().color,
     icon: path.join(import.meta.dirname, 'icon.png'),
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 18, y: 18 },
+    trafficLightPosition: { x: 16, y: 13 },
     ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   })

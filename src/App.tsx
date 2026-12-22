@@ -6,10 +6,12 @@ import { Ball, chatColor, Welcome } from './components/Balls'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
+import { Titlebar } from './components/Titlebar'
 import { getStatus } from './lib/api'
 import { useChats } from './lib/useChats'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
+import { useTabs } from './lib/useTabs'
 import { useUpdate } from './lib/useUpdate'
 import type { Chat, Status, Theme } from './types'
 
@@ -22,6 +24,8 @@ export function App({ initial }: { initial: Chat[] }) {
   const [settings, setSettings] = useState(false)
   const { chats, active, busy, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
+  const [searching, setSearching] = useState(false)
+  const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
   const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   const [think, setThink] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -95,86 +99,109 @@ export function App({ initial }: { initial: Chat[] }) {
   return (
     <div className="app" data-sidebar={sidebar}>
       <MarkFilter />
-      <Sidebar
-        open={sidebar}
-        narrow={narrow}
-        chats={chats}
-        activeId={active?.id}
-        busy={busy}
-        onToggle={setSidebar}
-        onOpen={go}
-        onRemove={(chat) => {
-          remove(chat)
-          setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
-        }}
-        onSettings={openSettings}
-      />
-      <div className="scrim" onClick={() => setSidebar(false)} />
+      {(!narrow || window.desktop) && (
+        <Titlebar
+          narrow={narrow}
+          sidebar={sidebar}
+          tabs={tabs}
+          activeId={active?.id}
+          busy={busy}
+          onSidebar={setSidebar}
+          onSearch={() => {
+            setSearching(!(sidebar && searching))
+            setSidebar(true)
+          }}
+          onOpen={go}
+          onClose={close}
+          back={back}
+          forward={forward}
+        />
+      )}
 
-      <main className="main">
-        <header className="topbar">
-          {narrow && (
-            <>
-              <button
-                className="icon outlined"
-                aria-label="Historia rozmów"
-                aria-expanded={sidebar}
-                aria-controls="history"
-                onClick={() => setSidebar(true)}
-              >
-                <PanelLeft size={17} />
-              </button>
-              {active && (
-                <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null)}>
-                  <SquarePen size={16} />
+      <div className="body">
+        <Sidebar
+          open={sidebar}
+          searching={searching}
+          onSearching={setSearching}
+          narrow={narrow}
+          chats={chats}
+          activeId={active?.id}
+          busy={busy}
+          onToggle={setSidebar}
+          onOpen={go}
+          onRemove={(chat) => {
+            remove(chat)
+            setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
+          }}
+          onSettings={openSettings}
+        />
+        <div className="scrim" onClick={() => setSidebar(false)} />
+
+        <main className="main">
+          <header className="topbar">
+            {narrow && (
+              <>
+                <button
+                  className="icon outlined"
+                  aria-label="Historia rozmów"
+                  aria-expanded={sidebar}
+                  aria-controls="history"
+                  onClick={() => setSidebar(true)}
+                >
+                  <PanelLeft size={17} />
                 </button>
-              )}
-            </>
-          )}
-          {active && (
-            <>
-              <div className="title">
-                <Ball size={22} color={chatColor(active.id)} />
-                Meld Bot
-              </div>
-              <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
-                {narrow ? <Share size={16} /> : 'Udostępnij'}
-              </button>
-            </>
-          )}
-        </header>
+                {active && (
+                  <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null)}>
+                    <SquarePen size={16} />
+                  </button>
+                )}
+              </>
+            )}
+            {active && (
+              <>
+                <div className="title">
+                  <Ball size={22} color={chatColor(active.id)} />
+                  Meld Bot
+                </div>
+                <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
+                  {narrow ? <Share size={16} /> : 'Udostępnij'}
+                </button>
+              </>
+            )}
+          </header>
 
-        {active ? (
-          <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
-        ) : (
-          <Welcome />
-        )}
-        <div className="column dock">
-          {elsewhere && (
-            <button className="elsewhere" onClick={() => go(elsewhere.id)}>
-              <Ball size={16} color={chatColor(elsewhere.id)} busy={!elsewhere.unread} />
-              <strong>{elsewhere.title}</strong>
-              {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
-            </button>
+          {active ? (
+            <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
+          ) : (
+            <Welcome />
           )}
-          <Composer
-            busy={isBusy}
-            color={active ? chatColor(active.id) : undefined}
-            think={think}
-            onThink={setThink}
-            onNotice={(text) => setToast({ text })}
-            onSend={(text, files) => {
-              if (status && !status.ready) {
-                openSettings()
-                return false
-              }
-              send(text, files, think)
-              return true
-            }}
-            onStop={() => active && stop(active.id)}
-          />
-        </div>
-      </main>
+          <div className="column dock">
+            {elsewhere && (
+              <button className="elsewhere" onClick={() => go(elsewhere.id)}>
+                <Ball size={16} color={chatColor(elsewhere.id)} busy={!elsewhere.unread} />
+                <strong>{elsewhere.title}</strong>
+                {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
+              </button>
+            )}
+            <Composer
+              busy={isBusy}
+              color={active ? chatColor(active.id) : undefined}
+              think={think}
+              onThink={setThink}
+              onNotice={(text) => setToast({ text })}
+              onSend={(text, files) => {
+                if (status && !status.ready) {
+                  openSettings()
+                  return false
+                }
+                send(text, files, think)
+                return true
+              }}
+              onStop={() => active && stop(active.id)}
+            />
+          </div>
+        </main>
+      </div>
 
       <div className="toast-area" role="status">
         {shown && (
