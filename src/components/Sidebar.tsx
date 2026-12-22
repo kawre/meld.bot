@@ -15,6 +15,8 @@ type Props = {
   /** Agent otwartej rozmowy. */
   agent: AgentId
   busy: string[]
+  /** Agenci zajęci zadaniem od szefa. */
+  helping: AgentId[]
   onToggle(open: boolean): void
   onOpen(id: string | null): void
   /** Ostatnia rozmowa agenta albo nowa, jeśli jeszcze żadnej nie było. */
@@ -48,7 +50,7 @@ function preview(chat: Chat) {
 
 /** Szef z gwiazdką, pod nim jego agenci. Po rozwinięciu także lista rozmów. */
 export function Sidebar(props: Props) {
-  const { open, narrow, searching, chats, activeId, agent, busy } = props
+  const { open, narrow, searching, chats, activeId, agent, busy, helping } = props
   const { onSearching, onToggle, onOpen, onAgent, onNew, onCreate, onRemove, onSettings } = props
   const agents = useAgents()
   const [query, setQuery] = useState('')
@@ -85,7 +87,7 @@ export function Sidebar(props: Props) {
       label: unread ? `${agents[id].name}, nowa odpowiedź` : agents[id].name,
       face: (
         <span className="member-face">
-          <LiveAvatar size={size} agent={id} busy={own.some((chat) => busy.includes(chat.id))} />
+          <LiveAvatar size={size} agent={id} busy={helping.includes(id) || own.some((chat) => busy.includes(chat.id))} />
           {id === LEAD && <i className="star"><Star size={9} fill="currentColor" strokeWidth={0} /></i>}
           {unread && <i className="dot" />}
         </span>

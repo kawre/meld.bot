@@ -15,6 +15,8 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [turns, setTurns] = useState<Record<string, Turn>>({})
   const replying = Object.keys(turns).filter((id) => turns[id].accepted)
+  /** Agenci zajęci zadaniem od szefa. */
+  const helping = Object.values(turns).flatMap(({ reply }) => (reply.team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent))
   const running = useRef(new Map<string, AbortController>())
   const opened = useRef(activeId)
   usePersisted(chats)
@@ -140,7 +142,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, turn: active ? turns[active.id] : undefined, replying, open, send, stop, retry, remove, restore }
+  return { chats, active, turn: active ? turns[active.id] : undefined, replying, helping, open, send, stop, retry, remove, restore }
 }
 
 /** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */

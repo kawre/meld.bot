@@ -28,7 +28,7 @@ export function App({ initial }: { initial: Chat[] }) {
   const [settings, setSettings] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
-  const { chats, active, turn, replying, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
+  const { chats, active, turn, replying, helping, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
   const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
@@ -187,6 +187,7 @@ export function App({ initial }: { initial: Chat[] }) {
           activeId={active?.id}
           agent={agent}
           busy={replying}
+          helping={helping}
           onToggle={setSidebar}
           onOpen={go}
           onAgent={visit}
