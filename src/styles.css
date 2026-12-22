@@ -365,14 +365,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 }
 .settings:focus { outline: 0; }
 .settings::backdrop { background: rgb(0 0 0 / 0.5); }
-.themes { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border-radius: 19px; background: var(--raised); }
+.themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 19px; background: var(--raised); }
 .themes button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border-radius: 16px; color: var(--muted); font-size: 13px; }
 .themes button[aria-pressed='true'] { color: var(--ink); background: var(--mine); }
 .settings form { display: grid; gap: 16px; padding: 18px 22px 22px; }
 .settings header { display: flex; align-items: center; justify-content: space-between; margin-right: -8px; }
 .settings h2 { font-size: 18px; font-weight: 600; }
 .settings label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
-.settings input { width: 100%; height: 42px; padding: 0 16px; border: 0; border-radius: 21px; color: var(--ink); background: var(--raised); font-size: 16px; }
+.settings :is(input, select) { width: 100%; height: 42px; padding: 0 16px; border: 0; border-radius: 21px; color: var(--ink); background: var(--raised); font: inherit; font-size: 16px; }
 .settings input::placeholder { color: var(--muted); opacity: 1; }
 .settings p { font-size: 14px; }
 .settings p:not(.error) { color: var(--muted); }

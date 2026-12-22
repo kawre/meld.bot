@@ -1,40 +1,41 @@
 // Tryb lokalny: interfejs z dist/ i API czatu obsługiwane w procesie głównym, bez serwera.
-import { app, net, protocol, safeStorage } from 'electron'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { app, BrowserWindow, dialog, net, protocol } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createApi, DEFAULTS } from '../server/api.js'
+import { createChat } from '../core/chat.js'
+import { createAntigravity } from '../providers/antigravity.js'
+import { createProviders } from '../providers/index.js'
+import { createApi } from '../server/api.js'
 import { CSP } from '../server/csp.js'
+import { createFileSettings } from './settings.js'
 
 const dist = path.join(import.meta.dirname, '../dist')
 
-function openSettings() {
-  const file = path.join(app.getPath('userData'), 'settings.json')
-  let config = { apiKey: '', ...DEFAULTS }
-  try {
-    const { key, baseUrl, model } = JSON.parse(readFileSync(file, 'utf8'))
-    config = { ...config, baseUrl, model }
-    config.apiKey = safeStorage.decryptString(Buffer.from(key, 'base64'))
-  } catch {
-    // Pierwsze uruchomienie albo klucz zaszyfrowany na innym koncie: użytkownik poda go ponownie.
+/** Agent potrafi zmieniać pliki i uruchamiać polecenia, więc o każde takie działanie pytamy. */
+async function askPermission({ title, detail }, signal) {
+  const options = {
+    type: 'question',
+    title: 'Meldbot',
+    message: `Prośba o zgodę\n${title}`,
+    detail,
+    buttons: ['Odmów', 'Zezwól raz'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    signal,
   }
-  return {
-    getConfig: () => config,
-    saveConfig(next) {
-      if (!safeStorage.isEncryptionAvailable()) {
-        throw new Error('System nie udostępnia bezpiecznego magazynu haseł, więc klucza nie zapisano.')
-      }
-      const key = safeStorage.encryptString(next.apiKey).toString('base64')
-      writeFileSync(`${file}.tmp`, JSON.stringify({ key, baseUrl: next.baseUrl, model: next.model }), { mode: 0o600 })
-      renameSync(`${file}.tmp`, file)
-      config = next
-    },
-  }
+  const [win] = BrowserWindow.getAllWindows()
+  const { response } = await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))
+  return response === 1
 }
 
 export function serveLocal() {
+  const antigravity = createAntigravity({ folder: path.join(app.getPath('userData'), 'antigravity'), ask: askPermission })
+  app.on('will-quit', () => antigravity.stop())
+
   // net.fetch korzysta z systemowych ustawień proxy i certyfikatów.
-  const api = createApi({ ...openSettings(), fetch: (url, init) => net.fetch(url, init) })
+  const providers = [...createProviders({ fetch: (url, init) => net.fetch(url, init) }), antigravity]
+  const api = createApi({ chat: createChat({ providers, settings: createFileSettings() }), trusted: true })
 
   protocol.handle('app', async (request) => {
     const { host, pathname } = new URL(request.url)

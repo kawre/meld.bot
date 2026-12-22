@@ -1,4 +1,4 @@
-import type { Message, Status } from '../types'
+import type { Message, ProviderDetails, Status } from '../types'
 
 const PASSWORD = 'meldbot.password'
 let password = ''
@@ -57,22 +57,26 @@ export async function getStatus(): Promise<Status> {
     return await (await call('/api/status')).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
-      return { ready: false, editable: false, locked: true, protected: true, baseUrl: '', model: '' }
+      return { ready: false, editable: false, locked: true, protected: true, provider: '', providers: [] }
     }
     throw error
   }
 }
 
-export async function saveSettings(settings: { apiKey: string; baseUrl: string; model: string }): Promise<Status> {
-  return (await call('/api/settings', settings)).json()
+export async function getProviderDetails(id: string): Promise<ProviderDetails> {
+  return (await call(`/api/providers/${id}`)).json()
+}
+
+export async function saveSettings(provider: string, values: Record<string, string>): Promise<Status> {
+  return (await call('/api/settings', { provider, values })).json()
 }
 
 /** Oddaje kolejne fragmenty odpowiedzi modelu. */
-export async function* streamReply(messages: Message[], think: boolean, signal: AbortSignal): AsyncGenerator<string> {
+export async function* streamReply(chat: string, messages: Message[], think: boolean, signal: AbortSignal): AsyncGenerator<string> {
   const history = messages
     .filter(({ text, files }) => text || files?.length)
     .map(({ role, text, files }) => ({ role, text, files }))
-  const response = await call('/api/chat', { messages: history, think }, signal)
+  const response = await call('/api/chat', { chat, messages: history, think }, signal)
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   const broken = () => new ApiError('Połączenie zostało przerwane. Ponów odpowiedź.')
 
@@ -89,24 +93,10 @@ export async function* streamReply(messages: Message[], think: boolean, signal: 
       buffer = lines.pop()!
       for (const line of lines) {
         if (!line.startsWith('data:')) continue
-        const data = line.slice(5).trim()
-        if (data === '[DONE]') return
-        const event = JSON.parse(data)
-        switch (event.type) {
-          case 'response.output_text.delta':
-          case 'response.refusal.delta':
-            yield event.delta
-            break
-          case 'response.completed':
-            return
-          case 'response.incomplete':
-            throw new ApiError('Odpowiedź została ucięta, bo osiągnęła limit długości.', 'model')
-          case 'response.failed':
-          case 'error': {
-            const reason = event.response?.error?.message ?? event.error?.message ?? event.message
-            throw new ApiError(`Model przerwał odpowiedź${reason ? `: ${reason}` : '.'}`, 'model')
-          }
-        }
+        const event = JSON.parse(line.slice(5))
+        if (event.type === 'text') yield event.text
+        else if (event.type === 'done') return
+        else throw new ApiError(event.error, event.code)
       }
     }
   } finally {

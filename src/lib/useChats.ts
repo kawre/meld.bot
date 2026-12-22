@@ -36,7 +36,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...history, message] }))
     }
     try {
-      for await (const chunk of streamReply(history, think, controller.signal)) {
+      for await (const chunk of streamReply(chatId, history, think, controller.signal)) {
         if (controller.signal.aborted) return
         text += chunk
         // Model bywa szybszy niż ekran, a każda zmiana przelicza cały Markdown.

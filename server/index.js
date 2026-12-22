@@ -3,8 +3,11 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { createApi, envConfig, toMiddleware } from './api.js'
+import { createChat } from '../core/chat.js'
+import { createProviders } from '../providers/index.js'
+import { createApi, toMiddleware } from './api.js'
 import { CSP } from './csp.js'
+import { createEnvSettings } from './env.js'
 
 const { env } = process
 const dist = path.join(import.meta.dirname, '../dist')
@@ -16,7 +19,10 @@ if (password.length < 12) {
   console.error('Ustaw MELDBOT_PASSWORD (co najmniej 12 znaków) w pliku .env. Bez hasła każdy mógłby korzystać z Twojego klucza.')
   process.exit(1)
 }
-if (!env.XAI_API_KEY) console.warn('Brak XAI_API_KEY w .env: aplikacja działa, ale model nie odpowie.')
+
+const providers = createProviders()
+const chat = createChat({ providers, settings: createEnvSettings(env, providers) })
+if (!chat.status().ready) console.warn('Brak klucza do modelu w .env: aplikacja działa, ale model nie odpowie.')
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -29,7 +35,7 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 }
 
-const api = toMiddleware(createApi({ getConfig: () => envConfig(env), password }))
+const api = toMiddleware(createApi({ chat, password }))
 
 async function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
