@@ -89,7 +89,9 @@ export function useChats(initial: Chat[], onRefused: () => void) {
     if (activeId === chat.id) setActiveId(null)
   }
 
+  const rename = (id: string, title: string) => patch(id, (chat) => ({ ...chat, title }))
+
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, turn: active ? turns[active.id] : undefined, replying, helping, open, send, stop, retry, remove, restore }
+  return { chats, active, turn: active ? turns[active.id] : undefined, replying, helping, open, send, stop, retry, rename, remove, restore }
 }

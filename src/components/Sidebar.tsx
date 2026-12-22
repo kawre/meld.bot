@@ -326,6 +326,8 @@ export function Sidebar(props: Props) {
     title: 'Dodaj',
     'aria-haspopup': 'menu' as const,
     'aria-expanded': menu !== null && !menu.item,
+    // Drugie kliknięcie ma zamknąć to menu, a nie zamknąć i otworzyć od nowa.
+    onPointerDown: (event: PointerEvent) => menu && !menu.item && event.stopPropagation(),
     onClick: ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
       if (menu) return closeMenu(true)
       const { left, bottom } = currentTarget.getBoundingClientRect()

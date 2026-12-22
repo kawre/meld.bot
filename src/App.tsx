@@ -1,6 +1,7 @@
 import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ChatSearch } from './components/ChatSearch'
+import { ChatTitle } from './components/ChatTitle'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
@@ -17,7 +18,7 @@ import { useChats } from './lib/useChats'
 import { usePersisted } from './lib/usePersisted'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
-import { useTabs } from './lib/useTabs'
+import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import type { Chat, Status, Theme } from './types'
 
@@ -30,17 +31,18 @@ export function App({ initial }: { initial: Chat[] }) {
   const [settings, setSettings] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
-  const { chats, active, turn, replying, helping, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
+  const { chats, active, turn, replying, helping, open, send, stop, retry, rename, remove, restore } = useChats(initial, openSettings)
   usePersisted(chats)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
-  const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
+  const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   const [think, setThink] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
+  const titlebar = !narrow || window.desktop
   const agents = useAgents()
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
@@ -169,20 +171,28 @@ export function App({ initial }: { initial: Chat[] }) {
   return (
     <div className="app" data-sidebar={sidebar}>
       <MarkFilter />
-      {(!narrow || window.desktop) && (
+      {titlebar && (
         <Titlebar
           narrow={narrow}
           sidebar={sidebar}
-          tabs={tabs}
-          activeId={active?.id}
-          busy={replying}
           onSidebar={setSidebar}
           onSearch={() => setSearching(true)}
-          onOpen={go}
-          onClose={close}
           back={back}
           forward={forward}
-        />
+        >
+          {active && (
+            <ChatTitle
+              key={active.id}
+              title={active.title}
+              onRename={(title) => rename(active.id, title)}
+              onShare={() => void share(active)}
+              onRemove={() => {
+                remove(active)
+                setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(active) })
+              }}
+            />
+          )}
+        </Titlebar>
       )}
 
       <div className="body">
@@ -225,9 +235,10 @@ export function App({ initial }: { initial: Chat[] }) {
               </>
             )}
             <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
-            {active && (
-              <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
-                {narrow ? <Share size={16} /> : 'Udostępnij'}
+            {/* W przeglądarce na telefonie nie ma górnego paska z menu rozmowy. */}
+            {active && !titlebar && (
+              <button className="icon outlined share" aria-label="Udostępnij" onClick={() => void share(active)}>
+                <Share size={16} />
               </button>
             )}
           </header>

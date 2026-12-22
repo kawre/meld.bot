@@ -1,4 +1,4 @@
-import { BloubBot, type GazeScript } from '@meowsora/bloub'
+import { BloubBot, EXPRESSIONS, type ExpressionId, type GazeScript } from '@meowsora/bloub'
 import { PlushBot } from '@meowsora/bloub/plush'
 import { ArrowUpLeft } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
@@ -15,32 +15,36 @@ const reduced = () => motion.matches
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
 /**
- * Postać stoi, a po najechaniu na chwilę zmienia wyraz oczu i wraca do swojego.
+ * Postać stoi, a po najechaniu na chwilę robi losową minę i wraca do swojej.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
-export function useGlance(seat: RefObject<HTMLElement | null>, enabled = true) {
-  const [glad, setGlad] = useState(false)
+export function useGlance(seat: RefObject<HTMLElement | null>, own: ExpressionId, enabled = true) {
+  const [face, setFace] = useState<ExpressionId | null>(null)
+  const last = useRef<ExpressionId>(own)
   useEffect(() => {
     if (!enabled) return
     const area = seat.current!.closest('button') ?? seat.current!
     let timer: ReturnType<typeof setTimeout>
     const enter = () => {
       clearTimeout(timer)
-      setGlad(true)
-      timer = setTimeout(() => setGlad(false), 1100)
+      // Dwa najechania z rzędu nie dają tej samej miny, a własna nie wyglądałaby na reakcję.
+      const others = EXPRESSIONS.filter(({ id }) => id !== own && id !== last.current)
+      last.current = others[Math.floor(Math.random() * others.length)].id
+      setFace(last.current)
+      timer = setTimeout(() => setFace(null), 1100)
     }
     area.addEventListener('pointerenter', enter)
     return () => {
       clearTimeout(timer)
       area.removeEventListener('pointerenter', enter)
-      setGlad(false)
+      setFace(null)
     }
-  }, [seat, enabled])
-  return glad
+  }, [seat, own, enabled])
+  return face ?? own
 }
 
-// Spokojnie przed siebie.
-const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0.22 })
+// Spokojnie przed siebie, zawsze tak samo: po minie oczy wracają dokładnie na swoje miejsce.
+const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 })
 
 type FaceProps = {
   look: Pick<Agent, 'shape' | 'color' | 'expression'>
@@ -51,8 +55,9 @@ type FaceProps = {
 
 export function Face({ look: { shape, color, expression }, size, busy, plush }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
-  const glad = useGlance(seat, !busy)
-  const face = { shape, color, size, expression: glad ? 'excited' : expression, fps: 30, initialPhase: 1, paused: true } as const
+  const face = {
+    shape, color, size, expression: useGlance(seat, expression, !busy), fps: 30, initialPhase: 1, paused: true,
+  }
   return (
     <span className="agent-face" ref={seat} data-working={busy} data-plush={plush} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
       {plush ? (

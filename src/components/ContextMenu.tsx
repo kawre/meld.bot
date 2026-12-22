@@ -1,5 +1,6 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useDismiss } from '../lib/useDismiss'
 
 export type MenuItem = {
   label: string
@@ -52,19 +53,17 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
     else (keyboard ? box.current!.querySelector<HTMLElement>('button:not(.menu-back)')! : box.current!).focus({ preventScroll: true })
   }, [])
 
+  useDismiss(true, box, () => onClose(false))
   const close = useEffectEvent(onClose)
   useEffect(() => {
-    // Przycisk, który otworzył menu, sam je zamyka.
-    const outside = ({ target }: Event) =>
-      !(target instanceof Element && (box.current?.contains(target) || target.closest('[aria-haspopup]'))) && close(false)
+    // Lista pod spodem odjechałaby od menu.
+    const scrolled = ({ target }: Event) => !box.current?.contains(target as Node) && close(false)
     const leave = () => close(false)
-    addEventListener('pointerdown', outside, true)
-    addEventListener('wheel', outside, { capture: true, passive: true })
+    addEventListener('wheel', scrolled, { passive: true })
     addEventListener('blur', leave)
     addEventListener('resize', leave)
     return () => {
-      removeEventListener('pointerdown', outside, true)
-      removeEventListener('wheel', outside, true)
+      removeEventListener('wheel', scrolled)
       removeEventListener('blur', leave)
       removeEventListener('resize', leave)
     }
@@ -91,7 +90,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
     else if (key === 'ArrowRight' && document.activeElement?.hasAttribute('data-more')) buttons[at].click()
     else return
     event.preventDefault()
-    // Esc zamyka samo menu, a nie panel pod nim.
+    // Esc oddaje fokus i zamyka samo menu, a nie panel pod nim.
     event.stopPropagation()
   }
 
@@ -140,7 +139,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
                 aria-checked={item.checked}
                 aria-disabled={item.off}
                 data-more={item.more}
-                data-danger={item.danger}
+                className={item.danger ? 'danger' : undefined}
                 onClick={() => choose(item)}
               >
                 {item.icon}

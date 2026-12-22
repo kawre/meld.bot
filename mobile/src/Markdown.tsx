@@ -1,7 +1,8 @@
 import { marked, type Token, type Tokens } from 'marked'
 import { Fragment, memo, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { colors, fonts } from './theme'
+import { Label } from './Label'
+import { colors } from './theme'
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
@@ -47,9 +48,9 @@ function List({ list }: { list: Tokens.List }) {
     <View style={styles.list}>
       {list.items.map((item, index) => (
         <View key={index} style={styles.item}>
-          <Text style={[styles.text, styles.marker]}>
+          <Label muted style={styles.marker}>
             {item.task ? (item.checked ? '☑' : '☐') : list.ordered ? `${Number(list.start || 1) + index}.` : '•'}
-          </Text>
+          </Label>
           <View style={styles.itemBody}><Blocks tokens={item.tokens} /></View>
         </View>
       ))}
@@ -63,9 +64,9 @@ function Table({ table }: { table: Tokens.Table }) {
       {table.header.map((head, column) => (
         <View key={column}>
           {[head, ...table.rows.map((row) => row[column])].map((cell, row) => (
-            <Text key={row} numberOfLines={1} style={[styles.text, styles.cell, row === 0 && styles.bold]}>
-              {inline(cell.tokens)}
-            </Text>
+            <Label key={row} kind="subheadline" numberOfLines={1} style={[styles.cell, row === 0 && styles.bold]}>
+              {cell.text ? inline(cell.tokens) : ' '}
+            </Label>
           ))}
         </View>
       ))}
@@ -82,7 +83,7 @@ function Blocks({ tokens }: { tokens: Token[] }) {
       case 'checkbox':
         return null
       case 'heading':
-        return <Text key={index} style={[styles.text, styles.heading]}>{inline(nested)}</Text>
+        return <Label key={index} kind="headline" accessibilityRole="header">{inline(nested)}</Label>
       case 'code':
         return (
           <ScrollView key={index} horizontal showsHorizontalScrollIndicator={false} style={styles.block} contentContainerStyle={styles.blockBody}>
@@ -98,7 +99,7 @@ function Blocks({ tokens }: { tokens: Token[] }) {
       case 'hr':
         return <View key={index} style={styles.rule} />
       default:
-        return <Text key={index} style={styles.text}>{nested ? inline(nested) : textOf(token)}</Text>
+        return <Label key={index}>{nested ? inline(nested) : textOf(token)}</Label>
     }
   })
 }
@@ -108,22 +109,20 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 })
 
 const styles = StyleSheet.create({
-  root: { gap: 12 },
-  text: { color: colors.ink, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23 },
-  bold: { fontFamily: fonts.bold },
+  root: { gap: 10 },
+  bold: { fontWeight: '600' },
   italic: { fontStyle: 'italic' },
   struck: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
-  heading: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 25 },
-  code: { fontFamily: mono, fontSize: 14, backgroundColor: colors.pressed },
-  block: { flexGrow: 0, borderRadius: 14, backgroundColor: colors.pressed },
-  blockBody: { padding: 14 },
+  code: { fontFamily: mono, fontSize: 15, backgroundColor: colors.pressed },
+  block: { flexGrow: 0, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed },
+  blockBody: { padding: 12 },
   blockText: { color: colors.ink, fontFamily: mono, fontSize: 13, lineHeight: 20 },
   list: { gap: 5 },
   item: { flexDirection: 'row', gap: 8 },
   itemBody: { flexShrink: 1, gap: 6 },
-  marker: { minWidth: 14, color: colors.muted },
+  marker: { minWidth: 14 },
   quote: { gap: 8, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.edge },
-  rule: { height: 1, backgroundColor: colors.edge },
-  cell: { paddingVertical: 7, paddingRight: 18, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.edge },
+  cell: { paddingVertical: 7, paddingRight: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
 })

@@ -92,18 +92,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   pointer-events: none;
 }
 .topbar :is(button, .island) { pointer-events: auto; }
-.share {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--raised);
-  font-size: 14px;
-  font-weight: 500;
-}
-.share { flex: none; justify-content: center; margin-left: auto; padding: 0 16px; }
+.share { margin-left: auto; }
 
 /* Nazwa agenta rozwijana w kartę, jak Dynamic Island. Sprężyna lekko przestrzeliwuje rozmiar. */
 .island {
@@ -145,39 +134,24 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 @media (hover: hover) { .island-more:hover { background: var(--mine); } }
 @media (prefers-reduced-motion: reduce) { .island, .island * { transition: none !important; } }
 
-/* Górny pasek: nawigacja, karty, przyciski okna */
+/* Górny pasek: nawigacja, tytuł rozmowy, przyciski okna */
 .titlebar { position: relative; z-index: 2; flex: none; display: flex; height: var(--titlebar); }
 .titlebar-left { flex: none; display: flex; align-items: center; gap: 2px; min-width: var(--side); padding: 0 12px; transition: min-width 0.24s var(--ease); }
 .tool { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .tool:disabled { opacity: 0.4; cursor: default; }
-.tabs { flex: 1; display: flex; align-items: flex-end; gap: 2px; min-width: 0; padding: 0 8px 0 16px; overflow-x: auto; scrollbar-width: none; }
-.tab {
-  position: relative;
-  flex: 0 1 172px;
-  display: flex;
-  align-items: center;
-  min-width: 92px;
-  height: 34px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 10px 10px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-.tab > button:first-child { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 12px; }
-.tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Aktywna karta zlewa się z panelem: o piksel zachodzi na jego krawędź. */
-.tab[aria-current] { height: 35px; margin-bottom: -1px; border-color: var(--line); color: var(--ink); background: var(--paper); }
-.tab .dot { margin-right: 12px; }
-.tab-close { position: absolute; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--pressed); opacity: 0; }
-.tab-close:focus-visible { opacity: 1; }
+.chat-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline: 12px; }
+.chat-title h1 { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.chat-title .tool { flex: none; }
+.chat-title .menu { top: 34px; bottom: auto; left: 0; }
+.chat-title-edit { flex: 0 1 380px; min-width: 0; height: 28px; margin: auto 12px auto 2px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--raised); font-size: 13px; font-weight: 500; }
 .titlebar :focus-visible { outline-offset: -2px; }
 
 /* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
 [data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
 /* Strefa przeciągania przejmuje kliknięcia także pod warstwami, które na nią nachodzą, więc każdą trzeba wyłączyć. */
-[data-desktop] :is(.titlebar button, .topbar button, .island, .settings, .toast, .context-menu) { -webkit-app-region: no-drag; }
+[data-desktop] :is(.titlebar button, .titlebar input, .topbar button, .island, .menu, .settings, .toast) { -webkit-app-region: no-drag; }
+/* Kliknięcie w strefę przeciągania nie dociera do strony, więc nie zamknęłoby otwartego menu. */
+[data-desktop]:has(.menu) :is(.titlebar, .topbar) { -webkit-app-region: no-drag; }
 [data-desktop]:not([data-desktop='darwin']) .titlebar { padding-right: 142px; }
 [data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
 
@@ -348,20 +322,19 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
 }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 16px 8px 10px; border-radius: 12px; font-size: 14px; white-space: nowrap; }
-/* Menu przy kursorze w panelu agentów */
-.context-menu { position: fixed; z-index: 6; inset: 0 auto auto 0; min-width: 196px; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; border-radius: 16px; }
+/* To samo menu przy kursorze, w panelu agentów */
+.context-menu { position: fixed; z-index: 6; inset: 0 auto auto 0; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
 .context-menu:focus { outline: 0; }
-.context-menu button { min-height: 34px; padding: 5px 10px; border-radius: 10px; font-size: 13.5px; line-height: 1.3; text-align: left; white-space: normal; }
-.context-menu button > svg { flex: none; color: var(--muted); }
+.context-menu button { line-height: 1.3; text-align: left; white-space: normal; }
+.context-menu svg { flex: none; }
 .context-menu button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .context-menu button:focus { background: var(--pressed); }
 .context-menu button:focus-visible { outline-offset: -2px; }
 .context-menu button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-.menu.context-menu button[data-danger], .context-menu [data-danger] > svg { color: var(--error); }
 .context-menu .menu-back { color: var(--muted); }
 .context-menu hr { height: 1px; margin: 5px 10px; border: 0; background: var(--line); }
 .context-menu form { display: flex; align-items: center; gap: 6px; }
-.context-menu input { flex: 1; min-width: 0; width: 180px; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--pressed); }
+.context-menu input { flex: 1; min-width: 0; width: 180px; height: 34px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--pressed); }
 .context-menu form button { flex: none; display: grid; place-items: center; width: 34px; padding: 0; }
 .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 4px 4px 8px; }
 .files li { display: flex; align-items: center; max-width: 240px; border-radius: 12px; background: var(--pressed); font-size: 13px; }
@@ -683,12 +656,11 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 @media (hover: hover) {
   .icon:hover, .icon[aria-pressed='true'], .account:hover .icon, .menu button:hover { color: var(--ink); background: var(--pressed); }
-  .share:hover, .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
+  .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
   .chat-link:hover, .home:hover, .tile:hover { background: var(--active); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
+  .tool:not(:disabled):hover { color: var(--ink); background: var(--raised); }
   .crew-list button:hover, .group-head:hover { background: var(--active); }
-  .tool:not(:disabled):hover, .tab:not([aria-current]):hover { color: var(--ink); background: var(--raised); }
-  .tab:hover .tab-close { opacity: 1; }
   .found li:hover :is(time, .dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
 }
@@ -778,7 +750,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .elsewhere { right: 12px; }
   .column { padding-inline: 12px; }
   .topbar { padding-inline: 12px; }
-  .share { width: 36px; padding: 0; }
   .themes svg { display: none; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type 
 import { type AgentId, useAgent } from '../lib/agents'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
+import { useDismiss } from '../lib/useDismiss'
 import type { Attachment } from '../types'
 import { Files } from './Files'
 
@@ -35,6 +36,7 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
   }, [])
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
+  useDismiss(menu, menuArea, () => setMenu(false))
   const canSend = text.trim() !== '' || files.length > 0
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
@@ -42,19 +44,6 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
   useEffect(() => {
     if (!isTouch) input.current?.focus()
   }, [])
-
-  useEffect(() => {
-    if (!menu) return
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menuArea.current?.contains(event.target as Node)) setMenu(false)
-    }
-    addEventListener('pointerdown', close)
-    addEventListener('keydown', close)
-    return () => {
-      removeEventListener('pointerdown', close)
-      removeEventListener('keydown', close)
-    }
-  }, [menu])
 
   function submit() {
     if (!canSend) return
