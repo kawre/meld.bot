@@ -299,8 +299,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   bottom: -6px;
   left: -29px;
   margin: 0;
-  background: var(--paper);
-  border-radius: 50%;
   transition: transform 0.4s ease;
 }
 .row:not(.is-last) .from-bot > .agent-face { transform: scale(0); }
