@@ -295,34 +295,64 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .actions { display: flex; flex: none; }
 .row.assistant { padding-left: 30px; }
 .row .from-bot { position: relative; padding-left: 22px; }
-.from-bot > .agent-face {
+.from-bot > .reply-face {
   position: absolute;
   bottom: -6px;
   left: -29px;
   margin: 0;
   transform-origin: 50% 65%;
 }
-.row:not(.is-last) .from-bot > .agent-face {
+.row:not(.is-last) .from-bot > .reply-face {
   scale: 0;
   translate: 1.5px 5px;
   rotate: -16deg;
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Krótkie ugięcie, wyskok i skurczenie przy lądowaniu. */
-  .row:not(.is-last) .from-bot > .agent-face {
+  .row:not(.is-last) .from-bot > .reply-face {
     transition:
       scale 460ms linear(0, -0.08 18%, 0.04 38%, 0.17 56%, 0.54 78%, 1),
       translate 460ms linear(0, 0.48 16%, -1.7 34%, -2.35 47%, -2.45 53%, -2.2 62%, -1.3 77%, 1),
       rotate 460ms cubic-bezier(0.55, -0.55, 0.35, 1);
   }
 }
-/* Agent odpowiada: awatar stoi dokładnie tam, gdzie potem przy dymku. */
-.typing { display: flex; align-items: center; gap: 5px; margin: 0 0 -6px -28px; }
-.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typing 1.2s ease-in-out infinite; }
-.typing .agent-face { margin-right: 6px; }
-.typing i:nth-of-type(2) { animation-delay: 0.15s; }
-.typing i:nth-of-type(3) { animation-delay: 0.3s; }
-@keyframes typing { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; transform: translateY(-3px); } }
+@property --ripple-height {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+.from-bot.pending { height: 38px; background: transparent; border-color: transparent; }
+.reply-face { display: grid; place-items: center; width: 40px; height: 40px; }
+.reply-face > * { grid-area: 1 / 1; }
+.reply-face .agent-face { transform: scale(1); }
+.pending .agent-face { transform: scale(0); }
+.reply-drops { position: absolute; overflow: visible; transform: scale(0); pointer-events: none; }
+.pending .reply-drops { transform: scale(1); }
+.pending .reply-drops circle:first-child { cx: 17px; }
+.pending .reply-drops circle:last-child { cx: 47px; }
+@media (prefers-reduced-motion: no-preference) {
+  /* Zatrzymaj falę w bieżącej fazie i sprowadź krople do środka. */
+  .reply-drops circle {
+    animation: ripple 1.05s ease-in-out infinite paused;
+    transition: cx 260ms cubic-bezier(.45, 0, .22, 1), --ripple-height 180ms ease-out;
+  }
+  .reply-drops circle:nth-child(2) { animation-delay: -0.88s; }
+  .reply-drops circle:last-child { animation-delay: -0.71s; }
+  .pending .reply-drops circle {
+    --ripple-height: 5px;
+    animation-play-state: running;
+  }
+  .from-bot:not(.pending) .reply-drops {
+    transition: transform 165ms ease-in 195ms;
+  }
+  .from-bot:not(.pending) .agent-face {
+    transition: transform 330ms cubic-bezier(.22, 1.55, .4, 1) 145ms;
+  }
+}
+@keyframes ripple {
+  0%, 62%, 100% { transform: translateY(0); }
+  31% { transform: translateY(calc(-1 * var(--ripple-height))); }
+}
 .elsewhere {
   position: absolute;
   z-index: 1;
@@ -517,5 +547,4 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
   .is-thinking .mark-a, .is-thinking .mark-b { animation-duration: 4s; }
-  .typing i { animation-duration: 3s; }
 }

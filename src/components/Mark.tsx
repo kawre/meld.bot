@@ -21,7 +21,7 @@ export function Mark({ size, thinking = false }: { size: number; thinking?: bool
 export function MarkFilter() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
-      <filter id="meld" x="-30%" y="-30%" width="160%" height="160%">
+      <filter id="meld" filterUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="64">
         <feGaussianBlur stdDeviation="2.8" />
         <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -6" />
       </filter>

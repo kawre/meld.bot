@@ -24,6 +24,8 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
   const pinned = useRef(true)
   const last = chat.messages.at(-1)
   const waiting = busy && last?.role === 'user'
+  // Kropki i gotowa odpowiedź zajmują ten sam wiersz, bez ponownego montowania awatara.
+  const rows = waiting ? [...chat.messages, undefined] : chat.messages
 
   // Trzymamy się dołu, dopóki użytkownik sam nie przewinie w górę.
   useLayoutEffect(() => {
@@ -46,16 +48,18 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
       }}
     >
       <div className="column messages">
-        {chat.messages.map((message, index) => {
+        {rows.map((message, index) => {
           // Godzina pojawia się na początku i po dłuższej przerwie.
           const before = chat.messages[index - 1]?.at ?? 0
-          const isLast = message === last
+          const isLast = index === rows.length - 1
+          const role = message?.role ?? 'assistant'
+          const key = role === 'assistant' ? 'reply-' + chat.messages[index - 1]?.id : message?.id
           return (
-            <Fragment key={message.id}>
-              {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
-              <div className={`row ${message.role}${isLast ? ' is-last' : ''}`}>
+            <Fragment key={key}>
+              {message?.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
+              <div className={`row ${role}${isLast ? ' is-last' : ''}`}>
                 <Bubble message={message} agent={chat.agent} />
-                {!(isLast && busy) && (message.role === 'assistant' || isLast) && (
+                {message && !(isLast && busy) && (message.role === 'assistant' || isLast) && (
                   <div className="actions">
                     {message.role === 'assistant' && message.text && <CopyButton text={message.text} />}
                     {isLast && retry}
@@ -65,23 +69,13 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
             </Fragment>
           )
         })}
-        {waiting && (
-          <div className="row assistant is-last">
-            <div className="typing" role="status" aria-label={`${agents[chat.agent ?? 'meldbot'].name} odpowiada`}>
-              <Avatar size={FACE} agent={chat.agent} alive />
-              <i />
-              <i />
-              <i />
-            </div>
-          </div>
-        )}
       </div>
     </div>
   )
 }
 
-const Bubble = memo(function Bubble({ message, agent }: { message: Message; agent?: AgentId }) {
-  if (message.role === 'user') {
+const Bubble = memo(function Bubble({ message, agent }: { message: Message | undefined; agent?: AgentId }) {
+  if (message?.role === 'user') {
     return (
       <div className="from-user">
         {message.files && <Files files={message.files} />}
@@ -90,8 +84,18 @@ const Bubble = memo(function Bubble({ message, agent }: { message: Message; agen
     )
   }
   return (
-    <div className="from-bot">
-      <Avatar size={FACE} agent={agent} />
+    <div className={message ? 'from-bot' : 'from-bot pending'}>
+      <div className="reply-face" role={message ? undefined : 'status'}
+        aria-label={message ? undefined : `${agents[agent ?? 'meldbot'].name} odpowiada`}>
+        <svg className="reply-drops" width="64" height="40" viewBox="0 0 64 40" aria-hidden="true">
+          <g fill={agents[agent ?? 'meldbot'].color} filter="url(#meld)">
+            <circle cx="32" cy="20" r="5.6" />
+            <circle cx="32" cy="20" r="5.6" />
+            <circle cx="32" cy="20" r="5.6" />
+          </g>
+        </svg>
+        <Avatar size={FACE} agent={agent} />
+      </div>
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -109,9 +113,9 @@ const Bubble = memo(function Bubble({ message, agent }: { message: Message; agen
           ),
         }}
       >
-        {message.text}
+        {message?.text ?? ''}
       </Markdown>
-      {message.error && (
+      {message?.error && (
         <p className="error" role="alert">
           {message.error}
         </p>
