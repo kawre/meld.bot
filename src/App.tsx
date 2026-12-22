@@ -30,6 +30,11 @@ export function App({ initial }: { initial: Chat[] }) {
   const narrow = useNarrow()
   const isBusy = active !== null && busy.includes(active.id)
 
+  // Inna rozmowa, która czeka na przeczytanie albo właśnie odpowiada.
+  const elsewhere =
+    chats.find((chat) => chat.unread && chat.id !== active?.id) ??
+    chats.find((chat) => busy.includes(chat.id) && chat.id !== active?.id)
+
   useTheme(theme)
   useVisibleHeight()
 
@@ -145,6 +150,13 @@ export function App({ initial }: { initial: Chat[] }) {
           <Welcome />
         )}
         <div className="column dock">
+          {elsewhere && (
+            <button className="elsewhere" onClick={() => go(elsewhere.id)}>
+              <Ball size={16} color={chatColor(elsewhere.id)} busy={!elsewhere.unread} />
+              <strong>{elsewhere.title}</strong>
+              {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
+            </button>
+          )}
           <Composer
             busy={isBusy}
             color={active ? chatColor(active.id) : undefined}
@@ -192,7 +204,7 @@ function useTheme(theme: Theme) {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && systemDark.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#121212' : '#ffffff')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e0e0e' : '#fafafa')
     }
     window.desktop?.setTheme(theme)
     apply()

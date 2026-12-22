@@ -20,6 +20,8 @@ export type Chat = {
   id: string
   title: string
   updatedAt: number
+  /** Odpowiedź przyszła, gdy otwarta była inna rozmowa. */
+  unread?: boolean
   messages: Message[]
 }
 

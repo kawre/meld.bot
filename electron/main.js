@@ -19,8 +19,11 @@ nativeTheme.themeSource = 'dark'
 
 const colors = () =>
   nativeTheme.shouldUseDarkColors
-    ? { color: '#121212', symbolColor: '#ffffff' }
-    : { color: '#ffffff', symbolColor: '#000000' }
+    ? { color: '#0e0e0e', symbolColor: '#ffffff' }
+    : { color: '#fafafa', symbolColor: '#000000' }
+
+// Przezroczyste tło przycisków okna, żeby nie zasłaniały zaokrąglonego panelu.
+const overlay = () => ({ color: '#00000000', symbolColor: colors().symbolColor, height: 60 })
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -33,13 +36,13 @@ function createWindow() {
     icon: path.join(import.meta.dirname, 'icon.png'),
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 18, y: 18 },
-    ...(process.platform !== 'darwin' && { titleBarOverlay: { ...colors(), height: 52 } }),
+    ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   })
 
   const onTheme = () => {
     win.setBackgroundColor(colors().color)
-    if (process.platform !== 'darwin') win.setTitleBarOverlay({ ...colors(), height: 52 })
+    if (process.platform !== 'darwin') win.setTitleBarOverlay(overlay())
   }
   nativeTheme.on('updated', onTheme)
   win.on('closed', () => nativeTheme.off('updated', onTheme))

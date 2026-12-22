@@ -11,7 +11,11 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [busy, setBusy] = useState<string[]>([])
   const running = useRef(new Map<string, AbortController>())
+  const opened = useRef(activeId)
   usePersisted(chats)
+  useEffect(() => {
+    opened.current = activeId
+  }, [activeId])
 
   const active = chats.find((chat) => chat.id === activeId) ?? null
 
@@ -45,8 +49,16 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       if (error instanceof ApiError && (error.code === 'setup' || error.code === 'password')) onRefused()
     } finally {
       // Po zatrzymaniu mogła już ruszyć nowa odpowiedź, jej stanu nie ruszamy.
-      if (running.current.get(chatId) === controller) finish(chatId)
+      if (running.current.get(chatId) === controller) {
+        finish(chatId)
+        if (opened.current !== chatId) patch(chatId, (chat) => ({ ...chat, unread: true }))
+      }
     }
+  }
+
+  function open(id: string | null) {
+    setActiveId(id)
+    if (chats.find((chat) => chat.id === id)?.unread) patch(id!, ({ unread: _, ...chat }) => chat)
   }
 
   function finish(chatId: string) {
@@ -89,7 +101,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, busy, open: setActiveId, send, stop, retry, remove, restore }
+  return { chats, active, busy, open, send, stop, retry, remove, restore }
 }
 
 /** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */

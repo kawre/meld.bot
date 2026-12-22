@@ -15,6 +15,12 @@ type Props = {
   onSettings(): void
 }
 
+/** Dzisiaj godzina, wcześniej data. */
+function shortTime(time: number) {
+  const today = time >= new Date().setHours(0, 0, 0, 0)
+  return new Date(time).toLocaleString('pl', today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+}
+
 /** Ostatnia wiadomość jako zwykły tekst, bez znaczników Markdowna. */
 function preview(chat: Chat) {
   const last = chat.messages.at(-1)
@@ -64,6 +70,8 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
     onOpen(id)
   }
   const line = (chat: Chat) => (busy.includes(chat.id) ? 'Pisze…' : preview(chat))
+
+  const label = (chat: Chat) => (chat.unread ? `${chat.title}, nowa odpowiedź` : chat.title)
 
   const toggle = (
     <button
@@ -123,14 +131,20 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
                 <li key={chat.id} {...hover(chat)}>
                   <button
                     className="chat-link"
-                    aria-label={chat.title}
+                    aria-label={label(chat)}
                     aria-current={chat.id === activeId ? 'page' : undefined}
                     onClick={() => pick(chat.id)}
                   >
                     <Ball size={32} color={chatColor(chat.id)} busy={busy.includes(chat.id)} />
                     <span>
-                      <strong>{chat.title}</strong>
-                      <small>{line(chat)}</small>
+                      <span className="line">
+                        <strong>{chat.title}</strong>
+                        <time>{shortTime(chat.updatedAt)}</time>
+                      </span>
+                      <span className="line">
+                        <small>{line(chat)}</small>
+                        {chat.unread && <i className="dot" />}
+                      </span>
                     </span>
                   </button>
                   <button
@@ -163,12 +177,13 @@ export function Sidebar({ open, narrow, chats, activeId, busy, onToggle, onOpen,
               <button
                 key={chat.id}
                 className="tile"
-                aria-label={chat.title}
+                aria-label={label(chat)}
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 onClick={() => pick(chat.id)}
                 {...hover(chat)}
               >
                 <Ball size={34} color={chatColor(chat.id)} busy={busy.includes(chat.id)} />
+                {chat.unread && <i className="dot" />}
               </button>
             ))}
           </nav>

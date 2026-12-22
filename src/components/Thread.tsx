@@ -52,7 +52,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
             <Fragment key={message.id}>
               {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
               <div className={`row ${message.role}${isLast ? ' is-last' : ''}`}>
-                <Bubble message={message} />
+                <Bubble message={message} color={chatColor(chat.id)} writing={isLast && busy} />
                 {!(isLast && busy) && (message.role === 'assistant' || isLast) && (
                   <div className="actions">
                     {message.role === 'assistant' && message.text && <CopyButton text={message.text} />}
@@ -65,8 +65,9 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
         })}
         {waiting && (
           <div className="row assistant">
-            <div className="from-bot waiting" role="status" aria-label="Meld Bot myśli">
-              <Ball size={20} color={chatColor(chat.id)} busy />
+            <div className="from-bot">
+              <Ball size={26} color={chatColor(chat.id)} busy />
+              <Status text="Myśli…" />
             </div>
           </div>
         )}
@@ -75,7 +76,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
   )
 }
 
-const Bubble = memo(function Bubble({ message }: { message: Message }) {
+const Bubble = memo(function Bubble({ message, color, writing }: { message: Message; color: string; writing: boolean }) {
   if (message.role === 'user') {
     return (
       <div className="from-user">
@@ -86,6 +87,7 @@ const Bubble = memo(function Bubble({ message }: { message: Message }) {
   }
   return (
     <div className="from-bot">
+      <Ball size={26} color={color} />
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -105,6 +107,7 @@ const Bubble = memo(function Bubble({ message }: { message: Message }) {
       >
         {message.text}
       </Markdown>
+      {writing && message.role === 'assistant' && <Status text="Pisze…" />}
       {message.error && (
         <p className="error" role="alert">
           {message.error}
@@ -113,6 +116,15 @@ const Bubble = memo(function Bubble({ message }: { message: Message }) {
     </div>
   )
 })
+
+function Status({ text }: { text: string }) {
+  return (
+    <p className="status" role="status">
+      <i className="spinner" aria-hidden="true" />
+      {text}
+    </p>
+  )
+}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
