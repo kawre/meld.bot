@@ -150,28 +150,19 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .titlebar-left { flex: none; display: flex; align-items: center; gap: 2px; min-width: var(--side); padding: 0 12px; transition: min-width 0.24s var(--ease); }
 .tool { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .tool:disabled { opacity: 0.4; cursor: default; }
-/* Tytuł stoi na środku panelu rozmowy, nie okna, i nie wchodzi pod przyciski. */
-.titlebar-title {
-  position: absolute;
-  inset-block: 0;
-  left: calc((100% + var(--side) - 8px) / 2);
-  max-width: calc(100% - var(--side) - 292px);
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: var(--titlebar);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  transition: left 0.24s var(--ease);
-}
+.chat-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline: 12px; }
+.chat-title h1 { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.chat-title .tool { flex: none; }
+.chat-title .menu { top: 34px; bottom: auto; left: 0; }
+.chat-title-edit { flex: 0 1 380px; min-width: 0; height: 28px; margin: auto 12px auto 2px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--raised); font-size: 13px; font-weight: 500; }
 .titlebar :focus-visible { outline-offset: -2px; }
 
 /* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
 [data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
 /* Strefa przeciągania przejmuje kliknięcia także pod warstwami, które na nią nachodzą, więc każdą trzeba wyłączyć. */
-[data-desktop] :is(.titlebar button, .topbar button, .island, .settings, .toast) { -webkit-app-region: no-drag; }
+[data-desktop] :is(.titlebar button, .titlebar input, .topbar button, .island, .menu, .settings, .toast) { -webkit-app-region: no-drag; }
+/* Kliknięcie w strefę przeciągania nie dociera do strony, więc nie zamknęłoby otwartego menu. */
+[data-desktop]:has(.menu) :is(.titlebar, .topbar) { -webkit-app-region: no-drag; }
 [data-desktop]:not([data-desktop='darwin']) .titlebar { padding-right: 142px; }
 [data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
 
@@ -705,7 +696,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 /* Telefon i wąskie okno: historia jako wysuwany panel */
 @media (max-width: 760px) {
   .app { --side: min(84vw, 320px); }
-  .titlebar-title { left: 50%; max-width: calc(100% - 300px); }
   .sidebar {
     position: absolute;
     inset: 0 auto 0 0;

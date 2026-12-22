@@ -1,6 +1,7 @@
 import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ChatSearch } from './components/ChatSearch'
+import { ChatTitle } from './components/ChatTitle'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
@@ -30,7 +31,7 @@ export function App({ initial }: { initial: Chat[] }) {
   const [settings, setSettings] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
-  const { chats, active, turn, replying, helping, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
+  const { chats, active, turn, replying, helping, open, send, stop, retry, rename, remove, restore } = useChats(initial, openSettings)
   usePersisted(chats)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
@@ -165,12 +166,23 @@ export function App({ initial }: { initial: Chat[] }) {
         <Titlebar
           narrow={narrow}
           sidebar={sidebar}
-          title={active?.title}
           onSidebar={setSidebar}
           onSearch={() => setSearching(true)}
           back={back}
           forward={forward}
-        />
+        >
+          {active && (
+            <ChatTitle
+              key={active.id}
+              title={active.title}
+              onRename={(title) => rename(active.id, title)}
+              onRemove={() => {
+                remove(active)
+                setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(active) })
+              }}
+            />
+          )}
+        </Titlebar>
       )}
 
       <div className="body">

@@ -1,10 +1,11 @@
 import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 type Props = {
   narrow: boolean
   sidebar: boolean
   /** Tytuł otwartej rozmowy; na ekranie startowym pusto. */
-  title?: string
+  children?: ReactNode
   onSidebar(open: boolean): void
   onSearch(): void
   /** Brak funkcji oznacza, że nie ma dokąd przejść. */
@@ -13,7 +14,7 @@ type Props = {
 }
 
 /** Górny pasek: nawigacja, tytuł rozmowy i miejsce na przyciski okna. */
-export function Titlebar({ narrow, sidebar, title, onSidebar, onSearch, back, forward }: Props) {
+export function Titlebar({ narrow, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
   return (
     <div className="titlebar">
       {!narrow && (
@@ -39,7 +40,7 @@ export function Titlebar({ narrow, sidebar, title, onSidebar, onSearch, back, fo
           </button>
         </div>
       )}
-      {title && <h1 className="titlebar-title">{title}</h1>}
+      {children}
     </div>
   )
 }
