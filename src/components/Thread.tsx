@@ -64,7 +64,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
           )
         })}
         {waiting && (
-          <div className="row assistant">
+          <div className="row assistant is-last">
             <div className="from-bot">
               <Ball size={26} color={chatColor(chat.id)} busy />
               <Status text="Myśli…" />

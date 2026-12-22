@@ -234,7 +234,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .actions { display: flex; flex: none; }
 .row.assistant { padding-left: 13px; }
 .row .from-bot { position: relative; padding-left: 20px; }
-.from-bot > .ball { position: absolute; bottom: -5px; left: -14px; margin: 0; outline: 3px solid var(--paper); }
+.from-bot > .ball { position: absolute; bottom: -5px; left: -14px; margin: 0; outline: 3px solid var(--paper); transition: opacity 0.4s ease, transform 0.4s ease; }
+/* Awatar ma tylko bieżąca odpowiedź; po wysłaniu kolejnej wiadomości zanika. */
+.row:not(.is-last) .from-bot > .ball { opacity: 0; transform: scale(0.4); }
 .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .spinner { width: 12px; height: 12px; border: 2px solid var(--pressed); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
