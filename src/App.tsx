@@ -13,7 +13,7 @@ import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
-import { getStatus } from './lib/api'
+import { getStatus, saveTeam } from './lib/api'
 import { useChats } from './lib/useChats'
 import { usePersisted } from './lib/usePersisted'
 import { useNarrow } from './lib/useNarrow'
@@ -92,6 +92,14 @@ export function App({ initial }: { initial: Chat[] }) {
   function visit(id: AgentId) {
     const own = chats.filter((chat) => owner(chat) === id).sort((a, b) => b.updatedAt - a.updatedAt)
     go(own[0]?.id ?? null, id)
+  }
+
+  async function dismiss(id: AgentId) {
+    try {
+      setStatus(await saveTeam({ [id]: null }))
+    } catch (error) {
+      setToast({ text: (error as Error).message })
+    }
   }
 
   async function share(chat: Chat) {
@@ -198,8 +206,10 @@ export function App({ initial }: { initial: Chat[] }) {
           helping={helping}
           onToggle={setSidebar}
           onAgent={visit}
-          onNew={() => go(null, agent)}
+          onNew={(id = agent) => go(null, id)}
           onCreate={status?.editable ? () => setTuning({}) : undefined}
+          onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
+          onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
           onSettings={openSettings}
         />
         <div className="scrim" onClick={() => setSidebar(false)} />
