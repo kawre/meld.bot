@@ -29,7 +29,7 @@ export function Welcome({ agent, covered, onPick }: Props) {
         contentContainerStyle={[styles.content, { paddingTop: isIOS ? top : 0, paddingBottom: covered }]}
       >
         <Animated.View entering={FadeIn.duration(220)} style={styles.center}>
-          <Face agent={agent} size={190} live />
+          <Face agent={agent} size={190} />
           <Label kind="title1">{name}</Label>
           <Label muted style={styles.role}>{role}</Label>
           <View style={styles.prompts}>

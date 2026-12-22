@@ -116,7 +116,7 @@ export function Thread({ chat, turn, covered, lift = 0, onRetry }: Props) {
             </View>
           ) : (
             <>
-              <Face agent={chat.agent} size={48} live={Boolean(onRetry)} />
+              <Face agent={chat.agent} size={48} />
               {failed && onRetry ? (
                 <Pressable
                   accessibilityRole="button"

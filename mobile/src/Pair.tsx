@@ -32,7 +32,7 @@ export function Pair({ problem, onCode, onRetry }: Props) {
       alwaysBounceVertical={false}
       contentContainerStyle={[styles.content, { paddingTop: top + 24, paddingBottom: bottom + 24 }]}
     >
-      <Face size={160} live />
+      <Face size={160} />
       {problem === null && <ActivityIndicator color={colors.muted} />}
       {problem === 'network' && (
         <>
