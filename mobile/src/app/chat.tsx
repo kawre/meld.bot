@@ -3,8 +3,8 @@ import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } fro
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { KeyboardEvents, KeyboardGestureArea, KeyboardStickyView } from 'react-native-keyboard-controller'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
+import { KeyboardGestureArea } from 'react-native-keyboard-controller'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
@@ -16,6 +16,7 @@ import { Icon } from '../Icon'
 import { Label } from '../Label'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, hasGlass, isIOS } from '../theme'
+import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
 
 /** Wiąże gest chowania klawiatury z polem wiadomości. */
@@ -24,8 +25,6 @@ const INPUT = 'composer'
 const TOP = 8
 /** Odstęp pola od otwartej klawiatury. */
 const GAP = 8
-/** Klawiatura potrzebuje chwili, żeby się zapowiedzieć; z fizyczną nie pokaże się wcale. */
-const WAIT = 350
 const EMPTY: Draft = { text: '', files: [] }
 /** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
 const drafts = new Map<string, Draft>()
@@ -92,29 +91,8 @@ export default function ChatScreen() {
   const rest = Math.max(bottom - 6, 10)
   const { field, row } = useCard()
   const [content, setContent] = useState(field)
-  const [focused, setFocused] = useState(false)
-  const [keyboard, setKeyboard] = useState(false)
-  const wide = focused || draft.text !== '' || draft.files.length > 0
-  const spread = useSharedValue(wide ? 1 : 0)
-  useEffect(() => {
-    spread.value = withSpring(wide ? 1 : 0, { duration: 340, dampingRatio: 1 })
-  }, [wide, spread])
-  useEffect(() => {
-    const listeners = [
-      KeyboardEvents.addListener('keyboardWillShow', () => setKeyboard(true)),
-      KeyboardEvents.addListener('keyboardDidHide', () => setKeyboard(false)),
-    ]
-    return () => listeners.forEach((listener) => listener.remove())
-  }, [])
-
-  // Karta zwykle rozwija się razem z klawiaturą. Wtedy rozmowa jedzie w górę jednym systemowym ruchem, od razu
-  // o tyle wyżej (`lift`), a miejsce pod nią zmienia się osobno tylko przy schowanej klawiaturze.
-  const [tall, setTall] = useState(wide)
-  useEffect(() => {
-    if (keyboard) return
-    const timer = setTimeout(() => setTall(wide), focused ? WAIT : 0)
-    return () => clearTimeout(timer)
-  }, [keyboard, wide, focused])
+  const filled = draft.text !== '' || draft.files.length > 0
+  const { y, spread, open: wide, tall, onFocus } = useRise(filled, rest - GAP)
   const full = TOP + content + row + rest
   const height = wide ? full : full - field
   const under = tall ? full : full - field
@@ -122,7 +100,8 @@ export default function ChatScreen() {
   useEffect(() => {
     covered.value = withTiming(under, { duration: 150 })
   }, [under, covered])
-  const above = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - spread.value) * field - full - 2 }] }), [field, full])
+  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
+  const above = useAnimatedStyle(() => ({ transform: [{ translateY: y.value + (1 - spread.value) * field - full - 2 }] }), [field, full])
 
   const title = useMemo(() => () => <Title agent={agent} />, [agent])
 
@@ -137,18 +116,16 @@ export default function ChatScreen() {
         )}
         {isIOS && <Shade />}
         {chat && away && (
-          <KeyboardStickyView style={styles.jump} offset={{ opened: rest - GAP }} pointerEvents="box-none">
+          <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
-            <Animated.View style={above}>
-              <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
-                  <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
-                </Pressable>
-              </Animated.View>
+            <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
+                <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
+              </Pressable>
             </Animated.View>
-          </KeyboardStickyView>
+          </Animated.View>
         )}
-        <KeyboardStickyView style={styles.composer} offset={{ opened: rest - GAP }}>
+        <Animated.View style={[styles.composer, riding]} pointerEvents="box-none">
           <Composer
             agent={agent}
             busy={busy}
@@ -157,7 +134,7 @@ export default function ChatScreen() {
             bottom={rest}
             open={wide}
             spread={spread}
-            onFocus={setFocused}
+            onFocus={onFocus}
             onContent={setContent}
             onText={write}
             onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
@@ -175,7 +152,7 @@ export default function ChatScreen() {
               stop(active.id)
             }}
           />
-        </KeyboardStickyView>
+        </Animated.View>
       </KeyboardGestureArea>
       <Stack.Screen options={{ title: name, headerTitle: title }} />
       <Stack.Toolbar placement="right">
