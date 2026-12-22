@@ -93,8 +93,8 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
 - `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
 - `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
-- `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
+- `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
 
 ### Inny wygląd agentów
 
