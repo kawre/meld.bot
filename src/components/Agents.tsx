@@ -1,9 +1,8 @@
-import { BloubBot, type GazeScript } from '@meowsora/bloub'
-import { PlushBot } from '@meowsora/bloub/plush'
 import { ArrowUpLeft } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
-import { type Agent, type AgentId, useAgent } from '../lib/agents'
-import { Drops } from './Drops'
+import { type AgentId, useAgent } from '../lib/agents'
+import { skin } from '../skin'
+import type { Appearance } from '../skin/contract'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -39,29 +38,21 @@ export function useGlance(seat: RefObject<HTMLElement | null>, enabled = true) {
   return glad
 }
 
-// Spokojnie przed siebie.
-const ahead: GazeScript = () => ({ yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0.22 })
-
 type FaceProps = {
-  look: Pick<Agent, 'shape' | 'color' | 'expression'>
+  look: Appearance
   size: number
   busy?: boolean
+  /** Duża postać; jej pole wyznacza styl ekranu. */
   plush?: boolean
 }
 
-export function Face({ look: { shape, color, expression }, size, busy, plush }: FaceProps) {
+export function Face({ look, size, busy, plush }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
   const glad = useGlance(seat, !busy)
-  const face = { shape, color, size, expression: glad ? 'excited' : expression, fps: 30, initialPhase: 1, paused: true } as const
+  const variant = plush ? 'large' : 'flat'
   return (
-    <span className="agent-face" ref={seat} data-working={busy} data-plush={plush} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
-      {plush ? (
-        <PlushBot {...face} eyeScale={1.2} />
-      ) : busy ? (
-        <Drops color={color} />
-      ) : (
-        <BloubBot {...face} paper="#191621" gaze={ahead} />
-      )}
+    <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
+      <skin.Figure look={look} size={size} variant={variant} activity={busy ? 'working' : glad ? 'glance' : 'idle'} />
     </span>
   )
 }

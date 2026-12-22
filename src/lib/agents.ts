@@ -1,10 +1,10 @@
-import type { ExpressionId, ShapeId } from '@meowsora/bloub'
 import { useSyncExternalStore } from 'react'
+import type { Appearance } from '../skin/contract'
 import type { Status } from '../types'
 
 export type AgentId = string
-export type Look = { name: string; role: string; shape: ShapeId; color: string }
-export type Agent = Look & { expression: ExpressionId; prompts: [title: string, text: string][]; custom?: boolean }
+export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
+export type Agent = Look & Appearance & { prompts: [title: string, text: string][]; custom?: boolean }
 type Agents = Record<AgentId, Agent>
 
 const builtIn: Agents = {
@@ -79,7 +79,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
-export const useAgents = () => useSyncExternalStore(subscribe, () => current)
+const read = () => current
+export const useAgents = () => useSyncExternalStore(subscribe, read, read)
 /** Rozmowy usuniętego agenta przejmuje szef. */
 export const agentOf = (agents: Agents, id = LEAD) => agents[id] ?? agents[LEAD]
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

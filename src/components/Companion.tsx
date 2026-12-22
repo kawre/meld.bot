@@ -1,35 +1,19 @@
-import { BloubBot, type GazeScript } from '@meowsora/bloub'
 import { memo, useRef } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
+import { skin } from '../skin'
 import { useGlance } from './Agents'
-import { Drops } from './Drops'
 
 type Props = { agent: AgentId; working: boolean }
 
-// Patrzy na odpowiedź nad sobą. Kąt jest mały, żeby u trójkątnego Atlasa było widać oba oczy.
-const gaze: GazeScript = () => ({ yaw: 16, pitch: 16, mix: 1, spin: 0, wander: 0.22 })
-
-/** Jedna postać na wątek. Podczas pracy zastępują ją trzy krople. */
+/** Jedna postać na wątek. Podczas pracy zastępuje ją znak pracy. */
 export const Companion = memo(function Companion({ agent, working }: Props) {
-  const { shape, color, expression } = useAgent(agent)
+  const look = useAgent(agent)
   const seat = useRef<HTMLDivElement>(null)
   const glad = useGlance(seat, !working)
 
   return (
-    <div ref={seat} className="companion" data-working={working} aria-hidden="true">
-      <div className="companion-body">
-        <BloubBot
-          size={62}
-          shape={shape}
-          color={color}
-          expression={glad ? 'excited' : expression}
-          paper="#191621"
-          gaze={gaze}
-          initialPhase={1}
-          paused
-        />
-      </div>
-      <Drops color={color} />
+    <div ref={seat} className="companion" aria-hidden="true">
+      <skin.Figure look={look} size={62} variant="companion" activity={working ? 'working' : glad ? 'glance' : 'idle'} />
     </div>
   )
 })

@@ -1,8 +1,8 @@
-import { PLUSH_SHAPES } from '@meowsora/bloub/plush'
 import { useState, type CSSProperties } from 'react'
 import { type AgentId, LEAD, type Look, useAgents } from '../lib/agents'
 import { saveTeam } from '../lib/api'
 import { useAccounts } from '../lib/useAccounts'
+import { skin } from '../skin'
 import type { Assignment, Status } from '../types'
 import { Face } from './Agents'
 import { Modal } from './Modal'
@@ -30,7 +30,7 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
     return { provider, model }
   })
   const [look, setLook] = useState<Look>(
-    () => (agent && agents[agent]) || { name: '', role: '', shape: 'droplet', color: colors[1] },
+    () => (agent && agents[agent]) || { name: '', role: '', shape: skin.newShape, color: colors[1] },
   )
   const [sure, setSure] = useState(false)
   const [error, setError] = useState('')
@@ -88,7 +88,7 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
                 ))}
               </div>
               <div className="shapes" role="group" aria-label="Kształt">
-                {PLUSH_SHAPES.map((shape, index) => (
+                {skin.shapes.map((shape, index) => (
                   <button
                     type="button"
                     key={shape}

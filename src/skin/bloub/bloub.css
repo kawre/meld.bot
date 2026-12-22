@@ -1,0 +1,98 @@
+/* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
+.bloub-flat { transform: scale(1.4); }
+
+/* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
+.bloub-companion {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.bloub-companion > * { position: absolute; }
+.bloub-companion::before {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  width: 34px;
+  height: 5px;
+  background: color-mix(in srgb, var(--agent) 18%, transparent);
+  border-radius: 50%;
+  filter: blur(2px);
+}
+.bloub-body { transform: scale(1); z-index: 1; }
+.bloub-body svg { display: block; transform-origin: 50% 77%; }
+.bloub-companion[data-working='true'] .bloub-body { transform: scale(0); }
+.bloub-companion[data-working='true']::before { transform: scale(0); }
+
+/* Faza każdej kropli biegnie osobno. Amplituda wygasza ruch, rozmiar i kolor
+   od aktualnej klatki, niezależnie od chwili zakończenia odpowiedzi. */
+@property --crest {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@property --amplitude {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.bloub-drops {
+  overflow: visible;
+  transform: scale(0);
+  --low: color-mix(in oklab, var(--agent) 66%, #33205e);
+  --high: color-mix(in oklab, var(--agent) 59%, #fff8df);
+}
+[data-theme='light'] .bloub-drops {
+  --low: color-mix(in oklab, var(--agent) 58%, #352562);
+  --high: var(--agent);
+}
+.bloub-drops circle {
+  --lift: calc(var(--crest) * var(--amplitude));
+  --tone: color-mix(in oklab, var(--low), var(--high) calc(var(--crest) * 100%));
+  fill: color-mix(in oklab, var(--agent), var(--tone) calc(var(--amplitude) * 100%));
+  r: calc(5.6px - var(--amplitude) * 1.15px + var(--lift) * 3px);
+  cy: calc(20px + var(--amplitude) * 2px - var(--lift) * 8px);
+}
+.bloub-drops[data-working='true'] { transform: scale(1); }
+.bloub-drops[data-working='true'][data-in-face='true'] { transform: scale(1.3); }
+@starting-style { .bloub-drops[data-working='true'][data-in-face='true'] { transform: scale(0); } }
+.bloub-drops[data-working='true'] circle:first-child { cx: 16px; }
+.bloub-drops[data-working='true'] circle:last-child { cx: 48px; }
+@media (prefers-reduced-motion: no-preference) {
+  .bloub-companion::before { transition: transform .36s var(--ease); }
+  .bloub-body { transition: transform 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
+  /* Skala znika na opakowaniu, a ukłon jest na samym SVG.
+     Dzięki temu ruch powrotny zaczyna się dokładnie od aktualnego rozmiaru. */
+  .bloub-companion[data-working='true'] .bloub-body {
+    transition: transform 180ms ease-in 270ms;
+  }
+  .bloub-companion[data-working='true'] .bloub-body svg { animation: nod-and-dive 450ms; }
+  .bloub-drops { transition: transform 170ms ease-in 195ms; }
+  .bloub-drops circle {
+    animation: ripple 1.26s ease-in-out infinite paused;
+    transition: cx 260ms cubic-bezier(.45, 0, .22, 1), --amplitude 200ms ease-out;
+  }
+  .bloub-drops circle:nth-child(2) { animation-delay: -0.84s; }
+  .bloub-drops circle:last-child { animation-delay: -0.42s; }
+  .bloub-drops[data-working='true'] { transition: transform 160ms ease-out 265ms; }
+  .bloub-drops[data-working='true'] circle {
+    --amplitude: 1;
+    animation-play-state: running;
+    transition: cx 360ms cubic-bezier(.2, 1.4, .36, 1) 325ms, --amplitude 280ms ease-out 355ms;
+  }
+}
+@keyframes nod-and-dive {
+  0% { transform: none; animation-timing-function: ease-in-out; }
+  26% { transform: translateY(3px) rotate(7deg) scale(1.12, .78); animation-timing-function: ease-out; }
+  53% { transform: translateY(-7px) rotate(-6deg) scale(.93, 1.12); animation-timing-function: ease-in; }
+  80% { transform: translateY(1px) scale(.9, .64); }
+  100% { transform: none; }
+}
+@keyframes ripple {
+  0%, 94%, 100% { --crest: 0; }
+  41% { --crest: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bloub-drops[data-working='true'] circle { --amplitude: 1; cy: 20px; }
+  .bloub-drops circle:nth-child(2) { --crest: .85; }
+  .bloub-drops circle:last-child { --crest: .4; }
+}
