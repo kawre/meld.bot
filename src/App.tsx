@@ -107,7 +107,8 @@ export function App({ initial }: { initial: Chat[] }) {
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape' && sidebar && narrow) return setSidebar(false)
+    // Esc zamyka najpierw okno nad panelem.
+    if (event.key === 'Escape' && sidebar && narrow && !document.querySelector('dialog[open]')) return setSidebar(false)
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
     const key = event.key.toLowerCase()
     if (key !== 'k' && key !== 'b') return
