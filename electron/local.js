@@ -4,6 +4,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createChat } from '../core/chat.js'
 import { createAntigravity } from '../providers/antigravity.js'
+import { createChatGPT } from '../providers/chatgpt.js'
+import { createClaude } from '../providers/claude.js'
 import { createProviders } from '../providers/index.js'
 import { createApi } from '../server/api.js'
 import { CSP } from '../server/csp.js'
@@ -30,11 +32,16 @@ async function askPermission({ title, detail }, signal) {
 }
 
 export function serveLocal() {
-  const antigravity = createAntigravity({ folder: path.join(app.getPath('userData'), 'antigravity'), ask: askPermission })
-  app.on('will-quit', () => antigravity.stop())
+  const folder = (name) => path.join(app.getPath('userData'), name)
+  const accounts = [
+    createChatGPT({ folder: folder('chatgpt') }),
+    createClaude({ folder: folder('claude') }),
+    createAntigravity({ folder: folder('antigravity'), ask: askPermission }),
+  ]
+  app.on('will-quit', () => accounts.forEach((account) => account.stop?.()))
 
   // net.fetch korzysta z systemowych ustawień proxy i certyfikatów.
-  const providers = [...createProviders({ fetch: (url, init) => net.fetch(url, init) }), antigravity]
+  const providers = [...createProviders({ fetch: (url, init) => net.fetch(url, init) }), ...accounts]
   const api = createApi({ chat: createChat({ providers, settings: createFileSettings() }), trusted: true })
 
   protocol.handle('app', async (request) => {

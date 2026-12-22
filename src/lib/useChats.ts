@@ -68,7 +68,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
     } catch (error) {
       if (controller.signal.aborted) return
       complete(error instanceof ApiError ? error.message : 'Coś poszło nie tak. Ponów odpowiedź.')
-      if (error instanceof ApiError && (error.code === 'setup' || error.code === 'password')) onRefused()
+      if (error instanceof ApiError && ['setup', 'missing', 'password'].includes(error.code)) onRefused()
     } finally {
       clearTimeout(timer)
       // Po zatrzymaniu mogła już ruszyć nowa odpowiedź, jej stanu nie ruszamy.

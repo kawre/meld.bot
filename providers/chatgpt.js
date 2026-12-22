@@ -1,0 +1,120 @@
+// Subskrypcja ChatGPT przez oficjalne `codex app-server`, przeznaczone do wbudowywania w inne aplikacje.
+// Loguje się samo `codex`; Meldbot nie czyta jego tokenów.
+import { ChatError } from '../core/ports.js'
+import { createConnection, findCommand, localApps, signedOut } from './process.js'
+import { toParts } from './transcript.js'
+
+const LOGIN = 'codex login'
+// Sam czat: bez powłoki, wtyczek, przeglądarki i sterowania komputerem. Piaskownica i tak jest tylko do odczytu.
+const DISABLED = [
+  'shell_tool', 'unified_exec', 'code_mode_host', 'apps', 'plugins', 'hooks', 'multi_agent',
+  'browser_use', 'browser_use_external', 'computer_use',
+]
+const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
+
+/** @returns {import('../core/ports.js').Provider & {stop(): void}} */
+export function createChatGPT({
+  folder,
+  command = () => findCommand('codex', [localApps('Programs', 'OpenAI', 'Codex', 'bin')]),
+  args = ['app-server', ...DISABLED.flatMap((feature) => ['--disable', feature])],
+}) {
+  const turns = new Map()
+
+  const connection = createConnection({
+    label: 'ChatGPT',
+    command,
+    args,
+    folder,
+    async greet(link) {
+      await link.call('initialize', { clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' } })
+      link.notify('initialized', {})
+    },
+    onNotify(method, params) {
+      const turn = turns.get(params?.threadId)
+      if (method === 'item/completed' && params.item.type === 'agentMessage') turn?.texts.push(params.item.text)
+      if (method === 'turn/completed') turn?.done(params.turn)
+    },
+    // Czat nie ma działań wymagających zgody, więc każdą prośbę odrzucamy.
+    onRequest: async (method) => (method.endsWith('/requestApproval') ? { decision: 'decline' } : undefined),
+  })
+
+  async function connect() {
+    const link = await connection.get()
+    const { account } = await link.call('account/read', { refreshToken: false })
+    if (!account) throw signedOut('ChatGPT', LOGIN)
+    return { link, account }
+  }
+
+  async function* answer(link, threadId, input, effort, signal) {
+    const { promise, resolve } = Promise.withResolvers()
+    const turn = { texts: [], done: resolve }
+    turns.set(threadId, turn)
+    let interrupt = () => {}
+    try {
+      const started = await link.call('turn/start', { threadId, input, effort })
+      interrupt = () => void link.call('turn/interrupt', { threadId, turnId: started.turn.id }).catch(() => {})
+      signal.addEventListener('abort', interrupt, { once: true })
+      if (signal.aborted) interrupt()
+      const { status, error } = await Promise.race([promise, link.closed])
+      if (signal.aborted) return
+      if (status !== 'completed') {
+        if (error?.codexErrorInfo === 'unauthorized') throw signedOut('ChatGPT', LOGIN)
+        const code = LIMITS.has(error?.codexErrorInfo) ? 'limit' : 'model'
+        throw new ChatError(code, `ChatGPT: ${error?.message ?? 'odpowiedź została przerwana'}`)
+      }
+      yield turn.texts.join('\n\n')
+    } finally {
+      signal.removeEventListener('abort', interrupt)
+      turns.delete(threadId)
+      link.call('thread/unsubscribe', { threadId }).catch(() => {})
+    }
+  }
+
+  return {
+    id: 'chatgpt',
+    label: 'ChatGPT',
+    via: 'Codex',
+    login: LOGIN,
+    install: 'https://learn.chatgpt.com/codex/cli',
+    note: 'Odpowiedzi zużywają limity Twojego konta. To sam czat z wyszukiwarką, bez dostępu do poleceń.',
+    fields: [{ name: 'model', label: 'Model', type: 'select' }],
+
+    async describe() {
+      const { link, account } = await connect()
+      const { data } = await link.call('model/list', { limit: 100 })
+      const visible = data.filter(({ hidden }) => !hidden)
+      const plan = account.type === 'chatgpt' ? account.planType : 'klucz API'
+      return {
+        plan: plan[0].toUpperCase() + plan.slice(1),
+        fields: {
+          model: {
+            value: (visible.find(({ isDefault }) => isDefault) ?? visible[0])?.model ?? '',
+            options: visible.map(({ model, displayName }) => ({ value: model, name: displayName })),
+          },
+        },
+      }
+    },
+
+    async reply({ messages, think, instructions }, { model }, signal) {
+      const { link } = await connect()
+      // Serwery MCP z ustawień użytkownika mogłyby działać na jego komputerze, więc je wyłączamy.
+      const { config } = await link.call('config/read', {})
+      const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
+      const { thread } = await link.call('thread/start', {
+        cwd: folder,
+        model: model || null,
+        approvalPolicy: 'never',
+        sandbox: 'read-only',
+        ephemeral: true,
+        baseInstructions: instructions,
+        config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
+      })
+      const input = toParts(messages).map(({ text, image }) =>
+        image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] },
+      )
+      return answer(link, thread.id, input, think ? 'high' : 'low', signal)
+    },
+
+    stop: () => connection.stop(),
+  }
+}

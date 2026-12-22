@@ -29,10 +29,13 @@
  * @property {string} id
  * @property {string} label
  * @property {Field[]} fields
+ * @property {string} [via] program z kontem użytkownika, np. Codex; brak oznacza dostawcę na klucz
+ * @property {string} [login] polecenie logowania w tym programie
+ * @property {string} [install] strona z jego instalacją
  * @property {string} [note] podpowiedź pod formularzem
  * @property {{label: string, url: string}} [link]
- * @property {() => Promise<{note?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]
- *   dane znane dopiero po połączeniu, np. lista modeli
+ * @property {() => Promise<{plan?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]
+ *   dane znane dopiero po połączeniu, np. lista modeli; ChatError 'missing' to brak programu, 'setup' brak logowania
  * @property {(request: ChatRequest, config: Record<string, string>, signal: AbortSignal) => Promise<AsyncIterable<string>>} reply
  *   kolejne fragmenty tekstu; koniec iteracji to pełna odpowiedź, wszystko inne to ChatError
  */
@@ -47,7 +50,7 @@
 /** Błąd zrozumiały dla użytkownika. */
 export class ChatError extends Error {
   /**
-   * @param {'setup' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found'} code `setup` otwiera ustawienia
+   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found'} code `setup` i `missing` otwierają ustawienia
    * @param {string} message
    */
   constructor(code, message) {

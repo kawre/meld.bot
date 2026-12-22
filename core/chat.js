@@ -38,10 +38,13 @@ export function createChat({ providers, settings }) {
         provider: current.id,
         providers: providers.map((provider) => {
           const config = configOf(provider)
-          const { id, label, note, link, fields, describe } = provider
+          const { id, label, via, login, install, note, link, fields, describe } = provider
           return {
             id,
             label,
+            via,
+            login,
+            install,
             note,
             link,
             dynamic: Boolean(describe),

@@ -38,7 +38,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   else if (id !== undefined) send({ id, result: {} })
 })`
 
-function start(t, { ask = () => assert.fail(), extra = [], command = process.execPath } = {}) {
+function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-'))
   const provider = createAcpProvider({
     id: 'x',
@@ -47,8 +47,9 @@ function start(t, { ask = () => assert.fail(), extra = [], command = process.exe
     args: ['-e', AGENT, '--', ...extra],
     folder,
     ask,
-    missing: 'brak agenta',
-    signedOut: 'zaloguj się',
+    via: 'agent',
+    login: 'agent login',
+    install: 'https://example.com',
     planOf: ({ plan }) => plan,
   })
   t.after(() => {
@@ -109,11 +110,11 @@ test('ACP: po awarii zgłasza błąd i uruchamia agenta ponownie', async (t) => 
 
 test('ACP: lista modeli, brak logowania i brak programu', async (t) => {
   assert.deepEqual(await start(t).provider.describe(), {
-    note: 'Połączono: Pro.',
+    plan: 'Pro',
     fields: { model: { value: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] } },
   })
-  await assert.rejects(start(t, { extra: ['wylogowany'] }).provider.describe(), { code: 'setup', message: 'zaloguj się' })
-  await assert.rejects(start(t, { command: null }).provider.describe(), { code: 'setup', message: 'brak agenta' })
+  await assert.rejects(start(t, { extra: ['wylogowany'] }).provider.describe(), { code: 'setup', message: /agent login/ })
+  await assert.rejects(start(t, { command: () => null }).provider.describe(), { code: 'missing' })
 })
 
 test('ACP: zmiana profilu rozdziela sesje i zachowuje instrukcje obu agentów', async (t) => {

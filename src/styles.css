@@ -211,6 +211,40 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .team h1 { font-size: 22px; }
 }
 
+/* Ekran powitalny: podłączanie kont */
+.onboarding { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px 20px 32px; }
+.onboarding-column { display: grid; justify-items: center; width: min(100%, 440px); margin: auto; text-align: center; }
+.onboarding .agent-face { width: 208px; height: 208px; margin-block: -24px -14px; background: radial-gradient(closest-side, rgb(180 154 255 / 0.2), transparent); }
+.onboarding .agent-face svg { transform: none; }
+.onboarding h1 { margin-top: 14px; font-size: 30px; font-weight: 550; line-height: 1.15; letter-spacing: -0.045em; text-wrap: balance; }
+.onboarding-column > p { max-width: 38ch; margin-top: 10px; color: var(--muted); text-wrap: balance; }
+.accounts { width: 100%; margin: 28px 0 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); text-align: left; }
+.accounts li { padding: 14px 14px 14px 18px; }
+.accounts li + li { border-top: 1px solid var(--line); }
+.account { display: flex; align-items: center; gap: 12px; min-height: 38px; }
+.account > div { flex: 1; min-width: 0; }
+.account strong { font-weight: 600; }
+.account span { color: var(--muted); font-size: 13px; }
+.account small { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+.account small::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--edge); }
+[data-state='ready'] .account small::before { background: #58dfbd; }
+[data-state='off'] .account small::before { background: var(--accent); }
+.account-pick { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 84px; height: 36px; padding: 0 16px; border-radius: 18px; color: var(--paper); background: var(--ink); font-size: 14px; font-weight: 550; }
+.account-help { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.account-help a { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); text-underline-offset: 3px; }
+.command { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 9px; color: var(--ink); background: var(--pressed); }
+.command code { font: 12.5px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.onboarding-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+.onboarding-more button, .quiet { padding: 8px 12px; border-radius: 18px; color: var(--muted); font-size: 14px; }
+@media (hover: hover) {
+  .onboarding-more button:hover, .quiet:hover { color: var(--ink); background: var(--raised); }
+}
+@media (max-height: 640px) {
+  .onboarding .agent-face { width: 128px; height: 128px; }
+  .onboarding h1 { margin-top: 6px; font-size: 24px; }
+  .accounts { margin-block: 16px 10px; }
+}
+
 /* Pole wiadomości */
 .dock { position: relative; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: 23px; background: var(--raised); }
