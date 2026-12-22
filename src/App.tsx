@@ -42,6 +42,7 @@ export function App({ initial }: { initial: Chat[] }) {
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
+  const titlebar = !narrow || window.desktop
   const agents = useAgents()
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
@@ -162,7 +163,7 @@ export function App({ initial }: { initial: Chat[] }) {
   return (
     <div className="app" data-sidebar={sidebar}>
       <MarkFilter />
-      {(!narrow || window.desktop) && (
+      {titlebar && (
         <Titlebar
           narrow={narrow}
           sidebar={sidebar}
@@ -176,6 +177,7 @@ export function App({ initial }: { initial: Chat[] }) {
               key={active.id}
               title={active.title}
               onRename={(title) => rename(active.id, title)}
+              onShare={() => void share(active)}
               onRemove={() => {
                 remove(active)
                 setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(active) })
@@ -223,9 +225,10 @@ export function App({ initial }: { initial: Chat[] }) {
               </>
             )}
             <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
-            {active && (
-              <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
-                {narrow ? <Share size={16} /> : 'Udostępnij'}
+            {/* W przeglądarce na telefonie nie ma górnego paska z menu rozmowy. */}
+            {active && !titlebar && (
+              <button className="icon outlined share" aria-label="Udostępnij" onClick={() => void share(active)}>
+                <Share size={16} />
               </button>
             )}
           </header>

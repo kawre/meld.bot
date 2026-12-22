@@ -92,18 +92,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   pointer-events: none;
 }
 .topbar :is(button, .island) { pointer-events: auto; }
-.share {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--raised);
-  font-size: 14px;
-  font-weight: 500;
-}
-.share { flex: none; justify-content: center; margin-left: auto; padding: 0 16px; }
+.share { margin-left: auto; }
 
 /* Nazwa agenta rozwijana w kartę, jak Dynamic Island. Sprężyna lekko przestrzeliwuje rozmiar. */
 .island {
@@ -618,7 +607,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 @media (hover: hover) {
   .icon:hover, .icon[aria-pressed='true'], .account:hover .icon, .menu button:hover { color: var(--ink); background: var(--pressed); }
-  .share:hover, .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
+  .round:not(.send, [aria-pressed='true']):hover { background: var(--mine); }
   .chat-link:hover, .home:hover, .tile:hover { background: var(--active); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
   .tool:not(:disabled):hover { color: var(--ink); background: var(--raised); }
@@ -711,7 +700,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   .elsewhere { right: 12px; }
   .column { padding-inline: 12px; }
   .topbar { padding-inline: 12px; }
-  .share { width: 36px; padding: 0; }
   .themes svg { display: none; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }
