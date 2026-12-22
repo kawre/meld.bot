@@ -27,8 +27,11 @@ export function Composer({ busy, agent, insertRef, think, onThink, onSend, onSto
   const [menu, setMenu] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const { name, color } = agents[agent]
+  const starter = useRef('')
   useImperativeHandle(insertRef, () => (prefix) => {
-    setText((draft) => prefix + draft)
+    const previous = starter.current
+    starter.current = prefix
+    setText((draft) => prefix + (draft.startsWith(previous) ? draft.slice(previous.length) : draft))
     input.current?.focus()
   }, [])
   const picker = useRef<HTMLInputElement>(null)
@@ -58,6 +61,7 @@ export function Composer({ busy, agent, insertRef, think, onThink, onSend, onSto
     if (!canSend) return
     if (!onSend(text.trim(), files)) return
     if (dictation.listening) dictation.toggle()
+    starter.current = ''
     setText('')
     setFiles([])
   }
@@ -98,7 +102,7 @@ export function Composer({ busy, agent, insertRef, think, onThink, onSend, onSto
   return (
     <form
       className="composer"
-      style={color ? ({ '--accent': color } as CSSProperties) : undefined}
+      style={{ '--accent': color } as CSSProperties}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
@@ -142,7 +146,7 @@ export function Composer({ busy, agent, insertRef, think, onThink, onSend, onSto
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : `${name} · Napisz wiadomość…`}
+          placeholder={dictation.listening ? 'Słucham…' : `${name} · Napisz…`}
           aria-label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}

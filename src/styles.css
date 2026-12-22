@@ -103,7 +103,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   font-weight: 500;
 }
 .title { position: absolute; left: 50%; padding: 0 14px 0 7px; transform: translateX(-50%); }
-.avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--paper); background: var(--ink); }
 .share { flex: none; justify-content: center; margin-left: auto; padding: 0 16px; }
 
 /* Górny pasek: nawigacja, karty, przyciski okna */
@@ -157,8 +156,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .agent-face svg { display: block; width: 100%; height: 100%; }
 .agents .agent-face {
   position: relative;
-  width: min(22cqw, 152px) !important;
-  height: auto !important;
+  width: min(23cqw, 168px);
   aspect-ratio: 1;
   transition: transform 250ms var(--ease);
 }
@@ -170,7 +168,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   opacity: 0;
   transition: opacity 240ms;
 }
-.agents .agent-face svg { position: relative; }
+.agents .agent-face svg { position: relative; transform: scale(1.09); }
 .agents button[aria-pressed=true] .agent-face::before { opacity: 1; }
 .agents button[aria-pressed=true] .agent-face { transform: translateY(-4%) scale(1.09); }
 .agents strong {
@@ -202,7 +200,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 }
 @container (max-width: 520px) {
   .agents { grid-template-columns: repeat(2, 1fr); max-width: 336px; margin: 16px auto 24px; row-gap: 12px; }
-  .agents .agent-face { width: min(32cqw, 118px) !important; }
+  .agents .agent-face { width: min(36cqw, 132px); }
   .agents strong { font-size: 15px; }
   .starters button { padding: 8px 10px; }
 }
@@ -239,7 +237,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   background: var(--pressed);
 }
 .round[aria-pressed='true'], .send { color: var(--paper); background: var(--ink); }
-.composer[style] .send:not(:disabled) { color: #181620; background: var(--accent); }
+.composer .send:not(:disabled) { color: #181620; background: var(--accent); }
 .send:disabled { color: var(--muted); background: var(--pressed); cursor: default; }
 .chip { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 12px; border-radius: 16px; background: var(--pressed); font-size: 13px; }
 .menu-area { position: relative; }
@@ -296,7 +294,16 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .actions { display: flex; flex: none; }
 .row.assistant { padding-left: 13px; }
 .row .from-bot { position: relative; padding-left: 20px; }
-.from-bot > .agent-face { position: absolute; bottom: -5px; left: -14px; margin: 0; background: var(--paper); border-radius: 50%; }
+.from-bot > .agent-face {
+  position: absolute;
+  bottom: -5px;
+  left: -14px;
+  margin: 0;
+  background: var(--paper);
+  border-radius: 50%;
+  transition: transform 0.4s ease;
+}
+.row:not(.is-last) .from-bot > .agent-face { transform: scale(0); }
 .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .spinner { width: 12px; height: 12px; border: 2px solid var(--pressed); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }

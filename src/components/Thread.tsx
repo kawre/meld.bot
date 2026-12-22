@@ -64,7 +64,7 @@ export function Thread({ chat, busy, onRetry }: { chat: Chat; busy: boolean; onR
           )
         })}
         {waiting && (
-          <div className="row assistant">
+          <div className="row assistant is-last">
             <div className="from-bot">
               <Avatar size={26} agent={chat.agent} busy />
               <Status text="Myśli…" />

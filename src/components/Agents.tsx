@@ -1,7 +1,7 @@
 import { BloubBot } from '@meowsora/bloub'
 import { PlushBot } from '@meowsora/bloub/plush'
 import { ArrowUpLeft, Check } from 'lucide-react'
-import { memo, useSyncExternalStore, type CSSProperties } from 'react'
+import { memo, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
 
 export const agents = {
   meldbot: {
@@ -42,17 +42,17 @@ const subscribe = (update: () => void) => {
 }
 const reduced = () => motion.matches
 
-type FaceProps = { agent?: AgentId; size: number; busy?: boolean; plush?: boolean; selected?: boolean }
+type FaceProps = { agent?: AgentId; size: number; busy?: boolean; plush?: boolean; wink?: boolean }
 
-export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plush, selected }: FaceProps) {
+export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plush, wink }: FaceProps) {
   const { shape, color, expression } = agents[agent]
   const still = useSyncExternalStore(subscribe, reduced)
   const face = { shape, color, expression, size, fps: 30 }
   return (
-    <span className="agent-face" aria-hidden="true" style={{ width: size, height: size }}>
+    <span className="agent-face" aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
       {plush ? (
         <PlushBot {...face} follow={!still} frozenAt={still ? 1 : undefined}
-          initialPhase={Object.keys(agents).indexOf(agent) * 1.7} state={selected && !still ? 'wide' : 'idle'} />
+          initialPhase={Object.keys(agents).indexOf(agent) * 1.7} eyeScale={1.2} state={wink && !still ? 'wink' : 'idle'} />
       ) : (
         <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !busy ? 1 : undefined} />
       )}
@@ -63,6 +63,13 @@ export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plus
 type PickerProps = { selected: AgentId; choose(id: AgentId): void; insert(text: string): void }
 
 export function Welcome({ selected, choose, insert }: PickerProps) {
+  const [wink, setWink] = useState<AgentId | null>(null)
+  useEffect(() => {
+    if (!wink) return
+    const timer = setTimeout(() => setWink(null), 650)
+    return () => clearTimeout(timer)
+  }, [wink])
+
   return (
     <div className="welcome">
       <section className="team" aria-labelledby="team-title">
@@ -71,9 +78,9 @@ export function Welcome({ selected, choose, insert }: PickerProps) {
           {(Object.keys(agents) as AgentId[]).map((id) => {
             const { name, role, color } = agents[id]
             return (
-              <button type="button" key={id} aria-pressed={selected === id} onClick={() => choose(id)}
+              <button type="button" key={id} aria-pressed={selected === id} onClick={() => { choose(id); setWink(id) }}
                 style={{ '--tint': color } as CSSProperties}>
-                <Avatar agent={id} size={152} plush selected={selected === id} />
+                <Avatar agent={id} size={168} plush wink={wink === id} />
                 <strong>{name}{selected === id && <Check size={13} strokeWidth={3} />}</strong>
                 <small>{role}</small>
               </button>

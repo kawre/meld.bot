@@ -36,7 +36,7 @@ function preview(chat: Chat) {
     .trim()
 }
 
-/** Wąski pasek z kuleczkami, po rozwinięciu lista rozmów z podglądem. */
+/** Wąski pasek z awatarami, po rozwinięciu lista rozmów z podglądem. */
 export function Sidebar(props: Props) {
   const { open, narrow, searching, chats, activeId, busy, onSearching, onToggle, onOpen, onRemove, onSettings } = props
   const [query, setQuery] = useState('')
