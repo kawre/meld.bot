@@ -1,10 +1,11 @@
 import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
-import Animated, { interpolate, type SharedValue, useAnimatedStyle } from 'react-native-reanimated'
+import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
 import type { Attachment } from '../../src/types'
 import { attach } from './attach'
+import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { Face } from './Face'
 import { Files } from './Files'
 import { Glass } from './Glass'
@@ -14,26 +15,11 @@ import { colors, isIOS, type } from './theme'
 
 export type Draft = { text: string; files: Attachment[] }
 
-/** Okrągły przycisk z odstępem od krawędzi. */
-const BUTTON = 36
-const EDGE = 8
 /** Pas miniatur nad tekstem. */
 const THUMB = 72
 const FILES = THUMB + 10
-const TOP = 14
-const BOTTOM = 6
-
-/** Wymiary karty; rosną razem z tekstem systemowym. */
-export function useCard() {
-  const line = 20.5 * useWindowDimensions().fontScale
-  /** Pole z jednym wierszem tekstu. */
-  const field = Math.max(44, TOP + line + BOTTOM)
-  /** Rząd przycisków, a zarazem cała zwinięta kapsuła. */
-  const row = Math.max(BUTTON + 2 * EDGE, line + TOP + BOTTOM)
-  // Tyle brakuje, żeby tekst w kapsule stał na środku.
-  const above = (row - line) / 2 - TOP
-  return { field, row, above, below: row - field - above }
-}
+/** Karta rośnie o wiersz od razu, a rozmowa dojeżdża za nią. */
+const GROW = { duration: 90 }
 
 type Props = {
   agent?: string
@@ -46,9 +32,9 @@ type Props = {
   open: boolean
   /** To samo jako przejście od 0 do 1. */
   spread: SharedValue<number>
+  /** Tu trafia wysokość samej treści: tekstu i miniatur. */
+  content: SharedValue<number>
   onFocus(focused: boolean): void
-  /** Wysokość samej treści: tekstu i miniatur. */
-  onContent(height: number): void
   onText(text: string): void
   onFiles(change: (files: Attachment[]) => Attachment[]): void
   onAgent(): void
@@ -60,14 +46,17 @@ type Props = {
  * Pływająca karta: tekst na całą szerokość, a pod nim przyciski. Pusta zwija się do kapsuły, w której tekst stoi
  * między przyciskami. Pole jest cały czas to samo, a przyciski trzymają się dołu, więc karta rośnie tylko w górę.
  */
-export function Composer({ agent, busy, draft: { text, files }, inputId, bottom, open, spread, onFocus, onContent, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, draft: { text, files }, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const ready = text.trim() !== '' || files.length > 0
   const { field, row, above, below } = useCard()
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const typed = useRef(field)
   const strip = files.length > 0 ? FILES : 0
-  useEffect(() => onContent(typed.current + strip), [strip])
+  const measured = () => {
+    content.value = withTiming(typed.current + strip, GROW)
+  }
+  useEffect(measured, [strip])
   useEffect(() => {
     if (isIOS) return
     // Gest cofania na Androidzie chowa klawiaturę, ale zostawia pole zaznaczone.
@@ -105,8 +94,11 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
             onFocus={() => onFocus(true)}
             onBlur={() => onFocus(false)}
             onLayout={({ nativeEvent }) => {
-              typed.current = Math.round(nativeEvent.layout.height)
-              onContent(typed.current + strip)
+              // Zwijanie zmienia samą szerokość pola.
+              const height = Math.round(nativeEvent.layout.height)
+              if (height === typed.current) return
+              typed.current = height
+              measured()
             }}
             placeholder={busy ? 'Dopisz…' : `Zapytaj ${name}`}
             placeholderTextColor={colors.muted}
@@ -178,7 +170,7 @@ const styles = StyleSheet.create({
   fade: { ...StyleSheet.absoluteFill, backgroundImage: 'linear-gradient(to bottom, rgba(18, 18, 18, 0), rgba(18, 18, 18, 0.9))' },
   box: { borderCurve: 'continuous' },
   files: { gap: 8, paddingHorizontal: 10, paddingTop: 10 },
-  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: TOP, paddingBottom: BOTTOM, color: colors.ink, fontSize: type.body.fontSize },
+  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: ABOVE, paddingBottom: BELOW, color: colors.ink, fontSize: type.body.fontSize },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   agent: { flex: 1, flexDirection: 'row' },
   pill: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 4, height: 36, paddingLeft: 6, paddingRight: 14, borderRadius: 18 },

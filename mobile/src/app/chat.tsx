@@ -4,11 +4,11 @@ import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardGestureArea } from 'react-native-keyboard-controller'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, ZoomIn, ZoomOut } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
-import { Composer, type Draft, useCard } from '../Composer'
+import { Dock, type DockHandle, hasDraft } from '../Dock'
 import { Face } from '../Face'
 import { Glass } from '../Glass'
 import { haptics } from '../haptics'
@@ -21,13 +21,6 @@ import { Welcome } from '../Welcome'
 
 /** Wiąże gest chowania klawiatury z polem wiadomości. */
 const INPUT = 'composer'
-/** Miejsce nad kartą, w którym gaśnie rozmowa. */
-const TOP = 8
-/** Odstęp pola od otwartej klawiatury. */
-const GAP = 8
-const EMPTY: Draft = { text: '', files: [] }
-/** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
-const drafts = new Map<string, Draft>()
 /** Wspólny szkic nowych rozmów, więc zmiana agenta nie gubi tekstu. */
 const NEW = 'nowa'
 
@@ -54,20 +47,14 @@ export default function ChatScreen() {
   }, [id, fresh, isPreview]))
 
   const slot = chat?.id ?? NEW
-  const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
   if (shown !== slot) {
     setShown(slot)
-    setDraft(drafts.get(slot) ?? EMPTY)
     setAway(false)
   }
-  useEffect(() => {
-    if (draft.text || draft.files.length > 0) drafts.set(shown, draft)
-    else drafts.delete(shown)
-  }, [draft, shown])
-  const write = (text: string) => setDraft((now) => ({ ...now, text }))
   const thread = useRef<ThreadHandle>(null)
+  const dock = useRef<DockHandle>(null)
 
   const stopped = useRef(false)
   const answering = useRef<string | null>(null)
@@ -89,18 +76,9 @@ export default function ChatScreen() {
 
   const { bottom } = useSafeAreaInsets()
   const rest = Math.max(bottom - 6, 10)
-  const { field, row } = useCard()
-  const [content, setContent] = useState(field)
-  const filled = draft.text !== '' || draft.files.length > 0
-  const { y, spread, open: wide, tall, onFocus } = useRise(filled, rest - GAP)
-  const full = TOP + content + row + rest
-  const under = tall ? full : full - field
-  const covered = useSharedValue(under)
-  useEffect(() => {
-    covered.value = withTiming(under, { duration: 150 })
-  }, [under, covered])
-  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
-  const above = useAnimatedStyle(() => ({ transform: [{ translateY: y.value + (1 - spread.value) * field - full - 2 }] }), [field, full])
+  const rise = useRise(hasDraft(slot), rest)
+  const { floor, full } = rise
+  const above = useAnimatedStyle(() => ({ transform: [{ translateY: -floor.value - 2 }] }))
 
   const title = useMemo(() => () => <Title agent={agent} />, [agent])
 
@@ -111,11 +89,11 @@ export default function ChatScreen() {
         Android zaczyna chować klawiaturę, gdy palec dojedzie do karty. Na iPhonie `offset` dokleja do klawiatury
         niewidoczny pas, przez który pole samo przeskakiwało, więc gest zaczyna się tam przy klawiaturze.
       */}
-      <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rest + GAP} textInputNativeID={isIOS ? undefined : INPUT}>
+      <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} covered={covered} lift={rest - GAP - (tall ? 0 : field)} onRetry={() => retry(false)} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} />
         ) : (
-          <Welcome key={agent} agent={agent} covered={full} onPick={write} />
+          <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
         {isIOS && <Shade />}
         {chat && away && (
@@ -128,34 +106,26 @@ export default function ChatScreen() {
             </Animated.View>
           </Animated.View>
         )}
-        <Animated.View style={[styles.composer, riding]} pointerEvents="box-none">
-          <Composer
-            agent={agent}
-            busy={busy}
-            draft={draft}
-            inputId={INPUT}
-            bottom={rest}
-            open={wide}
-            spread={spread}
-            onFocus={onFocus}
-            onContent={setContent}
-            onText={write}
-            onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
-            onAgent={pickAgent}
-            onSend={() => {
-              haptics.sent()
-              send(draft.text.trim(), draft.files, false, agent)
-              drafts.delete(slot)
-              setDraft(EMPTY)
-            }}
-            onStop={() => {
-              if (!active) return
-              stopped.current = true
-              haptics.stopped()
-              stop(active.id)
-            }}
-          />
-        </Animated.View>
+        <Dock
+          ref={dock}
+          slot={slot}
+          agent={agent}
+          busy={busy}
+          inputId={INPUT}
+          bottom={rest}
+          rise={rise}
+          onAgent={pickAgent}
+          onSend={({ text, files }) => {
+            haptics.sent()
+            send(text.trim(), files, false, agent)
+          }}
+          onStop={() => {
+            if (!active) return
+            stopped.current = true
+            haptics.stopped()
+            stop(active.id)
+          }}
+        />
       </KeyboardGestureArea>
       <Stack.Screen options={{ title: name, headerTitle: title }} />
       <Stack.Toolbar placement="right">
@@ -200,7 +170,6 @@ function Title({ agent }: { agent: string }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
-  composer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   jumpGlass: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   shade: {

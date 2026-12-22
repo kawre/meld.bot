@@ -12,11 +12,13 @@ type Props = {
   agent: string
   /** Ile dołu ekranu zasłania pole wiadomości. */
   covered: number
+  /** Palec na liście, więc może ściągać klawiaturę. */
+  onTouch?(down: boolean): void
   onPick(text: string): void
 }
 
 /** Pusta rozmowa: sam agent i podpowiedzi. */
-export function Welcome({ agent, covered, onPick }: Props) {
+export function Welcome({ agent, covered, onTouch, onPick }: Props) {
   const { name, role, prompts } = useAgent(agent)
   const top = use(HeaderHeightContext) ?? 0
   return (
@@ -26,6 +28,8 @@ export function Welcome({ agent, covered, onPick }: Props) {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical={false}
+        onScrollBeginDrag={() => onTouch?.(true)}
+        onScrollEndDrag={() => onTouch?.(false)}
         contentContainerStyle={[styles.content, { paddingTop: isIOS ? top : 0, paddingBottom: covered }]}
       >
         <Animated.View entering={FadeIn.duration(220)} style={styles.center}>

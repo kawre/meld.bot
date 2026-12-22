@@ -1,0 +1,69 @@
+import { type Ref, useEffect, useImperativeHandle, useState } from 'react'
+import { StyleSheet } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import { Composer, type Draft } from './Composer'
+import { useOpen, type useRise } from './useRise'
+
+const EMPTY: Draft = { text: '', files: [] }
+/** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
+const drafts = new Map<string, Draft>()
+const filled = ({ text, files }: Draft) => text !== '' || files.length > 0
+export const hasDraft = (slot: string) => drafts.has(slot)
+
+export type DockHandle = { write(text: string): void }
+
+type Props = {
+  ref?: Ref<DockHandle>
+  /** Rozmowa, do której należy szkic. */
+  slot: string
+  agent: string
+  busy: boolean
+  inputId: string
+  bottom: number
+  rise: ReturnType<typeof useRise>
+  onAgent(): void
+  onSend(draft: Draft): void
+  onStop(): void
+}
+
+/** Pole wiadomości przy dole ekranu. Samo pamięta szkic, więc pisanie nie rysuje od nowa rozmowy. */
+export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
+  const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
+  const [shown, setShown] = useState(slot)
+  if (shown !== slot) {
+    setShown(slot)
+    setDraft(drafts.get(slot) ?? EMPTY)
+  }
+  useEffect(() => {
+    if (filled(draft)) drafts.set(shown, draft)
+    else drafts.delete(shown)
+  }, [draft, shown])
+  const write = (text: string) => setDraft((now) => ({ ...now, text }))
+  useImperativeHandle(ref, () => ({ write }), [])
+
+  const [open, onFocus] = useOpen(rise, filled(draft))
+  const { y } = rise
+  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
+  return (
+    <Animated.View style={[styles.root, riding]} pointerEvents="box-none">
+      <Composer
+        {...props}
+        draft={draft}
+        bottom={bottom}
+        open={open}
+        spread={rise.spread}
+        content={rise.content}
+        onFocus={onFocus}
+        onText={write}
+        onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
+        onSend={() => {
+          onSend(draft)
+          drafts.delete(slot)
+          setDraft(EMPTY)
+        }}
+      />
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({ root: { position: 'absolute', left: 0, right: 0, bottom: 0 } })

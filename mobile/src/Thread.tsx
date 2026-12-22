@@ -2,8 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, Pressable, type ScrollViewProps, StyleSheet, View } from 'react-native'
-import { KeyboardChatScrollView, type KeyboardChatScrollViewRef } from 'react-native-keyboard-controller'
-import { type SharedValue, useReducedMotion } from 'react-native-reanimated'
+import { useReducedMotion, useSharedValue } from 'react-native-reanimated'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import type { Chat, Member, Message, Turn } from '../../src/types'
 import { Drops } from './Drops'
@@ -14,8 +13,11 @@ import type { HeldAction } from './held-types'
 import { Icon } from './Icon'
 import { Label } from './Label'
 import { Markdown } from './Markdown'
+import { Scroller } from './Scroller'
+import type { ScrollHandle } from './scroller-types'
 import { stamp } from './summary'
 import { colors, isIOS } from './theme'
+import type { Rise } from './useRise'
 
 /** Po tak długiej przerwie rozmowa dostaje nową godzinę. */
 const PAUSE = 3_600_000
@@ -25,10 +27,8 @@ export type ThreadHandle = { toEnd(): void }
 type Props = {
   chat: Chat
   turn?: Turn
-  /** Ile dołu ekranu zasłania pole wiadomości. */
-  covered?: SharedValue<number>
-  /** O ile mniej niż klawiatura podnosi się pole. */
-  lift?: number
+  /** Ruch pola i klawiatury; brak w podglądzie na liście. */
+  rise?: Rise
   ref?: Ref<ThreadHandle>
   /** Czy koniec rozmowy uciekł poza ekran. */
   onAway?(away: boolean): void
@@ -36,10 +36,17 @@ type Props = {
   onRetry?(): void
 }
 
-export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: Props) {
-  const scroller = useRef<KeyboardChatScrollViewRef>(null)
+export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
+  const scroller = useRef<ScrollHandle>(null)
   // Nowa treść przewija na dół, chyba że czytelnik cofnął się w historii.
   const pinned = useRef(true)
+  /** To samo dla ruchu poza Reactem. */
+  const held = useSharedValue(true)
+  const pin = (on: boolean) => {
+    if (pinned.current === on) return
+    pinned.current = on
+    held.value = on
+  }
   const inset = useRef(0)
   /** Ile treści jest jeszcze poniżej ekranu. */
   const left = useRef(0)
@@ -57,7 +64,7 @@ export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: 
   }, [])
   useImperativeHandle(ref, () => ({
     toEnd() {
-      pinned.current = true
+      pin(true)
       follow(!still)
       onAway?.(false)
     },
@@ -73,7 +80,7 @@ export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: 
   useEffect(() => {
     if (first.current === asked) return
     first.current = asked
-    pinned.current = true
+    pin(true)
     follow(!still)
   }, [asked, follow, still])
 
@@ -81,14 +88,14 @@ export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: 
     <Scroller
       {...props}
       scroller={scroller}
-      covered={covered}
-      lift={lift}
+      rise={rise}
+      pinned={held}
       onInset={(bottom) => {
         inset.current = bottom
         follow()
       }}
     />
-  ), [covered, lift, follow])
+  ), [rise?.floor, rise?.lift, held, follow])
 
   const isPending = (message: Message) => {
     if (!turn || message.role !== 'user') return false
@@ -116,16 +123,18 @@ export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: 
       scrollEventThrottle={32}
       // Odpina tylko palec; rosnąca odpowiedź też wywołuje przewijanie.
       onScrollBeginDrag={() => {
-        pinned.current = false
+        pin(false)
+        rise?.touch(true)
       }}
+      onScrollEndDrag={() => rise?.touch(false)}
       // Dotknięcie paska stanu przewija na początek bez przeciągania.
       onScrollToTop={() => {
-        pinned.current = left.current < 24
+        pin(left.current < 24)
         onAway?.(left.current > 160)
       }}
-      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-        left.current = contentSize.height + inset.current - contentOffset.y - layoutMeasurement.height
-        if (left.current < 24) pinned.current = true
+      onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
+        left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
+        if (left.current < 24) pin(true)
         onAway?.(!pinned.current && left.current > 160)
       }}
       onContentSizeChange={() => follow()}
@@ -166,35 +175,6 @@ export function Thread({ chat, turn, covered, lift = 0, ref, onAway, onRetry }: 
           )}
         </View>
       }
-    />
-  )
-}
-
-type ScrollerProps = ScrollViewProps & {
-  ref?: Ref<KeyboardChatScrollViewRef>
-  scroller: { current: KeyboardChatScrollViewRef | null }
-  covered?: SharedValue<number>
-  lift: number
-  onInset(bottom: number): void
-}
-
-/** Lista nie zmienia rozmiaru: klawiatura i rosnące pole tylko dokładają jej miejsca na dole. */
-function Scroller({ ref, scroller, covered, lift, onInset, ...props }: ScrollerProps) {
-  const attach = useCallback((node: KeyboardChatScrollViewRef | null) => {
-    // FlatList podaje własny ref, a przewijanie na koniec z odstępem umie tylko sam widok.
-    scroller.current = node
-    if (typeof ref === 'function') ref(node)
-    else if (ref) ref.current = node
-  }, [ref, scroller])
-  return (
-    <KeyboardChatScrollView
-      automaticallyAdjustContentInsets={false}
-      contentInsetAdjustmentBehavior="never"
-      {...props}
-      ref={attach}
-      offset={lift}
-      extraContentPadding={covered}
-      onContentInsetChange={({ bottom }) => onInset(bottom)}
     />
   )
 }
