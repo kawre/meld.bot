@@ -6,7 +6,6 @@ import type { Chat, Member, Message, Turn } from '../types'
 import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
-import { ModelIcon } from './ModelIcon'
 import { Companion } from './Companion'
 
 const HOUR = 3600e3
@@ -241,16 +240,13 @@ function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   return (
     <ul className="crew" aria-label="Zespół">
-      {team.map(({ agent, label, provider, model, task, state, text }) => (
+      {team.map(({ agent, task, state, text }) => (
         <li key={agent} data-state={state}>
           <details>
             <summary>
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
-              <ModelIcon provider={provider} model={model} size={14} />
-              <small>
-                {label} · {states[state]}
-              </small>
+              <small>{states[state]}</small>
               <ChevronRight size={15} />
             </summary>
             <div className="crew-work">

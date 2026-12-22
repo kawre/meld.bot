@@ -2,11 +2,9 @@ import { ChevronRight, Monitor, Moon, Plus, Sun } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
 import { getStatus, saveSettings, setPassword } from '../lib/api'
-import { useAccounts } from '../lib/useAccounts'
 import type { Provider, Status, Theme } from '../types'
 import { Modal } from './Modal'
 import { Avatar } from './Agents'
-import { ModelIcon } from './ModelIcon'
 
 type Props = {
   status: Status | null
@@ -27,7 +25,6 @@ const themes = [
 ] as const
 
 export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent, onClose }: Props) {
-  const { accounts } = useAccounts(status)
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
 
@@ -75,8 +72,6 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
               {Object.entries(agents).map(([id, { name, role }]) => {
                 const job = status.agents[id]
                 if (!job) return null
-                const models = accounts.find(({ provider }) => provider.id === job.provider)?.details?.fields.model
-                const model = job.model || models?.value
                 return (
                   <li key={id}>
                     <button type="button" aria-label={`Edytuj: ${name}`} onClick={() => onAgent(id)}>
@@ -85,10 +80,7 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
                         <strong>{name}</strong>
                         <small>{role}</small>
                       </span>
-                      <span className="roster-model">
-                        <ModelIcon provider={job.provider} model={model} size={15} />
-                        {job.ready ? (models?.options.find(({ value }) => value === model)?.name ?? (model || 'Domyślny')) : 'Brak konta'}
-                      </span>
+                      {!job.ready && <span className="roster-model">Brak konta</span>}
                       <ChevronRight size={15} />
                     </button>
                   </li>

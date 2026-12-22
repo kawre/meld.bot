@@ -3,6 +3,7 @@ import { PlushBot } from '@meowsora/bloub/plush'
 import { ArrowUpLeft } from 'lucide-react'
 import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 import { type Agent, type AgentId, useAgent } from '../lib/agents'
+import { Drops } from './Drops'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -25,12 +26,14 @@ export function Face({ look: { shape, color, expression }, size, busy, plush, wi
   const still = useReducedMotion()
   const face = { shape, color, expression, size, fps: 30 }
   return (
-    <span className="agent-face" aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
+    <span className="agent-face" data-working={busy} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
       {plush ? (
-        <PlushBot {...face} follow={!still} frozenAt={still ? 1 : undefined}
+        <PlushBot {...face} follow={false} frozenAt={still ? 1 : undefined}
           initialPhase={(shape.length * 1.7) % 9} eyeScale={1.2} state={wink && !still ? 'wink' : 'idle'} />
+      ) : busy ? (
+        <Drops color={color} />
       ) : (
-        <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !busy ? 1 : undefined} />
+        <BloubBot {...face} paper="#191621" state="idle" frozenAt={1} />
       )}
     </span>
   )

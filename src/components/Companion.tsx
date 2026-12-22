@@ -2,6 +2,7 @@ import { BloubBot, type GazeScript } from '@meowsora/bloub'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useReducedMotion } from './Agents'
+import { Drops } from './Drops'
 
 type Aim = 'answer' | 'input' | 'prompt'
 type Props = {
@@ -148,13 +149,7 @@ export const Companion = memo(function Companion({ agent, aim, working, success,
           <i className="twinkle" />
         </>
       )}
-      <svg className="reply-drops" width="48" height="30" viewBox="0 0 64 40">
-        <g fill={color} filter="url(#meld)">
-          <circle cx="32" cy="20" r="5.6" />
-          <circle cx="32" cy="20" r="5.6" />
-          <circle cx="32" cy="20" r="5.6" />
-        </g>
-      </svg>
+      <Drops color={color} />
     </div>
   )
 })

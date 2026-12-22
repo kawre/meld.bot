@@ -11,7 +11,7 @@ type Props = {
   busy: string[]
   onSidebar(open: boolean): void
   onSearch(): void
-  onOpen(id: string | null): void
+  onOpen(id: string): void
   onClose(id: string): void
   /** Brak funkcji oznacza, że nie ma dokąd przejść. */
   back?: () => void
@@ -58,13 +58,10 @@ export function Titlebar({ narrow, sidebar, tabs, activeId, busy, onSidebar, onS
               currentTarget.scrollLeft += deltaY
             }}
           >
-            <div className="tab" aria-current={activeId ? undefined : 'page'}>
-              <button onClick={() => onOpen(null)}>Start</button>
-            </div>
             {tabs.map((chat) => (
               <div
                 key={chat.id}
-                className="tab is-chat"
+                className="tab"
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 // Środkowy przycisk myszy zamyka kartę, jak w przeglądarce.
                 onAuxClick={(event) => event.button === 1 && onClose(chat.id)}
