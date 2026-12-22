@@ -175,7 +175,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 
 /* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
 [data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
-[data-desktop] :is(.titlebar, .topbar) button { -webkit-app-region: no-drag; }
+[data-desktop] :is(.titlebar button, .topbar button, .island) { -webkit-app-region: no-drag; }
 [data-desktop]:not([data-desktop='darwin']) .titlebar { padding-right: 142px; }
 [data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
 
