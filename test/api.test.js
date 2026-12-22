@@ -32,7 +32,7 @@ test('profil wybiera instrukcję, nieznane i starsze rozmowy używają Meld Bota
   })
   for (const [agent, expected] of [
     ['byte', /Byte.*programować/], ['luna', /Luna.*redagować/], ['atlas', /Atlas.*planować/],
-    ['meldbot', /Meld Botem/], [undefined, /Meld Botem/], ['../byte', /Meld Botem/],
+    ['meldbot', /Meld Botem/], ['szef', /Szef[\s\S]*byte: programowanie/], [undefined, /Meld Botem/], ['../byte', /Meld Botem/],
   ]) {
     await events(await api(post('/api/chat', { ...hello, agent })))
     assert.match(instructions, expected)
@@ -141,8 +141,8 @@ test('nowy dostawca działa po dopisaniu do listy, a dane poprzedniego zostają'
   assert.equal((await (await api(new Request('http://localhost/api/providers/echo'))).json()).fields.model.value, 'a')
   assert.equal((await api(new Request('http://localhost/api/providers/brak'))).status, 404)
 
-  const status = await (await api(post('/api/settings', { provider: 'echo', values: { model: 'a' } }))).json()
-  assert.equal(status.provider, 'echo')
+  const status = await (await api(post('/api/settings', { agents: { meldbot: { provider: 'echo', model: 'a' } } }))).json()
+  assert.equal(status.agents.meldbot.provider, 'echo')
   assert.deepEqual(settings.load().values.grok, grok)
   assert.deepEqual(await events(await api(post('/api/chat', hello))), [{ type: 'text', text: 'a: Cześć' }, { type: 'done' }])
 })

@@ -2,12 +2,15 @@ import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { Avatar, agents, Welcome, type AgentId } from './components/Agents'
+import { Avatar, Welcome } from './components/Agents'
+import { AgentEditor } from './components/AgentEditor'
+import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
+import { type AgentId, agentOf, syncAgents, useAgents } from './lib/agents'
 import { getStatus } from './lib/api'
 import { useChats } from './lib/useChats'
 import { useNarrow } from './lib/useNarrow'
@@ -23,6 +26,7 @@ type Toast = { text: string; action?: string; run?(): void }
 export function App({ initial }: { initial: Chat[] }) {
   const [status, setStatus] = useState<Status | null>(null)
   const [settings, setSettings] = useState(false)
+  const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const { chats, active, turn, replying, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
@@ -34,7 +38,9 @@ export function App({ initial }: { initial: Chat[] }) {
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
-  const [selected, choose] = useState<AgentId>('meldbot')
+  const agents = useAgents()
+  const [picked, choose] = useState<AgentId>('meldbot')
+  const selected = agents[picked] ? picked : 'meldbot'
   const agent = active ? active.agent ?? 'meldbot' : selected
   const draft = useRef<(text: string) => void>(null)
   const [drafting, setDrafting] = useState(false)
@@ -45,6 +51,9 @@ export function App({ initial }: { initial: Chat[] }) {
     chats.find((chat) => chat.unread && chat.id !== active?.id) ??
     chats.find((chat) => replying.includes(chat.id) && chat.id !== active?.id)
 
+  useLayoutEffect(() => {
+    if (status) syncAgents(status)
+  }, [status])
   useTheme(theme)
   useVisibleHeight()
 
@@ -76,7 +85,7 @@ export function App({ initial }: { initial: Chat[] }) {
   async function share(chat: Chat) {
     const text = chat.messages
       .filter((message) => message.text)
-      .map((message) => `${message.role === 'user' ? 'Ty' : agents[chat.agent ?? 'meldbot'].name}: ${message.text}`)
+      .map((message) => `${message.role === 'user' ? 'Ty' : agentOf(agents, chat.agent).name}: ${message.text}`)
       .join('\n\n')
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: chat.title, text })
@@ -112,6 +121,10 @@ export function App({ initial }: { initial: Chat[] }) {
         setSettings(false)
         setWelcomed(false)
       }}
+      onAgent={(id) => {
+        setSettings(false)
+        setTuning({ id })
+      }}
       onClose={() => setSettings(false)}
     />
   )
@@ -124,10 +137,7 @@ export function App({ initial }: { initial: Chat[] }) {
         <Onboarding
           status={status}
           onStatus={setStatus}
-          onDone={(provider) => {
-            setWelcomed(true)
-            if (provider) setToast({ text: `Połączono z ${provider.label}` })
-          }}
+          onDone={() => setWelcomed(true)}
           onKey={() => {
             setWelcomed(true)
             openSettings()
@@ -200,10 +210,7 @@ export function App({ initial }: { initial: Chat[] }) {
             )}
             {active && (
               <>
-                <div className="title">
-                  <Avatar size={26} agent={agent} />
-                  {agents[agent].name}
-                </div>
+                <Island key={active.id} agent={agent} status={status} onSettings={() => setTuning({ id: agents[agent] ? agent : 'meldbot' })} />
                 <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
                   {narrow ? <Share size={16} /> : 'Udostępnij'}
                 </button>
@@ -214,7 +221,13 @@ export function App({ initial }: { initial: Chat[] }) {
           {active ? (
             <Thread key={active.id} chat={active} turn={turn} drafting={drafting} input={input} onRetry={() => retry(think)} />
           ) : (
-            <Welcome selected={selected} choose={choose} insert={(text) => draft.current?.(text)} />
+            <Welcome
+              status={status}
+              selected={selected}
+              choose={choose}
+              insert={(text) => draft.current?.(text)}
+              onEdit={(id) => setTuning({ id })}
+            />
           )}
           <div className="column dock">
             {elsewhere && (
@@ -234,7 +247,7 @@ export function App({ initial }: { initial: Chat[] }) {
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
-                if (status && !status.ready) {
+                if (status && !(status.agents[agent] ?? status).ready) {
                   openSettings()
                   return false
                 }
@@ -266,6 +279,18 @@ export function App({ initial }: { initial: Chat[] }) {
       </div>
 
       {dialog}
+      {tuning && status && (
+        <AgentEditor
+          agent={tuning.id}
+          status={status}
+          onStatus={setStatus}
+          onCreated={(id) => {
+            go(null)
+            choose(id)
+          }}
+          onClose={() => setTuning(null)}
+        />
+      )}
     </div>
   )
 }

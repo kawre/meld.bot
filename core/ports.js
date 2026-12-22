@@ -15,10 +15,10 @@
 
 /**
  * @typedef {object} ChatRequest
- * @property {string} chat identyfikator rozmowy, dla dostawców pamiętających kontekst
+ * @property {string} chat identyfikator rozmowy, dla dostawców pamiętających kontekst; pusty to jednorazowe pytanie
  * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text', data: string}[]}[]} messages
  * @property {boolean} think
- * @property {string} profile identyfikator z listy dozwolonych profili
+ * @property {string} profile nazwa zestawu instrukcji, bezpieczna jako nazwa folderu
  * @property {string} instructions
  */
 
@@ -41,10 +41,22 @@
  */
 
 /**
+ * Fragment odpowiedzi dla interfejsu: tekst albo stan pracy zespołu Szefa.
+ * @typedef {string | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', text?: string}[]}} Part
+ */
+
+/**
+ * @typedef {object} SavedSettings
+ * @property {string} [provider] konto domyślne
+ * @property {Record<string, Record<string, string>>} values
+ * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] ustawienia agentów; `custom` mają utworzeni przez użytkownika
+ */
+
+/**
  * Port zapisu ustawień. Bez `save` ustawienia są tylko do odczytu.
  * @typedef {object} Settings
- * @property {() => {provider?: string, values: Record<string, Record<string, string>>}} load
- * @property {(next: {provider: string, values: Record<string, Record<string, string>>}) => void} [save]
+ * @property {() => SavedSettings} load
+ * @property {(next: SavedSettings) => void} [save]
  */
 
 /** Błąd zrozumiały dla użytkownika. */

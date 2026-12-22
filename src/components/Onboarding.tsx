@@ -1,145 +1,100 @@
 import { ArrowUpRight, Check, Copy, RotateCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { ApiError, getProviderDetails, saveSettings } from '../lib/api'
-import type { Provider, ProviderDetails, Status } from '../types'
+import { useState } from 'react'
+import { saveTeam } from '../lib/api'
+import { type Account, problemOf, useAccounts } from '../lib/useAccounts'
+import type { Assignment, Status } from '../types'
 import { Avatar } from './Agents'
+import { ModelIcon } from './ModelIcon'
 
 type Props = {
   status: Status | null
   onStatus(status: Status): void
-  /** Połączono albo pominięto. */
-  onDone(provider?: Provider): void
+  onDone(): void
   /** Dostawcy na klucz konfiguruje się w ustawieniach. */
   onKey(): void
 }
 
-/** Ekran powitalny: wybór subskrypcji, z której korzysta Meld Bot. */
+/** Ekran powitalny: podłączanie kont. */
 export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
-  const [wink, setWink] = useState(false)
-  const accounts = status?.providers.filter(({ login }) => login) ?? []
+  const { accounts, check } = useAccounts(status)
+  const [error, setError] = useState('')
+  const connected = accounts.filter(({ details }) => details)
+
+  /** Rozdziela po kolei podłączone konta między agentów, którym nikt jeszcze nic nie wybrał. */
+  async function next() {
+    const free = Object.keys(status!.agents).filter((id) => !status!.agents[id].assigned)
+    const team = free.map((id, index): [string, Assignment] => {
+      const { provider, details } = connected[index % connected.length]
+      return [id, { provider: provider.id, model: details!.fields.model?.value ?? '' }]
+    })
+    setError('')
+    try {
+      if (team.length > 0) onStatus(await saveTeam(Object.fromEntries(team)))
+      onDone()
+    } catch (reason) {
+      setError((reason as Error).message)
+    }
+  }
 
   return (
     <main className="onboarding">
       <div className="onboarding-column">
-        <Avatar size={168} plush wink={wink} />
+        <Avatar size={168} plush />
         <h1>Cześć, jestem Meld Bot</h1>
-        <p>Podłącz subskrypcję, którą już masz. Hasła i logowanie zostają w programie dostawcy.</p>
+        <p>Podłącz subskrypcje, które już masz. Hasła i logowanie zostają w programach dostawców.</p>
         <ul className="accounts" aria-label="Subskrypcje">
-          {accounts.map((provider) => (
-            <Account
-              key={provider.id}
-              provider={provider}
-              current={Boolean(status?.ready) && status?.provider === provider.id}
-              onPick={async (values) => {
-                const next = await saveSettings(provider.id, values)
-                setWink(true)
-                // Chwila na mrugnięcie, zanim ekran zniknie.
-                setTimeout(() => {
-                  onStatus(next)
-                  onDone(provider)
-                }, 550)
-              }}
-            />
+          {accounts.map((account) => (
+            <AccountRow key={account.provider.id} {...account} onCheck={() => check(account.provider.id)} />
           ))}
         </ul>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="primary" disabled={connected.length === 0} onClick={() => void next()}>
+          Zacznij
+        </button>
         <div className="onboarding-more">
           <button onClick={onKey}>Mam klucz API Groka</button>
-          <button onClick={() => onDone()}>Pomiń na razie</button>
+          <button onClick={onDone}>Pomiń na razie</button>
         </div>
       </div>
     </main>
   )
 }
 
-type AccountProps = { provider: Provider; current: boolean; onPick(values: Record<string, string>): Promise<void> }
-
-function Account({ provider, current, onPick }: AccountProps) {
-  const [details, setDetails] = useState<ProviderDetails | ApiError | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  const [picked, setPicked] = useState(false)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let gone = false
-    const put = (value: ProviderDetails | ApiError) => !gone && setDetails(value)
-    getProviderDetails(provider.id).then(put, put)
-    return () => {
-      gone = true
-    }
-  }, [provider.id, attempt])
-
-  const again = () => {
-    setDetails(null)
-    setAttempt((count) => count + 1)
-  }
-
-  async function pick(ready: ProviderDetails) {
-    setPicked(true)
-    setError('')
-    // Zostawiamy model wybrany wcześniej, a w nowym koncie bierzemy domyślny.
-    const values = provider.fields.map(({ name, value }) => {
-      const choice = ready.fields[name]
-      return [name, choice?.options.some((option) => option.value === value) ? value : (choice?.value ?? value)]
-    })
-    try {
-      await onPick(Object.fromEntries(values))
-    } catch (reason) {
-      setPicked(false)
-      setError((reason as Error).message)
-    }
-  }
-
-  const failed = details instanceof Error ? details : null
-  const ready = failed ? null : (details as ProviderDetails | null)
-  const state = ready ? 'ready' : failed ? 'off' : 'checking'
-  const caption = ready
-    ? `Połączono${ready.plan ? ` · ${ready.plan}` : ''}`
-    : !failed
-      ? 'Sprawdzam…'
-      : failed.code === 'missing'
-        ? `Brak programu ${provider.via}`
-        : failed.code === 'setup'
-          ? 'Trzeba się zalogować'
-          : 'Nie udało się połączyć'
-
+function AccountRow({ provider, details, error, onCheck }: Account & { onCheck(): void }) {
   return (
-    <li data-state={state}>
+    <li data-state={details ? 'ready' : error ? 'off' : 'checking'}>
       <div className="account">
+        <ModelIcon provider={provider.id} size={24} />
         <div>
           <strong>{provider.label}</strong> <span>przez {provider.via}</span>
-          <small role="status">{caption}</small>
+          <small role="status">
+            {details ? `Połączono${details.plan ? ` · ${details.plan}` : ''}` : error ? problemOf(error, provider) : 'Sprawdzam…'}
+          </small>
         </div>
-        {ready && (
-          <button className="account-pick" aria-label={`Użyj ${provider.label}`} disabled={picked} onClick={() => void pick(ready)}>
-            {picked || current ? <Check size={15} /> : null}
-            {picked ? 'Gotowe' : current ? 'Używasz' : 'Użyj'}
-          </button>
-        )}
-        {failed && (
-          <button className="icon" aria-label={`Sprawdź ponownie: ${provider.label}`} title="Sprawdź ponownie" onClick={again}>
+        {error && (
+          <button className="icon" aria-label={`Sprawdź ponownie: ${provider.label}`} title="Sprawdź ponownie" onClick={onCheck}>
             <RotateCw size={15} />
           </button>
         )}
       </div>
-      {failed && (
+      {error && (
         <div className="account-help">
-          {failed.code === 'missing' ? (
+          {error.code === 'missing' ? (
             <a href={provider.install} target="_blank" rel="noreferrer">
               Zainstaluj {provider.via} <ArrowUpRight size={14} />
             </a>
-          ) : failed.code === 'setup' ? (
+          ) : error.code === 'setup' ? (
             <>
               Uruchom w terminalu: <Command text={provider.login!} />
             </>
           ) : (
-            failed.message
+            error.message
           )}
         </div>
-      )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
       )}
     </li>
   )

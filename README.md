@@ -2,7 +2,11 @@
 
 Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
 
-W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meld Bot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Każdy profil używa tego samego skonfigurowanego modelu z własną instrukcją. Wybór zostaje zapisany w historii danego wątku.
+W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meld Bot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Szef dzieli większe zadania między pozostałych, zbiera ich wyniki i składa jedną odpowiedź; na proste pytania odpowiada sam.
+
+Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz na ekranie startowym; Szef też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Szefa zużywa limity kont wszystkich, którzy nad nim pracują.
+
+ Wybór zostaje zapisany w historii danego wątku.
 
 ## Desktop
 
@@ -12,7 +16,7 @@ npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/
 npm run package:installer   # instalator Windows
 ```
 
-Na ekranie powitalnym wybierz subskrypcję albo podaj klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+Na ekranie powitalnym podłącz subskrypcje albo podaj klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
 
 ### Subskrypcje
 
@@ -70,7 +74,7 @@ npm test
 
 Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
 
-- `core/`: rozmowa i ustawienia (`chat.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
+- `core/`: rozmowa i ustawienia (`chat.js`), praca zespołu Szefa (`lead.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
 - `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów
 - `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
 - `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)

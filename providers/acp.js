@@ -115,6 +115,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         signal.removeEventListener('abort', cancel)
         listeners.delete(session.id)
         turns.delete(session.id)
+        if (!session.kept) close(link, session.id)
         wake()
       })
 
@@ -152,7 +153,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
-      const fresh = !session || busy || session.profile !== profile || session.link !== link || session.seen !== trace(messages.slice(0, -1))
+      const fresh = !session || busy || session.profile !== profile || session.instructions !== instructions || session.link !== link || session.seen !== trace(messages.slice(0, -1))
       if (fresh) {
         if (session?.link === link && !busy) close(link, session.id)
         // Każda rola ma własne instrukcje, także przy równoległym otwieraniu kart.
@@ -160,8 +161,11 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         mkdirSync(cwd, { recursive: true })
         writeFileSync(path.join(cwd, 'AGENTS.md'), `${instructions}\n${RULES}\n`)
         const result = await open(link, cwd)
-        session = { profile, id: result.sessionId, link, options: result.configOptions, seen: '' }
-        if (chat) sessions.set(chat, session)
+        session = { profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '' }
+        if (chat) {
+          session.kept = true
+          sessions.set(chat, session)
+        }
       }
       await configure(link, session, model, think)
       return prompt(link, session, messages, fresh, signal)

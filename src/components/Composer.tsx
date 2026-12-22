@@ -1,9 +1,9 @@
 import { ArrowUp, Lightbulb, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
+import { type AgentId, useAgent } from '../lib/agents'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import type { Attachment } from '../types'
-import { agents, type AgentId } from './Agents'
 import { Files } from './Files'
 
 type Props = {
@@ -26,7 +26,7 @@ export function Composer({ busy, input, onDrafting, agent, insertRef, think, onT
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
-  const { name, color } = agents[agent]
+  const { name, color } = useAgent(agent)
   const starter = useRef('')
   useImperativeHandle(insertRef, () => (prefix) => {
     const previous = starter.current

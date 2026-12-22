@@ -1,10 +1,12 @@
-import { Check, CheckCheck, CircleAlert, Clock3, Copy, RotateCw, Square } from 'lucide-react'
+import { Check, CheckCheck, ChevronRight, CircleAlert, Clock3, Copy, RotateCw, Square } from 'lucide-react'
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { Chat, Message, Turn } from '../types'
+import type { Chat, Member, Message, Turn } from '../types'
 import { Files } from './Files'
-import { agents, useReducedMotion } from './Agents'
+import { agentOf, useAgent, useAgents } from '../lib/agents'
+import { Avatar, useReducedMotion } from './Agents'
+import { ModelIcon } from './ModelIcon'
 import { Companion } from './Companion'
 
 const HOUR = 3600e3
@@ -73,13 +75,14 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
   const pinned = useRef(true)
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
+  const { name, color } = useAgent(agent)
   const last = chat.messages.at(-1)
   const prompt = last?.role === 'user' ? last : chat.messages.at(-2)
   const delivery = turn ? (turn.accepted ? 'received' : 'pending') : prompt?.delivery
   const acknowledged = delivery === 'received' && (turn || (last?.role === 'assistant' && !last.error))
   const beat = useHandoff(acknowledged ? prompt?.id : undefined, still)
   const working = Boolean(turn?.accepted || beat)
-  const live = turn?.reply.text ? turn.reply : undefined
+  const live = turn?.reply.text || turn?.reply.team ? turn.reply : undefined
   const rows = beat === 'nod' && last?.role === 'assistant'
     ? chat.messages.slice(0, -1)
     : live && beat !== 'nod' ? [...chat.messages, live] : chat.messages
@@ -131,11 +134,15 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
     <div
       className="thread"
       ref={scroller}
+      onClickCapture={({ target }) => {
+        // Rozwinięty wynik czyta się od góry, więc nie przewijamy na koniec.
+        if ((target as Element).closest('summary')) pinned.current = false
+      }}
       onScroll={({ currentTarget: el }) => {
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
       }}
     >
-      <div className="column messages" ref={column} style={{ '--agent': agents[agent].color } as CSSProperties}>
+      <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
         {rows.map((message, index) => {
           const before = rows[index - 1]?.at ?? 0
           const isLast = message === tail
@@ -162,7 +169,7 @@ export function Thread({ chat, turn, drafting, input, onRetry }: ThreadProps) {
             success={last?.role === 'assistant' && !last.error}
           />
           <span className="sr-only" role="status">
-            {turn ? turn.accepted ? `${agents[agent].name} odpowiada` : 'Wysyłanie' : ''}
+            {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
           </span>
           {tail?.role === 'user' && delivery && <Receipt status={delivery} />}
           {!turn && tail && tail === last && (
@@ -192,25 +199,8 @@ const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
   }
   return (
     <div className="from-bot" ref={target}>
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-          // Obrazy z sieci mogłyby zdradzić treść rozmowy obcym serwerom, więc pokazujemy sam link.
-          img: ({ src, alt }) => (
-            <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">
-              {alt || 'Obraz'}
-            </a>
-          ),
-          table: ({ node: _, ...props }) => (
-            <div className="table">
-              <table {...props} />
-            </div>
-          ),
-        }}
-      >
-        {message.text}
-      </Markdown>
+      {message.team && <Crew team={message.team} />}
+      {message.text && <Prose text={message.text} />}
       {message.error && (
         <p className="error" role="alert">
           {message.error}
@@ -219,6 +209,60 @@ const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
     </div>
   )
 })
+
+function Prose({ text }: { text: string }) {
+  return (
+    <Markdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+        // Obrazy z sieci mogłyby zdradzić treść rozmowy obcym serwerom, więc pokazujemy sam link.
+        img: ({ src, alt }) => (
+          <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">
+            {alt || 'Obraz'}
+          </a>
+        ),
+        table: ({ node: _, ...props }) => (
+          <div className="table">
+            <table {...props} />
+          </div>
+        ),
+      }}
+    >
+      {text}
+    </Markdown>
+  )
+}
+
+const states = { working: 'pracuje', done: 'gotowe', failed: 'nie udało się' }
+
+/** Kto i co robi dla Szefa; wynik każdej osoby da się rozwinąć. */
+function Crew({ team }: { team: Member[] }) {
+  const agents = useAgents()
+  return (
+    <ul className="crew" aria-label="Zespół">
+      {team.map(({ agent, label, provider, model, task, state, text }) => (
+        <li key={agent} data-state={state}>
+          <details>
+            <summary>
+              <Avatar agent={agent} size={26} busy={state === 'working'} />
+              <strong>{agentOf(agents, agent).name}</strong>
+              <ModelIcon provider={provider} model={model} size={14} />
+              <small>
+                {label} · {states[state]}
+              </small>
+              <ChevronRight size={15} />
+            </summary>
+            <div className="crew-work">
+              <p>{task}</p>
+              {text && <Prose text={text} />}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)

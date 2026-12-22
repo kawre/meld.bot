@@ -1,15 +1,25 @@
 // Rdzeń: rozmowa i ustawienia. Nie zna HTTP, Electrona ani żadnego konkretnego dostawcy.
+import { lead } from './lead.js'
 import { ChatError } from './ports.js'
 
+const MAX_NOTES = 4000
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]'])
 export const isLocal = (url) => LOCAL.has(url.hostname)
 
+/** Agenci: kim są i, dla Szefa, w czym są dobrzy. */
 const profiles = new Map([
   ['meldbot', 'Jesteś Meld Botem. Pomagaj w codziennych sprawach. Trudne pojęcia tłumacz na prostym przykładzie.'],
   ['byte', 'Masz na imię Byte. Pomagasz programować. Wskaż przyczynę błędu, zaproponuj najmniejszą czytelną poprawkę i test. Odróżniaj wykonane testy od proponowanych.'],
   ['luna', 'Masz na imię Luna. Pomagasz pisać i redagować. Podaj gotowy tekst, zachowaj głos autora i fakty. Dopasuj ton do odbiorcy i usuń zbędne słowa.'],
   ['atlas', 'Masz na imię Atlas. Pomagasz podejmować decyzje i planować. Porównuj opcje według tych samych kryteriów, zaznacz założenia i zaproponuj pierwszy krok.'],
+  ['szef', 'Masz na imię Szef. Odpowiadasz za cały wynik.'],
 ])
+const skills = {
+  meldbot: 'sprawy codzienne, proste wyjaśnienia, szukanie informacji',
+  byte: 'programowanie, błędy, testy',
+  luna: 'pisanie i redagowanie tekstów',
+  atlas: 'planowanie, porównywanie opcji, decyzje',
+}
 
 /**
  * @param {object} ports
@@ -27,6 +37,21 @@ export function createChat({ providers, settings }) {
     const config = configOf(provider)
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
+  const customOf = (id) => settings.load().agents?.[id]?.custom
+  const agentIds = () => [...profiles.keys(), ...Object.keys(settings.load().agents ?? {}).filter(customOf)]
+  const profileOf = (id) => {
+    const { name, role } = customOf(id) ?? {}
+    return profiles.get(id) ?? `Masz na imię ${name}. W czym pomagasz: ${role}.`
+  }
+  /** Konto i ustawienia agenta; bez własnego wyboru korzysta z domyślnych. */
+  const jobOf = (agent) => {
+    const saved = settings.load().agents?.[agent]
+    const own = saved && find(saved.provider)
+    const provider = own ?? active()
+    const config = configOf(provider)
+    if (own && saved.model) config.model = saved.model
+    return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', custom: saved?.custom }
+  }
 
   return {
     editable: Boolean(settings.save),
@@ -36,6 +61,12 @@ export function createChat({ providers, settings }) {
       return {
         ready: isReady(current),
         provider: current.id,
+        agents: Object.fromEntries(
+          agentIds().map((id) => {
+            const { provider, config, ...rest } = jobOf(id)
+            return [id, { provider: provider.id, model: config.model ?? '', ready: isReady(provider), ...rest }]
+          }),
+        ),
         providers: providers.map((provider) => {
           const config = configOf(provider)
           const { id, label, via, login, install, note, link, fields, describe } = provider
@@ -73,24 +104,67 @@ export function createChat({ providers, settings }) {
       const provider = find(id)
       if (!provider || typeof values !== 'object' || !values) throw new ChatError('invalid', 'Nieprawidłowe ustawienia.')
       const next = readValues(provider.fields, values, configOf(provider))
-      // Dane pozostałych dostawców zostają, żeby dało się wrócić bez ponownego wpisywania.
-      settings.save({ provider: id, values: { ...settings.load().values, [id]: next } })
+      const current = active()
+      settings.save({
+        ...settings.load(),
+        // Nowe konto nie przejmuje agentów, którzy mają już działające.
+        provider: isReady(current) ? current.id : id,
+        values: { ...settings.load().values, [id]: next },
+      })
+    },
+
+    /** Zapisuje ustawienia podanych agentów; pozostali i pominięte szczegóły zostają bez zmian. `null` usuwa własnego. */
+    assign(team) {
+      const valid = Object.entries(Object(team)).map(([agent, job]) => {
+        if (job === null && customOf(agent)) return [agent, undefined]
+        const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
+        if (!find(job?.provider) || typeof job.model !== 'string') {
+          throw new ChatError('invalid', 'Nieprawidłowy przydział konta.')
+        }
+        const { think, notes } = jobOf(agent)
+        const text = typeof job.notes === 'string' ? job.notes.trim().slice(0, MAX_NOTES) : notes
+        return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, custom }]
+      })
+      settings.save({ ...settings.load(), agents: { ...settings.load().agents, ...Object.fromEntries(valid) } })
     },
 
     async reply({ chat, messages, think, agent }, signal) {
-      const profile = profiles.has(agent) ? agent : 'meldbot'
-      const provider = active()
-      if (!isReady(provider)) throw new ChatError('setup', 'Model nie jest jeszcze podłączony. Uzupełnij ustawienia.')
-      const request = {
-        chat: typeof chat === 'string' ? chat : '',
-        messages: readMessages(messages),
-        think: Boolean(think),
-        profile,
-        instructions: `${profiles.get(profile)} Odpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${new Date().toISOString().slice(0, 10)}.`,
+      const id = agentIds().includes(agent) ? agent : 'meldbot'
+      if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'Model nie jest jeszcze podłączony. Uzupełnij ustawienia.')
+      const history = readMessages(messages)
+      const today = new Date().toISOString().slice(0, 10)
+      const ask = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
+        const { provider, config, notes, think: always } = jobOf(who)
+        const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
+        return provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
       }
-      return provider.reply(request, configOf(provider), signal)
+      if (id !== 'szef') return ask(id, history, { chat: typeof chat === 'string' ? chat : '' })
+
+      const team = agentIds().filter((id) => id !== 'szef').flatMap((id) => {
+        const { provider, config } = jobOf(id)
+        const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
+        return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
+      })
+      return lead({
+        team,
+        ask,
+        think: (profile, extra, messages) => ask('szef', messages, { profile, extra }),
+        messages: history,
+        signal,
+      })
     },
   }
+}
+
+/** Agent użytkownika. Identyfikator staje się nazwą folderu, więc ma ścisły format. */
+function readLook(id, look) {
+  const { name, role, shape, color } = look ?? {}
+  const text = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max
+  const drawn = /^[a-z]{1,20}$/.test(shape) && /^#[0-9a-f]{6}$/i.test(color)
+  if (!/^agent-[a-z0-9]{6,20}$/.test(id) || !text(name, 24) || !text(role, 40) || !drawn) {
+    throw new ChatError('invalid', 'Podaj imię agenta i to, w czym pomaga.')
+  }
+  return { name: name.trim(), role: role.trim(), shape, color }
 }
 
 function readValues(fields, values, current) {

@@ -40,7 +40,8 @@ export function createApi({ chat, password, trusted = false }) {
     if (!body) return fail(400, 'invalid', 'Nieprawidłowe dane.')
 
     if (url.pathname === '/api/settings') {
-      chat.configure(body)
+      if (body.agents) chat.assign(body.agents)
+      else chat.configure(body)
       return json(status())
     }
     const gone = new AbortController()
@@ -82,7 +83,7 @@ function toEvents(text, gone) {
       let event
       try {
         const { done, value } = await iterator.next()
-        event = done ? { type: 'done' } : { type: 'text', text: value }
+        event = done ? { type: 'done' } : typeof value === 'string' ? { type: 'text', text: value } : { type: 'team', ...value }
       } catch (error) {
         event =
           error instanceof ChatError
@@ -91,7 +92,7 @@ function toEvents(text, gone) {
       }
       if (gone.signal.aborted) return
       controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`))
-      if (event.type !== 'text') controller.close()
+      if (event.type === 'done' || event.type === 'error') controller.close()
     },
     cancel: () => gone.abort(),
   })

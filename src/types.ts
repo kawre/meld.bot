@@ -14,15 +14,29 @@ export type Message = {
   files?: Attachment[]
   /** Stan doręczenia wiadomości użytkownika. Starsze rozmowy nie mają potwierdzeń. */
   delivery?: 'received' | 'failed' | 'cancelled'
+  /** Kto pracował nad odpowiedzią Szefa. Nie trafia do modelu. */
+  team?: Member[]
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
   error?: string
+}
+
+export type Member = {
+  agent: import('./lib/agents').AgentId
+  provider: string
+  model: string
+  /** Nazwa konta. */
+  label: string
+  task: string
+  state: 'working' | 'done' | 'failed'
+  /** Wynik albo powód niepowodzenia. */
+  text?: string
 }
 
 /** Trwa tylko w czasie żądania. Częściowa odpowiedź nie trafia do historii modelu. */
 export type Turn = { accepted: boolean; reply: Message }
 
 export type Chat = {
-  agent?: import('./components/Agents').AgentId
+  agent?: import('./lib/agents').AgentId
   id: string
   title: string
   updatedAt: number
@@ -41,9 +55,22 @@ export type Status = {
   /** Serwer czeka na hasło dostępu. */
   locked: boolean
   protected: boolean
-  /** Wybrany dostawca. */
+  /** Konta i modele agentów. */
+  agents: Record<string, Assignment & { ready: boolean; assigned: boolean }>
+  /** Dostawca domyślny. */
   provider: string
   providers: Provider[]
+}
+
+export type Assignment = {
+  provider: string
+  model: string
+  /** Zawsze dłużej myśli, niezależnie od przełącznika w polu wiadomości. */
+  think?: boolean
+  /** Własne wskazówki użytkownika dla agenta. */
+  notes?: string
+  /** Nazwa i wygląd agenta utworzonego przez użytkownika. */
+  custom?: import('./lib/agents').Look
 }
 
 /** Opis dostawcy modelu, z którego powstaje formularz ustawień. */

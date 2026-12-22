@@ -1,6 +1,7 @@
 import { BloubBot, type GazeScript } from '@meowsora/bloub'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { agents, type AgentId, useReducedMotion } from './Agents'
+import { type AgentId, useAgent } from '../lib/agents'
+import { useReducedMotion } from './Agents'
 
 type Aim = 'answer' | 'input' | 'prompt'
 type Props = {
@@ -92,7 +93,7 @@ function useIdleJoy(seat: RefObject<HTMLDivElement | null>, idle: boolean) {
 
 /** Jedna postać na wątek. Przełączenie fazy nie restartuje jej zegara ani spojrzenia. */
 export const Companion = memo(function Companion({ agent, aim, working, success, input, target }: Props) {
-  const { shape, color, expression } = agents[agent]
+  const { shape, color, expression } = useAgent(agent)
   const still = useReducedMotion()
   const seat = useRef<HTMLDivElement>(null)
   const [gaze] = useState(createGaze)
@@ -113,7 +114,7 @@ export const Companion = memo(function Companion({ agent, aim, working, success,
       const x = there.left + Math.min(there.width / 2, aim === 'input' ? 65 : 106) - here.left - here.width / 2
       const y = here.top + here.height / 2 - (aim === 'input' ? there.top + there.height / 2 : there.bottom - 16)
       const length = Math.max(1, Math.hypot(x, y))
-      const up = agent === 'atlas' ? 14 : 23
+      const up = shape === 'triangle' ? 14 : 23
       gaze.look(24 * x / length, y > 0 ? up * (0.46 + 0.54 * y / length) : -22 * Math.abs(y) / length)
     }
     update()
@@ -125,7 +126,7 @@ export const Companion = memo(function Companion({ agent, aim, working, success,
       observer.disconnect()
       window.removeEventListener('resize', update)
     }
-  }, [aim, agent, gaze, happy, input, still, target, working])
+  }, [aim, shape, gaze, happy, input, still, target, working])
 
   return (
     <div ref={seat} className="companion" data-aim={aim} data-working={working} data-joy={happy} aria-hidden="true">

@@ -1,40 +1,11 @@
 import { BloubBot } from '@meowsora/bloub'
 import { PlushBot } from '@meowsora/bloub/plush'
-import { ArrowUpLeft, Check } from 'lucide-react'
+import { ArrowUpLeft, Check, Plus, SlidersHorizontal } from 'lucide-react'
 import { memo, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { type Agent, type AgentId, agentOf, useAgent, useAgents } from '../lib/agents'
+import type { Status } from '../types'
+import { ModelIcon } from './ModelIcon'
 
-export const agents = {
-  meldbot: {
-    name: 'Meld Bot', role: 'Na co dzień', shape: 'ghost', color: '#B49AFF', expression: 'curious',
-    prompts: [
-      ['Wyjaśnij mi', 'Wyjaśnij mi na prostym przykładzie, jak działa '],
-      ['Podsuń pomysły', 'Zaproponuj trzy różne pomysły na '],
-    ],
-  },
-  byte: {
-    name: 'Byte', role: 'Kod', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
-    prompts: [
-      ['Znajdź błąd', 'Znajdź przyczynę błędu i pokaż najmniejszą poprawkę. Oto kod i komunikat błędu:\n'],
-      ['Napisz testy', 'Napisz testy dla tego kodu, uwzględniając przypadki brzegowe:\n'],
-    ],
-  },
-  luna: {
-    name: 'Luna', role: 'Pisanie', shape: 'cloud', color: '#FF92B6', expression: 'happy',
-    prompts: [
-      ['Skróć tekst', 'Skróć ten tekst o połowę, zachowując mój styl i najważniejsze informacje:\n'],
-      ['Napisz e-mail', 'Napisz krótki, uprzejmy e-mail w sprawie '],
-    ],
-  },
-  atlas: {
-    name: 'Atlas', role: 'Planowanie', shape: 'triangle', color: '#FFB444', expression: 'proud',
-    prompts: [
-      ['Ułóż plan', 'Rozpisz na konkretne kroki, jak osiągnąć ten cel: '],
-      ['Porównaj opcje', 'Porównaj koszty, czas i ryzyko tych opcji. Którą warto wybrać?\n'],
-    ],
-  },
-} as const
-
-export type AgentId = keyof typeof agents
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
   motion.addEventListener('change', update)
@@ -44,27 +15,48 @@ const reduced = () => motion.matches
 
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
-type FaceProps = { agent?: AgentId; size: number; busy?: boolean; plush?: boolean; wink?: boolean }
+type FaceProps = {
+  look: Pick<Agent, 'shape' | 'color' | 'expression'>
+  size: number
+  busy?: boolean
+  plush?: boolean
+  wink?: boolean
+}
 
-export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plush, wink }: FaceProps) {
-  const { shape, color, expression } = agents[agent]
+export function Face({ look: { shape, color, expression }, size, busy, plush, wink }: FaceProps) {
   const still = useReducedMotion()
   const face = { shape, color, expression, size, fps: 30 }
   return (
     <span className="agent-face" aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
       {plush ? (
         <PlushBot {...face} follow={!still} frozenAt={still ? 1 : undefined}
-          initialPhase={Object.keys(agents).indexOf(agent) * 1.7} eyeScale={1.2} state={wink && !still ? 'wink' : 'idle'} />
+          initialPhase={(shape.length * 1.7) % 9} eyeScale={1.2} state={wink && !still ? 'wink' : 'idle'} />
       ) : (
         <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !busy ? 1 : undefined} />
       )}
     </span>
   )
+}
+
+export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 'look'> & { agent?: AgentId }) {
+  return <Face look={useAgent(agent)} {...props} />
 })
 
-type PickerProps = { selected: AgentId; choose(id: AgentId): void; insert(text: string): void }
+type PickerProps = {
+  status: Status | null
+  selected: AgentId
+  choose(id: AgentId): void
+  insert(text: string): void
+  /** Bez agenta: nowy. */
+  onEdit(id?: AgentId): void
+}
 
-export function Welcome({ selected, choose, insert }: PickerProps) {
+export function Welcome({ status, selected, choose, insert, onEdit }: PickerProps) {
+  const agents = useAgents()
+  const { name, prompts } = agentOf(agents, selected)
+  const editable = Boolean(status?.editable)
+  const tiles = Object.keys(agents).length + Number(editable)
+  const cols = tiles > 6 ? Math.min(6, Math.ceil(tiles / 2)) : tiles
   const [wink, setWink] = useState<AgentId | null>(null)
   useEffect(() => {
     if (!wink) return
@@ -76,25 +68,42 @@ export function Welcome({ selected, choose, insert }: PickerProps) {
     <div className="welcome">
       <section className="team" aria-labelledby="team-title">
         <h1 id="team-title">Z kim dziś pogadasz?</h1>
-        <div className="agents" role="group" aria-label="Wybierz agenta">
-          {(Object.keys(agents) as AgentId[]).map((id) => {
-            const { name, role, color } = agents[id]
+        <div className="agents" data-rows={tiles > 6 ? 2 : 1} role="group" aria-label="Wybierz agenta" style={{ '--cols': cols } as CSSProperties}>
+          {Object.entries(agents).map(([id, { name, role, color }]) => {
+            const job = editable && status?.agents[id]
             return (
               <button type="button" key={id} aria-pressed={selected === id} onClick={() => { choose(id); setWink(id) }}
                 style={{ '--tint': color } as CSSProperties}>
                 <Avatar agent={id} size={168} plush wink={wink === id} />
                 <strong>{name}{selected === id && <Check size={13} strokeWidth={3} />}</strong>
                 <small>{role}</small>
+                {job && job.ready && (
+                  <small className="via">
+                    <ModelIcon provider={job.provider} model={job.model} size={13} />
+                    {status.providers.find((provider) => provider.id === job.provider)?.label}
+                  </small>
+                )}
               </button>
             )
           })}
+          {editable && (
+            <button type="button" className="new-agent" onClick={() => onEdit()}>
+              <span className="agent-face"><Plus /></span>
+              <strong>Nowy agent</strong>
+            </button>
+          )}
         </div>
-        <div className="starters" role="group" aria-label={`Podpowiedzi · ${agents[selected].name}`}>
-          {agents[selected].prompts.map(([title, text]) => (
+        <div className="starters" role="group" aria-label={`Podpowiedzi · ${name}`}>
+          {prompts.map(([title, text]) => (
             <button type="button" key={title} onClick={() => insert(text)}>
               <ArrowUpLeft size={15} />{title}
             </button>
           ))}
+          {editable && (
+            <button type="button" onClick={() => onEdit(selected)}>
+              <SlidersHorizontal size={14} />Edytuj agenta
+            </button>
+          )}
         </div>
       </section>
     </div>

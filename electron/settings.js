@@ -10,11 +10,11 @@ export function createFileSettings() {
   const decrypt = (text) => safeStorage.decryptString(Buffer.from(text, 'base64'))
   let current = { values: {} }
   try {
-    const { provider, secret, key, baseUrl, model } = JSON.parse(readFileSync(file, 'utf8'))
+    const { provider, agents, secret, key, baseUrl, model } = JSON.parse(readFileSync(file, 'utf8'))
     // `key` to zapis z wersji, która znała tylko Groka.
     current = key
       ? { provider: 'grok', values: { grok: { apiKey: decrypt(key), baseUrl, model } } }
-      : { provider, values: JSON.parse(decrypt(secret)) }
+      : { provider, agents, values: JSON.parse(decrypt(secret)) }
   } catch {
     // Pierwsze uruchomienie albo plik zaszyfrowany na innym koncie: użytkownik poda dane ponownie.
   }
@@ -25,7 +25,7 @@ export function createFileSettings() {
         throw new ChatError('invalid', 'System nie udostępnia bezpiecznego magazynu haseł, więc ustawień nie zapisano.')
       }
       const secret = safeStorage.encryptString(JSON.stringify(next.values)).toString('base64')
-      writeFileSync(`${file}.tmp`, JSON.stringify({ provider: next.provider, secret }), { mode: 0o600 })
+      writeFileSync(`${file}.tmp`, JSON.stringify({ provider: next.provider, agents: next.agents, secret }), { mode: 0o600 })
       renameSync(`${file}.tmp`, file)
       current = next
     },

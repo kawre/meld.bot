@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, Chat, Message, Turn } from '../types'
+import type { Attachment, Chat, Member, Message, Turn } from '../types'
 import { ApiError, streamReply } from './api'
 import { saveChats } from './db'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+/** Po zakończeniu nikt już nie pracuje. */
+const settled = (team: Member[]) =>
+  team.map((member): Member => (member.state === 'working' ? { ...member, state: 'failed', text: 'Praca przerwana.' } : member))
 
 /** `onRefused` uruchamia się, gdy brakuje klucza albo hasła. */
 export function useChats(initial: Chat[], onRefused: () => void) {
@@ -30,6 +34,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
     const earlier = history.slice(0, -1)
     let accepted = false
     let text = ''
+    let team: Member[] | undefined
     let lastPaint = -Infinity
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -37,13 +42,13 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       timer = undefined
       if (running.current.get(chatId) !== controller) return
       lastPaint = performance.now()
-      const turn = { accepted, reply: { ...reply, text } }
+      const turn = { accepted, reply: { ...reply, text, ...(team && { team }) } }
       setTurns((all) => ({ ...all, [chatId]: turn }))
     }
 
     function complete(error?: string) {
       const sent: Message = { ...prompt, delivery: accepted ? 'received' : 'failed' }
-      const message = { ...reply, text, ...(error && { error }) }
+      const message = { ...reply, text, ...(team && { team: settled(team) }), ...(error && { error }) }
       patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...earlier, sent, message] }))
     }
 
@@ -56,7 +61,8 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       })
       for await (const chunk of stream) {
         if (controller.signal.aborted) return
-        text += chunk
+        if (typeof chunk === 'string') text += chunk
+        else team = chunk
         // Łącz drobne fragmenty przed kosztownym renderowaniem Markdowna.
         if (!timer) {
           const wait = lastPaint + 64 - performance.now()
@@ -97,7 +103,8 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       const messages = chat.messages.slice()
       const prompt = messages.at(-1)!
       messages[messages.length - 1] = { ...prompt, delivery: turn.accepted ? 'received' : 'cancelled' }
-      if (turn.reply.text) messages.push({ ...turn.reply, error: 'Odpowiedź zatrzymana.' })
+      const { text, team } = turn.reply
+      if (text || team) messages.push({ ...turn.reply, ...(team && { team: settled(team) }), error: 'Odpowiedź zatrzymana.' })
       return { ...chat, messages }
     })
     finish(chatId)

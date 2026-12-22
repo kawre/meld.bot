@@ -1,4 +1,4 @@
-import type { Chat, Message, ProviderDetails, Status } from '../types'
+import type { Assignment, Chat, Member, Message, ProviderDetails, Status } from '../types'
 
 const PASSWORD = 'meldbot.password'
 let password = ''
@@ -57,7 +57,7 @@ export async function getStatus(): Promise<Status> {
     return await (await call('/api/status')).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
-      return { ready: false, editable: false, locked: true, protected: true, provider: '', providers: [] }
+      return { ready: false, editable: false, locked: true, protected: true, provider: '', agents: {}, providers: [] }
     }
     throw error
   }
@@ -71,7 +71,12 @@ export async function saveSettings(provider: string, values: Record<string, stri
   return (await call('/api/settings', { provider, values })).json()
 }
 
-/** Oddaje kolejne fragmenty odpowiedzi modelu. */
+/** Zapisuje podanych agentów; `null` usuwa własnego. */
+export async function saveTeam(agents: Record<string, Assignment | null>): Promise<Status> {
+  return (await call('/api/settings', { agents })).json()
+}
+
+/** Oddaje kolejne fragmenty odpowiedzi modelu i stan pracy zespołu. */
 export async function* streamReply(
   chat: string,
   agent: Chat['agent'],
@@ -79,7 +84,7 @@ export async function* streamReply(
   think: boolean,
   signal: AbortSignal,
   onAccepted: () => void,
-): AsyncGenerator<string> {
+): AsyncGenerator<string | Member[]> {
   const history = messages
     .filter(({ text, files }) => text || files?.length)
     .map(({ role, text, files }) => ({ role, text, files }))
@@ -108,6 +113,7 @@ export async function* streamReply(
         if (!line.startsWith('data:')) continue
         const event = JSON.parse(line.slice(5))
         if (event.type === 'text') yield event.text
+        else if (event.type === 'team') yield event.team
         else if (event.type === 'done') return
         else throw new ApiError(event.error, event.code)
       }
