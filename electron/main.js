@@ -22,8 +22,8 @@ const colors = () =>
     ? { color: '#0e0e0e', symbolColor: '#ffffff' }
     : { color: '#fafafa', symbolColor: '#000000' }
 
-// Przezroczyste tło przycisków okna, żeby nie zasłaniały zaokrąglonego panelu.
-const overlay = () => ({ color: '#00000000', symbolColor: colors().symbolColor, height: 60 })
+// Przyciski okna leżą na wąskim pasku nad panelem (ta sama wysokość co --titlebar w styles.css).
+const overlay = () => ({ ...colors(), height: 30 })
 
 function createWindow() {
   const win = new BrowserWindow({
