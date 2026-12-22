@@ -1,12 +1,16 @@
 import { ArrowUp, Lightbulb, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import type { Attachment } from '../types'
+import { agents, type AgentId } from './Agents'
 import { Files } from './Files'
 
 type Props = {
   busy: boolean
+  /** Kolor rozmowy na przycisku wysyłania. */
+  agent: AgentId
+  insertRef: React.Ref<(text: string) => void>
   think: boolean
   onThink(value: boolean): void
   /** Zwraca false, gdy wiadomości nie można teraz wysłać; szkic zostaje w polu. */
@@ -17,11 +21,16 @@ type Props = {
 
 const isTouch = matchMedia('(pointer: coarse)').matches
 
-export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, agent, insertRef, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const { name, color } = agents[agent]
+  useImperativeHandle(insertRef, () => (prefix) => {
+    setText((draft) => prefix + draft)
+    input.current?.focus()
+  }, [])
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
   const canSend = !busy && (text.trim() !== '' || files.length > 0)
@@ -89,6 +98,7 @@ export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Pro
   return (
     <form
       className="composer"
+      style={color ? ({ '--accent': color } as CSSProperties) : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         submit()
@@ -132,7 +142,7 @@ export function Composer({ busy, think, onThink, onSend, onStop, onNotice }: Pro
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : 'Napisz wiadomość…'}
+          placeholder={dictation.listening ? 'Słucham…' : `${name} · Napisz wiadomość…`}
           aria-label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}

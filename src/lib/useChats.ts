@@ -11,14 +11,18 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [busy, setBusy] = useState<string[]>([])
   const running = useRef(new Map<string, AbortController>())
+  const opened = useRef(activeId)
   usePersisted(chats)
+  useEffect(() => {
+    opened.current = activeId
+  }, [activeId])
 
   const active = chats.find((chat) => chat.id === activeId) ?? null
 
   const patch = (id: string, change: (chat: Chat) => Chat) =>
     setChats((all) => all.map((chat) => (chat.id === id ? change(chat) : chat)))
 
-  async function answer(chatId: string, history: Message[], think: boolean, agent: Chat['agent']) {
+  async function answer(chatId: string, agent: Chat['agent'], history: Message[], think: boolean) {
     const controller = new AbortController()
     const reply: Message = { id: newId(), role: 'assistant', text: '', at: Date.now() }
     running.current.set(chatId, controller)
@@ -32,7 +36,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       patch(chatId, (chat) => ({ ...chat, updatedAt: Date.now(), messages: [...history, message] }))
     }
     try {
-      for await (const chunk of streamReply(history, think, controller.signal, agent)) {
+      for await (const chunk of streamReply(chatId, agent, history, think, controller.signal)) {
         if (controller.signal.aborted) return
         text += chunk
         // Model bywa szybszy niż ekran, a każda zmiana przelicza cały Markdown.
@@ -45,8 +49,16 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       if (error instanceof ApiError && (error.code === 'setup' || error.code === 'password')) onRefused()
     } finally {
       // Po zatrzymaniu mogła już ruszyć nowa odpowiedź, jej stanu nie ruszamy.
-      if (running.current.get(chatId) === controller) finish(chatId)
+      if (running.current.get(chatId) === controller) {
+        finish(chatId)
+        if (opened.current !== chatId) patch(chatId, (chat) => ({ ...chat, unread: true }))
+      }
     }
+  }
+
+  function open(id: string | null) {
+    setActiveId(id)
+    if (chats.find((chat) => chat.id === id)?.unread) patch(id!, ({ unread: _, ...chat }) => chat)
   }
 
   function finish(chatId: string) {
@@ -70,7 +82,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
       setChats((all) => [{ id, agent, title, updatedAt: Date.now(), messages }, ...all])
       setActiveId(id)
     }
-    void answer(id, messages, think, agent)
+    void answer(id, agent, messages, think)
   }
 
   function retry(think: boolean) {
@@ -78,7 +90,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
     const last = active.messages.findLastIndex((message) => message.role === 'user')
     const messages = active.messages.slice(0, last + 1)
     patch(active.id, (chat) => ({ ...chat, messages }))
-    void answer(active.id, messages, think, active.agent)
+    void answer(active.id, active.agent, messages, think)
   }
 
   function remove(chat: Chat) {
@@ -89,7 +101,7 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, busy, open: setActiveId, send, stop, retry, remove, restore }
+  return { chats, active, busy, open, send, stop, retry, remove, restore }
 }
 
 /** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */

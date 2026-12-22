@@ -1,15 +1,17 @@
 import { PanelLeft, Share, SquarePen } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { agents, AgentPicker, Avatar, type AgentId } from './components/Agents'
+import { Avatar, agents, Welcome, type AgentId } from './components/Agents'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
+import { Titlebar } from './components/Titlebar'
 import { getStatus } from './lib/api'
 import { useChats } from './lib/useChats'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
+import { useTabs } from './lib/useTabs'
 import { useUpdate } from './lib/useUpdate'
 import type { Chat, Status, Theme } from './types'
 
@@ -22,15 +24,23 @@ export function App({ initial }: { initial: Chat[] }) {
   const [settings, setSettings] = useState(false)
   const { chats, active, busy, open, send, stop, retry, remove, restore } = useChats(initial, openSettings)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
+  const [searching, setSearching] = useState(false)
+  const { tabs, close, back, forward } = useTabs(chats, active?.id ?? null, open)
   const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   const [think, setThink] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
-  const isBusy = active !== null && busy.includes(active.id)
   const [selected, choose] = useState<AgentId>('meldbot')
   const agent = active ? active.agent ?? 'meldbot' : selected
+  const draft = useRef<(text: string) => void>(null)
+  const isBusy = active !== null && busy.includes(active.id)
+
+  // Inna rozmowa, która czeka na przeczytanie albo właśnie odpowiada.
+  const elsewhere =
+    chats.find((chat) => chat.unread && chat.id !== active?.id) ??
+    chats.find((chat) => busy.includes(chat.id) && chat.id !== active?.id)
 
   useTheme(theme)
   useVisibleHeight()
@@ -92,77 +102,110 @@ export function App({ initial }: { initial: Chat[] }) {
   return (
     <div className="app" data-sidebar={sidebar}>
       <MarkFilter />
-      <Sidebar
-        open={sidebar}
-        narrow={narrow}
-        chats={chats}
-        activeId={active?.id}
-        onToggle={setSidebar}
-        onOpen={go}
-        onRemove={(chat) => {
-          remove(chat)
-          setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
-        }}
-        onSettings={openSettings}
-      />
-      <div className="scrim" onClick={() => setSidebar(false)} />
+      {(!narrow || window.desktop) && (
+        <Titlebar
+          narrow={narrow}
+          sidebar={sidebar}
+          tabs={tabs}
+          activeId={active?.id}
+          busy={busy}
+          onSidebar={setSidebar}
+          onSearch={() => {
+            setSearching(!(sidebar && searching))
+            setSidebar(true)
+          }}
+          onOpen={go}
+          onClose={close}
+          back={back}
+          forward={forward}
+        />
+      )}
 
-      <main className="main">
-        <header className="topbar">
-          {narrow && (
-            <>
-              <button
-                className="icon outlined"
-                aria-label="Historia rozmów"
-                aria-expanded={sidebar}
-                aria-controls="history"
-                onClick={() => setSidebar(true)}
-              >
-                <PanelLeft size={17} />
-              </button>
-              {active && (
-                <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null)}>
-                  <SquarePen size={16} />
+      <div className="body">
+        <Sidebar
+          open={sidebar}
+          searching={searching}
+          onSearching={setSearching}
+          narrow={narrow}
+          chats={chats}
+          activeId={active?.id}
+          busy={busy}
+          onToggle={setSidebar}
+          onOpen={go}
+          onRemove={(chat) => {
+            remove(chat)
+            setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(chat) })
+          }}
+          onSettings={openSettings}
+        />
+        <div className="scrim" onClick={() => setSidebar(false)} />
+
+        <main className="main">
+          <header className="topbar">
+            {narrow && (
+              <>
+                <button
+                  className="icon outlined"
+                  aria-label="Historia rozmów"
+                  aria-expanded={sidebar}
+                  aria-controls="history"
+                  onClick={() => setSidebar(true)}
+                >
+                  <PanelLeft size={17} />
                 </button>
-              )}
-            </>
-          )}
-          {active && (
-            <>
-              <div className="title">
-                <Avatar id={agent} size={26} />
-                {agents[agent].name}
-              </div>
-              <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
-                {narrow ? <Share size={16} /> : 'Udostępnij'}
-              </button>
-            </>
-          )}
-        </header>
+                {active && (
+                  <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null)}>
+                    <SquarePen size={16} />
+                  </button>
+                )}
+              </>
+            )}
+            {active && (
+              <>
+                <div className="title">
+                  <Avatar size={22} agent={agent} />
+                  {agents[agent].name}
+                </div>
+                <button className="share" aria-label="Udostępnij" title="Udostępnij rozmowę" onClick={() => void share(active)}>
+                  {narrow ? <Share size={16} /> : 'Udostępnij'}
+                </button>
+              </>
+            )}
+          </header>
 
-        {active ? (
-          <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
-        ) : (
-          <AgentPicker selected={selected} choose={choose} />
-        )}
-        <div className="column dock">
-          <Composer
-            busy={isBusy}
-            think={think}
-            onThink={setThink}
-            onNotice={(text) => setToast({ text })}
-            onSend={(text, files) => {
-              if (status && !status.ready) {
-                openSettings()
-                return false
-              }
-              send(text, files, think, agent)
-              return true
-            }}
-            onStop={() => active && stop(active.id)}
-          />
-        </div>
-      </main>
+          {active ? (
+            <Thread key={active.id} chat={active} busy={isBusy} onRetry={() => retry(think)} />
+          ) : (
+            <Welcome selected={selected} choose={choose} insert={(text) => draft.current?.(text)} />
+          )}
+          <div className="column dock">
+            {elsewhere && (
+              <button className="elsewhere" onClick={() => go(elsewhere.id)}>
+                <Avatar size={16} agent={elsewhere.agent} busy={!elsewhere.unread} />
+                <strong>{elsewhere.title}</strong>
+                {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
+              </button>
+            )}
+            <Composer
+              busy={isBusy}
+              insertRef={draft}
+              agent={agent}
+              think={think}
+              onThink={setThink}
+              onNotice={(text) => setToast({ text })}
+              onSend={(text, files) => {
+                if (status && !status.ready) {
+                  openSettings()
+                  return false
+                }
+                send(text, files, think, agent)
+                return true
+              }}
+              onStop={() => active && stop(active.id)}
+            />
+          </div>
+        </main>
+      </div>
 
       <div className="toast-area" role="status">
         {shown && (
@@ -192,7 +235,7 @@ function useTheme(theme: Theme) {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && systemDark.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#ffffff')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e0e0e' : '#fafafa')
     }
     window.desktop?.setTheme(theme)
     apply()

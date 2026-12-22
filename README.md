@@ -1,8 +1,8 @@
 # Meldbot
 
-Minimalistyczny czat z Grokiem. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
+Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
 
-W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meldbot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Każdy profil używa tego samego skonfigurowanego modelu z własną instrukcją. Wybór zostaje zapisany w historii danego wątku.
+W nowej rozmowie wybierz agenta z animowanym awatarem Bloub. Meld Bot pomaga na co dzień, Byte w programowaniu, Luna w redagowaniu tekstów, a Atlas w analizie i planowaniu. Każdy profil używa tego samego skonfigurowanego modelu z własną instrukcją. Wybór zostaje zapisany w historii danego wątku.
 
 ## Desktop
 
@@ -13,6 +13,12 @@ npm run package:installer   # instalator Windows
 ```
 
 Przy pierwszej wiadomości aplikacja poprosi o klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+
+### Antigravity
+
+Zainstaluj [Antigravity CLI](https://antigravity.google), zaloguj się poleceniem `agy login` i wybierz Antigravity w ustawieniach Meldbota. Działa tylko na desktopie i zużywa limity Twojego konta.
+
+Meldbot uruchamia oficjalne `agy acp` i nie ma dostępu do Twojego logowania. `agy` to agent: może uruchamiać polecenia i zapisywać pliki, ale wcześniej Meldbot pyta o zgodę. Bez pytania `agy` zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 
 Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
 
@@ -52,11 +58,21 @@ npm run desktop       # Electron na zbudowanych plikach
 npm test
 ```
 
-- `server/api.js`: rozmowa z modelem (Responses API), wspólna dla serwera i Electrona
-- `server/index.js`: serwer PWA
-- `electron/`: okno, protokół `app://` i ustawienia (`local.js`), tryb zdalny (`remote.js`)
+Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
+
+- `core/`: rozmowa i ustawienia (`chat.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
+- `providers/`: dostawcy modeli: `grok.js`, `antigravity.js` i wspólny `acp.js` dla agentów z Agent Client Protocol
+- `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
+- `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
 - `src/lib/`: klient API, rozmowy, zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
+
+### Nowa subskrypcja
+
+1. Dodaj plik w `providers/`. Agent z ACP to sama konfiguracja, jak `antigravity.js`; inne API implementuje `reply()`, jak `grok.js`.
+2. Dopisz go do listy w `providers/index.js` (wszędzie) albo `electron/local.js` (tylko desktop).
+
+Formularz w ustawieniach, walidacja i szyfrowanie powstają z opisu pól (`fields`). Przed podłączeniem subskrypcji sprawdź, czy jej regulamin pozwala na użycie w innych aplikacjach.
 
 Rozmowy są zapisywane tylko na urządzeniu i nie synchronizują się między nimi. Załączniki: obrazy i pliki tekstowe do 400 kB.
 

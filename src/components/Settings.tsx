@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { getStatus, saveSettings, setPassword } from '../lib/api'
-import type { Status, Theme } from '../types'
+import { getProviderDetails, getStatus, saveSettings, setPassword } from '../lib/api'
+import type { Provider, ProviderDetails, Status, Theme } from '../types'
 
 type Props = {
   status: Status | null
@@ -21,6 +21,11 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [chosen, setChosen] = useState('')
+  const [details, setDetails] = useState<Record<string, ProviderDetails | Error>>({})
+  const provider = status?.providers.find(({ id }) => id === (chosen || status.provider))
+  const loaded = provider && details[provider.id]
+  const waiting = status?.editable && provider?.dynamic && (!loaded || loaded instanceof Error)
   const hasForm = status?.editable || status?.locked
 
   useEffect(() => {
@@ -31,13 +36,21 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
     target.focus()
   }, [])
 
+  const dynamicId = status?.editable && provider?.dynamic ? provider.id : ''
+  useEffect(() => {
+    if (!dynamicId) return
+    const put = (value: ProviderDetails | Error) => setDetails((all) => ({ ...all, [dynamicId]: value }))
+    getProviderDetails(dynamicId).then(put, put)
+  }, [dynamicId])
+
   async function submit(form: FormData) {
     const field = (name: string) => String(form.get(name) ?? '')
     setSaving(true)
     setError('')
     try {
-      if (status?.editable) {
-        onStatus(await saveSettings({ apiKey: field('apiKey'), baseUrl: field('baseUrl'), model: field('model') }))
+      if (status?.editable && provider) {
+        const values = Object.fromEntries(provider.fields.map(({ name }) => [name, field(name)]))
+        onStatus(await saveSettings(provider.id, values))
       } else {
         setPassword(field('password'))
         const next = await getStatus()
@@ -96,44 +109,19 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
           </label>
         )}
 
-        {status?.editable && (
-          <>
-            <label>
-              Klucz API
-              <input
-                name="apiKey"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={status.ready ? 'Zapisany. Wpisz nowy, aby zmienić' : 'xai-…'}
-                required={!status.ready}
-              />
-            </label>
-            <label>
-              Nazwa modelu
-              <input name="model" defaultValue={status.model} spellCheck={false} autoCapitalize="off" />
-            </label>
-            <label>
-              Adres API
-              <input name="baseUrl" type="url" defaultValue={status.baseUrl} spellCheck={false} />
-            </label>
-            <p>
-              Klucz utworzysz na{' '}
-              <a href="https://console.x.ai" target="_blank" rel="noreferrer">
-                console.x.ai
-              </a>
-              . Jest szyfrowany na tym komputerze.
-            </p>
-          </>
+        {status?.editable && status.providers.length > 1 && (
+          <div className="themes" role="group" aria-label="Dostawca">
+            {status.providers.map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={id === provider?.id} onClick={() => setChosen(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
         )}
 
-        {status && !hasForm && (
-          <p>
-            {status.ready
-              ? `Połączono: ${status.model}. Model zmienisz na serwerze, w pliku .env.`
-              : 'Dodaj XAI_API_KEY do pliku .env na serwerze i uruchom go ponownie.'}
-          </p>
-        )}
+        {status?.editable && provider && <ProviderForm key={provider.id} provider={provider} details={loaded} />}
+
+        {status && !hasForm && provider && <p>{summary(status.ready, provider)}</p>}
 
         {error && (
           <p className="error" role="alert">
@@ -141,7 +129,7 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
           </p>
         )}
         {hasForm && (
-          <button className="primary" disabled={saving}>
+          <button className="primary" disabled={saving || waiting}>
             {status.locked ? 'Odblokuj' : 'Zapisz'}
           </button>
         )}
@@ -161,4 +149,65 @@ export function Settings({ status, theme, onTheme, onStatus, onClose }: Props) {
       </form>
     </dialog>
   )
+}
+
+function ProviderForm({ provider, details }: { provider: Provider; details?: ProviderDetails | Error }) {
+  if (details instanceof Error) {
+    return (
+      <p className="error" role="alert">
+        {details.message}
+      </p>
+    )
+  }
+  if (provider.dynamic && !details) return <p role="status">Łączę z {provider.label}…</p>
+  return (
+    <>
+      {provider.fields.map(({ name, label, type, required, placeholder, filled, value }) => {
+        const choice = details?.fields[name]
+        return (
+          <label key={name}>
+            {label}
+            {type === 'select' ? (
+              <select name={name} defaultValue={choice?.options.some((option) => option.value === value) ? value : choice?.value}>
+                {choice?.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                name={name}
+                type={type === 'secret' ? 'password' : type}
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                defaultValue={value}
+                placeholder={type === 'secret' && filled ? 'Zapisany. Wpisz nowy, aby zmienić' : placeholder}
+                required={required && !filled}
+              />
+            )}
+          </label>
+        )
+      })}
+      <p>
+        {details?.note} {provider.note}{' '}
+        {provider.link && (
+          <a href={provider.link.url} target="_blank" rel="noreferrer">
+            {provider.link.label}
+          </a>
+        )}
+      </p>
+    </>
+  )
+}
+
+/** Opis połączenia, gdy ustawienia trzyma serwer. */
+function summary(ready: boolean, { label, fields }: Provider) {
+  if (!ready) {
+    const missing = fields.filter(({ required, filled }) => required && !filled).map(({ env }) => env)
+    return `Dodaj ${missing.join(', ')} do pliku .env na serwerze i uruchom go ponownie.`
+  }
+  const model = fields.find(({ name }) => name === 'model')?.value
+  return `Połączono: ${model || label}. Model zmienisz na serwerze, w pliku .env.`
 }

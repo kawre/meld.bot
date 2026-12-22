@@ -14,13 +14,16 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 
-// Czarny motyw jest domyślny; wybór użytkownika przychodzi z interfejsu.
+// Ciemny motyw jest domyślny; wybór użytkownika przychodzi z interfejsu.
 nativeTheme.themeSource = 'dark'
 
 const colors = () =>
   nativeTheme.shouldUseDarkColors
-    ? { color: '#000000', symbolColor: '#ffffff' }
-    : { color: '#ffffff', symbolColor: '#000000' }
+    ? { color: '#0e0e0e', symbolColor: '#ffffff' }
+    : { color: '#fafafa', symbolColor: '#000000' }
+
+// Przyciski okna leżą na górnym pasku obok kart (ta sama wysokość co --titlebar w styles.css).
+const overlay = () => ({ ...colors(), height: 40 })
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -32,14 +35,14 @@ function createWindow() {
     backgroundColor: colors().color,
     icon: path.join(import.meta.dirname, 'icon.png'),
     titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 18, y: 18 },
-    ...(process.platform !== 'darwin' && { titleBarOverlay: { ...colors(), height: 52 } }),
+    trafficLightPosition: { x: 16, y: 13 },
+    ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
   })
 
   const onTheme = () => {
     win.setBackgroundColor(colors().color)
-    if (process.platform !== 'darwin') win.setTitleBarOverlay({ ...colors(), height: 52 })
+    if (process.platform !== 'darwin') win.setTitleBarOverlay(overlay())
   }
   nativeTheme.on('updated', onTheme)
   win.on('closed', () => nativeTheme.off('updated', onTheme))

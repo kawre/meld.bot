@@ -25,6 +25,8 @@
     "files": [
       "dist",
       "electron",
+      "core",
+      "providers",
       "server/api.js",
       "server/csp.js",
       "!electron/node_modules",

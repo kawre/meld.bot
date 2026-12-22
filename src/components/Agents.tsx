@@ -1,41 +1,93 @@
 import { BloubBot } from '@meowsora/bloub'
-import { Check } from 'lucide-react'
-import { Mark } from './Mark'
+import { PlushBot } from '@meowsora/bloub/plush'
+import { ArrowUpLeft, Check } from 'lucide-react'
+import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 
 export const agents = {
-  meldbot: { name: 'Meldbot', role: 'Na co dzień', shape: 'ghost', color: '#A58BFF' },
-  byte: { name: 'Byte', role: 'Programowanie', shape: 'squircle', color: '#56D6B0' },
-  luna: { name: 'Luna', role: 'Pisanie i redakcja', shape: 'cloud', color: '#FF8EA8' },
-  atlas: { name: 'Atlas', role: 'Analiza i planowanie', shape: 'triangle', color: '#FFB547' },
+  meldbot: {
+    name: 'Meld Bot', role: 'Na co dzień', shape: 'ghost', color: '#B49AFF', expression: 'curious',
+    prompts: [
+      ['Wyjaśnij mi', 'Wyjaśnij mi na prostym przykładzie, jak działa '],
+      ['Podsuń pomysły', 'Zaproponuj trzy różne pomysły na '],
+    ],
+  },
+  byte: {
+    name: 'Byte', role: 'Kod', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
+    prompts: [
+      ['Znajdź błąd', 'Znajdź przyczynę błędu i pokaż najmniejszą poprawkę. Oto kod i komunikat błędu:\n'],
+      ['Napisz testy', 'Napisz testy dla tego kodu, uwzględniając przypadki brzegowe:\n'],
+    ],
+  },
+  luna: {
+    name: 'Luna', role: 'Pisanie', shape: 'cloud', color: '#FF92B6', expression: 'happy',
+    prompts: [
+      ['Skróć tekst', 'Skróć ten tekst o połowę, zachowując mój styl i najważniejsze informacje:\n'],
+      ['Napisz e-mail', 'Napisz krótki, uprzejmy e-mail w sprawie '],
+    ],
+  },
+  atlas: {
+    name: 'Atlas', role: 'Planowanie', shape: 'triangle', color: '#FFB444', expression: 'proud',
+    prompts: [
+      ['Ułóż plan', 'Rozpisz na konkretne kroki, jak osiągnąć ten cel: '],
+      ['Porównaj opcje', 'Porównaj koszty, czas i ryzyko tych opcji. Którą warto wybrać?\n'],
+    ],
+  },
 } as const
 
 export type AgentId = keyof typeof agents
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const subscribe = (update: () => void) => {
+  motion.addEventListener('change', update)
+  return () => motion.removeEventListener('change', update)
+}
+const reduced = () => motion.matches
 
-export function Avatar({ id, size, busy = false }: { id: AgentId; size: number; busy?: boolean }) {
-  const { shape, color } = agents[id]
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+type FaceProps = { agent?: AgentId; size: number; busy?: boolean; plush?: boolean; selected?: boolean }
+
+export const Avatar = memo(function Avatar({ agent = 'meldbot', size, busy, plush, selected }: FaceProps) {
+  const { shape, color, expression } = agents[agent]
+  const still = useSyncExternalStore(subscribe, reduced)
+  const face = { shape, color, expression, size, fps: 30 }
   return (
-    <span aria-hidden="true" className="agent-face">
-      <BloubBot shape={shape} color={color} size={size} state={busy ? 'thinking' : 'idle'}
-        follow={!still} frozenAt={still ? 1 : undefined} />
+    <span className="agent-face" aria-hidden="true" style={{ width: size, height: size }}>
+      {plush ? (
+        <PlushBot {...face} follow={!still} frozenAt={still ? 1 : undefined}
+          initialPhase={Object.keys(agents).indexOf(agent) * 1.7} state={selected && !still ? 'wide' : 'idle'} />
+      ) : (
+        <BloubBot {...face} paper="#191621" state={busy ? 'thinking' : 'idle'} frozenAt={still || !busy ? 1 : undefined} />
+      )}
     </span>
   )
-}
+})
 
-export function AgentPicker({ selected, choose }: { selected: AgentId; choose(id: AgentId): void }) {
+type PickerProps = { selected: AgentId; choose(id: AgentId): void; insert(text: string): void }
+
+export function Welcome({ selected, choose, insert }: PickerProps) {
   return (
     <div className="welcome">
-      <div className="agents" role="group" aria-label="Wybierz agenta">
-        <h1><Mark size={32} /> Wybierz agenta</h1>
-        {(Object.keys(agents) as AgentId[]).map((id) => (
-          <button key={id} aria-pressed={selected === id} onClick={() => choose(id)}>
-            {selected === id && <Check size={16} aria-hidden />}
-            <Avatar id={id} size={76} />
-            <strong>{agents[id].name}</strong>
-            <small>{agents[id].role}</small>
-          </button>
-        ))}
-      </div>
+      <section className="team" aria-labelledby="team-title">
+        <h1 id="team-title">Z kim dziś pogadasz?</h1>
+        <div className="agents" role="group" aria-label="Wybierz agenta">
+          {(Object.keys(agents) as AgentId[]).map((id) => {
+            const { name, role, color } = agents[id]
+            return (
+              <button type="button" key={id} aria-pressed={selected === id} onClick={() => choose(id)}
+                style={{ '--tint': color } as CSSProperties}>
+                <Avatar agent={id} size={152} plush selected={selected === id} />
+                <strong>{name}{selected === id && <Check size={13} strokeWidth={3} />}</strong>
+                <small>{role}</small>
+              </button>
+            )
+          })}
+        </div>
+        <div className="starters" role="group" aria-label={`Podpowiedzi · ${agents[selected].name}`}>
+          {agents[selected].prompts.map(([title, text]) => (
+            <button type="button" key={title} onClick={() => insert(text)}>
+              <ArrowUpLeft size={15} />{title}
+            </button>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

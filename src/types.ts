@@ -21,6 +21,8 @@ export type Chat = {
   id: string
   title: string
   updatedAt: number
+  /** Odpowiedź przyszła, gdy otwarta była inna rozmowa. */
+  unread?: boolean
   messages: Message[]
 }
 
@@ -34,8 +36,37 @@ export type Status = {
   /** Serwer czeka na hasło dostępu. */
   locked: boolean
   protected: boolean
-  baseUrl: string
-  model: string
+  /** Wybrany dostawca. */
+  provider: string
+  providers: Provider[]
+}
+
+/** Opis dostawcy modelu, z którego powstaje formularz ustawień. */
+export type Provider = {
+  id: string
+  label: string
+  note?: string
+  link?: { label: string; url: string }
+  /** Część danych, np. listę modeli, trzeba dociągnąć przez GET /api/providers/:id. */
+  dynamic: boolean
+  fields: Field[]
+}
+
+export type Field = {
+  name: string
+  label: string
+  type: 'secret' | 'url' | 'text' | 'select'
+  required?: boolean
+  placeholder?: string
+  /** Zmienna środowiskowa, którą ustawia się pole na serwerze. */
+  env?: string
+  filled: boolean
+  value: string
+}
+
+export type ProviderDetails = {
+  note?: string
+  fields: Record<string, { value: string; options: { value: string; name: string }[] }>
 }
 
 declare global {
