@@ -479,34 +479,11 @@ ul { list-style: none; }
 @media (min-width: 761px) {
   .sidebar:not([data-rail]) { padding-top: env(safe-area-inset-top); }
 }
-@property --glass-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 35deg;
-}
-/* Wąski pasek: same postacie. Otwartą rozmowę wskazuje miękka płytka pod postacią. */
+/* Wąski pasek: same postacie. */
 .sidebar[data-rail] { padding-inline: env(safe-area-inset-left) 0; }
 .tiles { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 .tiles > .ui-round { color: var(--muted); }
 .tile { position: relative; display: grid; place-items: center; flex: none; width: 100%; height: 50px; }
-.tile:not(.group-tile)::before {
-  content: '';
-  position: absolute;
-  inset: 0 11px;
-  z-index: -2;
-  border-radius: 15px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1px transparent;
-  transition: background 0.18s, box-shadow 0.18s;
-}
-.tile:not(.group-tile)[aria-current] { --under: color-mix(in srgb, var(--agent-color, var(--ink)) 10%, var(--raised)); }
-.tile:not(.group-tile)[aria-current]::before {
-  background: var(--under);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
-}
-[data-theme='light'] .tile:not(.group-tile)[aria-current]::before {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 65%, transparent);
-}
 .sidebar:not([data-rail]) :is(.sidebar-head, .sidebar-foot) { padding-inline: 6px; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
@@ -574,115 +551,59 @@ ul { list-style: none; }
 .crew-list { display: grid; gap: 2px; }
 .crew-list > li { position: relative; }
 .group-head[data-menu] { background: var(--soft); }
-/* Obie warstwy pozostają na miejscu, więc także przerwana odpowiedź wygasa płynnie. */
-.sidebar :is([data-agent], [data-head]) {
-  position: relative;
-  isolation: isolate;
-}
-.sidebar :is([data-agent], [data-head]):where(:not(.tile))::after {
-  content: '';
+/*
+ * Otwarta rozmowa ma lekkie tło i cienką ramkę. Gdy agent pracuje, po ramce krąży światło w jego kolorze.
+ * Warstwy są zawsze na miejscu, więc światło gaśnie tam, gdzie akurat było, zamiast znikać.
+ */
+.sidebar :is([data-agent], [data-head]) { position: relative; isolation: isolate; }
+.sidebar :is([data-agent], [data-head]):is([aria-current], [data-current]) { --under: color-mix(in srgb, var(--ink) 6%, var(--rail)); --mark: var(--under); --mark-edge: color-mix(in srgb, var(--ink) 13%, transparent); }
+.sidebar .ui-row[aria-current] { background: none; }
+.mark {
+  --round: 14px;
   position: absolute;
-  left: 1px;
-  top: 50%;
-  translate: 0 -50%;
-  width: 3px;
-  height: 28px;
-  border-radius: 3px;
-  background-color: transparent;
-  scale: 1 0;
-  pointer-events: none;
-}
-.sidebar [data-working]:where(:not(.tile))::after {
-  background-color: color-mix(in srgb, var(--work-color) 72%, var(--ink));
-  scale: 1 1;
-}
-.sidebar .tile:is([data-agent], [data-head])::after {
-  content: '';
-  position: absolute;
-  inset: 0 11px;
+  inset: 0;
   z-index: -1;
-  padding: 1.5px;
-  border-radius: 15px;
+  border-radius: var(--round);
+  background: var(--mark, transparent);
   pointer-events: none;
-  --rim: var(--work-color, var(--agent-color, var(--ink)));
-  background: conic-gradient(
-    from var(--glass-angle),
-    color-mix(in srgb, var(--rim) 22%, var(--edge)) 0deg,
-    color-mix(in oklab, var(--rim) 78%, transparent) 52deg,
-    color-mix(in oklab, var(--rim) 68%, white) 96deg,
-    color-mix(in oklab, var(--rim) 78%, transparent) 136deg,
-    color-mix(in srgb, var(--rim) 16%, var(--edge)) 195deg,
-    color-mix(in oklab, var(--rim) 55%, white) 268deg,
-    color-mix(in srgb, var(--rim) 22%, var(--edge)) 360deg
-  );
+  transition: background 0.2s;
+}
+.tile > .mark { inset-inline: 11px; }
+.mark::after, .mark > i { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.mark::after { box-shadow: inset 0 0 0 1px var(--mark-edge, transparent); transition: box-shadow 0.4s; }
+/* Widać tylko to, co wypada na samej krawędzi. */
+.mark > i {
+  z-index: 1;
+  padding: 1.5px;
+  overflow: hidden;
+  opacity: 0;
   -webkit-mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0);
   mask-composite: exclude;
-  opacity: 0;
 }
-.sidebar .tile:is([aria-current], [data-current], [data-working])::after { opacity: 1; }
-.sidebar .tile[data-working] .member-face::before {
+[data-working]:not([aria-current], [data-current]) { --mark-edge: color-mix(in srgb, var(--ink) 8%, transparent); }
+[data-working] > .mark > i { opacity: 1; }
+.mark > i::before {
   content: '';
   position: absolute;
-  inset: -3px;
-  z-index: -1;
-  border-radius: 15px;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--work-color) 40%, transparent), transparent 74%);
+  width: var(--spark, 130px);
+  aspect-ratio: 1;
+  background: radial-gradient(closest-side, var(--agent-color, var(--ink)) 25%, transparent);
+  offset-path: rect(0 100% 100% 0 round var(--round));
+  offset-rotate: 0deg;
 }
-.sidebar :is([data-agent], [data-head]):where(:not(.tile))::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: inherit;
-  color: var(--work-color, transparent);
-  background:
-    radial-gradient(ellipse 66px 32px at var(--source, 30px) 106%, color-mix(in srgb, currentColor 32%, transparent), transparent),
-    radial-gradient(ellipse 108px 75px at var(--source, 30px) 28%, color-mix(in srgb, currentColor 19%, transparent), transparent),
-    linear-gradient(100deg, color-mix(in srgb, currentColor 8%, transparent), transparent 92%);
-}
-.sidebar .home { --source: 50%; }
-.sidebar [data-head] { --source: calc(100% - 34px); }
+.tile > .mark { --spark: 62px; }
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar :is([data-agent], [data-head]):where(:not(.tile))::before {
-    transition: color 900ms ease-in-out;
-  }
-  .sidebar :is([data-agent], [data-head]):where(:not(.tile))::after {
-    /* Kreska gaśnie razem z poświatą, a zwija się dopiero, gdy jej nie widać. */
-    transition: background-color 900ms ease-in-out, scale 0s 900ms;
-    animation: work-line 4s ease-in-out infinite paused;
-  }
-  .sidebar [data-working]::before { transition-duration: 480ms; }
-  .sidebar [data-working]:where(:not(.tile))::after {
-    transition: background-color 380ms ease, scale 420ms var(--ease);
-    animation-play-state: running;
-  }
-  .sidebar .tile:is([data-agent], [data-head])::after {
-    transition: opacity 420ms ease;
-  }
-  .sidebar .tile:is([aria-current], [data-current])::after {
-    animation: liquid-orbit 5s linear infinite;
-  }
-  .sidebar .tile[data-working]::after {
-    animation: liquid-orbit 2.4s linear infinite;
-  }
-  .sidebar .tile[data-working] .member-face::before {
-    animation: rail-glow 3.2s ease-in-out infinite;
-  }
-  @keyframes liquid-orbit {
-    to { --glass-angle: 395deg; }
-  }
-  @keyframes work-line {
-    0%, 100% { transform: scaleY(0.55); }
-    50% { transform: scaleY(1); }
-  }
-  @keyframes rail-glow {
-    0%, 100% { opacity: 0.55; }
-    50% { opacity: 1; }
-  }
+  .mark > i { transition: opacity 0.9s ease-in-out; }
+  [data-working] > .mark > i { transition-duration: 0.4s; }
+  .mark > i::before { animation: mark-orbit var(--orbit, 5s) linear infinite paused; }
+  [data-working] > .mark > i::before { animation-play-state: running; }
+  .tile > .mark { --orbit: 3.2s; }
+  @keyframes mark-orbit { to { offset-distance: 100%; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark > i::before { inset: 0; width: auto; aspect-ratio: auto; offset-path: none; background: var(--agent-color, var(--ink)); }
 }
 
 /* Zespół i grupy */
@@ -701,12 +622,15 @@ ul { list-style: none; }
 .tiles .crew-section:not([data-group]):not(:has(li)) { display: none; }
 /* Grupa w wąskim pasku: otwarte oddziela sam separator, zwinięte mają tło pod miniaturami. */
 .tiles [data-group]:has(> .group-tile[aria-expanded='true']) { margin-top: -6px; }
-.tiles [data-group]:has(> .group-tile[aria-expanded='false']) { --under: var(--raised); }
-.tiles [data-group]:has(> .group-tile[aria-expanded='false']) > .group-back { inset-inline: 11px; border-radius: 15px; background: var(--raised); }
+.group-tile[aria-expanded='false'] { --under: color-mix(in srgb, var(--ink) 5%, var(--rail)); --mark: var(--under); height: 46px; }
+.group-tile > .mark { inset-inline: 13px; }
+/* Sąsiednie zwinięte grupy tworzą jeden zwarty słupek. */
+.tiles [data-group]:has(> .group-tile[aria-expanded='false']) + [data-group]:has(> .group-tile[aria-expanded='false']) { margin-top: -3px; }
+.tiles [data-group] > .group-back { inset-inline: 13px; border-radius: 14px; }
 .group-tile[aria-expanded='true'] { height: 21px; }
 /* Separator otwartej grupy: kliknięcie zwija grupę. */
 .grip { width: 28px; height: 1px; border-radius: 1px; background: var(--edge); transition: background 0.15s, width 0.2s var(--ease), height 0.15s; }
-.tiles .faces { display: grid; grid-template-columns: 19px 19px; gap: 4px; place-content: center; justify-items: center; align-items: center; height: 50px; margin: 0; }
+.tiles .faces { display: grid; grid-template-columns: repeat(2, 20px); place-content: center; place-items: center; margin: 0; }
 .tiles .faces > * { margin: 0; }
 .faces > :only-child { grid-column: span 2; color: var(--muted); }
 .group-tile > .ui-dot { position: absolute; top: 2px; right: 10px; }
@@ -846,9 +770,9 @@ ul { list-style: none; }
 .scrim { display: none; }
 
 @media (hover: hover) {
-  .pinned-agents > .home:hover { --under: var(--raised); background: var(--raised); }
-  .tile:not(.group-tile, [aria-current]):hover::before { background: var(--hover); }
-  .tiles [data-group]:has(> .group-tile[aria-expanded='false']:hover) > .group-back { background: color-mix(in srgb, var(--ink) 5%, var(--raised)); }
+  .pinned-agents > .home:not([aria-current]):hover { --mark: var(--hover); }
+  .tile:not(.group-tile, [aria-current]):hover { --mark: var(--hover); }
+  .group-tile[aria-expanded='false']:not([data-current]):hover { --under: color-mix(in srgb, var(--ink) 9%, var(--rail)); }
   .tile:hover > .grip { width: 32px; height: 3px; border-radius: 2px; background: var(--muted); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
   .group-head:hover { color: var(--ink); }

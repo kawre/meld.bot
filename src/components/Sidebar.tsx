@@ -54,6 +54,9 @@ type Menu = {
 type Tip = { agent?: AgentId; title: string; text: string; top: number; left: number }
 
 const FACES = 4
+/** Tło i ramka otwartej rozmowy, a w trakcie pracy krążące po ramce światło. */
+const mark = <span className="mark"><i /></span>
+
 const groupId = () => `g-${crypto.randomUUID().slice(0, 8)}`
 
 const itemOf = (target: Element): Dragged | null => {
@@ -161,15 +164,11 @@ export function Sidebar(props: Props) {
     const own = chats.filter((chat) => (agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD) === id)
     return { unread: own.some((chat) => chat.unread), working: helping.includes(id) || own.some((chat) => busy.includes(chat.id)) }
   }
-  const workStyle = (id?: AgentId, tint?: AgentId) => {
-    const style: Record<string, string> = {}
-    if (tint) style['--agent-color'] = agents[tint].color
-    if (id) style['--work-color'] = agents[id].color
-    return {
-      ...(id ? { 'data-working': true } : {}),
-      ...(tint || id ? { style: style as CSSProperties } : {}),
-    }
-  }
+  /** Kolor światła i to, czy krąży. */
+  const workStyle = (id: AgentId | undefined, working: boolean) => ({
+    'data-working': working || undefined,
+    style: id ? ({ '--agent-color': agents[id].color } as CSSProperties) : undefined,
+  })
   const topic = (id: AgentId) => latest.get(id)?.title || 'Nowa rozmowa'
   const member = (id: AgentId, size: number) => {
     const { unread, working } = stateOf(id)
@@ -192,7 +191,7 @@ export function Sidebar(props: Props) {
   const crew = (ids: AgentId[]) =>
     ids.map((id) => {
       const common = {
-        ...workStyle(stateOf(id).working ? id : undefined, id),
+        ...workStyle(id, stateOf(id).working),
         'data-agent': id,
         'data-menu': marked(id),
         label: member(id, 0).label,
@@ -202,9 +201,10 @@ export function Sidebar(props: Props) {
       return (
         <li key={id} data-flow={id} data-held={held === id || undefined} data-onto={(held && spot?.onto === id) || undefined}>
           {wide ? (
-            <Row {...common} selected={agent === id} lead={faceOf(id)}>{summaryOf(id)}</Row>
+            <Row {...common} selected={agent === id} lead={<>{mark}{faceOf(id)}</>}>{summaryOf(id)}</Row>
           ) : (
             <Press className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
+              {mark}
               {member(id, 44).face}
             </Press>
           )}
@@ -242,7 +242,7 @@ export function Sidebar(props: Props) {
     const working = collapsed ? group.agents.find((_, index) => states[index].working) : undefined
     const names = group.agents.map((one) => agents[one].name).join(', ') || 'Pusta grupa'
     const common = {
-      ...workStyle(working, collapsed && group.agents.includes(agent) ? agent : undefined),
+      ...workStyle(working ?? group.agents.at(0), Boolean(working)),
       'data-head': id,
       'data-menu': marked(id),
       // Zwinięta grupa pokazuje, że w środku jest otwarta rozmowa.
@@ -266,8 +266,9 @@ export function Sidebar(props: Props) {
       >
         <i className="group-back" />
         <Press className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
+          {mark}
           {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : !collapsed && <i className="grip" />}
-          {collapsed && facesOf(group, wide ? 24 : 19)}
+          {collapsed && facesOf(group, wide ? 24 : 20)}
           {unread && <Dot ring />}
         </Press>
         {!collapsed && group.agents.length > 0 && <ul className="crew-list">{crew(group.agents)}</ul>}
@@ -435,7 +436,6 @@ export function Sidebar(props: Props) {
     />
   )
   const searchButton = <Round kind="floating" size="large" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
-  const leadWork = workStyle(stateOf(LEAD).working ? LEAD : undefined, LEAD)
   // Przypięcia są lokalne. Zachowaj oryginalną kolejność i grupy do chwili odpięcia.
   const visible = (ids: AgentId[]) => wide ? ids.filter((id) => !pinned.includes(id)) : ids
   const sections = (
@@ -488,13 +488,14 @@ export function Sidebar(props: Props) {
                   key={id}
                   className="home"
                   data-held={movingPin === id || undefined}
-                  {...workStyle(stateOf(id).working ? id : undefined)}
+                  {...workStyle(id, stateOf(id).working)}
                   data-agent={id}
                   data-menu={marked(id)}
                   label={label}
                   aria-current={agent === id ? 'true' : undefined}
                   onPress={() => choose(id)}
                 >
+                  {mark}
                   {tileContent(id)}
                 </Press>
               )
@@ -512,13 +513,14 @@ export function Sidebar(props: Props) {
           <nav className="tiles" aria-label="Agenci" onScroll={() => setTip(null)}>
             <Press
               className="tile"
-              {...leadWork}
+              {...workStyle(LEAD, stateOf(LEAD).working)}
               data-agent={LEAD}
               label={member(LEAD, 0).label}
               aria-current={agent === LEAD ? 'true' : undefined}
               onPress={() => choose(LEAD)}
               {...hover({ agent: LEAD, title: agents[LEAD].name, text: agents[LEAD].role })}
             >
+              {mark}
               {member(LEAD, 44).face}
             </Press>
             {sections}

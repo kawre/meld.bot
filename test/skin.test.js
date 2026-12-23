@@ -105,6 +105,21 @@ test('przypięty agent nie powtarza się w grupie i po odpięciu wraca na miejsc
   assert.equal(partial.match(/data-agent="byte"/g).length, 1)
 })
 
+test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, kto pracuje', async () => {
+  const { from } = await load()
+  const { Sidebar } = await from('components/Sidebar.tsx')
+  for (const open of [true, false]) {
+    const html = draw(Sidebar, {
+      open, chats: [{ id: 'c1', agent: 'luna' }], latest: new Map(), agent: 'byte', busy: ['c1'], helping: [],
+      layout: { main: ['byte', 'luna', 'atlas'], groups: [] },
+    })
+    const tag = (id) => html.match(new RegExp(`<button[^>]*data-agent="${id}"[^>]*>`))[0]
+    assert.match(tag('byte'), /aria-current="true"/)
+    assert.deepEqual(['meldbot', 'byte', 'luna', 'atlas'].filter((id) => tag(id).includes('data-working')), ['luna'])
+    assert.equal(html.match(/class="mark"/g).length, 4)
+  }
+})
+
 test('dymki mają stałą treść poza przyciskiem, a zamknięta karta nie przejmuje fokusu', async () => {
   const { from } = await load()
   const { Island } = await from('components/Island.tsx')
