@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { row } from '../../../src/design/tokens'
 import { cleanName, type Group } from '../../../src/lib/layout'
+import { Face } from '../Face'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
 import type { HeldAction } from '../ui/held-types'
@@ -12,8 +14,14 @@ import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Grip } from './Grip'
 
+/** Tyle twarzy mieści się obok nazwy; resztę mówi liczba. */
+const FACES = 5
+const appear = FadeIn.duration(180)
+
 type Props = {
   group: Group
+  /** Przy przesuwaniu grup z każdej zostaje sama nazwa i małe twarze jej agentów. */
+  folded: boolean
   naming: boolean
   /** Tu wyląduje przeciągany agent. */
   aimed: boolean
@@ -26,7 +34,19 @@ type Props = {
 }
 
 /** Nagłówek grupy podczas edycji: zmiana nazwy, usuwanie i uchwyt są od razu na wierzchu. */
-export function GroupHead({ group: { name, collapsed }, naming, aimed, actions, onFold, onName, onNamed, onRemove }: Props) {
+export function GroupHead({ group: { name, collapsed, agents }, folded, naming, aimed, actions, onFold, onName, onNamed, onRemove }: Props) {
+  if (folded) {
+    return (
+      <View style={styles.root} pointerEvents="none">
+        <Label kind="subheadline" muted numberOfLines={1} style={styles.text}>{name}</Label>
+        <Animated.View entering={appear} style={styles.faces}>
+          {agents.slice(0, FACES).map((id) => <Face key={id} agent={id} size={24} variant="flat" />)}
+          {agents.length > FACES && <Label kind="subheadline" muted>+{agents.length - FACES}</Label>}
+        </Animated.View>
+        <Grip />
+      </View>
+    )
+  }
   return (
     <View style={styles.root} pointerEvents="box-none">
       {naming ? <NameField name={name} onDone={onNamed} /> : (
@@ -81,6 +101,7 @@ const styles = StyleSheet.create({
   root: { flexDirection: 'row', alignItems: 'center', minHeight: row.phone.medium, paddingLeft: 20, paddingTop: 16 },
   name: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
   text: { flexShrink: 1 },
+  faces: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 10 },
   field: { flex: 1, minHeight: 32, paddingVertical: 0 },
   button: { marginVertical: -4 },
 })

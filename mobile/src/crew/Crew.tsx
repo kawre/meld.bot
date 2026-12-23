@@ -105,8 +105,8 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         if (editing) {
           return (
             <GroupHead
-              // Przy przesuwaniu grup z każdej jest sama nazwa.
-              group={drag?.held.kind === 'group' ? { ...group, collapsed: true } : group}
+              group={group}
+              folded={drag?.held.kind === 'group'}
               naming={naming === id}
               aimed={drag?.held.kind === 'agent' && target?.place === id}
               actions={groupMoves(id)}
