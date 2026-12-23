@@ -24,6 +24,10 @@ A skill is a name, when to use it and what to do. An agent reads one by itself w
 
 Agents can message one another, when you ask for it or when another agent's part would clearly improve the result. The messages and replies show in the chat. One reply allows at most 8 of them. An asked agent may ask one more, and nobody can ask someone who is waiting for them. Meld Bot hands out work instead of messaging, but its team can message each other. Every message uses up the limits of the account of the agent asked.
 
+## What an agent is doing
+
+While it works, an agent writes a message only when there is something worth reading, e.g. a finding or a change of plan. A step such as "Comparing three sources" shows beside its moving dots and leaves no trace in the chat. Above the message field you see the tools it uses.
+
 ## Feelings and chat titles
 
 An agent can show how it feels about its work: for a few seconds the dots beside its reply move differently, e.g. bounce when it is happy or tremble when it is worried. There are seven feelings: happy, excited, curious, surprised, focused, worried and sad. With reduced motion in the system, the dots only change their spacing.

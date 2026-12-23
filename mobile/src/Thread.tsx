@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { fromServer, t } from '../../src/i18n'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
@@ -91,6 +91,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
+  const doing = turn?.doing?.[chat.agent ?? 'meldbot']
   const asked = rows.findLast(({ role }) => role === 'user')?.id
   // A longer chat appears only once it is at its end, without flashing its beginning.
   const [settled, setSettled] = useState(rows.length < 3)
@@ -186,6 +187,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
               // Messages from the same person sit close together and turn their smaller corners towards each other.
               above={joined(index)}
               below={joined(index + 1)}
+              doing={item.team && turn?.doing}
               onRetry={item === tail ? retry : undefined}
               onEdit={fixed && mine ? rewrite : undefined}
               onBranch={fixed && !mine && !item.step ? branch : undefined}
@@ -197,6 +199,11 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
             <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
               <Companion agent={chat.agent} working={working} />
             </View>
+            {working && doing && (
+              <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(300)} style={styles.doing}>
+                <Label kind="subheadline" muted numberOfLines={1}>{doing}</Label>
+              </Animated.View>
+            )}
             {failed && retry && (
               <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
             )}
@@ -212,9 +219,9 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
 
-const Bubble = memo(function Bubble({ message, pending, animate, time, above, below, onRetry, onEdit, onBranch }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onRetry, onEdit, onBranch }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   // A row that was already in the history on opening needs no clock and no measuring.
@@ -244,7 +251,7 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
     </>
   ) : (
     <>
-      {team && <Crew team={team} />}
+      {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
       {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
     </>
@@ -302,7 +309,7 @@ const states = { working: 'working', done: 'done', failed: 'failed' } as const
 const Working = ({ agent, color }: { agent: string; color: string }) => <Drops color={color} feeling={useFeeling(agent)} width={34} />
 
 /** Who does what for the lead; each person's result can be expanded. */
-function Crew({ team }: { team: Member[] }) {
+function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
   const agents = useAgents()
   // By position: the same agent can be asked more than once.
   const [open, setOpen] = useState<number | null>(null)
@@ -323,7 +330,7 @@ function Crew({ team }: { team: Member[] }) {
               </View>
               <Label kind="headline">{name}</Label>
               <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>
-                {(state === 'working' && notes.at(-1)) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}
+                {(state === 'working' && (doing?.[agent] ?? notes.at(-1))) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}
               </Label>
               <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
             </Press>
@@ -361,6 +368,7 @@ const styles = StyleSheet.create({
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
+  doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
   memberFace: { width: 32, alignItems: 'center' },

@@ -4,6 +4,8 @@ import { createTimeline } from './timeline.js'
 
 /** Small pieces are merged, because every change goes to all devices. */
 const PACE = 64
+/** What an agent says this soon after a status was sent together with it, so the status stays. */
+const TOGETHER = 1500
 
 /**
  * One reply from the question to the end. It does not depend on anyone watching.
@@ -20,6 +22,7 @@ const PACE = 64
 export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onChange }) {
   const controller = new AbortController()
   const { signal } = controller
+  const speaker = agent ?? 'meldbot'
   const timeline = createTimeline({ newId, now })
   const prompt = history.at(-1)
   const earlier = history.slice(0, -1)
@@ -42,6 +45,16 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     feelings = { ...feelings, [who]: { kind, at: now() } }
     if (accepted) refresh()
   }
+  /** @type {import('../src/types.ts').Turn['doing']} */
+  let doing
+  let since = 0
+  function reportStatus(who, text) {
+    if (over || signal.aborted || (doing?.[who] ?? '') === text) return
+    const { [who]: _, ...others } = doing ?? {}
+    doing = text ? { ...others, [who]: text } : others
+    since = now()
+    if (accepted) refresh()
+  }
   const reportTitle = (title) => !over && !signal.aborted && onTitle(title)
   let accepted = false
   let lastShown = -Infinity
@@ -51,7 +64,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }), ...(feelings && { feelings }) })
+    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }), ...(feelings && { feelings }), ...(doing && { doing }) })
   }
   /** Shows the change right away or together with the next ones. */
   function refresh() {
@@ -90,7 +103,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, title: reportTitle })
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle })
       if (signal.aborted) return null
       accepted = true
       publish()
@@ -101,6 +114,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
         if (signal.aborted) return null
         if (done) break
         timeline.apply(value)
+        // The next thing it says is newer than its status.
+        if (typeof value === 'string' && now() - since > TOGETHER) reportStatus(speaker, '')
         refresh()
       }
       return complete(timeline.answered ? undefined : new ChatError('model', 'The model returned no reply. Try again.'))

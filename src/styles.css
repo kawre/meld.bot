@@ -477,6 +477,9 @@ ul { list-style: none; }
 .row.assistant .actions { padding-top: 3px; }
 .thread { overflow-anchor: none; }
 .reply-seat { display: flex; align-items: center; gap: 5px; margin-top: -13px; }
+/* What the agent is doing, in its own words: beside the dots and lighter than a message. */
+.doing { min-width: 0; padding-right: 14px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; animation: doing 0.3s var(--ease); }
+@keyframes doing { from { opacity: 0; transform: translateX(-6px); } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .from-user p { transition: background-color .24s, box-shadow .24s; }
 .from-user[data-pending='true'] p { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
