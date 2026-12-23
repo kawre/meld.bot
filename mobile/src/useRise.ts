@@ -55,7 +55,7 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
   /** Czy klawiatura należy do pola na tym ekranie, a nie np. do systemowego okienka. */
   const ours = useSharedValue(false)
   const done = useReducedMotion() ? 0.01 : DONE
-  const card = useDerivedValue(() => TOP + content.value + row + rest - field * (1 - spread.value), [row, rest, field])
+  const card = useDerivedValue(() => TOP + content.value + row + rest - field * (1 - spread.value))
   const floor = useDerivedValue(() => card.value - y.value)
 
   const follow = (height: number, progress: number) => {

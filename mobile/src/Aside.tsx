@@ -29,7 +29,7 @@ export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
     })
   }, [open, shown])
   const shade = useAnimatedStyle(() => ({ opacity: progress.value }))
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - progress.value) * width }] }), [width])
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - progress.value) * width }] }))
   return (
     <Modal transparent visible={shown} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Animated.View style={[styles.shade, shade]}>
