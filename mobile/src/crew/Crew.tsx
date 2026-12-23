@@ -1,9 +1,9 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { AccessibilityInfo, StyleSheet, View } from 'react-native'
 import { GestureDetector } from 'react-native-gesture-handler'
 import { useKeyboardState } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
-import { fade, radius, row, shadow, veil } from '../../../src/design/tokens'
+import { fade, radius, row, veil } from '../../../src/design/tokens'
 import { type Agent, LEAD, useAgents } from '../../../src/lib/agents'
 import { addGroup, editGroup, type Group, type Layout, move, placeOf, removeGroup, shift, shiftGroup } from '../../../src/lib/layout'
 import type { Chat } from '../../../src/types'
@@ -19,6 +19,7 @@ import { usePageList } from '../ui/Page'
 import { Row } from '../ui/Row'
 import { Grip } from './Grip'
 import { GroupHead } from './GroupHead'
+import { Lifted } from './Lifted'
 import { keyOf, type Line } from './lines'
 import { useCrewDrag } from './useCrewDrag'
 
@@ -26,6 +27,9 @@ export const newGroupId = () => `g-${Date.now().toString(36)}`
 
 /** Uchwytów dotyka cała lista, bo wiersz pod palcem w trakcie przeciągania zmienia miejsce i system mógłby zgubić dotyk. */
 const touchOf = ({ kind }: Line) => (kind === 'add' ? 'auto' : kind === 'group' ? 'box-none' : 'none')
+
+const grip = <Grip />
+const none: HeldAction[] = []
 
 /** Wiersze zamieniają się miejscami spokojnie, a przy ograniczonym ruchu od razu. */
 const flow = LinearTransition.duration(200)
@@ -47,7 +51,7 @@ type Props = {
 export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
   const agents = useAgents()
   const list = usePageList()
-  const { root, scroller, gesture, card, drag, target, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
+  const { root, scroller, onScroll, gesture, finger, offset, drag, target, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
   const [naming, setNaming] = useState<string | null>(null)
   if (!editing && naming) setNaming(null)
 
@@ -64,7 +68,8 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
   }, [change])
 
   const nameOf = (place: string) => layout.groups.find(({ id }) => id === place)?.name
-  const { moves, groupMoves } = movesOf(layout, change, agents)
+  // W trakcie przeciągania układ się nie zmienia, więc wiersze nie rysują się od nowa z każdym nowym miejscem.
+  const { moves, groupMoves } = useMemo(() => movesOf(layout, change, agents), [layout, change, agents])
 
   function draw(line: Line): ReactNode {
     switch (line.kind) {
@@ -73,13 +78,13 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         const id = line.kind === 'lead' ? LEAD : line.id
         const state = { id, ...stateOf(id), working: working.includes(id) }
         if (!editing) return <AgentRow {...state} actionsOf={agentActions} />
-        if (line.kind === 'lead') return <MovableRow {...state} actions={[]} />
-        return <MovableRow {...state} place={nameOf(line.place)} trail={<Grip />} actions={moves(id)} />
+        if (line.kind === 'lead') return <MovableRow {...state} actions={none} />
+        return <MovableRow {...state} place={nameOf(line.place)} trail={grip} actions={moves(id)} />
       }
       case 'title':
         return <Label kind="subheadline" muted accessibilityRole="header" style={styles.title}>Zespół</Label>
       case 'hole':
-        return <Label kind="subheadline" muted style={[styles.hole, drag && target?.place === line.place && styles.covered]}>Pusta grupa</Label>
+        return <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label>
       case 'add':
         return (
           <Row
@@ -100,7 +105,8 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         if (editing) {
           return (
             <GroupHead
-              group={group}
+              // Przy przesuwaniu grup z każdej jest sama nazwa.
+              group={drag?.held.kind === 'group' ? { ...group, collapsed: true } : group}
               naming={naming === id}
               aimed={drag?.held.kind === 'agent' && target?.place === id}
               actions={groupMoves(id)}
@@ -142,12 +148,13 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         contentContainerStyle={[list.contentContainerStyle, room > 0 && { paddingBottom: room }]}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
-        // W trakcie przeciągania listę przewija tylko karta przy krawędzi, także za dolny pasek.
-        scrollEnabled={!drag}
+        // Przewijania nie wolno tu wyłączać na czas przeciągania: iPhone liczy wtedy od nowa odstęp od góry. Palec i tak trzyma gest.
+        onScroll={onScroll}
+        // Karta przy krawędzi przewija listę także za dolny pasek.
         scrollToOverflowEnabled
       >
         <GestureDetector gesture={gesture}>
-          <View collapsable={false} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
+          <View collapsable={false} style={drag && { paddingTop: drag.pad, minHeight: drag.tall }} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
             <LayoutAnimationConfig skipEntering>
               {lines.map((line) => (
                 <Animated.View
@@ -166,12 +173,7 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
           </View>
         </GestureDetector>
       </Animated.ScrollView>
-      {held && (
-        <Animated.View style={[styles.card, card]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <View style={styles.lifted} />
-          {draw(held)}
-        </Animated.View>
-      )}
+      {held && <Lifted key={held.key} finger={finger} offset={offset}>{draw(held)}</Lifted>}
     </View>
   )
 }
@@ -188,8 +190,8 @@ function movesOf(layout: Layout, change: Props['change'], agents: Record<string,
       } }]
     })
   const spot = (ids: string[], id: string) => `Miejsce ${ids.indexOf(id) + 1} z ${ids.length}`
-  const groupMoves = (id: string) => steps((now, step) => shiftGroup(now, id, step), ({ groups }) => spot(groups.map((group) => group.id), id))
-  function moves(id: string): HeldAction[] {
+  const groupMoves = kept((id) => steps((now, step) => shiftGroup(now, id, step), ({ groups }) => spot(groups.map((group) => group.id), id)))
+  const moves = kept((id) => {
     const place = placeOf(layout, id)
     const to = (where: string, title: string): HeldAction => ({ title, onPress: () => {
       change((now) => move(now, id, where))
@@ -201,8 +203,18 @@ function movesOf(layout: Layout, change: Props['change'], agents: Record<string,
       ...(others.length > 0 ? [{ title: 'Przenieś do grupy', items: others.map((group) => to(group.id, group.name)) }] : []),
       ...(place !== 'main' ? [to('main', 'Wyjmij z grupy')] : []),
     ]
-  }
+  })
   return { moves, groupMoves }
+}
+
+/** Te same polecenia dla tego samego wiersza, dopóki nie zmieni się układ. */
+function kept(make: (id: string) => HeldAction[]) {
+  const known = new Map<string, HeldAction[]>()
+  return (id: string) => {
+    const own = known.get(id) ?? make(id)
+    known.set(id, own)
+    return own
+  }
 }
 
 const styles = StyleSheet.create({
@@ -214,6 +226,4 @@ const styles = StyleSheet.create({
   covered: { opacity: 0 },
   add: { marginTop: 8 },
   mark: { position: 'absolute', top: 2, bottom: 2, left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: fade(colors.ink, veil.hover) },
-  card: { position: 'absolute', top: 0, left: 0, right: 0 },
-  lifted: { position: 'absolute', top: 0, bottom: 0, left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: colors.raised, boxShadow: shadow.low },
 })

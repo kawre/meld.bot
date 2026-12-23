@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Keyboard, type View } from 'react-native'
 import { useCompetingGestures, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
-  measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useFrameCallback, useSharedValue, withTiming,
+  measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useFrameCallback, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -11,20 +11,31 @@ import type { Layout } from '../../../src/lib/layout'
 import { haptics } from '../haptics'
 import { isIOS } from '../theme'
 import { barHeight, listTop } from '../ui/Page'
-import { drop, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf } from './lines'
+import { drop, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
 
 /** Szerokość uchwytu przy prawym brzegu. */
 export const GRIP = 60
 /** Resztę wiersza trzeba przytrzymać, żeby lista dalej dała się przewijać. */
 const HOLD = 260
 /** Tak blisko krawędzi lista sama się przewija, tym szybciej, im bliżej (punkty na sekundę). */
-const EDGE = 90
+const EDGE = 80
+/** Dopiero taki ruch w stronę krawędzi przewija listę, gdy wiersz złapano już przy niej. */
+const TOWARDS = 16
 const SPEED = 720
 const SETTLE = { duration: 180 }
-/** Dolny pasek na iPhonie leży na liście; Android odsuwa ją sam. */
-const TABS = isIOS ? 49 : 0
 
-type Drag = { held: Held; from: number; index: number; /** Karta dojeżdża już na miejsce. */ landing?: boolean }
+type Drag = {
+  held: Held
+  /** Skąd i dokąd: miejsca w liście bez podniesionego elementu. */
+  from: number
+  index: number
+  /** Odstęp nad listą: grupy zwijają się wokół palca, a podniesiony nagłówek zostaje tam, gdzie był. */
+  pad: number
+  /** Wysokość listy sprzed podniesienia. Bez niej krótsza lista sama by się przewinęła. */
+  tall: number
+  /** Karta dojeżdża już na miejsce. */
+  landing?: boolean
+}
 
 /**
  * Przeciąganie agentów i grup. Gest należy do całej listy, a nie do wierszy, bo te w trakcie zmieniają miejsce.
@@ -34,6 +45,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const { top: safeTop, bottom: safeBottom } = useSafeAreaInsets()
   // Liczba, a nie funkcja: kod na wątku interfejsu nie może wołać zwykłych funkcji, bo aplikacja się zamyka.
   const head = listTop(safeTop)
+  const reduced = useReducedMotion()
   const root = useAnimatedRef<View>()
   const scroller = useAnimatedRef<Animated.ScrollView>()
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -42,6 +54,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
 
   const lines = linesOf(layout, editing)
   const rest = drag && restOf(lines, drag.held)
+  const held = drag && lines.find(({ key }) => key === keyOf(drag.held))
   const target = drag && rest && placeAt(rest, drag.index, drag.held)
   const latest = useRef({ layout, change, lines, drag, lift, release })
   useLayoutEffect(() => {
@@ -55,14 +68,18 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   /** Palec na ekranie, a `offset` to odległość od niego do góry karty. */
   const finger = useSharedValue(0)
   const offset = useSharedValue(0)
-  /** O ile góra listy jest wyżej niż góra ekranu; zmienia ją tylko samo przewijanie przy krawędzi. */
+  /** O ile góra listy jest wyżej niż góra ekranu; zmienia ją przewijanie przy krawędzi, a czasem system. */
   const scrolled = useSharedValue(0)
+  /** Lista właśnie przewija się sama. */
+  const pulled = useSharedValue(false)
   const origin = useSharedValue(0)
   const start = useSharedValue({ y: 0, finger: 0 })
   const slots = useSharedValue<Slot[]>([])
   const size = useSharedValue({ view: 0, list: 0 })
+  const blank = useSharedValue(0)
   const lowest = isIOS ? -safeTop : 0
-  const under = isIOS ? TABS + safeBottom : 0
+  // Na iPhonie lista sięga pod dolny pasek, a ten odstęp już go zawiera. Android odsuwa ją sam.
+  const under = isIOS ? safeBottom : 0
 
   function lift(y: number, at: number, screen: number) {
     // Kto łapie następny wiersz, nie musi czekać, aż poprzedni dojedzie.
@@ -75,15 +92,19 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     })
     if (line?.kind !== 'agent' && line?.kind !== 'group') return
     const held: Held = line.kind === 'agent' ? { kind: 'agent', id: line.id } : { kind: 'group', id: line.group.id }
-    const from = latest.current.lines.indexOf(line)
+    const { lines } = latest.current
+    const without = restOf(lines, held)
+    const from = restOf(lines.slice(0, lines.indexOf(line)), held).length
+    const pad = top - heightAbove(without, from)
     Keyboard.dismiss()
     haptics.lifted()
-    slots.value = slotsOf(restOf(latest.current.lines, held), held, heightOf)
+    slots.value = slotsOf(without, held, heightOf, pad)
     // Góra listy na ekranie wynika z tego, gdzie palec jest w obu układach, więc nie zależy od zmierzonego przewinięcia.
     scrolled.value = screen + head - (at - y)
     offset.value = top - y - screen
+    blank.value = pad
     active.value = true
-    const next = { held, from, index: from }
+    const next = { held, from, index: from, pad, tall: size.value.list }
     latest.current.drag = next
     setDrag(next)
   }
@@ -99,8 +120,8 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     active.value = false
     const without = restOf(lines, now.held)
     // Liczone od nowa, bo ostatni ruch palca mógł jeszcze nie dotrzeć do Reacta.
-    const spots = slotsOf(without, now.held, heightOf)
-    const { index, top } = nearest(spots, canceled ? heightAbove(lines, now.from) : finger.value + offset.value + scrolled.value - head)
+    const spots = slotsOf(without, now.held, heightOf, now.pad)
+    const { index, top } = nearest(spots, canceled ? now.pad + heightAbove(without, now.from) : finger.value + offset.value + scrolled.value - head)
     const landed = { ...now, index, landing: true }
     latest.current.drag = landed
     setDrag(landed)
@@ -111,10 +132,23 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     }
     haptics.dropped()
     offset.value = withTiming(top + head - scrolled.value - finger.value, SETTLE, (done) => {
-      if (done) scheduleOnRN(finish)
+      if (done) scheduleOnRN(land, now.held)
     })
   }
   const heightAbove = (all: Line[], index: number) => all.slice(0, index).reduce((sum, line) => sum + heightOf(line), 0)
+  /** Grupy znów się rozwijają, więc przeniesiona może wyjść poza ekran. Wtedy lista do niej dojeżdża. */
+  function land(held: Held) {
+    finish()
+    const { lines } = latest.current
+    const at = lines.findIndex(({ key }) => key === keyOf(held))
+    if (held.kind !== 'group' || at < 0) return
+    const { view } = size.value
+    const top = head + heightAbove(lines, at)
+    const shown = top - scrolled.value
+    if (shown >= safeTop + barHeight && shown <= view - under - EDGE) return
+    const most = Math.max(lowest, head + heightAbove(lines, lines.length) + 8 + under - view)
+    scroller.current?.scrollTo({ y: Math.max(lowest, Math.min(most, top - view / 3)), animated: !reduced })
+  }
   function finish() {
     active.value = false
     latest.current.drag = null
@@ -122,10 +156,10 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   }
 
   // Układ mógł się zmienić na innym urządzeniu: miejsca liczą się od nowa, a usunięty element przestaje być trzymany.
-  const known = drag !== null && lines.some(({ key }) => key === keyOf(drag.held))
+  const known = Boolean(held)
   useLayoutEffect(() => {
     if (drag && !known) finish()
-    else if (drag && !drag.landing) slots.value = slotsOf(rest!, drag.held, heightOf)
+    else if (drag && !drag.landing) slots.value = slotsOf(rest!, drag.held, heightOf, drag.pad)
   }, [layout, known])
   useEffect(() => {
     if (!editing) finish()
@@ -140,21 +174,31 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   )
 
   const { setActive } = useFrameCallback(({ timeSincePreviousFrame }) => {
+    pulled.value = false
     if (!active.value) return
     const at = finger.value - origin.value
+    const from = start.value.finger - origin.value
     const { view, list } = size.value
-    const above = safeTop + barHeight + EDGE - at
-    const below = at - (view - under - EDGE)
+    const above = Math.min(safeTop + barHeight + EDGE, from - TOWARDS) - at
+    const below = at - Math.max(view - under - EDGE, from + TOWARDS)
     const pull = above > 0 ? -above : below > 0 ? below : 0
     if (pull === 0) return
-    const most = Math.max(lowest, head + list + 8 + under - view)
+    // Do ostatniego miejsca, a nie do końca listy: pod zwiniętymi grupami jest pusto, a nad nimi czasem też.
+    const last = slots.value.length > 0 ? slots.value[slots.value.length - 1].top : 0
+    const most = Math.max(scrolled.value, head + Math.min(list, last + EDGE) + 8 + under - view)
+    const least = Math.min(scrolled.value, lowest + blank.value)
     const step = Math.max(-1, Math.min(1, pull / EDGE)) * SPEED * Math.min(timeSincePreviousFrame ?? 16, 40) / 1000
-    const next = Math.max(lowest, Math.min(most, scrolled.value + step))
+    const next = Math.max(least, Math.min(most, scrolled.value + step))
     if (next === scrolled.value) return
+    pulled.value = true
     scrolled.value = next
     scrollTo(scroller, 0, next, false)
   }, false)
   useEffect(() => setActive(drag !== null), [drag !== null])
+  // System też potrafi przesunąć listę, np. gdy chowa się klawiatura albo lista się skróci.
+  const onScroll = useAnimatedScrollHandler(({ contentOffset }) => {
+    if (!pulled.value) scrolled.value = contentOffset.y
+  })
 
   const { onBegin, onActivate, onUpdate, onDeactivate } = useMemo(() => ({
     onBegin: ({ y, absoluteY }: { y: number; absoluteY: number }) => {
@@ -181,11 +225,10 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const whole = usePanGesture({ enabled: editing, onBegin, onActivate, onUpdate, onDeactivate, activateAfterLongPress: HOLD })
   const gesture = useCompetingGestures(grip, whole)
 
-  const card = useAnimatedStyle(() => ({ transform: [{ translateY: finger.value + offset.value }] }))
   return {
-    root, scroller, gesture, card, drag, target,
+    root, scroller, onScroll, gesture, finger, offset, drag, target,
     /** Wiersze do narysowania; podniesiony jest już tam, gdzie wyląduje. */
-    lines: drag && rest ? rest.toSpliced(Math.min(drag.index, rest.length), 0, ...lines.filter(({ key }) => key === keyOf(drag.held))) : lines,
+    lines: held && rest ? withHeld(rest, drag.index, held) : lines,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),
     onLine: (key: string, height: number) => void heights.current.set(key, height),
     onView: (view: number) => void (size.value = { ...size.value, view }),

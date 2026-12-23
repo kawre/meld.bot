@@ -89,14 +89,14 @@ export const AgentRow = memo(function AgentRow({ id, chat, unread, working, acti
 })
 
 /** Ten sam wiersz podczas edycji grup: niczego nie otwiera, a czytnik ekranu przesuwa go poleceniami. */
-export function MovableRow({ id, chat, unread, working, trail, place, actions }: Omit<AgentRowProps, 'actionsOf'> & { trail?: ReactNode; /** Gdzie teraz jest. */ place?: string; actions: HeldAction[] }) {
+export const MovableRow = memo(function MovableRow({ id, chat, unread, working, trail, place, actions }: Omit<AgentRowProps, 'actionsOf'> & { trail?: ReactNode; /** Gdzie teraz jest. */ place?: string; actions: HeldAction[] }) {
   const { name, role } = useAgent(id)
   return (
     <View style={[styles.row, trail !== undefined && styles.movable]} accessible accessibilityLabel={[name, role, place].filter(Boolean).join(', ')} {...accessOf(actions)}>
       <Look agent={id} title={name} chat={chat} text={chat ? preview(chat) : role} unread={unread} working={working} star={id === LEAD} trail={trail} />
     </View>
   )
-}
+})
 
 type ChatRowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
 

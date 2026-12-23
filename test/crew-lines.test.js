@@ -1,7 +1,7 @@
 // Edycja grup na telefonie: wiersze listy, miejsca do upuszczenia i to, co z nich wynika w układzie.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { drop, linesOf, nearest, placeAt, restOf, slotsOf } from '../mobile/src/crew/lines.ts'
+import { drop, linesOf, nearest, placeAt, restOf, slotsOf, withHeld } from '../mobile/src/crew/lines.ts'
 import { arrange } from '../src/lib/layout.ts'
 
 const team = ['byte', 'luna', 'atlas', 'iskra']
@@ -67,12 +67,44 @@ test('grupa staje między innymi grupami razem ze swoimi agentami', () => {
   assert.deepEqual(dropped(group('g1'), 9999).groups[2].agents, ['atlas'])
 })
 
+test('przy przesuwaniu grupy z pozostałych zostają same nazwy', () => {
+  assert.deepEqual(keys(restOf(linesOf(layout, true), group('g2'))), ['lead', 'title', 'agent:byte', 'agent:luna', 'group:g1', 'group:g3', 'add'])
+})
+
 test('upuszczenie tam, skąd element podniesiono, niczego nie zmienia', () => {
+  const lines = linesOf(layout, true)
   for (const held of [agent('byte'), agent('luna'), agent('atlas'), group('g1'), group('g2'), group('g3')]) {
-    const lines = linesOf(layout, true)
     const at = lines.findIndex(({ key }) => key === `${held.kind}:${held.id}`)
-    assert.deepEqual(dropped(held, lines.slice(0, at).reduce((sum, line) => sum + heightOf(line), 0)), layout)
+    const from = restOf(lines.slice(0, at), held).length
+    const rest = restOf(lines, held)
+    // Odstęp nad zwiniętymi grupami zostawia podniesiony nagłówek tam, gdzie był.
+    const sum = (some) => some.reduce((all, line) => all + heightOf(line), 0)
+    const top = sum(lines.slice(0, at))
+    const spot = nearest(slotsOf(rest, held, heightOf, top - sum(rest.slice(0, from))), top)
+    assert.deepEqual(spot, { index: from, top })
+    assert.deepEqual(drop(layout, held, placeAt(rest, spot.index, held)), layout)
   }
+})
+
+test('lista bez podniesionego elementu jest taka sama przed upuszczeniem i po nim, więc karta nie przeskakuje', () => {
+  for (const held of [agent('byte'), agent('luna'), agent('atlas'), group('g1'), group('g3')]) {
+    const rest = restOf(linesOf(layout, true), held)
+    for (const { index } of slotsOf(rest, held, heightOf)) {
+      const after = linesOf(drop(layout, held, placeAt(rest, index, held)), true)
+      const kept = keys(restOf(after, held))
+      // Zwinięta grupa chowa agenta, więc nie ma go czego odejmować.
+      assert.deepEqual(kept, keys(rest), `${held.id} ${index}`)
+    }
+  }
+})
+
+test('po ostatnim agencie zostaje pusta grupa, a wracający zajmuje jej miejsce', () => {
+  const lines = linesOf(layout, true)
+  const atlas = agent('atlas')
+  const rest = restOf(lines, atlas)
+  assert.ok(keys(rest).includes('hole:g1'))
+  const held = lines.find(({ key }) => key === 'agent:atlas')
+  assert.deepEqual(keys(withHeld(rest, keys(rest).indexOf('hole:g1'), held)), keys(lines))
 })
 
 test('cel, który zniknął na innym urządzeniu, nie gubi agenta', () => {
