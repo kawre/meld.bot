@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Keyboard, type View } from 'react-native'
 import { useCompetingGestures, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
-  measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useFrameCallback, useReducedMotion, useSharedValue, withTiming,
+  measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useFrameCallback, useSharedValue, withTiming,
 } from 'react-native-reanimated'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { row } from '../../../src/design/tokens'
 import type { Layout } from '../../../src/lib/layout'
 import { haptics } from '../haptics'
 import { isIOS } from '../theme'
+import { useInsets } from '../ui/insets'
 import { barHeight, listTop } from '../ui/Page'
 import { drop, groupSpan, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
 
@@ -25,6 +25,8 @@ const EDGE = 80
 const TOWARDS = 16
 const SPEED = 720
 const SETTLE = { duration: 180 }
+/** Tyle samo co wiersze w `Crew.tsx`, które rozsuwają się w tym czasie. */
+export const FLOW = 200
 
 type Drag = {
   held: Held
@@ -37,6 +39,11 @@ type Drag = {
   tall: number
   /** Karta dojeżdża już na miejsce. */
   landing?: boolean
+  /**
+   * Grupy znów się rozwijają, a puszczona zostaje na ekranie tam, gdzie była: lista przewija się dokładnie o tyle,
+   * o ile urosło to, co jest nad nią. `shift` to reszta, gdy lista nie da się tak daleko przewinąć.
+   */
+  opening?: { from: number; to: number; shift: number }
 }
 
 /**
@@ -44,10 +51,9 @@ type Drag = {
  * Karta jedzie za palcem poza Reactem; React rysuje tylko nowe miejsce w liście.
  */
 export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => Layout) => void, editing: boolean) {
-  const { top: safeTop, bottom: safeBottom } = useSafeAreaInsets()
+  const { top: safeTop, bottom: safeBottom } = useInsets()
   // Liczba, a nie funkcja: kod na wątku interfejsu nie może wołać zwykłych funkcji, bo aplikacja się zamyka.
   const head = listTop(safeTop)
-  const reduced = useReducedMotion()
   const root = useAnimatedRef<View>()
   const scroller = useAnimatedRef<Animated.ScrollView>()
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -68,9 +74,12 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const onSettle = useCallback((canceled: boolean, reach: number, base: number) => latest.current.settle(canceled, reach, base), [])
 
   /** Podniesiony jest już tam, gdzie wyląduje. */
-  const shown = held && rest ? withHeld(rest, drag.index, held) : lines
+  const shown = held && rest && !drag.opening ? withHeld(rest, drag.index, held) : lines
   /** Grupa, do której trafi agent. */
   const aim = drag?.held.kind === 'agent' && target ? groupSpan(shown, target.place, heightOf) : null
+
+  /** Przy przesuwaniu grup z każdej zostaje sama nazwa. */
+  const folded = drag?.held.kind === 'group' && !drag.opening
 
   const active = useSharedValue(false)
   /** Palec na ekranie, a `offset` to odległość od niego do góry karty. */
@@ -94,13 +103,15 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     size.value = sizes.current
   }
   const blank = useSharedValue(0)
+  /** Przewinięcie, gdy grupy się rozwijają. */
+  const glide = useSharedValue<number | null>(null)
   const lowest = isIOS ? -safeTop : 0
   // Na iPhonie lista sięga pod dolny pasek, a ten odstęp już go zawiera. Android odsuwa ją sam.
   const under = isIOS ? safeBottom : 0
 
   function lift(y: number, at: number, screen: number) {
     // Kto łapie następny wiersz, nie musi czekać, aż poprzedni dojedzie.
-    if (latest.current.drag && !latest.current.drag.landing) return
+    if (latest.current.drag && (!latest.current.drag.landing || latest.current.drag.opening)) return
     let top = 0
     const line = latest.current.lines.find((one) => {
       const height = heightOf(one)
@@ -161,19 +172,36 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     })
   }
   const heightAbove = (all: Line[], index: number) => all.slice(0, index).reduce((sum, line) => sum + heightOf(line), 0)
-  /** Grupy znów się rozwijają, więc przeniesiona może wyjść poza ekran. Wtedy lista do niej dojeżdża. */
   function land(held: Held) {
-    finish()
-    const { lines } = latest.current
+    const { drag: now, lines } = latest.current
     const at = lines.findIndex(({ key }) => key === keyOf(held))
-    if (held.kind !== 'group' || at < 0) return
-    const { view } = sizes.current
-    const top = head + heightAbove(lines, at)
-    const shown = top - scrolled.value
-    if (shown >= safeTop + barHeight && shown <= view - under - EDGE) return
-    const most = Math.max(lowest, head + heightAbove(lines, lines.length) + 8 + under - view)
-    scroller.current?.scrollTo({ y: Math.max(lowest, Math.min(most, top - view / 3)), animated: !reduced })
+    if (held.kind !== 'group' || !now || at < 0) return finish()
+    const before = now.pad + heightAbove(restOf(lines, held), now.index)
+    const after = heightAbove(lines, at)
+    const most = Math.max(lowest, head + heightAbove(lines, lines.length) + 8 + under - sizes.current.view)
+    const from = scrolled.value
+    const to = Math.max(lowest, Math.min(most, from + after - before))
+    const next = { ...now, opening: { from, to, shift: after - before - (to - from) } }
+    latest.current.drag = next
+    setDrag(next)
   }
+  const opening = drag?.opening
+  // Rusza razem z wierszami, dopiero gdy lista jest już rozwinięta.
+  useLayoutEffect(() => {
+    if (!opening) return
+    const { from, to, shift } = opening
+    scheduleOnUI(() => {
+      'worklet'
+      glide.value = from
+      offset.value = withTiming(offset.value + shift, { duration: FLOW })
+      glide.value = withTiming(to, { duration: FLOW }, (done) => {
+        if (done) scheduleOnRN(finish)
+      })
+    })
+  }, [opening])
+  useAnimatedReaction(() => glide.value, (now, before) => {
+    if (now !== null && before !== null && now !== before) scrollTo(scroller, 0, now, false)
+  })
   function finish() {
     active.value = false
     latest.current.drag = null
@@ -252,7 +280,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const gesture = useCompetingGestures(grip, whole)
 
   return {
-    root, scroller, onScroll, gesture, finger, offset, drag, target, aim,
+    root, scroller, onScroll, gesture, finger, offset, drag, folded, target, aim,
     /** Wiersze do narysowania. */
     lines: shown,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),

@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Animated, { FadeIn } from 'react-native-reanimated'
 import { row } from '../../../src/design/tokens'
 import { cleanName, type Group } from '../../../src/lib/layout'
-import { Face } from '../Face'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
 import type { HeldAction } from '../ui/held-types'
@@ -12,11 +10,14 @@ import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
 import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
+import { Faces } from './Faces'
 import { Grip } from './Grip'
 
-/** Tyle twarzy mieści się obok nazwy; resztę mówi liczba. */
-const FACES = 5
-const appear = FadeIn.duration(180)
+/** Obok ołówka, kosza i uchwytu mieści się mniej twarzy. */
+const TIGHT = 3
+/** Odstęp od poprzedniej grupy jest tylko nad nazwą, więc tło nagłówka leży o połowę niżej i nazwa jest na środku. */
+const GAP = 16
+export const headInset = GAP / 2
 
 type Props = {
   group: Group
@@ -39,10 +40,7 @@ export function GroupHead({ group: { name, collapsed, agents }, folded, naming, 
     return (
       <View style={styles.root} pointerEvents="none">
         <Label kind="subheadline" muted numberOfLines={1} style={styles.text}>{name}</Label>
-        <Animated.View entering={appear} style={styles.faces}>
-          {agents.slice(0, FACES).map((id) => <Face key={id} agent={id} size={24} variant="flat" />)}
-          {agents.length > FACES && <Label kind="subheadline" muted>+{agents.length - FACES}</Label>}
-        </Animated.View>
+        <View style={styles.faces}><Faces agents={agents} /></View>
         <Grip />
       </View>
     )
@@ -52,6 +50,7 @@ export function GroupHead({ group: { name, collapsed, agents }, folded, naming, 
       {naming ? <NameField name={name} onDone={onNamed} /> : (
         <Press label={`${name}, grupa`} expanded={!collapsed} style={styles.name} onPress={onFold} {...accessOf(actions)}>
           <Label kind="subheadline" muted={!aimed} numberOfLines={1} style={styles.text}>{name}</Label>
+          {collapsed && <Faces agents={agents} most={TIGHT} />}
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={aimed ? colors.ink : colors.muted} />
         </Press>
       )}
@@ -98,10 +97,10 @@ function NameField({ name, onDone }: { name: string; onDone(name: string): void 
 }
 
 const styles = StyleSheet.create({
-  root: { flexDirection: 'row', alignItems: 'center', minHeight: row.phone.medium, paddingLeft: 20, paddingTop: 16 },
+  root: { flexDirection: 'row', alignItems: 'center', minHeight: row.phone.medium, paddingLeft: 20, paddingTop: GAP },
   name: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
   text: { flexShrink: 1 },
-  faces: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 10 },
+  faces: { flexGrow: 1, marginLeft: 8 },
   field: { flex: 1, minHeight: 32, paddingVertical: 0 },
   button: { marginVertical: -4 },
 })

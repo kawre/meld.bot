@@ -17,11 +17,12 @@ import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
 import { usePageList } from '../ui/Page'
 import { Row } from '../ui/Row'
+import { Faces } from './Faces'
 import { Grip } from './Grip'
-import { GroupHead } from './GroupHead'
+import { GroupHead, headInset } from './GroupHead'
 import { Lifted } from './Lifted'
 import { keyOf, type Line } from './lines'
-import { useCrewDrag } from './useCrewDrag'
+import { FLOW, useCrewDrag } from './useCrewDrag'
 
 export const newGroupId = () => `g-${Date.now().toString(36)}`
 
@@ -32,7 +33,7 @@ const grip = <Grip />
 const none: HeldAction[] = []
 
 /** Wiersze zamieniają się miejscami spokojnie, a przy ograniczonym ruchu od razu. */
-const flow = LinearTransition.duration(200)
+const flow = LinearTransition.duration(FLOW)
 const appear = FadeIn.duration(180)
 const vanish = FadeOut.duration(120)
 
@@ -51,7 +52,7 @@ type Props = {
 export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
   const agents = useAgents()
   const list = usePageList()
-  const { root, scroller, onScroll, gesture, finger, offset, drag, target, aim, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
+  const { root, scroller, onScroll, gesture, finger, offset, drag, folded, target, aim, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
   const [naming, setNaming] = useState<string | null>(null)
   if (!editing && naming) setNaming(null)
 
@@ -106,7 +107,7 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
           return (
             <GroupHead
               group={group}
-              folded={drag?.held.kind === 'group'}
+              folded={folded}
               naming={naming === id}
               aimed={drag?.held.kind === 'agent' && target?.place === id}
               actions={groupMoves(id)}
@@ -130,6 +131,7 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
             label={[name, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
           >
             <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{name}</Label>
+            {collapsed && <Faces agents={group.agents} />}
             <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
             {fresh && <Dot color={agents[fresh].color} />}
           </Held>
@@ -154,7 +156,7 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         scrollToOverflowEnabled
       >
         <GestureDetector gesture={gesture}>
-          <View collapsable={false} style={drag && { paddingTop: drag.pad, minHeight: drag.tall }} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
+          <View collapsable={false} style={drag && !drag.opening && { paddingTop: drag.pad, minHeight: drag.tall }} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
             {/* Jedno tło na całą grupę: przesuwa się razem z agentem do następnej. */}
             {aim && <Animated.View layout={flow} entering={appear} exiting={vanish} pointerEvents="none" style={[styles.aim, { top: aim.top + 10, height: aim.height - 6 }]} />}
             <LayoutAnimationConfig skipEntering>
@@ -168,14 +170,14 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
                   onLayout={({ nativeEvent }) => onLine(line.key, nativeEvent.layout.height)}
                 >
                   <View style={line.key === heldKey && styles.covered} pointerEvents={editing ? touchOf(line) : 'auto'}>{draw(line)}</View>
-                  {line.key === heldKey && <View style={styles.mark} />}
+                  {line.key === heldKey && <View style={[styles.mark, line.kind === 'group' && { top: 2 + headInset, bottom: 2 - headInset }]} />}
                 </Animated.View>
               ))}
             </LayoutAnimationConfig>
           </View>
         </GestureDetector>
       </Animated.ScrollView>
-      {held && <Lifted key={held.key} finger={finger} offset={offset}>{draw(held)}</Lifted>}
+      {held && <Lifted key={held.key} finger={finger} offset={offset} inset={held.kind === 'group' ? headInset : 0}>{draw(held)}</Lifted>}
     </View>
   )
 }
@@ -222,7 +224,7 @@ function kept(make: (id: string) => HeldAction[]) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   title: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6 },
-  group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: row.phone.medium, paddingHorizontal: 20, paddingTop: 16 },
+  group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 8, minHeight: row.phone.medium, paddingHorizontal: 20, paddingTop: 16 },
   name: { flexShrink: 1 },
   hole: { paddingHorizontal: 20, paddingVertical: 8, opacity: 0.6 },
   covered: { opacity: 0 },
