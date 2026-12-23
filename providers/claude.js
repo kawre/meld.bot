@@ -4,8 +4,9 @@
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
+import { describeTool } from './actions.js'
 import { createConsent } from './consent.js'
-import { COMPUTER, computerOf, findCommand, killTree, output, run, shared, signedOut } from './process.js'
+import { COMPUTER, computerOf, findCommand, killTree, output, run, shared, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -30,10 +31,14 @@ const OPTIONS = [
 ]
 
 /** Search and commands on this computer, each with permission, or free work on the agents' separate computer. */
-const toolsFor = (computer) =>
-  computer
-    ? ['--tools', 'WebSearch', '--allowedTools', `WebSearch,mcp__${COMPUTER}`, '--mcp-config', JSON.stringify({ mcpServers: { [COMPUTER]: { type: 'http', url: computer } } })]
-    : ['--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch']
+function toolsFor(computer, team) {
+  const servers = Object.entries({ [COMPUTER]: computer, [TEAM]: team }).filter(([, url]) => url)
+  return [
+    '--tools', computer ? 'WebSearch' : `WebSearch,${SHELL}`,
+    '--allowedTools', ['WebSearch', ...servers.map(([name]) => `mcp__${name}`)].join(','),
+    ...(servers.length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: Object.fromEntries(servers.map(([name, url]) => [name, { type: 'http', url }])) })] : []),
+  ]
+}
 
 // `/usage` is answered by the program itself, without asking the model, so it uses nothing up.
 const USAGE = [
@@ -106,14 +111,14 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, onContext }, { model }, signal) {
-      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place)), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, createConsent(ask), signal, onContext, record, login)
+    async reply({ place, messages, think, instructions, tools, onContext, onAction }, { model }, signal) {
+      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place), tools?.url), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+      return answer(child, messages, createConsent(ask), signal, onContext, record, login, onAction)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, record, login) {
+function answer(child, messages, consent, signal, onContext, record, login, onAction) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -173,6 +178,8 @@ function answer(child, messages, consent, signal, onContext, record, login) {
             if (block.type === 'text' && !interrupted()) text += block.text
             if (block.type !== 'tool_use') continue
             tools.add(block.id)
+            const what = describeTool(block.name, block.input)
+            if (what) onAction?.({ id: block.id, ...what, state: 'working' })
             if (text.trim()) {
               yield text
               yield { step: true }
@@ -181,7 +188,11 @@ function answer(child, messages, consent, signal, onContext, record, login) {
           }
         }
         if (event?.type === 'user') {
-          for (const block of content) if (block.type === 'tool_result') tools.delete(block.tool_use_id)
+          for (const block of content) {
+            if (block.type !== 'tool_result') continue
+            tools.delete(block.tool_use_id)
+            onAction?.({ id: block.tool_use_id, state: block.is_error ? 'failed' : 'done' })
+          }
           if (waiting.has(event.uuid)) {
             if (text) yield text
             text = ''

@@ -7,6 +7,9 @@ import { startRun } from './run.js'
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
 const invalid = () => new ChatError('invalid', 'Invalid data.')
+const moved = () => new ChatError('conflict', 'This chat has already moved on, on another device.')
+/** @param {{text: string, files?: {name: string}[]}} question */
+const titleOf = ({ text, files }) => (text || files[0].name).replace(/\s+/g, ' ').trim().slice(0, 80)
 
 /**
  * @param {object} ports
@@ -152,7 +155,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
         full,
         chats: fresh.filter(({ removed }) => !removed).map(({ chat }) => chat),
         removed: fresh.filter(({ removed }) => removed).map(({ id }) => id),
-        turns: Object.fromEntries([...shown].map(([id, { accepted, tail }]) => [id, { accepted, from: 0, tail }])),
+        turns: Object.fromEntries([...shown].map(([id, turn]) => [id, { ...turn, from: 0 }])),
         layout,
         asks: asks.list,
         status: true,
@@ -179,8 +182,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       const run = runs.get(id)
       if (run) return run.steer(next)
       if (rows.has(id)) get(id)
-      const title = (text || files[0].name).replace(/\s+/g, ' ').trim().slice(0, 80)
-      const chat = known ?? { id, agent, title, messages: [] }
+      const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
       const messages = [...chat.messages, next]
       save({ ...chat, messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
@@ -188,12 +190,43 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     /** `after` is the last message the user sees: two devices will not retry at once. */
     retry({ chat: id, after, think }) {
       const chat = get(id)
-      if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw new ChatError('conflict', 'This chat has already moved on, on another device.')
+      if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw moved()
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
       const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
       save({ ...chat, messages })
       answer(id, messages, Boolean(think))
+    },
+    /**
+     * Asks the last question again with a new text. An earlier one continues in a copy under the id `copy`, so that nothing
+     * said after it is lost. A repeated request changes nothing.
+     */
+    edit({ chat: id, message, next, copy, think }) {
+      if (!ID.test(next?.id) || (copy !== undefined && !ID.test(copy))) throw invalid()
+      const chat = get(id)
+      if (copy ? rows.has(copy) : chat.messages.some((other) => other.id === next.id)) return
+      const at = chat.messages.findIndex((other) => other.id === message)
+      const last = chat.messages.findLastIndex(({ role }) => role === 'user')
+      if (chat.messages[at]?.role !== 'user' || (!copy && (runs.has(id) || at !== last))) throw moved()
+      const [{ text }] = readMessages([{ role: 'user', text: next.text }])
+      const old = chat.messages[at]
+      if (!text.trim() && !old.files) throw invalid()
+      const question = { ...ask(old), id: next.id, text, at: now() }
+      const messages = [...chat.messages.slice(0, at), question]
+      // A chat named after its first question follows the question.
+      const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
+      const { unread: _, ...rest } = chat
+      save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
+      answer(copy ?? id, messages, Boolean(think))
+    },
+    /** A copy of the chat up to the given reply, to take it in another direction. */
+    branch({ chat: id, after, copy }) {
+      if (!ID.test(copy)) throw invalid()
+      if (rows.has(copy)) return
+      const { unread: _, ...chat } = get(id)
+      const at = chat.messages.findIndex((other) => other.id === after)
+      if (chat.messages[at]?.role !== 'assistant') throw moved()
+      save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
     },
     stop: ({ chat }) => stop(chat),
     rename({ chat: id, title }) {
@@ -244,6 +277,10 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       chat.assign(team)
       touch('status')
     },
+    share(change) {
+      chat.share(change)
+      touch('status')
+    },
 
     /** Aborts the work and saves what has been produced so far. */
     close() {
@@ -282,15 +319,16 @@ function trim(before, chat) {
 }
 
 /** The smallest change: usually just a few words at the end of the last message. */
-function difference(before, { accepted, tail }) {
+function difference(before, { accepted, tail, actions }) {
+  const base = { accepted, ...(actions !== before?.actions && { actions: actions ?? [] }) }
   const old = before?.tail ?? []
   let from = 0
   while (from < old.length && old[from] === tail[from]) from++
   const grown = from === old.length - 1 && from === tail.length - 1
   if (grown && tail[from].text.startsWith(old[from].text) && same(old[from], tail[from])) {
-    return { accepted, more: tail[from].text.slice(old[from].text.length) }
+    return { ...base, more: tail[from].text.slice(old[from].text.length) }
   }
-  return { accepted, from, tail: tail.slice(from) }
+  return { ...base, from, tail: tail.slice(from) }
 }
 const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === JSON.stringify(b)
 

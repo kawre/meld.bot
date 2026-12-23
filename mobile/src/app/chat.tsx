@@ -9,6 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
+import type { Message } from '../../../src/types'
+import { Activity } from '../Activity'
 import { Aside } from '../Aside'
 import { Browser } from '../Browser'
 import { useConversations } from '../chats'
@@ -38,7 +40,7 @@ function pickAgent() {
 
 export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { server, chats, active, picked, turn, open, start, send, stop, retry } = useConversations()
+  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, canEdit } = useConversations()
   const isPreview = useIsPreview()
   // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
@@ -87,7 +89,16 @@ export default function ChatScreen() {
   const { floor, full } = rise
   const above = useAnimatedStyle(() => ({ transform: [{ translateY: -floor.value - 2 }] }))
 
+  // Changes go to the open chat, so another one shown for a moment offers none.
+  const changes = canEdit && chat === active
+    ? { edit: (message: Message, text: string) => edit(message, text, false), branch, continuesInCopy }
+    : undefined
+
   const [aside, setAside] = useState(false)
+  const watch = () => {
+    Keyboard.dismiss()
+    setAside(true)
+  }
   const title = useMemo(() => () => <Title agent={agent} chat={chatId} />, [agent, chatId])
 
   if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
@@ -99,7 +110,7 @@ export default function ChatScreen() {
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} changes={changes} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -117,6 +128,7 @@ export default function ChatScreen() {
           slot={slot}
           agent={agent}
           busy={busy}
+          activity={current && <Activity turn={current} agent={agent} onBrowser={status?.browser ? watch : undefined} />}
           inputId={INPUT}
           bottom={rest}
           rise={rise}
@@ -138,10 +150,7 @@ export default function ChatScreen() {
         <Stack.Toolbar.Button
           icon={isIOS ? symbolOf('aside') : asideIcon}
           accessibilityLabel={t('Chat panel')}
-          onPress={() => {
-            Keyboard.dismiss()
-            setAside(true)
-          }}
+          onPress={watch}
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>

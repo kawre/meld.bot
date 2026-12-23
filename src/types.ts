@@ -34,6 +34,8 @@ export type Member = {
   /** Account name. */
   label: string
   task: string
+  /** The agent who asked for it; missing when the lead handed out the work. */
+  from?: import('./lib/agents').AgentId
   state: 'working' | 'done' | 'failed'
   /** Progress notes; missing in older chats. */
   notes?: string[]
@@ -45,7 +47,28 @@ export type Member = {
  * A reply in progress. `tail` is everything after the question: progress notes, the team, the reply
  * and the user's follow-ups. A follow-up without `delivery` waits for the agent to take it into account.
  */
-export type Turn = { accepted: boolean; tail: Message[] }
+export type Turn = { accepted: boolean; tail: Message[]; /** What the agents did and are doing in this reply. Older servers do not send it. */ actions?: Action[] }
+
+/**
+ * One thing an agent does: a search, a command, waiting for someone. `kind` is open, because a newer server may know more of them;
+ * `src/lib/activity.ts` says how each looks.
+ */
+export type Action = {
+  id: string
+  agent: import('./lib/agents').AgentId
+  kind: string
+  detail: string
+  state: 'working' | 'done' | 'failed'
+  /** The agent being waited for. */
+  target?: import('./lib/agents').AgentId
+  /** When it began. */
+  at: number
+}
+
+/** Instructions for a particular task. `about` says when to use them. */
+export type Skill = { id: string; name: string; about: string; text: string }
+/** What applies to all agents. */
+export type Shared = { notes: string; skills: Skill[]; rev: number }
 
 /** An agent asks for permission for a command. */
 export type Ask = { id: string; title: string; detail: string }
@@ -66,7 +89,7 @@ export type HubEvent = {
   chats?: (Chat & { from?: number })[]
   removed?: string[]
   /** `more` is text appended to the last message; null is the end of the reply. */
-  turns?: Record<string, { accepted: boolean; from: number; tail: Message[] } | { accepted: boolean; more: string } | null>
+  turns?: Record<string, ({ accepted: boolean; actions?: Action[] } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
   /** Agents or accounts have changed: the state must be fetched. */
@@ -119,6 +142,8 @@ export type Status = {
   rev: number
   /** Accounts and models of the agents. */
   agents: Record<string, Assignment & { ready: boolean; assigned: boolean; rev: number }>
+  /** Instructions and skills of all agents. Older servers do not have them, nor editing of messages. */
+  shared?: Shared
   /** The default provider. */
   provider: string
   providers: Provider[]
@@ -142,6 +167,8 @@ export type Assignment = {
   think?: boolean
   /** The user's own instructions for the agent. */
   notes?: string
+  /** Skills only this agent has. */
+  skills?: Skill[]
   /** The version the user worked on. */
   rev?: number
   /** Name and look of an agent created by the user. */

@@ -8,6 +8,7 @@ import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, Member, Message, Turn } from '../../src/types'
+import { ask } from './ask'
 import { Companion } from './Companion'
 import { Drops } from './Drops'
 import { Face } from './Face'
@@ -42,9 +43,36 @@ type Props = {
   onAway?(away: boolean): void
   /** Missing in the list preview. */
   onRetry?(): void
+  /** Missing in the list preview and when the server cannot change what was sent. */
+  changes?: {
+    /** Asks a question again with a new text. */
+    edit(message: Message, text: string): void
+    /** A copy of the chat up to this reply. */
+    branch(message: Message): void
+    /** Whether an edited question goes on in a copy. */
+    continuesInCopy(message: Message): boolean
+  }
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
+export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Props) {
+  // The rows get functions that never change, so they are not redrawn with every word of a reply.
+  const latest = useRef(changes)
+  useEffect(() => {
+    latest.current = changes
+  })
+  const rewrite = useCallback((message: Message) => {
+    ask({
+      title: t('Edit the message'),
+      note: latest.current?.continuesInCopy(message) ? t('Continues in a copy, and this chat stays as it is.') : t('The last reply will be replaced.'),
+      multiline: true,
+      action: t('Send'),
+      value: message.text,
+      onAnswer: (text) => {
+        if (text !== message.text) latest.current?.edit(message, text)
+      },
+    })
+  }, [])
+  const branch = useCallback((message: Message) => latest.current?.branch(message), [])
   const scroller = useRef<ScrollHandle>(null)
   // New content scrolls to the bottom unless the reader has gone back in the history.
   const pinned = useRef(true)
@@ -142,18 +170,26 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
       }}
       onContentSizeChange={() => follow()}
       onLayout={() => follow()}
-      renderItem={({ item, index }) => (
-        <Bubble
-          message={item}
-          pending={item.role === 'user' && deliveryOf(item) === 'pending'}
-          animate={item === tail && Boolean(turn || beat) && !still}
-          time={startsAt(index)}
-          // Messages from the same person sit close together and turn their smaller corners towards each other.
-          above={joined(index)}
-          below={joined(index + 1)}
-          onRetry={item === tail ? retry : undefined}
-        />
-      )}
+      renderItem={({ item, index }) => {
+        const mine = item.role === 'user'
+        const delivered = mine ? deliveryOf(item) : undefined
+        // Until a message arrives and its reply ends, the server has nothing to change.
+        const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
+        return (
+          <Bubble
+            message={item}
+            pending={delivered === 'pending'}
+            animate={item === tail && Boolean(turn || beat) && !still}
+            time={startsAt(index)}
+            // Messages from the same person sit close together and turn their smaller corners towards each other.
+            above={joined(index)}
+            below={joined(index + 1)}
+            onRetry={item === tail ? retry : undefined}
+            onEdit={fixed && mine ? rewrite : undefined}
+            onBranch={fixed && !mine && !item.step ? branch : undefined}
+          />
+        )
+      }}
       ListFooterComponent={
         <View style={styles.seat}>
           <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
@@ -173,15 +209,17 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void }
+type BubbleProps = { message: Message; pending: boolean; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
 
-const Bubble = memo(function Bubble({ message, pending, animate, time, above, below, onRetry }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, animate, time, above, below, onRetry, onEdit, onBranch }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   // A row that was already in the history on opening needs no clock and no measuring.
   const [enter] = useState(animate)
   const actions: HeldAction[] = []
   if (text) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
+  if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
   if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
   const [top, bottom] = [above ? TIGHT : ROUND, below ? TIGHT : ROUND]
   const corners = mine
@@ -261,25 +299,26 @@ const states = { working: 'working', done: 'done', failed: 'failed' } as const
 /** Who does what for the lead; each person's result can be expanded. */
 function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
-  const [open, setOpen] = useState<string | null>(null)
+  // By position: the same agent can be asked more than once.
+  const [open, setOpen] = useState<number | null>(null)
   return (
     <View>
-      {team.map(({ agent, state, notes = [], task, text }) => {
+      {team.map(({ agent, from, state, notes = [], task, text }, index) => {
         const { name, color } = agentOf(agents, agent)
-        const expanded = open === agent
+        const expanded = open === index
         return (
-          <View key={agent}>
+          <View key={index}>
             <Press
               style={styles.member}
               expanded={expanded}
-              onPress={() => setOpen(expanded ? null : agent)}
+              onPress={() => setOpen(expanded ? null : index)}
             >
               <View style={styles.memberFace}>
                 {state === 'working' ? <Drops color={color} width={34} /> : <Face agent={agent} size={26} variant="flat" />}
               </View>
               <Label kind="headline">{name}</Label>
               <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>
-                {(state === 'working' && notes.at(-1)) || t(states[state])}
+                {(state === 'working' && notes.at(-1)) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}
               </Label>
               <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
             </Press>

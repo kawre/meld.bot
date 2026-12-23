@@ -7,7 +7,9 @@ export const icons = [
   'back', 'forward', 'up', 'down', 'close', 'more', 'panel', 'aside', 'openLink',
   'chevronLeft', 'chevronRight', 'chevronUp', 'chevronDown',
   // Chats and messages
-  'chat', 'chats', 'newChat', 'send', 'stop', 'insert', 'attach', 'file', 'mic', 'think', 'copy', 'retry', 'share',
+  'chat', 'chats', 'newChat', 'send', 'stop', 'insert', 'attach', 'file', 'mic', 'think', 'copy', 'retry', 'share', 'branch',
+  // What agents do
+  'browser', 'command', 'skill', 'agent', 'workflow', 'tool',
   // Status
   'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star', 'context',
   // Agents and groups

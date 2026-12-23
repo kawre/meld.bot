@@ -1,8 +1,8 @@
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FolderInput, FolderPlus, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, FolderInput, FolderPlus, GitFork, Globe, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, Square,
-  Pin, PinOff, SquarePen, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, X,
+  Pin, PinOff, SquarePen, SquareTerminal, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { IconName as AnyIcon } from '../design/icons'
@@ -37,6 +37,14 @@ const glyphs = {
   copy: [Copy],
   retry: [RotateCw],
   share: [Share],
+  branch: [GitFork],
+  file: [FileText],
+  browser: [Globe],
+  command: [SquareTerminal],
+  skill: [BookOpen],
+  agent: [MessageCircle],
+  workflow: [Workflow],
+  tool: [Wrench],
   check: [Check],
   received: [CheckCheck],
   clock: [Clock3],
@@ -63,6 +71,7 @@ const glyphs = {
   add: [Plus, 1.12],
   search: [Search],
   rename: [Pencil],
+  edit: [Pencil],
   remove: [Trash2],
 } satisfies Partial<Record<AnyIcon, [ComponentType<LucideProps>, number?]>>
 

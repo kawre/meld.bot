@@ -1,5 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { locale, t } from '../i18n'
+import { findChats } from '../lib/search'
 import type { Chat } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -14,7 +15,8 @@ type Props = {
   chats: Chat[]
   activeId?: string
   busy: string[]
-  onOpen(id: string): void
+  /** `message` is the one with the words looked for. */
+  onOpen(id: string, message?: string): void
   onRemove(chat: Chat): void
   onRestore(chat: Chat): void
   onClose(): void
@@ -47,14 +49,12 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
   // A deleted chat stays on the list with "Undo", because a notification below the window could not be clicked.
   const [removed, setRemoved] = useState<Chat[]>([])
   const gone = removed.filter(({ id }) => !chats.some((chat) => chat.id === id))
-  const needle = query.trim().toLocaleLowerCase()
-  const found = [...chats, ...gone]
-    .filter((chat) => chat.title.toLocaleLowerCase().includes(needle))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+  const needle = query.trim()
+  const found = useMemo(() => findChats([...chats, ...gone], needle), [chats, removed, needle])
 
-  function pick(chat?: Chat) {
-    if (!chat || gone.includes(chat)) return
-    onOpen(chat.id)
+  function pick(one?: (typeof found)[number]) {
+    if (!one || gone.includes(one.chat)) return
+    onOpen(one.chat.id, one.message?.id)
     onClose()
   }
 
@@ -65,7 +65,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
     event.preventDefault()
     const next = Math.min(found.length - 1, Math.max(0, at + step))
     setAt(next)
-    document.getElementById(`found-${found[next].id}`)?.scrollIntoView({ block: 'nearest' })
+    document.getElementById(`found-${found[next].chat.id}`)?.scrollIntoView({ block: 'nearest' })
   }
 
   return (
@@ -74,7 +74,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
         <Field
           ref={input}
           data-autofocus
-          placeholder={t('Type part of the title')}
+          placeholder={t('Search titles and messages')}
           label={t('Search chats')}
           autoComplete="off"
           value={query}
@@ -86,8 +86,9 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
         />
       </div>
       <ul className="found">
-        {found.map((chat, index) =>
-          gone.includes(chat) ? (
+        {found.map((one, index) => {
+          const { chat, snippet } = one
+          return gone.includes(chat) ? (
             <li key={chat.id} id={`found-${chat.id}`} className="gone">
               <span>{t('Chat deleted')}</span>
               <Button
@@ -105,7 +106,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                 label={chat.unread ? t('{title}, new reply', { title: chat.title }) : chat.title}
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 selected={index === at || chat.id === activeId}
-                onPress={() => pick(chat)}
+                onPress={() => pick(one)}
                 lead={<LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />}
               >
                 <span>
@@ -114,7 +115,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                     <time>{shortTime(chat.updatedAt)}</time>
                   </span>
                   <span className="line">
-                    <small>{busy.includes(chat.id) ? t('Writing…') : preview(chat)}</small>
+                    <small>{snippet ? <>{snippet[0]}<mark>{snippet[1]}</mark>{snippet[2]}</> : busy.includes(chat.id) ? t('Writing…') : preview(chat)}</small>
                     {chat.unread && <Dot />}
                   </span>
                 </span>
@@ -131,8 +132,8 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                 }}
               />
             </li>
-          ),
-        )}
+          )
+        })}
         {found.length === 0 && <li>{needle ? <Empty icon="search" text={t('No results')} /> : <Empty icon="chats" text={t('No chats')} />}</li>}
       </ul>
     </Sheet>

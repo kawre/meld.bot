@@ -10,6 +10,20 @@ On the desktop every agent has its own account and model, so subscriptions work 
 
 While working, agents write what they are doing, e.g. what they are looking for. You can add something then: the agent takes it into account right away, without starting over. A follow-up to Meld Bot reaches the whole working team. If the reply has already ended, the follow-up becomes the next question.
 
+Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply.
+
+You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
+
+## Skills and instructions
+
+Instructions and skills under "For all agents" in the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
+
+A skill is a name, when to use it and what to do. An agent reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`; on the computer and in the browser, typing "/" lists them. "From a file" imports a `SKILL.md` from another agent program, or any text file.
+
+## Agents talking to each other
+
+Agents can message one another, when you ask for it or when another agent's part would clearly improve the result. The messages and replies show in the chat. One reply allows at most 8 of them. An asked agent may ask one more, and nobody can ask someone who is waiting for them. Meld Bot hands out work instead of messaging, but its team can message each other. Every message uses up the limits of the account of the agent asked.
+
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 
 ## The shared server
@@ -170,13 +184,13 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
-- `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations
-- `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, the panel layout (`layout.ts`), the copy in IndexedDB, attachments, dictation, PWA updates
+- `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, the panel layout (`layout.ts`), search in chats (`search.ts`), how actions look (`activity.ts`), the copy in IndexedDB, attachments, dictation, PWA updates
 - `src/connect/`: the "Servers" window; `core/link.js` describes an address with a code and `core/entrance.js`, shared with the phone, checks it
 - `src/design/`: colors, sizes and icon names shared by the computer and the phone
 - `src/ui/`, `mobile/src/ui/`: basic components of the computer and the phone
@@ -211,6 +225,10 @@ Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to 
 
 `test/sessions/` replays chats that once went wrong: only the program with the account is fake, the rest (adapter, core, database, API, state on the device) is real. A new case is a new file with the fields `seen` (what happened), `accounts` (how the program behaved) and `play` (what the user does and should see). After every session the test also checks the common rules: nothing hangs, no message is lost, and the lead's plan does not reach the screen.
 
+### A new kind of action
+
+The server sends each action with a `kind`, e.g. `search` or `command`; the providers name it in `providers/actions.js`. A new one needs an entry in `src/lib/activity.ts`, an icon (see above) and its texts, for while it lasts and for when it is done, translated in `src/i18n/pl.ts`. An app that does not know a kind shows it as a tool.
+
 ### A new subscription
 
 1. Add a file in `providers/`. An agent with ACP is configuration only, like `antigravity.js`; other APIs implement `reply()`.
@@ -218,7 +236,7 @@ Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to 
 
 The settings form, validation and encryption come from the description of the fields (`fields`). Before connecting a subscription, check that its terms allow use in other apps.
 
-Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). Attachments: images and text files up to 400 kB.
+Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images and text files up to 400 kB.
 
 Dictation works only in the browser and the PWA; the browser's vendor (e.g. Google or Apple) recognizes the speech.
 

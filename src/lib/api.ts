@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Status, Update } from '../types.ts'
+import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -111,6 +111,11 @@ export async function saveSettings(provider: string, values: Record<string, stri
 /** Saves the given agents; `null` removes a custom one. */
 export async function saveTeam(agents: Record<string, Assignment | null>, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { agents }, undefined, to)).json()
+}
+
+/** Saves the instructions and skills of all agents. */
+export async function saveShared(shared: Shared, to?: Connection): Promise<Status> {
+  return (await call('/api/settings', { shared }, undefined, to)).json()
 }
 
 /** A command for the shared server, e.g. `send` or `rename`. */

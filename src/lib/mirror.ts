@@ -135,11 +135,13 @@ export async function openMirror(storage: Storage, to = api.here) {
     const turns = event.store ? {} : { ...state.turns }
     for (const [id, change] of Object.entries(event.turns ?? {})) {
       const tail = turns[id]?.tail ?? []
+      // Actions come only when they have changed.
+      const actions = change?.actions ?? turns[id]?.actions
       if (!change) delete turns[id]
-      else if ('tail' in change) turns[id] = { accepted: change.accepted, tail: [...tail.slice(0, change.from), ...change.tail] }
+      else if ('tail' in change) turns[id] = { accepted: change.accepted, tail: [...tail.slice(0, change.from), ...change.tail], ...(actions && { actions }) }
       else {
         const last = tail.at(-1)!
-        turns[id] = { accepted: change.accepted, tail: [...tail.slice(0, -1), { ...last, text: last.text + change.more }] }
+        turns[id] = { accepted: change.accepted, tail: [...tail.slice(0, -1), { ...last, text: last.text + change.more }], ...(actions && { actions }) }
       }
     }
 

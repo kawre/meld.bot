@@ -4,19 +4,25 @@ import { type AgentId, useAgent } from '../lib/agents'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
-import type { Attachment } from '../types'
+import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { slugOf } from '../../core/skills.js'
 import { Files } from './Files'
+import { SkillMenu, type SkillMenuHandle } from './SkillMenu'
 
 type Props = {
   busy: boolean
   input: React.RefObject<HTMLTextAreaElement | null>
   agent: AgentId
   insertRef: React.Ref<(text: string) => void>
+  /** The skills of this agent, its own and the shared ones. */
+  skills: Skill[]
+  /** Opens the shared skills; missing when they cannot be changed. */
+  onSkills?(): void
   think: boolean
   onThink(value: boolean): void
   /** Returns false when the message cannot be sent now; the draft stays in the field. */
@@ -27,7 +33,7 @@ type Props = {
 
 const isTouch = matchMedia('(pointer: coarse)').matches
 
-export function Composer({ busy, input, agent, insertRef, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, input, agent, insertRef, skills, onSkills, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
@@ -42,6 +48,10 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
   useDismiss(menu, menuArea, () => setMenu(false))
+  const skillMenu = useRef<SkillMenuHandle>(null)
+  /** The text for which the skill menu was closed with Esc. */
+  const [closed, setClosed] = useState<string | null>(null)
+  const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const canSend = text.trim() !== '' || files.length > 0
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
@@ -101,6 +111,18 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
         submit()
       }}
     >
+      {slash !== undefined && (
+        <SkillMenu
+          ref={skillMenu}
+          skills={skills}
+          query={slash}
+          onPick={(skill) => {
+            setText(`/${slugOf(skill.name)} `)
+            input.current?.focus()
+          }}
+          onClose={() => setClosed(text)}
+        />
+      )}
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => setFiles(files.filter((_, i) => i !== index))} />
       )}
@@ -117,6 +139,17 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
                 pressed={think}
                 onPress={() => pick(() => onThink(!think))}
               />
+              {skills.length > 0 ? (
+                <Row size="small" icon="skill" title={t('Use a skill')} onPress={() => pick(() => {
+                  setClosed(null)
+                  setText('/')
+                })} />
+              ) : onSkills && (
+                <Row size="small" icon="skill" title={t('Add a skill')} onPress={() => {
+                  setMenu(false)
+                  onSkills()
+                }} />
+              )}
             </div>
           )}
         </div>
@@ -156,6 +189,7 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
             void attach([...event.clipboardData.files])
           }}
           onKeyDown={(event) => {
+            if (!event.nativeEvent.isComposing && skillMenu.current?.onKey(event)) return
             if (event.key !== 'Enter' || event.shiftKey || isTouch || event.nativeEvent.isComposing) return
             event.preventDefault()
             submit()

@@ -37,7 +37,18 @@ export function AskHost() {
     <Overlay style={styles.place} onClose={close}>
       <View style={styles.card}>
         <Label kind="title3">{question.title}</Label>
-        <Field autoFocus selectTextOnFocus label={question.title} value={text} onChangeText={setText} onSubmitEditing={save} style={styles.input} />
+        {question.note && <Label kind="subheadline" muted>{question.note}</Label>}
+        <Field
+          autoFocus
+          selectTextOnFocus={!question.multiline}
+          multiline={question.multiline}
+          label={question.title}
+          value={text}
+          onChangeText={setText}
+          // In a field of several lines, Enter starts a new one.
+          onSubmitEditing={question.multiline ? undefined : save}
+          style={[styles.input, question.multiline && styles.several]}
+        />
         <View style={styles.buttons}>
           <Button kind="quiet" size="medium" label={t('Cancel')} onPress={close} />
           <Button kind="quiet" size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
@@ -52,5 +63,6 @@ const styles = StyleSheet.create({
   place: { alignItems: 'center', paddingTop: '40%', paddingHorizontal: 24 },
   card: { width: '100%', maxWidth: 400, gap: 16, padding: 22, paddingBottom: 10, borderRadius: radius.card, backgroundColor: colors.raised },
   input: { backgroundColor: colors.pressed },
+  several: { maxHeight: 160 },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end' },
 })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Answer, Attachment, Chat } from '../types'
+import type { Answer, Attachment, Chat, Message } from '../types'
 import type { ApiError } from './api'
 import { LEAD, useAgents } from './agents'
 import { arrange, type Layout } from './layout'
@@ -35,6 +35,13 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     if (unread) void command('read', { chat: activeId }).catch(() => {})
   }, [unread, activeId])
 
+  /** A copy just asked for; it opens as soon as it arrives. */
+  const [awaited, setAwaited] = useState<string | null>(null)
+  if (awaited && all.some(({ id }) => id === awaited)) {
+    setAwaited(null)
+    setActiveId(awaited)
+  }
+
   const asked = useRef<string>(null)
   const ended = active && !turns[active.id] ? active.messages.at(-1) : undefined
   const settle = useEffectEvent((refused?: boolean) => {
@@ -59,6 +66,22 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     if (mirror.resend(active.id)) return
     run(command('retry', { chat: active.id, after: active.messages.at(-1)?.id, think }))
   }
+  /** Whether changing this question goes on in a copy of the chat, because something follows its reply. */
+  const continuesInCopy = (message: Message) =>
+    Boolean(active && (turns[active.id] || active.messages.findLast(({ role }) => role === 'user')?.id !== message.id))
+  function edit(message: Message, text: string, think: boolean) {
+    if (!active) return
+    const copy = continuesInCopy(message) ? newId() : undefined
+    run(command('edit', { chat: active.id, message: message.id, next: { id: newId(), text }, copy, think }))
+    if (copy) setAwaited(copy)
+    asked.current = copy ?? active.id
+  }
+  function branch(message: Message) {
+    if (!active) return
+    const copy = newId()
+    run(command('branch', { chat: active.id, after: message.id, copy }))
+    setAwaited(copy)
+  }
   function remove(chat: Chat) {
     run(mirror.remove(chat.id))
     if (activeId === chat.id) setActiveId(null)
@@ -66,7 +89,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, status, online,
-    open: setActiveId, send, retry, remove,
+    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy,
+    /** Older servers cannot change what was already sent. */
+    canEdit: Boolean(status?.shared) && online !== false,
     stop: (chat: string) => run(mirror.stop(chat)),
     rename: (chat: string, title: string) => run(mirror.rename(chat, title)),
     restore: (chat: Chat) => run(mirror.restore(chat)),

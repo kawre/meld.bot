@@ -1,6 +1,8 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { createDesk } from './desk.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
+import { calledSkill, findSkill, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
 
 const MAX_NOTES = 4000
@@ -34,9 +36,10 @@ const skills = {
  * @param {object} ports
  * @param {import('./ports.js').Provider[]} ports.providers the first one is the default
  * @param {import('./ports.js').Settings} ports.settings
+ * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, setting = DESKTOP }) {
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -56,6 +59,10 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     const { name, role } = customOf(id) ?? {}
     return profiles.get(id) ?? `Your name is ${name}. What you help with: ${role}.`
   }
+  /** What applies to all agents. */
+  const shared = () => ({ notes: '', skills: [], rev: 0, ...settings.load().shared })
+  /** The agent's own skills come first, so one with the same name replaces the global one. */
+  const skillsOf = (id) => [...(settings.load().agents?.[id]?.skills ?? []), ...shared().skills]
   /** The agent's account and settings; without a choice of its own it uses the defaults. */
   const jobOf = (agent) => {
     const saved = settings.load().agents?.[agent]
@@ -63,7 +70,7 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     const provider = own ?? active()
     const config = configOf(provider)
     if (own && saved.model) config.model = saved.model
-    return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', custom: saved?.custom, rev: saved?.rev ?? 0 }
+    return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', skills: saved?.skills ?? [], custom: saved?.custom, rev: saved?.rev ?? 0 }
   }
 
   /** Opens a reply and accepts follow-ups to it while it lasts. */
@@ -96,6 +103,7 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
         ready: isReady(current),
         provider: current?.id ?? '',
         rev: settings.load().rev ?? 0,
+        shared: shared(),
         agents: Object.fromEntries(
           agentIds().map((id) => {
             const { provider, config, ...rest } = jobOf(id)
@@ -178,51 +186,86 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
         if (job === null && customOf(agent)) return [agent, undefined]
-        const { think, notes, rev } = jobOf(agent)
+        const { think, notes, skills, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('This agent was')
         const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
         if (!find(job?.provider) || typeof job.model !== 'string') {
           throw new ChatError('invalid', 'Invalid account assignment.')
         }
         const text = typeof job.notes === 'string' ? job.notes.trim().slice(0, MAX_NOTES) : notes
-        return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, custom, rev: rev + 1 }]
+        return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, skills: job.skills ? readSkills(job.skills) : skills, custom, rev: rev + 1 }]
       })
       settings.save({ ...settings.load(), agents: { ...settings.load().agents, ...Object.fromEntries(valid) } })
     },
 
-    async reply({ chat, messages, think, agent }, signal, reportContext) {
+    /** Instructions and skills for all agents. An omitted part stays unchanged. */
+    share({ notes, skills, rev }) {
+      const now = shared()
+      if (rev !== undefined && rev !== now.rev) throw changed('These instructions were')
+      const next = {
+        notes: typeof notes === 'string' ? notes.trim().slice(0, MAX_NOTES) : now.notes,
+        skills: skills ? readSkills(skills) : now.skills,
+        rev: now.rev + 1,
+      }
+      settings.save({ ...settings.load(), shared: next })
+    },
+
+    async reply({ chat, messages, think, agent }, signal, reportContext, reportAction = () => {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
-      const history = readMessages(messages)
+      const history = withSkill(readMessages(messages), skillsOf(id))
       const today = new Date().toISOString().slice(0, 10)
       const thread = typeof chat === 'string' ? chat : ''
-      const talk = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
-        const { provider, config, notes, think: always } = jobOf(who)
-        const instructions = `${profileOf(who)} ${extra}\nReply concisely, in the user's language, in Markdown. ${PROGRESS} ${setting} Today's date: ${today}.${notes && `\nThe user's instructions: ${notes}`}`
-        // The chat's counter does not cover the helpers' separate context windows.
-        const onContext = who === id && reportContext
-          ? (used, limit) => reportContext({ provider: provider.id, model: config.model || '', used, limit })
-          : undefined
-        const ask = (messages, signal) =>
-          provider.reply({ chat, place: { chat: thread, agent: who }, messages, think: Boolean(think) || always, profile, instructions, onContext }, config, signal)
-        return createTalk(ask, messages, signal)
-      }
-      if (id !== LEAD) return track(thread, talk(id, history, { chat: thread }), signal)
-
       const team = agentIds().filter((id) => id !== LEAD).flatMap((id) => {
         const { provider, config } = jobOf(id)
         const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
         return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
       })
-      const work = createLead({
+      let count = 0
+      /** `chain` is who asked whom, ending with `who`. */
+      const talk = (who, messages, { chat = '', profile = who, extra = '', chain = [who], stop = signal } = {}) => {
+        const { provider, config, notes, think: always } = jobOf(who)
+        const common = shared().notes
+        const instructions = [
+          `${profileOf(who)} ${extra}\nReply concisely, in the user's language, in Markdown. ${PROGRESS} ${setting} Today's date: ${today}.`,
+          common && `The user's instructions for all agents: ${common}`,
+          notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
+          describeSkills(skillsOf(who), Boolean(desk)),
+          desk && describeTeam(desk.colleaguesOf(chain)),
+        ].filter(Boolean).join('\n')
+        // The chat's counter does not cover the helpers' separate context windows.
+        const onContext = who === id && chain.length === 1 && reportContext
+          ? (used, limit) => reportContext({ provider: provider.id, model: config.model || '', used, limit })
+          : undefined
+        const place = { chat: thread, agent: who }
+        const ask = async (messages, signal) => {
+          // Programs number their actions anew in every reply.
+          const own = ++count
+          const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
+          const tools = desk && await desk.open(chain)
+          return provider.reply({ chat, place, messages, think: Boolean(think) || always, profile, instructions, tools, onContext, onAction }, config, signal)
+        }
+        return createTalk(ask, messages, stop)
+      }
+      const desk = tools && createDesk({
+        tools, thread, team, skillsOf, signal, onAction: reportAction,
+        lead: LEAD,
+        nameOf: (id) => customOf(id)?.name ?? id,
+        messages: history,
+        ask: (who, messages, chain, stop) => talk(who, messages, { profile: `${who}-message`, chain, stop }),
+      })
+      const start = (work) => track(thread, desk ? desk.join(work) : work, signal)
+      if (id !== LEAD) return start(talk(id, history, { chat: thread }))
+
+      return start(createLead({
         team,
-        ask: talk,
+        ask: (who, messages) => talk(who, messages, { chain: [LEAD, who] }),
         plan: (extra) => talk(LEAD, history, { chat: thread, extra }),
         summarize: (extra, messages) => talk(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),
         messages: history,
         signal,
-      })
-      return track(thread, work, signal)
+        onMember: ({ agent, task, state }) => reportAction({ id: `team-${agent}`, agent: LEAD, kind: 'agent', target: agent, detail: task, state }),
+      }))
     },
 
     /** Passes a message to the reply in progress. Only `steered` in its stream confirms it was taken into account. */
@@ -235,6 +278,27 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     },
   }
 }
+
+/** A skill asked for with a slash goes along with the question, so that everyone working on the reply has it. */
+function withSkill(messages, skills) {
+  const last = messages.at(-1)
+  const skill = calledSkill(skills, last.text)
+  if (!skill) return messages
+  return [...messages.slice(0, -1), { ...last, text: `${last.text}\n\n---\n\nThe user asked you to use the skill "${skill.name}". These are its full instructions, so do not read it again:\n${skill.text}` }]
+}
+
+/** With tools an agent sees only what each skill is for, and reads the rest when it needs it. */
+function describeSkills(skills, readable) {
+  const unique = skills.filter((skill) => findSkill(skills, skill.name) === skill)
+  if (unique.length === 0) return ''
+  const intro = "Your skills, i.e. the user's instructions for particular tasks."
+  return readable
+    ? `${intro} When one fits, first read it with the read_skill tool and then follow it:\n${unique.map(({ name, about }) => `- ${name}: ${about}`).join('\n')}`
+    : `${intro} Follow one only when it fits:\n${unique.map(({ name, about, text }) => `## ${name}\nWhen: ${about}\n${text}`).join('\n\n')}`
+}
+
+const describeTeam = (team) =>
+  team.length > 0 && `Other agents you can message with the message_agent tool:\n${team.map(({ id, name, role }) => `- ${id}${name === id ? '' : ` (${name})`}: ${role}`).join('\n')}\nDo it when the user asks for it or when their part would clearly improve the result. Handle everything else yourself, because each message uses up the user's limits.`
 
 const changed = (what) =>
   new ChatError('conflict', `${what} changed on another device. Close this window and open it again to see the new version.`)

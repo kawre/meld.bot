@@ -6,6 +6,7 @@ import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
+import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
 import { createViewer } from './viewer.js'
 
@@ -26,7 +27,8 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
     : env?.MELDBOT_ACCOUNTS === '1' ? createAccounts({
         folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
-  const chat = createChat({ providers, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const tools = createTools()
+  const chat = createChat({ providers, tools, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const hub = createHub({ chat, store, asks })
   return {
     hub,
@@ -38,6 +40,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
     }),
     close() {
       hub.close()
+      tools.close()
       providers.forEach((account) => account.stop?.())
     },
   }
