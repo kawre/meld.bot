@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
@@ -28,6 +28,8 @@ type Props = {
   agent?: string
   busy: boolean
   draft: Draft
+  /** What the agents are doing, shown above the card. */
+  activity?: ReactNode
   inputId: string
   /** Distance from the bottom edge of the screen. */
   bottom: number
@@ -35,7 +37,7 @@ type Props = {
   open: boolean
   /** The same as a transition from 0 to 1. */
   spread: SharedValue<number>
-  /** The height of the content alone goes here: the text and thumbnails. */
+  /** The height of the content alone goes here: the text, thumbnails and activity. */
   content: SharedValue<number>
   onFocus(focused: boolean): void
   onText(text: string): void
@@ -49,15 +51,17 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, draft: { text, files }, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, draft: { text, files }, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const ready = text.trim() !== '' || files.length > 0
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
   const typed = useRef(field)
   const strip = files.length > 0 ? FILES : 0
+  /** Height of what lies above the card; the chat makes room for it like for the thumbnails. */
+  const over = useRef(0)
   const measured = () => {
-    content.value = withTiming(typed.current + strip, GROW)
+    content.value = withTiming(typed.current + strip + over.current, GROW)
   }
   useEffect(measured, [strip])
   useEffect(() => {
@@ -82,6 +86,18 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
       {/* The chat text fades under the card but stays visible beneath the glass. */}
       <Shade at="bottom" />
+      {/* Always present, so it also reports when the activity is gone. */}
+      <View
+        pointerEvents="box-none"
+        onLayout={({ nativeEvent }) => {
+          const height = Math.round(nativeEvent.layout.height)
+          if (height === over.current) return
+          over.current = height
+          measured()
+        }}
+      >
+        {activity}
+      </View>
       <Glass style={{ ...styles.box, borderRadius: row / 2 }}>
         {files.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>

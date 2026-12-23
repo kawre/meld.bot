@@ -11,6 +11,8 @@ import { ChatError } from '../core/ports.js'
  * With that computer, agents get no commands on the machine Meldbot runs on.
  */
 export const COMPUTER = 'meldbot_computer'
+/** Name of Meldbot's own tools: reading skills and messages between agents. They never need permission. */
+export const TEAM = 'meldbot_team'
 
 /** The computer's address with whose work it is, so that the user can watch the right tab. */
 export function computerOf(address, { chat, agent } = {}) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Activity } from './components/Activity'
 import { Aside, AsideButton } from './components/Aside'
 import { SidebarResize } from './components/SidebarResize'
 import { ChatSearch } from './components/ChatSearch'
@@ -15,6 +16,7 @@ import { ModelInfo } from './components/ModelInfo'
 import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings } from './components/ServerSettings'
+import { SharedSettings } from './components/SharedSettings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
@@ -45,11 +47,14 @@ export function App({ mirror }: { mirror: Mirror }) {
   useLanguage()
   const [settings, setSettings] = useState<'server' | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  /** The message found in the search, in the chat opened from it. */
+  const [goal, setGoal] = useState<string>()
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer } =
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, canEdit } =
     useChats(mirror, { present: usePresent(), onProblem, onRefused: openServerSettings })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
@@ -106,6 +111,7 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   /** No chat: a clean screen with the given agent, the lead by default. */
   function go(id: string | null, who = LEAD) {
+    setGoal(undefined)
     open(id)
     choose(who)
     if (narrow) setSidebar(false)
@@ -192,6 +198,10 @@ export function App({ mirror }: { mirror: Mirror }) {
       onAgent={(id) => {
         closeSettings()
         setTuning({ id })
+      }}
+      onShared={() => {
+        closeSettings()
+        setSharing(true)
       }}
       onClose={closeSettings}
     />
@@ -298,7 +308,8 @@ export function App({ mirror }: { mirror: Mirror }) {
           </header>
 
           {active ? (
-            <Thread key={active.id} chat={active} turn={turn} onRetry={() => retry(think)} />
+            <Thread key={active.id} chat={active} turn={turn} goal={goal} onRetry={() => retry(think)}
+              changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
           ) : (
             <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
           )}
@@ -315,11 +326,14 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
+            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => setAside(true) : undefined} />}
             <Composer
               busy={Boolean(turn)}
               input={input}
               insertRef={draft}
               agent={agent}
+              skills={[...(status?.agents[agent]?.skills ?? []), ...(status?.shared?.skills ?? [])]}
+              onSkills={status?.editable && status.shared ? () => setSharing(true) : undefined}
               think={think}
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
@@ -361,12 +375,16 @@ export function App({ mirror }: { mirror: Mirror }) {
 
       {dialog}
       {pairing && <Pairing link={makeLink(location.origin, getPassword())} code={getPassword()} onClose={() => setPairing(false)} />}
+      {sharing && status?.shared && <SharedSettings shared={status.shared} onStatus={setStatus} onClose={() => setSharing(false)} />}
       {searching && (
         <ChatSearch
           chats={chats}
           activeId={active?.id}
           busy={replying}
-          onOpen={go}
+          onOpen={(id, message) => {
+            go(id)
+            setGoal(message)
+          }}
           onRemove={remove}
           onRestore={restore}
           onClose={() => setSearching(false)}

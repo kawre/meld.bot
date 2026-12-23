@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Assignment, Status } from '../types'
+import type { Assignment, Skill, Status } from '../types'
 import { type AgentId, agentColors, LEAD, type Look, useAgents } from './agents'
 import { type Connection, saveTeam } from './api'
 
@@ -34,12 +34,12 @@ export function useAgentDraft({ agent, status, shape, to }: Options) {
     /** A custom agent: its name and look can be changed. */
     own,
     note: status.providers.find(({ id }) => id === job.provider)?.note,
-    async save({ think, notes }: { think: boolean; notes: string }) {
+    async save({ think, notes, skills }: { think: boolean; notes: string; /** Without them, the saved ones stay. */ skills?: Skill[] }) {
       // The phone and a browser without HTTPS have no `crypto.randomUUID`.
       const id = agent ?? `agent-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
       const { name, role, shape, color } = look
       const custom = own ? { custom: { name, role, shape, color } } : {}
-      return { id, status: await saveTeam({ [id]: { ...job, ...custom, think, notes, rev: saved?.rev ?? 0 } }, to) }
+      return { id, status: await saveTeam({ [id]: { ...job, ...custom, think, notes, skills, rev: saved?.rev ?? 0 } }, to) }
     },
     remove: (id: AgentId) => saveTeam({ [id]: null }, to),
   }

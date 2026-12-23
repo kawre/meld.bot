@@ -51,6 +51,8 @@ export function createApi({ hub, chat, view, updates }) {
     send: hub.send,
     stop: hub.stop,
     retry: hub.retry,
+    edit: hub.edit,
+    branch: hub.branch,
     rename: hub.rename,
     read: hub.read,
     remove: hub.remove,
@@ -66,7 +68,8 @@ export function createApi({ hub, chat, view, updates }) {
       hub.approve(body)
     },
     settings(body, door) {
-      if (body.agents) hub.assign(body.agents)
+      if (body.shared) hub.share(body.shared)
+      else if (body.agents) hub.assign(body.agents)
       else hub.configure(body)
       return status(door)
     },

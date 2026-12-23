@@ -7,6 +7,8 @@ import type { Chat, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
 import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
@@ -38,9 +40,21 @@ type ThreadProps = {
   chat: Chat
   turn?: Turn
   onRetry(): void
+  /** Missing when the server cannot change what was sent. */
+  changes?: {
+    /** Asks a question again with a new text. */
+    edit(message: Message, text: string): void
+    /** A copy of the chat up to this reply. */
+    branch(message: Message): void
+    /** Whether an edited question goes on in a copy. */
+    continuesInCopy(message: Message): boolean
+  }
+  /** A message found in the search: it is shown first. */
+  goal?: string
 }
 
-export function Thread({ chat, turn, onRetry }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
+  const [editing, setEditing] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
@@ -71,6 +85,16 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
     follow()
     return () => observer.disconnect()
   }, [])
+
+  useLayoutEffect(() => {
+    const row = goal && document.getElementById(`message-${goal}`)
+    if (!row) return
+    pinned.current = false
+    row.scrollIntoView({ block: 'center' })
+    row.setAttribute('data-found', 'true')
+    const timer = setTimeout(() => row.removeAttribute('data-found'), 2400)
+    return () => clearTimeout(timer)
+  }, [goal])
 
   const previous = useRef<{ id: string; height: number } | null>(null)
   useLayoutEffect(() => {
@@ -118,14 +142,41 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
           {rows.map((message, index) => {
             const before = rows[index - 1]?.at ?? 0
             const isLast = message === tail
+            const mine = message.role === 'user'
+            if (mine && editing === message.id && changes) {
+              return (
+                <Rewrite
+                  key={message.id}
+                  text={message.text}
+                  copy={changes.continuesInCopy(message)}
+                  onSave={(text) => {
+                    setEditing(null)
+                    if (text !== message.text) changes.edit(message, text)
+                  }}
+                  onClose={() => setEditing(null)}
+                />
+              )
+            }
             return (
               <Fragment key={message.id}>
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
-                <div className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
+                <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} target={isLast ? target : undefined}
                     pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
-                  {!isLast && message.role === 'assistant' && message.text && !message.step && (
-                    <div className="actions"><CopyButton text={message.text} /></div>
+                  {!isLast && !mine && message.text && !message.step && (
+                    <div className="actions">
+                      <CopyButton text={message.text} />
+                      {changes && !turn?.tail.includes(message) && <Branch onPress={() => changes.branch(message)} />}
+                    </div>
+                  )}
+                  {mine && message.text && (
+                    <div className="actions">
+                      {/* Until it arrives, the server has nothing to change. */}
+                      {changes && deliveryOf(message) !== 'pending' && deliveryOf(message) !== 'failed' && !turn?.tail.includes(message) && (
+                        <Round icon="edit" label={t('Edit the message')} onPress={() => setEditing(message.id)} />
+                      )}
+                      <CopyButton text={message.text} />
+                    </div>
                   )}
                 </div>
               </Fragment>
@@ -141,6 +192,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
+                {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}
               </div>
             )}
           </div>
@@ -152,6 +204,48 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
         )}
       </div>
     </>
+  )
+}
+
+const Branch = ({ onPress }: { onPress(): void }) => <Round icon="branch" label={t('Continue in a copy from here')} onPress={onPress} />
+
+/** A sent message being changed, in its own place. */
+function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean; onSave(text: string): void; onClose(): void }) {
+  const [draft, setDraft] = useState(text)
+  const save = () => draft.trim() && onSave(draft.trim())
+  return (
+    <form
+      className="rewrite"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save()
+      }}
+    >
+      <Field
+        bare
+        multiline
+        autoFocus
+        rows={1}
+        label={t('Edit the message')}
+        value={draft}
+        onFocus={({ currentTarget: field }) => field.setSelectionRange(field.value.length, field.value.length)}
+        onChange={({ target }) => setDraft(target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            onClose()
+          }
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || matchMedia('(pointer: coarse)').matches) return
+          event.preventDefault()
+          save()
+        }}
+      />
+      <div className="rewrite-actions">
+        <small>{copy ? t('Continues in a copy, and this chat stays as it is.') : t('The last reply will be replaced.')}</small>
+        <Button kind="quiet" size="tiny" label={t('Cancel')} onPress={onClose} />
+        <Button submit size="tiny" label={t('Send')} disabled={!draft.trim()} />
+      </div>
+    </form>
   )
 }
 
@@ -192,6 +286,20 @@ function Prose({ text }: { text: string }) {
             {alt || t('Image')}
           </a>
         ),
+        pre: ({ node, children }) => {
+          const code = node?.children[0]
+          const inside = code?.type === 'element' ? code : undefined
+          const language = String(inside?.properties.className ?? '').replace(/^language-/, '')
+          return (
+            <div className="code">
+              <div className="code-head">
+                <span>{language}</span>
+                <CopyButton text={inside?.children.map((part) => (part.type === 'text' ? part.value : '')).join('').replace(/\n$/, '') ?? ''} />
+              </div>
+              <pre tabIndex={0}>{children}</pre>
+            </div>
+          )
+        },
         table: ({ node: _, ...props }) => (
           <div className="table">
             <table {...props} />
@@ -211,13 +319,13 @@ function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   return (
     <ul className="crew" aria-label={t('Team')}>
-      {team.map(({ agent, task, state, notes = [], text }) => (
-        <li key={agent} data-state={state}>
+      {team.map(({ agent, from, task, state, notes = [], text }, index) => (
+        <li key={index} data-state={state}>
           <details>
             <summary>
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
-              <small>{(state === 'working' && notes.at(-1)) || t(states[state])}</small>
+              <small>{(state === 'working' && notes.at(-1)) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}</small>
               <Icon name="chevronRight" size={15} />
             </summary>
             <div className="crew-work">

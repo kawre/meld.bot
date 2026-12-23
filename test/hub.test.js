@@ -304,3 +304,34 @@ test('a command without a connection ends with a clear error', async (t) => {
   network(t, null)
   await assert.rejects(command('rename', { chat: 'a', title: 'b' }), { code: 'network', message: /connect/ })
 })
+
+test('a second device sees what the agent is doing until the reply ends, also while only text arrives', async (t) => {
+  const space = temp(t)
+  const model = dictated()
+  const { hub, api } = serve(space, model)
+  network(t, api)
+  const phone = await device(space.use)
+  const pc = await device(space.use)
+  await until(() => phone.see().online && pc.see().online)
+  const events = []
+  hub.subscribe((event) => event?.turns?.c && events.push(event.turns.c))
+
+  phone.mirror.send({ chat: 'c', agent: 'byte', think: false, message: { id: 'q', role: 'user', text: 'Question', at: 1 } })
+  await until(() => model.talks.length === 1 && pc.see().turns.c?.accepted)
+  const [{ request, say: reply, end }] = model.talks
+  const shown = () => pc.see().turns.c.actions?.map(({ kind, detail, state }) => [kind, detail, state])
+  request.onAction({ id: '1', kind: 'command', detail: 'ls', state: 'working' })
+  await until(() => shown()?.length === 1)
+  assert.deepEqual(shown(), [['command', 'ls', 'working']])
+
+  events.length = 0
+  reply('One ')
+  await until(() => pc.see().turns.c.tail[0]?.text === 'One ')
+  reply('two')
+  await until(() => pc.see().turns.c.tail[0]?.text === 'One two')
+  assert.ok(events.length > 0 && events.every((event) => !('actions' in event)), 'unchanged actions are not sent again')
+  assert.deepEqual(shown(), [['command', 'ls', 'working']])
+
+  end()
+  await until(() => !pc.see().turns.c && !phone.see().turns.c)
+})

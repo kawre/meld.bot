@@ -2,8 +2,9 @@
 // `codex` signs in by itself; Meldbot does not read its tokens.
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
+import { action, describeTool } from './actions.js'
 import { createConsent } from './consent.js'
-import { COMPUTER, computerOf, createConnection, findCommand, localApps, signedOut } from './process.js'
+import { COMPUTER, computerOf, createConnection, findCommand, localApps, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
@@ -19,6 +20,13 @@ const argsFor = (computer) =>
   ['app-server', ...[...DISABLED, ...(computer ? ['shell_tool', 'unified_exec'] : [])].flatMap((feature) => ['--disable', feature])]
 const toInput = (messages) =>
   toParts(messages).map(({ text, image }) => (image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] }))
+/** A piece of work from Codex as an action; null for what is not one, e.g. a message. */
+function describeItem({ type, command, query, changes, server, tool, arguments: input }) {
+  if (type === 'commandExecution') return action('command', command)
+  if (type === 'webSearch') return action('search', query)
+  if (type === 'fileChange') return action('files', changes?.map(({ path }) => path).join(', '))
+  return type === 'mcpToolCall' ? describeTool(`${server}__${tool}`, input) : null
+}
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -61,7 +69,11 @@ export function createChatGPT({
     onNotify(method, params) {
       const turn = turns.get(params?.threadId)
       if (method === 'item/started' && params.item.type === 'fileChange') turn?.changes.set(params.item.id, params.item.changes)
-      if (method === 'item/completed') turn?.onItem(params.item)
+      if (method === 'item/started') turn?.onWork(params.item, 'working')
+      if (method === 'item/completed') {
+        turn?.onWork(params.item, ['failed', 'declined'].includes(params.item.status) ? 'failed' : 'done')
+        turn?.onItem(params.item)
+      }
       if (method === 'thread/tokenUsage/updated') {
         const usage = params.tokenUsage
         turn?.onContext?.(usage?.last?.totalTokens, usage?.modelContextWindow)
@@ -83,7 +95,7 @@ export function createChatGPT({
   }
 
   /** The reply starts right away and a queue collects the events, because a follow-up can come at any moment. */
-  function answer(link, threadId, messages, effort, signal, onContext) {
+  function answer(link, threadId, messages, effort, signal, onContext, onAction) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
     let held = null
@@ -98,6 +110,10 @@ export function createChatGPT({
       changes: new Map(),
       done: resolve,
       onContext,
+      onWork(item, state) {
+        const what = onAction && describeItem(item)
+        if (what) onAction({ id: item.id ?? item.type, ...what, state })
+      },
       onItem({ type, text, phase, clientId }) {
         // Not every model marks its commentary; then we recognize it by the work going on afterwards.
         if (type !== 'userMessage' && type !== 'reasoning') release(true)
@@ -188,12 +204,14 @@ export function createChatGPT({
       }
     },
 
-    async reply({ place, messages, think, instructions, onContext }, { model }, signal) {
+    async reply({ place, messages, think, instructions, tools, onContext, onAction }, { model }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
       if (computer) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
+      // Another agent can work on its reply for long.
+      if (tools) servers.push([TEAM, { url: tools.url, default_tools_approval_mode: 'approve', tool_timeout_sec: 1800 }])
       const { thread } = await link.call('thread/start', {
         cwd: folder,
         model: model || null,
@@ -204,7 +222,7 @@ export function createChatGPT({
         baseInstructions: instructions,
         config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction)
     },
 
     stop: () => connection.stop(),

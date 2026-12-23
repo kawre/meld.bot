@@ -24,11 +24,13 @@ type Props = {
   onPair(): void
   /** Without an agent: a new one. */
   onAgent(id?: string): void
+  /** Instructions and skills of all agents. */
+  onShared(): void
   onClose(): void
 }
 
 /** Agents, accounts and access: shared by all devices connected to this server. */
-export function ServerSettings({ name: server, status, online, onStatus, onAccounts, onPair, onAgent, onClose }: Props) {
+export function ServerSettings({ name: server, status, online, onStatus, onAccounts, onPair, onAgent, onShared, onClose }: Props) {
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
   // The version from when the window was opened: a later change on another device will not be silently overwritten.
@@ -68,6 +70,17 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
               <li>
                 <Row lead={<span className="roster-new"><Icon name="add" size={17} /></span>} title={t('New agent')} onPress={() => onAgent()} />
               </li>
+              {status.shared && (
+                <li>
+                  <Row
+                    lead={<span className="roster-new"><Icon name="skill" size={17} /></span>}
+                    title={t('For all agents')}
+                    note={t('Shared instructions and skills')}
+                    trail={<Icon name="chevronRight" size={15} />}
+                    onPress={onShared}
+                  />
+                </li>
+              )}
             </ul>
             <p>{t('Replies use up the limits of the chosen accounts. Meld Bot also uses the accounts of the agents it delegates work to.')}</p>
             {status.providers

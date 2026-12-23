@@ -1,8 +1,11 @@
+import * as Clipboard from 'expo-clipboard'
 import { marked, type Token, type Tokens } from 'marked'
-import { Fragment, memo, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode, useEffect, useState } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '../../src/i18n'
+import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
+import { Press } from './ui/Press'
 import { colors, type } from './theme'
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
@@ -75,6 +78,32 @@ function Table({ table }: { table: Tokens.Table }) {
   )
 }
 
+function Code({ language, code }: { language?: string; code: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1600)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return (
+    <View style={styles.block}>
+      <View style={styles.blockHead}>
+        <Label kind="footnote" muted numberOfLines={1} style={styles.language}>{language}</Label>
+        <Press
+          label={copied ? t('Copied') : t('Copy')}
+          hitSlop={10}
+          onPress={() => void Clipboard.setStringAsync(code).then(() => setCopied(true), () => {})}
+        >
+          <Icon name={copied ? 'check' : 'copy'} size={14} color={colors.muted} />
+        </Press>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.blockScroll} contentContainerStyle={styles.blockBody}>
+        <Text selectable style={styles.blockText}>{code}</Text>
+      </ScrollView>
+    </View>
+  )
+}
+
 function Blocks({ tokens }: { tokens: Token[] }) {
   return tokens.map((token, index) => {
     const nested = childrenOf(token)
@@ -86,11 +115,7 @@ function Blocks({ tokens }: { tokens: Token[] }) {
       case 'heading':
         return <Label key={index} kind="headline" accessibilityRole="header">{inline(nested)}</Label>
       case 'code':
-        return (
-          <ScrollView key={index} horizontal showsHorizontalScrollIndicator={false} style={styles.block} contentContainerStyle={styles.blockBody}>
-            <Text selectable style={styles.blockText}>{textOf(token)}</Text>
-          </ScrollView>
-        )
+        return <Code key={index} language={(token as Tokens.Code).lang?.trim().split(/\s+/)[0]} code={textOf(token)} />
       case 'list':
         return <List key={index} list={token as Tokens.List} />
       case 'table':
@@ -116,8 +141,11 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
   code: { fontFamily: mono, fontSize: type.subheadline.fontSize, backgroundColor: colors.pressed },
-  block: { flexGrow: 0, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed },
-  blockBody: { padding: 12 },
+  block: { borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed },
+  blockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingHorizontal: 12, paddingTop: 8 },
+  language: { flexShrink: 1 },
+  blockScroll: { flexGrow: 0 },
+  blockBody: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 12 },
   blockText: { color: colors.ink, fontFamily: mono, fontSize: type.footnote.fontSize, lineHeight: 20 },
   list: { gap: 5 },
   item: { flexDirection: 'row', gap: 8 },

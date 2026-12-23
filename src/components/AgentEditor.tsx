@@ -13,6 +13,7 @@ import { Switch } from '../ui/Switch'
 import { Face } from './Agents'
 import { ModelPicker } from './ModelPicker'
 import { SaveForm } from './ServerSettings'
+import { Skills } from './Skills'
 
 type Props = {
   accounts: Account[]
@@ -28,11 +29,12 @@ type Props = {
 export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onClose }: Props) {
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent, status, shape: skin.newShape })
   const [sure, setSure] = useState(false)
+  const [skills, setSkills] = useState(saved?.skills ?? [])
   const [error, setError] = useState('')
 
   async function save(field: (name: string) => string) {
-    const { id, status } = await draft.save({ think: field('think') === 'on', notes: field('notes') })
-    onStatus(status)
+    const { id, status: next } = await draft.save({ think: field('think') === 'on', notes: field('notes'), skills: status.shared && skills })
+    onStatus(next)
     if (!agent) onCreated(id)
     onClose()
   }
@@ -135,6 +137,12 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
               : t('E.g. Answer more briefly and call me by my first name.')
           }
         />
+        {status.shared && (
+          <div className="ui-field">
+            {t('Skills')}
+            <Skills skills={skills} onChange={setSkills} common={status.shared.skills} />
+          </div>
+        )}
       </SaveForm>
     </Sheet>
   )

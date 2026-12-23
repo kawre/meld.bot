@@ -21,6 +21,8 @@
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
+ * @property {{url: string}} [tools] Meldbot's own tools for this agent (MCP over HTTP); the user has nothing to allow in them
+ * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
  * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
  */
 
@@ -66,7 +68,8 @@
  * @property {string} [provider] the default account
  * @property {number} [rev] grows with every account change; agents have their own
  * @property {Record<string, Record<string, string>>} values
- * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, rev?: number, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] agent settings; those created by the user have `custom`
+ * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, skills?: import('./skills.js').Skill[], rev?: number, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] agent settings; those created by the user have `custom`
+ * @property {{notes: string, skills: import('./skills.js').Skill[], rev: number}} [shared] instructions and skills of all agents
  */
 
 /**
@@ -90,6 +93,13 @@
 /**
  * `removed` is the time of deletion. The content itself goes later, so that it can still be restored.
  * @typedef {{id: string, rev: number, removed: number | null, chat: import('../src/types.ts').Chat | null}} ChatRow
+ */
+
+/**
+ * The port that gives agents Meldbot's own tools. `key` says whose they are; the same key always has the same address.
+ * What `call` throws goes to the agent as the tool's error.
+ * @typedef {object} Tools
+ * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string>}) => Promise<{url: string, close(): void}>} open
  */
 
 /**

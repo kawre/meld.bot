@@ -1,4 +1,4 @@
-import { type Ref, useEffect, useImperativeHandle, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { Composer, type Draft } from './Composer'
@@ -18,6 +18,7 @@ type Props = {
   slot: string
   agent: string
   busy: boolean
+  activity?: ReactNode
   inputId: string
   bottom: number
   rise: ReturnType<typeof useRise>

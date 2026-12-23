@@ -329,6 +329,55 @@ ul { list-style: none; }
 .context-menu .menu-back { color: var(--muted); }
 .context-menu form { display: flex; align-items: center; gap: 6px; }
 .context-menu .ui-input { width: 180px; background: var(--soft); }
+/* What the agents are doing: a card tucked behind the message field */
+.activity {
+  margin: 0 14px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--paper);
+  font-size: var(--text-footnote);
+  animation: activity-in 0.24s var(--ease);
+}
+@keyframes activity-in { from { opacity: 0; translate: 0 8px; } }
+.activity ul, .activity ol { margin: 0; padding: 0; list-style: none; }
+.activity li { min-width: 0; }
+.activity li > * { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.activity svg { flex: none; color: var(--muted); }
+.activity-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.activity-text > :is(strong, span) { flex: none; }
+.activity-text strong { font-weight: 600; }
+.activity-text small { min-width: 0; overflow: hidden; color: var(--muted); font-size: inherit; text-overflow: ellipsis; }
+.activity-text small[data-code='true'] { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--text-caption1); }
+.activity time { flex: none; color: var(--muted); font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
+.activity-now { display: flex; align-items: flex-end; gap: 4px; padding: 5px 5px 6px; }
+.activity-now ul { flex: 1; min-width: 0; }
+.activity-now .ui-button { flex: none; min-height: 28px; padding-inline: 10px; }
+.activity-now [data-state='working'] svg { color: color-mix(in srgb, var(--agent) 60%, var(--ink)); }
+[data-theme='dark'] .activity-now [data-state='working'] svg { color: var(--agent); }
+.activity-log { max-height: min(30vh, 224px); padding: 5px !important; border-bottom: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.activity-log li { color: var(--muted); }
+.activity-log [data-state='failed'] svg { color: var(--error); }
+@media (hover: hover) { .activity .ui-press:not(.ui-button):hover { background: var(--hover); } }
+@media (prefers-reduced-motion: no-preference) {
+  .activity-now [data-state='working'] svg { animation: activity-pulse 1.1s ease-in-out infinite alternate; }
+  @keyframes activity-pulse { to { opacity: 0.4; } }
+}
+@media (prefers-reduced-motion: reduce) { .activity { animation: none; } }
+/* On a narrow screen the details would leave no room for what matters. */
+@container (max-width: 480px) { .activity-text { flex-wrap: wrap; gap: 0 6px; } .activity-now { align-items: flex-start; } }
+
+/* Skills: the menu after typing "/", and the list in settings */
+.composer { position: relative; }
+.composer .skill-menu { right: 0; bottom: calc(100% + 8px); left: 0; display: grid; max-height: min(320px, 40vh); overflow-y: auto; }
+.skills { display: grid; gap: 8px; color: var(--ink); }
+.skills ul:empty { display: none; }
+.skills ul { margin-inline: -10px; }
+.skill-common { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 10px; color: var(--muted); font-size: var(--text-subheadline); line-height: 1.3; }
+.skill-common svg { flex: none; }
+.skill-common small { font-size: var(--text-footnote); }
+.skill-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
 .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 4px 4px 8px; }
 .files li { display: flex; align-items: center; max-width: 240px; border-radius: 12px; background: var(--pressed); font-size: var(--text-footnote); }
 .files span { padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -342,7 +391,7 @@ ul { list-style: none; }
 
 /* Chat */
 /* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
-.main:has(.dock .consent) { --thread-overlap: 0px; }
+.main:has(.dock :is(.consent, .activity)) { --thread-overlap: 0px; }
 .thread {
   /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;
@@ -406,7 +455,21 @@ ul { list-style: none; }
 .table :is(th, td) { padding: 7px 18px 7px 0; border-bottom: 1px solid var(--line); text-align: left; }
 .from-bot :is(code, pre) { background: var(--pressed); }
 .from-bot pre code { background: none; }
+.code { overflow: hidden; border-radius: 14px; background: var(--pressed); }
+.code-head { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 4px 0 16px; color: var(--muted); font-size: var(--text-caption1); }
+.from-bot .code pre { margin: 0; padding: 2px 16px 14px; border-radius: 0; background: none; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .actions { display: flex; flex: none; }
+/* The user's own messages stay clean until the pointer or focus reaches them. */
+@media (hover: hover) {
+  .row.user .actions { opacity: 0; transition: opacity 0.14s; }
+  .row.user:is(:hover, :focus-within) .actions { opacity: 1; }
+}
+.row[data-found] > :is(.from-user, .from-bot) { border-radius: 19px; animation: found 2.4s ease-out; }
+@keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
+.rewrite { align-self: flex-end; width: min(100%, 560px); padding: 10px 10px 8px 14px; border: 1px solid var(--edge); border-radius: 19px; background: var(--raised); }
+.rewrite .ui-input { display: block; width: 100%; max-height: 40vh; field-sizing: content; }
+.rewrite-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 8px; }
+.rewrite-actions small { flex: 1 1 180px; color: var(--muted); font-size: var(--text-footnote); }
 /* Adjacent parts of a reply join on the left. A question or timestamp ends the group. */
 .row[data-step='true'] + .row.assistant { margin-top: -12px; }
 .row[data-step='true']:has(+ .row.assistant) > .from-bot { border-bottom-left-radius: 6px; }
@@ -758,6 +821,7 @@ ul { list-style: none; }
 .line time { color: var(--muted); font-size: var(--text-caption1); }
 .found :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .found strong { font-size: var(--text-subheadline); font-weight: 500; }
+.found mark { border-radius: 4px; color: var(--ink); background: color-mix(in srgb, var(--accent) 30%, transparent); }
 .found small { min-height: 20px; color: var(--muted); font-size: var(--text-footnote); }
 .sidebar nav :focus-visible { outline-offset: -2px; }
 .sidebar .tile:focus-visible { outline: none; }

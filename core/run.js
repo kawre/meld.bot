@@ -1,3 +1,4 @@
+import { createActions } from './actions.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
 
@@ -25,6 +26,14 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
   function reportContext(value) {
     if (Number.isSafeInteger(value.used) && value.used >= 0 && Number.isSafeInteger(value.limit) && value.limit > 0) context = value
   }
+  /** @type {import('./actions.js').Action[] | undefined} */
+  let actions
+  let over = false
+  const reportAction = createActions((next) => {
+    actions = next
+    // A late report must not bring a finished reply back.
+    if (accepted && !over && !signal.aborted) refresh()
+  }, now)
   let accepted = false
   let lastShown = -Infinity
   let timer
@@ -33,7 +42,14 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: timeline.tail })
+    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }) })
+  }
+  /** Shows the change right away or together with the next ones. */
+  function refresh() {
+    if (timer) return
+    const wait = lastShown + PACE - performance.now()
+    if (wait <= 0) publish()
+    else timer = setTimeout(publish, wait)
   }
 
   // A failed follow-up is not an error: without a receipt the message becomes the next question.
@@ -46,6 +62,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
   }
 
   function complete(error) {
+    over = true
     const sent = { ...prompt, delivery: accepted ? 'received' : 'failed' }
     const refused = ['setup', 'missing'].includes(error?.code)
     const { messages, missed } = timeline.finish(error && { error: error.message, ...(refused && { refused }) })
@@ -64,7 +81,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, reportContext)
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, reportContext, reportAction)
       if (signal.aborted) return null
       accepted = true
       publish()
@@ -75,10 +92,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
         if (signal.aborted) return null
         if (done) break
         timeline.apply(value)
-        if (timer) continue
-        const wait = lastShown + PACE - performance.now()
-        if (wait <= 0) publish()
-        else timer = setTimeout(publish, wait)
+        refresh()
       }
       return complete(timeline.answered ? undefined : new ChatError('model', 'The model returned no reply. Try again.'))
     } catch (error) {

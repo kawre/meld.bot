@@ -35,14 +35,14 @@ export function createSettings({ store, providers, vault, env = {}, legacy }) {
   let saved = unseal(doc)
   let current
   const merge = () => {
-    current = { provider: doc.provider ?? env.MELDBOT_PROVIDER, rev: doc.rev, agents: doc.agents, values: { ...fromEnv, ...saved } }
+    current = { provider: doc.provider ?? env.MELDBOT_PROVIDER, rev: doc.rev, agents: doc.agents, shared: doc.shared, values: { ...fromEnv, ...saved } }
   }
   merge()
 
   return {
     load: () => current,
-    save({ provider, rev, agents, values }) {
-      const next = { ...doc, provider, rev, agents }
+    save({ provider, rev, agents, shared, values }) {
+      const next = { ...doc, provider, rev, agents, shared }
       const own = Object.fromEntries(Object.entries(values).filter(([id, value]) => value !== fromEnv[id]))
       if (values !== current.values) {
         if (!vault) throw new ChatError('invalid', 'The server is now run by "npm run phone", which has no safe place for keys. Close it, save the key in the Meldbot window and start it again.')

@@ -30,9 +30,10 @@ const MAYBE_PLAN = /(`{1,3}[a-z]{0,4}\s*)?(\{[\s"\w]{0,14})?$/
  * @param {(agent: string, messages: object[]) => Talk} options.ask a task for an agent
  * @param {object[]} options.messages
  * @param {AbortSignal} options.signal
+ * @param {(member: {agent: string, task: string, state: string}) => void} [options.onMember] someone from the team started or finished
  * @returns {Talk}
  */
-export function createLead({ team, plan, summarize, ask, messages, signal }) {
+export function createLead({ team, plan, summarize, ask, messages, signal, onMember = () => {} }) {
   const first = plan(team.length > 0 ? planFor(team) : '')
   // Who takes follow-ups now: the lead or the whole working team.
   let steer = first.steer
@@ -96,6 +97,7 @@ export function createLead({ team, plan, summarize, ask, messages, signal }) {
       events.push({ steered: message.id })
     }
     update()
+    crew.forEach(onMember)
     for (const message of [...waiting.values()]) steer(message)
 
     const jobs = crew.map((member) =>
@@ -105,7 +107,10 @@ export function createLead({ team, plan, summarize, ask, messages, signal }) {
           member.state = 'failed'
           member.text = error instanceof ChatError ? error.message : 'The connection was interrupted.'
         })
-        .then(update),
+        .then(() => {
+          update()
+          onMember(member)
+        }),
     )
     void Promise.all(jobs).then(() => events.close())
     for await (const event of events) {
@@ -136,7 +141,7 @@ export function createLead({ team, plan, summarize, ask, messages, signal }) {
 }
 
 /** The result is the agent's last message; earlier ones are progress notes. */
-async function run(member, talk, update) {
+export async function run(member, talk, update) {
   let text = ''
   for await (const part of talk) {
     if (typeof part === 'string') {
