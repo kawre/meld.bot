@@ -8,8 +8,7 @@ export type Dragged = { kind: 'agent' | 'group'; id: string }
  * więc `place` mają puste. `into`: sekcja nie pokazuje swoich agentów. `onto`: z tym agentem powstanie nowa grupa.
  */
 export type Spot = { place: Place; before?: string; into?: boolean; onto?: AgentId }
-/** Podniesiony element: jego lewy górny róg i szerokość na ekranie. */
-export type Drag = Dragged & { left: number; top: number; width: number; spot: Spot | null }
+export type Drag = Dragged & { x: number; y: number; spot: Spot | null }
 
 const START = 5
 const HOLD = 500
@@ -80,7 +79,7 @@ export function useDrag(
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let areas: Area[] = []
-    let grip = { x: 0, y: 0, width: 0, height: 0 }
+    let centerOffset = 0
 
     const swallow = (event: Event) => {
       event.preventDefault()
@@ -88,8 +87,8 @@ export function useDrag(
     }
     const pick = () => {
       areas = survey(root.current!.querySelector('nav')!)
-      const { left, top, width, height } = target.closest('[data-agent], [data-head]')!.getBoundingClientRect()
-      grip = { x: press.x - left, y: press.y - top, width, height }
+      const { top, height } = target.closest('[data-agent], [data-head]')!.getBoundingClientRect()
+      centerOffset = top + height / 2 - press.y
     }
     /** Poza panelem nie ma miejsca, więc element wraca tam, skąd go podniesiono. */
     const spot = () => {
@@ -98,10 +97,10 @@ export function useDrag(
       const nav = root.current!.querySelector('nav')!
       const view = nav.getBoundingClientRect()
       // Liczy się środek podniesionego agenta, a nie to, za który brzeg się go trzyma.
-      const middle = item!.kind === 'agent' ? y - grip.y + grip.height / 2 : y
+      const middle = item!.kind === 'agent' ? y + centerOffset : y
       return spotAt(areas, item!, Math.min(view.bottom, Math.max(view.top, middle)) - view.top + nav.scrollTop)
     }
-    const update = () => setDrag({ ...item!, left: x - grip.x, top: y - grip.y, width: grip.width, spot: spot() })
+    const update = () => setDrag({ ...item!, x, y, spot: spot() })
     // Przy krawędzi listy przewija się ona sama, tym szybciej, im bliżej brzegu.
     const scroll = () => {
       const nav = root.current!.querySelector('nav')!

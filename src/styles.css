@@ -478,12 +478,27 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   justify-items: center;
   gap: 8px;
   align-self: center;
-  width: 96px;
-  padding: 10px 0 8px;
+  width: 100%;
+  padding: 10px 12px;
   border-radius: 14px;
   font-size: 13px;
   font-weight: 500;
 }
+.agent-summary { display: grid; width: 100%; min-width: 0; gap: 2px; text-align: left; }
+.agent-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.agent-name > *, .agent-summary small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-tag {
+  max-width: 54%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: color-mix(in srgb, var(--ink) 78%, transparent);
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 500;
+}
+.home .agent-summary { text-align: center; font-weight: 400; }
+.home .agent-name { justify-content: center; }
 .home[aria-current] { background: var(--active); }
 .live-avatar { position: relative; display: grid; flex: none; }
 /* Kropki w rogu mówią, kto pracuje, i nie zasłaniają postaci. Szefowi na ten czas zastępują gwiazdkę. */
@@ -521,8 +536,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .group-tile[aria-expanded='true'] { height: 17px; }
 /* Uchwyt otwartej grupy: kliknięcie ją zwija, a pociągnięcie przenosi. */
 .grip { width: 16px; height: 3px; border-radius: 2px; background: var(--edge); transition: background 0.15s, width 0.2s var(--ease); }
-.tiles .faces, .lift:not([data-wide='true']) .faces { display: grid; grid-template-columns: 19px 19px; gap: 4px; place-content: center; justify-items: center; align-items: center; height: 50px; margin: 0; }
-.tiles .faces > *, .lift:not([data-wide='true']) .faces > * { margin: 0; }
+.tiles .faces { display: grid; grid-template-columns: 19px 19px; gap: 4px; place-content: center; justify-items: center; align-items: center; height: 50px; margin: 0; }
+.tiles .faces > * { margin: 0; }
 .faces > :only-child { grid-column: span 2; color: var(--muted); }
 .group-tile > .dot { position: absolute; top: 2px; right: 10px; width: 11px; height: 11px; border: 2px solid var(--under); }
 .add { width: 38px; height: 38px; margin-top: 2px; background: var(--raised); }
@@ -534,33 +549,44 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .crew-list > li[data-held]::before { opacity: 1; }
 [data-joining] .crew-list > li[data-held]::before { opacity: 0; }
 .crew-list > li[data-held] > button { opacity: 0; }
-.crew-section[data-held] { opacity: 0.35; }
-.crew-list .live-avatar { transition: scale 0.2s var(--ease), translate 0.2s var(--ease); }
-.crew-list > li[data-onto] .live-avatar { scale: 0.52; translate: -9px -9px; }
-.crew-list > li[data-onto] .member-face::before { content: ''; position: absolute; inset: -3px; border-radius: 15px; background: var(--pressed); box-shadow: 0 0 0 2px var(--ink); animation: meld-join 0.2s var(--ease); }
-[data-into] > .group-back, .tiles [data-into] > .group-back { background: var(--pressed); scale: 1.04; }
-.lift .live-avatar { transition: scale 0.2s var(--ease), translate 0.2s var(--ease); }
-.lift[data-joining] .live-avatar { scale: 0.52; translate: 9px 9px; }
+.crew-section[data-held] { opacity: 0.38; }
+.crew-section[data-held] .group-back { background: var(--raised); outline: 1px dashed var(--muted); }
+.crew-list > li[data-onto]::before { z-index: 1; pointer-events: none; }
+.crew-list > li[data-onto]::before, [data-into] > .group-back {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+  opacity: 1;
+  animation: meld-join 0.16s var(--ease);
+}
 @keyframes meld-join { from { opacity: 0; transform: scale(0.8); } }
 [data-dragging] * { cursor: grabbing !important; }
 [data-dragging] .sidebar button { pointer-events: none; }
-.lift { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; }
-.lift > div { display: grid; place-items: center; animation: meld-lift 0.18s var(--ease) both; filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.4)); }
-.lift[data-wide='true'] > div { grid-auto-flow: column; justify-content: start; gap: 12px; min-height: 50px; padding: 5px 10px; border-radius: 14px; background: var(--raised); line-height: 1.3; }
-.lift[data-group] { --under: var(--raised); color: var(--muted); font-size: 13px; }
-.lift[data-group][data-wide='true'] > div { min-height: 38px; justify-content: space-between; }
-.lift[data-group]:not([data-wide='true']) > div { margin-inline: 8px; border-radius: 18px; background: var(--raised); }
-.lift[data-group] > div > span:first-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lift > em { position: absolute; top: 50%; left: 100%; padding: 4px 10px; border-radius: 12px; color: var(--paper); background: var(--ink); font-size: 12px; font-style: normal; font-weight: 500; white-space: nowrap; translate: 6px -50%; }
-.lift:not([data-wide='true']) > em { left: calc(50% + 28px); }
-/* Nad celem z całego wiersza zostaje sam awatar, żeby cel było widać. */
-.lift[data-wide='true'] > div { --grow: 1.02; transition: background 0.18s; }
-.lift[data-wide='true'] > div > :last-child { transition: opacity 0.18s; }
-.lift[data-wide='true'][data-over] > div { background: transparent; }
-.lift[data-wide='true'][data-over] > div > :last-child { opacity: 0; }
-@keyframes meld-lift { to { transform: scale(var(--grow, 1.06)); } }
-.crew-list strong, .lift strong { display: block; font-size: 14px; font-weight: 500; }
-.crew-list small, .lift small { color: var(--muted); font-size: 12px; }
+.lift {
+  --under: var(--raised);
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(226px, 100vw - 80px);
+  min-height: 48px;
+  padding: 6px 14px 6px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  background: var(--raised);
+  box-shadow: 0 3px 6px rgb(0 0 0 / 0.10), 0 12px 26px rgb(0 0 0 / 0.18);
+  translate: 0 -50%;
+  transform-origin: left center;
+  animation: meld-lift 0.18s var(--ease);
+}
+.lift .faces { margin: 0; align-items: center; }
+.lift-label { min-width: 0; line-height: 1.3; }
+.lift-label > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lift-count { padding: 2px 6px; border-radius: 8px; background: var(--pressed); }
+@keyframes meld-lift { from { transform: scale(0.9) translateY(3px); } }
+.agent-name strong, .lift strong { display: block; font-size: 14px; font-weight: 500; }
+.agent-summary small, .lift small { color: var(--muted); font-size: 12px; }
 .chat-link { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; border-radius: 14px; text-align: left; }
 .chat-link > :last-child { flex: 1; min-width: 0; }
 .line { display: flex; align-items: center; gap: 8px; }

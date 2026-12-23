@@ -47,6 +47,12 @@ export function App({ initial }: { initial: Chat[] }) {
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
   const owner = (chat: Chat) => (chat.agent && agents[chat.agent] ? chat.agent : LEAD)
+  const latest = new Map<AgentId, Chat>()
+  for (const chat of chats) {
+    const id = owner(chat)
+    const previous = latest.get(id)
+    if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
+  }
   const agent = active ? owner(active) : selected
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -90,8 +96,7 @@ export function App({ initial }: { initial: Chat[] }) {
   }
 
   function visit(id: AgentId) {
-    const own = chats.filter((chat) => owner(chat) === id).sort((a, b) => b.updatedAt - a.updatedAt)
-    go(own[0]?.id ?? null, id)
+    go(latest.get(id)?.id ?? null, id)
   }
 
   async function dismiss(id: AgentId) {
@@ -201,6 +206,7 @@ export function App({ initial }: { initial: Chat[] }) {
           onSearch={() => setSearching(true)}
           narrow={narrow}
           chats={chats}
+          latest={latest}
           agent={agent}
           busy={replying}
           helping={helping}

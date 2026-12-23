@@ -20,6 +20,7 @@ type Props = {
   narrow: boolean
   onSearch(): void
   chats: Chat[]
+  latest: ReadonlyMap<AgentId, Chat>
   /** Agent otwartej rozmowy. */
   agent: AgentId
   busy: string[]
@@ -58,7 +59,7 @@ const itemOf = (target: Element): Dragged | null => {
 
 /** Szef z gwiazdką, pod nim zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
-  const { open, narrow, chats, agent, busy, helping } = props
+  const { open, narrow, chats, latest, agent, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, onSettings } = props
   const agents = useAgents()
   const team = Object.keys(agents).filter((id) => id !== LEAD)
@@ -144,10 +145,11 @@ export function Sidebar(props: Props) {
     const own = chats.filter((chat) => (agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD) === id)
     return { unread: own.some((chat) => chat.unread), working: helping.includes(id) || own.some((chat) => busy.includes(chat.id)) }
   }
+  const topic = (id: AgentId) => latest.get(id)?.title || 'Nowa rozmowa'
   const member = (id: AgentId, size: number) => {
     const { unread, working } = stateOf(id)
     return {
-      label: unread ? `${agents[id].name}, nowa odpowiedź` : agents[id].name,
+      label: [agents[id].name, wide && agents[id].role, wide && topic(id), unread && 'Nowa odpowiedź'].filter(Boolean).join(', '),
       face: (
         <span className="member-face">
           <LiveAvatar size={size} agent={id} busy={working} />
@@ -185,10 +187,13 @@ export function Sidebar(props: Props) {
     })
   const rowOf = (id: AgentId) => (
     <>
-      {member(id, 40).face}
-      <span>
-        <strong>{agents[id].name}</strong>
-        <small>{agents[id].role}</small>
+      {member(id, id === LEAD ? 64 : 40).face}
+      <span className="agent-summary">
+        <span className="agent-name">
+          <strong>{agents[id].name}</strong>
+          {agents[id].role && <span className="agent-tag" title={agents[id].role}>{agents[id].role}</span>}
+        </span>
+        <small title={topic(id)}>{topic(id)}</small>
       </span>
     </>
   )
@@ -248,16 +253,19 @@ export function Sidebar(props: Props) {
     )
   }
 
-  /** To, co trzyma kursor: ten sam element, tylko podniesiony. */
-  const lift = ({ id, left, top, width }: Drag) => {
-    const group = layout.groups.find((one) => one.id === id)
+  const lift = ({ id, kind, x, y }: Drag) => {
+    const group = kind === 'group' ? layout.groups.find((one) => one.id === id) : undefined
     const target = spot?.onto ? 'Nowa grupa' : spot?.into ? layout.groups.find((one) => one.id === spot.place)?.name : undefined
+    const left = Math.min(Math.max(wide ? 154 : 70, x + 16), Math.max(8, window.innerWidth - 234))
+    const top = Math.max(32, Math.min(y, window.innerHeight - 32))
     return (
-      <div className="lift" data-wide={wide} data-group={group && ''} data-over={target && ''} data-joining={spot?.onto && ''} style={{ width, transform: `translate(${left}px, ${top}px)` }} aria-hidden="true">
-        <div>
-          {group ? <>{wide && <span>{group.name}</span>}{facesOf(group, wide ? 24 : 19)}</> : wide ? rowOf(id) : member(id, 44).face}
-        </div>
-        {target && <em>{target}</em>}
+      <div className="lift" style={{ left, top }} aria-hidden="true">
+        {group ? facesOf(group, 26) : member(id, 34).face}
+        <span className="lift-label">
+          <strong>{group?.name ?? agents[id].name}</strong>
+          {target && <small>→ {target}</small>}
+        </span>
+        {group && <small className="lift-count">{group.agents.length}</small>}
       </div>
     )
   }
@@ -420,8 +428,7 @@ export function Sidebar(props: Props) {
             </div>
           )}
           <button className="home" data-agent={LEAD} aria-label={member(LEAD, 0).label} aria-current={agent === LEAD ? 'true' : undefined} onClick={() => choose(LEAD)}>
-            {member(LEAD, 64).face}
-            {agents[LEAD].name}
+            {rowOf(LEAD)}
           </button>
           <nav aria-label="Agenci" onScroll={() => setTip(null)}>
             {sections}

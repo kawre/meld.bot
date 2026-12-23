@@ -5,7 +5,7 @@ const EASE = 'cubic-bezier(0.25, 0.9, 0.3, 1)'
 const TIME = 260
 
 /**
- * Lista płynnie przechodzi do nowego układu: każdy element zjeżdża ze starego miejsca, a upuszczony wraca spod kursora.
+ * Lista płynnie przechodzi do nowego układu: każdy element zjeżdża ze starego miejsca, a upuszczony osiada w podglądanym miejscu.
  * Ruchy się sumują (`composite: 'add'`), więc kolejna zmiana w trakcie poprzedniej nie szarpie.
  */
 export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown) {
@@ -27,12 +27,8 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
       places.set(id, { top, height })
       if (still || drag?.id === id) return 0
       if (landed?.id === id) {
-        const area = nav.getBoundingClientRect()
-        const x = landed.left - element.getBoundingClientRect().left
-        const y = landed.top - (area.top - nav.scrollTop + top)
-        glide(element, [{ transform: `translate(${x}px, ${y - carried}px)` }, { transform: 'none' }])
-        element.animate([{ zIndex: 3 }, { zIndex: 3 }], TIME)
-        return y
+        element.animate([{ scale: '0.97' }, { scale: '1' }], { duration: TIME, easing: EASE })
+        return 0
       }
       if (!was) {
         element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME, easing: EASE })
