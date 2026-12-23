@@ -152,6 +152,7 @@ export const ui = {
   'Delete them and start over': 'Usuń je i zacznij od nowa',
   'No agent': 'Żaden agent',
   'New token': 'Nowy token',
+  'Token name': 'Nazwa tokenu',
   'Recent use': 'Ostatnie użycia',
   'read its text': 'odczyt treści',
   refused: 'odmowa',

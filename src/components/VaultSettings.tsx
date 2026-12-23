@@ -138,7 +138,7 @@ function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
           <Button kind="quiet" size="small" danger label={error || (sure ? t('Are you sure? It cannot be undone') : t('Delete token'))} onPress={() => void remove(token.id!)} />
         )}
       >
-        <Field above label={t('Name')} name="name" defaultValue={token.name} maxLength={LIMITS.name} required autoComplete="off" placeholder={t('E.g. GitHub')} />
+        <Field above label={t('Token name')} name="name" defaultValue={token.name} maxLength={LIMITS.name} required autoComplete="off" placeholder={t('E.g. GitHub')} />
         <Field above label={t('What it is for')} name="about" defaultValue={token.about} maxLength={LIMITS.about} autoComplete="off" placeholder={t('E.g. Issues in my repositories')} />
         <Field
           above

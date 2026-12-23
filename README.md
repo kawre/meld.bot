@@ -48,6 +48,23 @@ Only the agent itself and you can read them. An agent reaches its files only thr
 
 This protects the files, not what is said about them: whatever an agent writes in a chat, or tells another agent, is no longer private. On a computer, programs also keep some history of their own (Antigravity in `~/.gemini`), and other agents' programs may be able to read it, like the chat database.
 
+## Private tokens
+
+Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. Below the tokens you see who used which one, for what address and when, refusals included.
+
+- The vault sends a token only over HTTPS and only to the addresses you listed. It does not follow redirects, refuses private networks and hides the token if the answer repeats it.
+- An agent asked by another one uses its own tokens, not those of the agent that asks. It may still do for the other what that one cannot, so the log says who asked.
+- A saved token never comes back to any device. To add an address, change the header or let agents read the token, paste it again; so somebody who gets into your Meldbot can use the tokens there, but not take them.
+- "These agents may read its text" is off by default. Command-line programs need it, but then the text goes to the model and may stay on the computer that all agents share. Meldbot hides it in chats, steps and messages between agents, nowhere else.
+
+What protects the tokens depends on where Meldbot runs:
+
+- **On a server in containers** the vault is a container of its own. No agent runs in it, the agents' computer has no way to it, and only the Meldbot server knows the secret it answers to. The tokens are encrypted with a key from `.env` in the install folder. This protects a copy of the vault's volume, not the whole disk: whoever is root on that server can read everything. Without that `.env` the tokens are lost, so keep the originals.
+- **On a computer** the vault runs inside the app, and the system's password store encrypts the tokens. Agents' commands work as you there, so one you allow could get to them.
+- **With `npm start`, `npm run dev` and `npm run phone` alone** there is no safe place for the key, so there is no vault.
+
+The vault controls where a token goes, not what is done with it there. An agent deceived by a page can do everything the token allows at its addresses, so create tokens with the narrowest permissions. Services that want the token in the address or in the body of a request, e.g. Telegram bots, do not work with it.
+
 ## The shared server
 
 - **On a computer** the server runs inside the app. Its database is `~/.meldbot/meldbot.db`, used by both the window and `npm run phone`. Whichever program started first runs it; when that one closes, the other takes over.
@@ -63,7 +80,7 @@ You connect to another server in the "Servers" window (Ctrl/Cmd+Shift+S, or "Add
 
 The QR code is shown by a device that is already connected (Server settings → "Devices" → "Connect a device") or by the server, with `npm run code`. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
 
-The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
+The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, private tokens, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
 
 Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one). Agents' files do not move this way: from a computer their key opens only on your account there, so download them first. Between servers in containers, copy the `files/` folder too.
 
@@ -127,7 +144,7 @@ Then, from the project on your computer:
 npm run deploy -- name@server
 ```
 
-This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats and accounts. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
+This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats, accounts and private tokens. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
 
 Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
 
@@ -138,11 +155,14 @@ When a site asks for verification, the agent can call `browser_request_takeover`
 ```
 You → server → gateway → computer
                   └────→ public internet
+         ↓
+       vault → public internet
 ```
 
 - `computer` sees only the gateway: it has no access to the chats, accounts, access code, the server itself, the home network or Tailscale. The agent has no root on it.
 - `gateway` lets out only traffic to pages on the public internet (`docker/gateway.js`).
-- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database.
+- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database or the secret for the vault. The programs of all agents run as the same user, and each knows the address of its agent's tools. An agent that could run commands there could therefore act as another one; that is why it gets none.
+- `vault` holds the private tokens (`vault/`). It has no open port, a read-only system and no rights; only `server` shares a network with it.
 
 This is a container, not a virtual machine, so it shares its kernel with the server. An agent deceived by the content of a page can do everything its computer allows, so do not sign it in to important accounts in the browser.
 
@@ -206,9 +226,10 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
 - `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations
