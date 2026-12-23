@@ -31,10 +31,10 @@ const Context = createContext<Value | null>(null)
 export function ChatsProvider({ initial, children }: { initial: Chat[]; children: ReactNode }) {
   // Brak konta albo limit opisuje sama odpowiedź, więc nie przerywamy rozmowy innym ekranem.
   const state = useChats(initial, () => {})
-  const { chats, replying, helping, open, rename, remove } = state
+  const { chats, inFlight, helping, open, rename, remove } = state
   usePersisted(chats)
   const [picked, setPicked] = useState(LEAD)
-  const working = [...helping, ...chats.filter(({ id }) => replying.includes(id)).map((chat) => chat.agent ?? LEAD)]
+  const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
 
   function start(agent: string) {
     setPicked(agent)

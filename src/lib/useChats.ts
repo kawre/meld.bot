@@ -9,7 +9,8 @@ export function useChats(initial: Chat[], onRefused: () => void) {
   const [chats, setChats] = useState(initial)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [turns, setTurns] = useState<Record<string, Turn>>({})
-  const replying = Object.keys(turns).filter((id) => turns[id].accepted)
+  const inFlight = Object.keys(turns)
+  const replying = inFlight.filter((id) => turns[id].accepted)
   /** Agenci zajęci zadaniem od szefa. */
   const helping = Object.values(turns).flatMap(({ tail }) => tail.flatMap(({ team }) => team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent))
   const running = useRef(new Map<string, Run>())
@@ -93,5 +94,5 @@ export function useChats(initial: Chat[], onRefused: () => void) {
 
   const restore = (chat: Chat) => setChats((all) => [...all, chat])
 
-  return { chats, active, turn: active ? turns[active.id] : undefined, replying, helping, open, send, stop, retry, rename, remove, restore }
+  return { chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, open, send, stop, retry, rename, remove, restore }
 }

@@ -27,7 +27,7 @@ const items = (ids: string[]): Item[] => ids.map((id) => ({ id }))
 /** Jeden wiersz na agenta: szef, zespół i grupy. Wszystkie rozmowy znajduje szukanie. */
 export default function List() {
   const agents = useAgents()
-  const { chats, replying, working, open, askRemove, actionsOf } = useConversations()
+  const { chats, inFlight, working, open, askRemove, actionsOf } = useConversations()
   const [layout, change] = useLayout()
   const still = useReducedMotion()
   const [searching, setSearching] = useState(false)
@@ -170,7 +170,7 @@ export default function List() {
           </View>
         }
         renderItem={({ item: { id, chat } }) => {
-          if (chat) return <ChatRow chat={chat} working={replying.includes(id)} onRemove={askRemove} actionsOf={actionsOf} />
+          if (chat) return <ChatRow chat={chat} working={inFlight.includes(id)} onRemove={askRemove} actionsOf={actionsOf} />
           return <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />
         }}
       />

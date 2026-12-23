@@ -13,7 +13,7 @@ export default function History() {
   const { agent: wanted = LEAD } = useLocalSearchParams<{ agent?: string }>()
   const agents = useAgents()
   const agent = agents[wanted] ? wanted : LEAD
-  const { chats, replying, open, askRemove, actionsOf } = useConversations()
+  const { chats, inFlight, open, askRemove, actionsOf } = useConversations()
   // Tak jak na głównej liście: żadna rozmowa nie jest teraz otwarta.
   useFocusEffect(useCallback(() => open(null), []))
   return (
@@ -25,7 +25,7 @@ export default function History() {
         style={styles.list}
         contentContainerStyle={styles.content}
         ListEmptyComponent={<Label muted style={styles.empty}>Brak rozmów</Label>}
-        renderItem={({ item }) => <ChatRow chat={item} working={replying.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
+        renderItem={({ item }) => <ChatRow chat={item} working={inFlight.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
       <Stack.Screen options={{ title: agents[agent].name }} />
       <Stack.Toolbar placement="right">
