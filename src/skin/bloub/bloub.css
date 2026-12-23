@@ -1,5 +1,6 @@
 /* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
 .bloub-flat { transform: scale(1.4); }
+.sidebar .bloub-flat { transform: var(--avatar-fit); }
 
 /* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
 .bloub-companion {
