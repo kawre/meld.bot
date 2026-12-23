@@ -7,6 +7,7 @@ import { Dot } from '../ui/Dot'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
+import { Spinner } from '../ui/Spinner'
 import { ModelIcon } from './ModelIcon'
 
 /** One subscription: its live state and what to do to connect it. */
@@ -18,7 +19,7 @@ export function AccountRow({ provider, details, error, onCheck }: Account & { on
         <div>
           <strong>{provider.label}</strong> <span>{t('through {name}', { name: provider.via ?? '' })}</span>
           <small role="status">
-            <Dot color={details ? 'var(--good)' : error ? undefined : 'var(--edge)'} />
+            {details || error ? <Dot color={details ? 'var(--good)' : undefined} /> : <Spinner />}
             {details ? [t('Connected'), details.plan && fromServer(details.plan)].filter(Boolean).join(' · ') : error ? problemOf(error, provider) : t('Checking…')}
           </small>
         </div>

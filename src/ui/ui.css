@@ -113,6 +113,10 @@
 .ui-button[data-kind='link'] { display: inline; min-height: 0; padding: 0; border-radius: 4px; font-size: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .ui-button[data-danger='true'] { color: var(--error); }
 .ui-button:disabled { opacity: 0.4; }
+/* The spinner takes the place of the label, so the button keeps its width. */
+.ui-button[aria-busy='true'] { position: relative; opacity: 0.7; }
+.ui-button[aria-busy='true'] > .ui-spinner { position: absolute; inset: 0; margin: auto; }
+.ui-button[aria-busy='true'] > :not(.ui-spinner) { opacity: 0; transition: opacity 0.2s ease-out var(--spinner-delay); }
 
 /* A row of a list or menu */
 .ui-row {
@@ -196,6 +200,24 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
 .ui-dot { flex: none; display: block; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--dot-color, var(--accent)); }
 .ui-dot[data-ring='true'] { box-sizing: content-box; border: 2px solid var(--under, var(--rail)); }
 
+/* Loading: a ring that turns, but not when the answer comes right away. */
+.ui-spinner {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: ui-turn 0.8s linear infinite, ui-late 0.2s ease-out var(--spinner-delay) backwards;
+}
+.ui-spinner[data-size='large'] { width: 28px; height: 28px; margin: auto; color: var(--muted); }
+@keyframes ui-turn { to { transform: rotate(1turn); } }
+@keyframes ui-late { from { opacity: 0; } }
+@keyframes ui-breathe { to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner { animation: ui-breathe 1.2s ease-in-out infinite alternate, ui-late 0.2s ease-out var(--spinner-delay) backwards; }
+}
 .ui-empty { display: grid; justify-items: center; gap: 8px; padding: 36px 16px; color: var(--muted); font-size: var(--text-subheadline); text-align: center; }
 
 /* A window above the app */

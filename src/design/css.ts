@@ -1,4 +1,4 @@
-import { bezier, control, dot, motion, palette, radius, round, row, scrim, shadow, signal, titlebar, touch, type, veil } from './tokens.ts'
+import { bezier, control, dot, motion, palette, radius, round, row, scrim, shadow, signal, spinnerDelay, titlebar, touch, type, veil } from './tokens.ts'
 
 type Values = Record<string, string | number>
 
@@ -10,7 +10,7 @@ const veils = Object.fromEntries(Object.entries(veil).map(([name, part]) => [nam
 
 /** Values from tokens.ts as CSS variables: `--ink`, `--round-medium`, `--text-footnote`… */
 export const toCss = () => `:root {
-${write(palette.light)}${write(signal)}${write(veils)}${write({ scrim, titlebar, dot, ease: bezier(motion.ease) })}${write(shadow, 'shadow-')}${write(boxes, 'round-')}${write(control, 'control-')}${write(row.desktop, 'row-')}${write(radius, 'radius-')}${write(type.desktop, 'text-')}  color-scheme: light;
+${write(palette.light)}${write(signal)}${write(veils)}${write({ scrim, titlebar, dot, ease: bezier(motion.ease), spinnerDelay: `${spinnerDelay}ms` })}${write(shadow, 'shadow-')}${write(boxes, 'round-')}${write(control, 'control-')}${write(row.desktop, 'row-')}${write(radius, 'radius-')}${write(type.desktop, 'text-')}  color-scheme: light;
 }
 :root[data-theme='dark'] {
 ${write(palette.dark)}  color-scheme: dark;

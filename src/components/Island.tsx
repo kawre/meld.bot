@@ -4,6 +4,7 @@ import { cachedDetails, problemOf, useDetails } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
 import type { Status } from '../types'
 import { Button } from '../ui/Button'
+import { Spinner } from '../ui/Spinner'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
@@ -20,6 +21,7 @@ export function Island({ agent, status, onSettings }: Props) {
   const answer = useDetails(open && status?.editable && provider?.dynamic ? provider.id : null)
   const error = answer instanceof Error ? answer : null
   const details = provider && (error ? undefined : cachedDetails(provider.id))
+  const loading = open && status?.editable && provider?.dynamic && !answer && !details
   const models = details?.fields.model
   const model = job?.model || models?.value
 
@@ -36,6 +38,7 @@ export function Island({ agent, status, onSettings }: Props) {
         <dt>{t('Account')}</dt>
         <dd data-error={Boolean(error)}>
           {error && provider ? problemOf(error, provider) : [provider?.label, fromServer(details?.plan ?? '')].filter(Boolean).join(' · ') || t('No connection')}
+          {loading && <Spinner label={t('Checking…')} />}
         </dd>
         <dt>{t('Model')}</dt>
         <dd className="with-icon">

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { ButtonKind, ButtonProps } from '../design/contract'
 import { Icon, type IconName } from './Icon'
 import { names } from './names'
+import { Spinner } from './Spinner'
 import { Press, type PressExtras } from './Press'
 
 const icons = { tiny: 14, small: 15, medium: 17, large: 19 }
@@ -29,6 +30,7 @@ export function Button({ label, about, icon, lead, trail, kind = 'strong', size 
       {start}
       <span>{label}</span>
       {trail}
+      {busy && <Spinner />}
     </Press>
   )
 }

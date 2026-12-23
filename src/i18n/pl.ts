@@ -225,6 +225,8 @@ export const ui = {
   'Checking limits…': 'Sprawdzam limity…',
   'Checking the connection…': 'Sprawdzam połączenie…',
   'Checking…': 'Sprawdzam…',
+  'Loading…': 'Wczytuję…',
+  'Loading chats…': 'Wczytuję rozmowy…',
   Clicks: 'Klika',
   Close: 'Zamknij',
   'Close panel': 'Zamknij panel',

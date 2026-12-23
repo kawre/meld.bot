@@ -63,4 +63,6 @@ export type RowProps<Icon> = {
 export type SwitchProps = { label: string; note?: string }
 export type SheetProps = { title: string; children: ReactNode }
 export type EmptyProps<Icon> = { icon: Icon; text: string }
+/** `large` stands alone in an empty place. */
+export type SpinnerProps = { label?: string; size?: 'small' | 'large' }
 export type DotProps = { color?: string }

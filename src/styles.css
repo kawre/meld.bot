@@ -174,7 +174,7 @@ ul { list-style: none; }
   .subscription-name [aria-busy='true'] svg { animation: refresh-limits .8s linear infinite; }
   @keyframes refresh-limits { to { transform: rotate(360deg); } }
 }
-.subscription-card p { margin: 6px 0 10px; color: var(--muted); }
+.subscription-card p { display: flex; align-items: center; gap: 7px; margin: 6px 0 10px; color: var(--muted); }
 .subscription-card p[data-full='true'] { color: var(--error); }
 .quota-row { display: grid; grid-template-columns: 48px 1fr 36px; align-items: center; gap: 8px; }
 .quota-row + .quota-row { margin-top: 7px; }
@@ -204,6 +204,8 @@ ul { list-style: none; }
   display: flex;
   padding: calc(var(--bar) + env(safe-area-inset-top)) 12px 24px;
 }
+/* Something on its way, in the middle of the place it will take. */
+.loading { flex: 1; display: grid; place-items: center; padding: 24px; }
 .hero { display: grid; justify-items: center; margin: auto; text-align: center; }
 .hero .agent-face { width: 208px; height: 208px; margin-bottom: -10px; background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 18%, transparent), transparent); }
 .hero h1 { font-size: var(--text-title1); font-weight: 550; letter-spacing: -0.045em; }

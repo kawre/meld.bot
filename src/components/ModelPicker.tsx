@@ -5,6 +5,7 @@ import type { Account } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
+import { Spinner } from '../ui/Spinner'
 import { ModelIcon } from './ModelIcon'
 
 type Props = {
@@ -24,6 +25,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
     if (open && chosen) list.current!.scrollTop = chosen.offsetTop - 84
   }, [open])
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
+  const loading = accounts.some(({ details, error }) => !details && !error)
 
   return (
     <div className="picker">
@@ -62,7 +64,8 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               })}
             </div>
           ))}
-          {groups.length === 0 && <p>{t('Connect an account in the server settings first.')}</p>}
+          {loading && <div className="loading"><Spinner label={t('Checking…')} /></div>}
+          {groups.length === 0 && !loading && <p>{t('Connect an account in the server settings first.')}</p>}
         </div>
       )}
     </div>

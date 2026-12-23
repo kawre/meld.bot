@@ -7,6 +7,7 @@ import { applyLanguage, readChoice } from './i18n/web'
 import { setPassword } from './lib/api'
 import { storage } from './lib/db'
 import { openMirror } from './lib/mirror'
+import { Spinner } from './ui/Spinner'
 import 'virtual:design.css'
 import './ui/ui.css'
 import './styles.css'
@@ -28,6 +29,7 @@ applyLanguage(readChoice())
 addEventListener('languagechange', () => applyLanguage(readChoice()))
 
 const root = createRoot(document.getElementById('root')!)
+root.render(<div className="app"><div className="loading"><Spinner size="large" /></div></div>)
 void openMirror(storage).then((mirror) => {
   mirror.start()
   addEventListener('online', mirror.wake)

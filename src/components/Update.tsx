@@ -4,6 +4,7 @@ import { askUpdate, getUpdate } from '../lib/api'
 import { isNewer } from '../lib/version'
 import type { Update as State } from '../types'
 import { Button } from '../ui/Button'
+import { Spinner } from '../ui/Spinner'
 
 /** The other states say no more than the two versions next to each other. */
 const texts: Partial<Record<State['state'], Text>> = {
@@ -17,13 +18,14 @@ const texts: Partial<Record<State['state'], Text>> = {
 /** The server's version next to the newest release, and a button when the release is newer. */
 export function Update() {
   const [update, setUpdate] = useState<State | null>(null)
+  const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
   const busy = update?.state === 'checking' || update?.state === 'updating'
 
   useEffect(() => {
     let over = false
     // The server is gone for a moment while it restarts, so a failure changes nothing here.
-    const read = () => void getUpdate().then((next) => !over && setUpdate(next), () => {})
+    const read = () => void getUpdate().then((next) => !over && setUpdate(next), () => !over && setMissing(true))
     read()
     const timer = busy ? setInterval(read, 2000) : undefined
     return () => {
@@ -41,7 +43,7 @@ export function Update() {
     }
   }
 
-  if (!update) return null
+  if (!update) return missing ? null : <section className="update"><Spinner label={t('Loading…')} /></section>
   const { current, latest, state, version } = update
   const newer = latest !== null && isNewer(latest, current)
   // Once the server runs the newest release, an earlier failure no longer matters.
