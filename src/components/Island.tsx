@@ -11,6 +11,7 @@ type Props = { agent: AgentId; status: Status | null; onSettings(): void }
 /** Nazwa agenta, która po najechaniu rozwija się w kartę z jego kontem i modelem. */
 export function Island({ agent, status, onSettings }: Props) {
   const [open, setOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const { name, role } = useAgent(agent)
@@ -28,6 +29,20 @@ export function Island({ agent, status, onSettings }: Props) {
     timer.current = setTimeout(() => setOpen(value), delay)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
+
+  // Rozsuwająca się karta przesuwa awatar pod kursorem. Reagujemy dopiero na nowe najechanie.
+  useEffect(() => {
+    if (!open) {
+      setExpanded(false)
+      return
+    }
+    let cancelled = false
+    const transitions = root.current!.getAnimations()
+    Promise.allSettled(transitions.map((animation) => animation.finished)).then(() => {
+      if (!cancelled) setExpanded(true)
+    })
+    return () => { cancelled = true }
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -61,7 +76,7 @@ export function Island({ agent, status, onSettings }: Props) {
           setOpen(mouse || !open)
         }}
       >
-        <Avatar size={26} agent={agent} />
+        <Avatar size={26} agent={agent} glance={open && expanded ? 'avatar' : 'off'} />
         <span>
           {name}
           <small>{role}</small>

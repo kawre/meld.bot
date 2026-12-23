@@ -17,13 +17,14 @@ export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
  * Losowa mina trwa tylko podczas najechania.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
-export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false) {
+export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false, glance: FaceProps['glance'] = 'button') {
   const own = look.expression
   const [face, setFace] = useState<string | null>(null)
   const last = useRef(own)
   useEffect(() => {
-    if (busy) return
-    const area = seat.current!.closest('button') ?? seat.current!
+    if (busy || glance === 'off') return
+    const node = seat.current!
+    const area = glance === 'avatar' ? node : node.closest('button') ?? node
     const leave = () => setFace(null)
     const enter = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
@@ -43,7 +44,7 @@ export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance,
       area.removeEventListener('pointerenter', enter)
       setFace(null)
     }
-  }, [seat, own, busy])
+  }, [seat, own, busy, glance])
   const activity: Activity = busy ? 'working' : face ? 'glance' : 'idle'
   return { look: face ? { ...look, expression: face } : look, activity }
 }
@@ -52,13 +53,14 @@ type FaceProps = {
   look: Appearance
   size: number
   busy?: boolean
+  glance?: 'button' | 'avatar' | 'off'
   /** Duża postać; jej pole wyznacza styl ekranu. */
   plush?: boolean
 }
 
-export function Face({ look, size, busy, plush }: FaceProps) {
+export function Face({ look, size, busy, plush, glance }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
-  const figure = useGlance(seat, look, busy)
+  const figure = useGlance(seat, look, busy, glance)
   const variant = plush ? 'large' : 'flat'
   return (
     <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
