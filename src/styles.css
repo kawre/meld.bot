@@ -549,21 +549,23 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
     radial-gradient(ellipse 66px 32px at var(--source, 28px) 106%, color-mix(in srgb, currentColor 32%, transparent), transparent),
     radial-gradient(ellipse 108px 75px at var(--source, 28px) 28%, color-mix(in srgb, currentColor 19%, transparent), transparent),
     linear-gradient(100deg, color-mix(in srgb, currentColor 8%, transparent), transparent 92%);
-  transform-origin: var(--source, 28px) center;
-  scale: 0.65 0.88;
 }
 .sidebar .home { --source: 50%; }
 .sidebar button[data-head] { --source: calc(100% - 34px); }
-.sidebar button[data-working]:not(.tile)::before { scale: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .sidebar button:is([data-agent], [data-head]):where(:not(.tile))::before {
-    transition: color 480ms ease-in-out, scale 520ms var(--ease);
+    transition: color 900ms ease-in-out;
   }
   .sidebar button:is([data-agent], [data-head])::after {
-    transition: background-color 380ms ease, scale 420ms var(--ease);
+    /* Kreska gaśnie razem z poświatą, a zwija się dopiero, gdy jej nie widać. */
+    transition: background-color 900ms ease-in-out, scale 0s 900ms;
     animation: work-line 4s ease-in-out infinite paused;
   }
-  .sidebar button[data-working]::after { animation-play-state: running; }
+  .sidebar button[data-working]::before { transition-duration: 480ms; }
+  .sidebar button[data-working]::after {
+    transition: background-color 380ms ease, scale 420ms var(--ease);
+    animation-play-state: running;
+  }
   @keyframes work-line {
     0%, 100% { transform: scaleY(0.55); }
     50% { transform: scaleY(1); }
