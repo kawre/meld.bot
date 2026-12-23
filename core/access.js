@@ -37,6 +37,7 @@ export const COMMANDS = {
   edit: never("Rewrites the user's own words."),
   retry: never('Asks again as the user and replaces the last reply.'),
   read: never('Says what the user has seen.'),
+  react: never("The user's own reaction. An agent has its own tool, `react`, for the message it answers."),
   answer: never("Gives the user's permission."),
   'browser-control': never("The user's own hand in the agents' browser."),
   adopt: never('Moves chats saved on a device by an old version.'),

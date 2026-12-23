@@ -14,6 +14,8 @@ Above the message field you see what the agents are doing right now: searching, 
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
+You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Agents hear about your reactions with your next message, and the agent you talk to may react to yours.
+
 ## Skills and instructions
 
 Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.

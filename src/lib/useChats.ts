@@ -1,3 +1,5 @@
+import { looksLikeEmoji, USER } from '../../core/reactions.js'
+import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Answer, Attachment, Chat, Message } from '../types'
 import type { ApiError } from './api'
@@ -82,6 +84,12 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     run(command('branch', { chat: active.id, after: message.id, copy }))
     setAwaited(copy)
   }
+  /** Choosing the same emoji again takes it back. */
+  function react(message: Message, emoji: string) {
+    if (!active) return
+    if (!looksLikeEmoji(emoji)) return onProblem(t('Choose a single emoji.'))
+    run(mirror.react(active.id, message.id, message.reactions?.[USER] === emoji ? null : emoji))
+  }
   function remove(chat: Chat) {
     run(mirror.remove(chat.id))
     if (activeId === chat.id) setActiveId(null)
@@ -89,7 +97,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
-    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy,
+    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, react,
+    /** Older servers have no reactions. */
+    canReact: Boolean(status?.reactions),
     /** Older servers cannot change what was already sent. */
     canEdit: Boolean(status?.shared) && online !== false,
     stop: (chat: string) => run(mirror.stop(chat)),

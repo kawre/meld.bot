@@ -19,9 +19,10 @@ const TOGETHER = 1500
  * @param {boolean} options.think
  * @param {(title: string, first?: boolean) => boolean} options.onTitle an agent names the chat; false when it may not. `first` means only a chat without a title of its own
  * @param {(message: string) => void} options.onNext an agent suggests what the user may write next
+ * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onChange }) {
+export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onReaction, onChange }) {
   const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
@@ -64,6 +65,12 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
   function settle() {
     const rest = ending.close()
     if (rest) timeline.apply(rest)
+  }
+  /** To the latest message the agent has read: a follow-up in this reply, or else the question. */
+  function reportReaction(who, emoji) {
+    if (over || signal.aborted) return
+    if (!timeline.react(who, emoji)) onReaction(prompt.id, who, emoji)
+    else if (accepted) refresh()
   }
   let accepted = false
   let lastShown = -Infinity
@@ -111,8 +118,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
-      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle })
+      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files, ...(note && { note }) }))
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
       if (signal.aborted) return null
       accepted = true
       publish()

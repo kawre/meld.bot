@@ -38,7 +38,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, view, updates, files, vaulted }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -71,6 +71,7 @@ export function createApi({ hub, chat, view, updates, files, vaulted }) {
     }),
     send: hub.send,
     stop: hub.stop,
+    react: hub.react,
     retry: hub.retry,
     edit: hub.edit,
     branch: hub.branch,

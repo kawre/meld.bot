@@ -1,3 +1,4 @@
+import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
 import type { AgentFile, Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
@@ -331,6 +332,14 @@ export async function openMirror(storage: Storage, to = api.here) {
       if (state.unsent.some(({ chat }) => chat === id)) set({ unsent: state.unsent.filter(({ chat }) => chat !== id) })
     },
     restore: (chat: Chat) => change(chat.id, chat, 'restore'),
+    /** The user's reaction to a finished message; null removes it. */
+    async react(id: string, message: string, emoji: string | null) {
+      // Built on an earlier change that is still on its way, so that neither disappears from the screen.
+      const chat = drafts.get(id) ?? known(id)
+      if (!chat) return
+      const messages = chat.messages.map((one) => (one.id === message ? withReaction(one, USER, emoji) : one))
+      await change(id, { ...chat, messages }, 'react', { message, emoji })
+    },
     async rename(id: string, title: string) {
       const chat = known(id)
       if (chat) await change(id, { ...chat, title }, 'rename', { title })

@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { bezier, motion } from '../design/tokens'
@@ -13,6 +13,7 @@ import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Feelings } from '../lib/feelings'
 
 const HOUR = 3600e3
@@ -52,10 +53,20 @@ type ThreadProps = {
   }
   /** A message found in the search: it is shown first. */
   goal?: string
+  /** Puts the user's reaction on a message or takes it back. Missing when the server has no reactions. */
+  react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, changes, goal, react }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
+  const [picking, setPicking] = useState<Picking | null>(null)
+  // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
+  const reacting = useRef(react)
+  useEffect(() => {
+    reacting.current = react
+  })
+  const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
+  const hold = useCallback((message: Message, from: HTMLElement) => setPicking({ id: message.id, from, touch: true }), [])
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
@@ -74,6 +85,21 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
   const doing = turn?.doing?.[agent]
+  /** A finished bubble that the server already has. */
+  const reactable = (message: Message) =>
+    Boolean(react && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
+  const picked = picking && rows.find(({ id }) => id === picking.id)
+  const reactButton = (message: Message) => (
+    <Round
+      className="react"
+      icon="react"
+      label={t('React')}
+      aria-expanded={picking?.id === message.id}
+      // Otherwise this press would first close the row as a click outside it, and then open it again.
+      onPointerDown={(event) => event.stopPropagation()}
+      onPress={({ currentTarget }) => setPicking(picking?.id === message.id ? null : { id: message.id, from: currentTarget, touch: false })}
+    />
+  )
 
   // When a bubble grows, keep the bottom in view unless the reader has scrolled back in the history.
   useLayoutEffect(() => {
@@ -167,9 +193,12 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
-                    pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
+                    pending={message.role === 'user' && deliveryOf(message) === 'pending'}
+                    onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
+                  {!mine && reactable(message) && (isLast || !message.text || message.step) && <div className="actions">{reactButton(message)}</div>}
                   {!isLast && !mine && message.text && !message.step && (
                     <div className="actions">
+                      {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
                       {changes && !turn?.tail.includes(message) && <Branch onPress={() => changes.branch(message)} />}
                     </div>
@@ -181,8 +210,10 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
                         <Round icon="edit" label={t('Edit the message')} onPress={() => setEditing(message.id)} />
                       )}
                       <CopyButton text={message.text} />
+                      {reactable(message) && reactButton(message)}
                     </div>
                   )}
+                  {mine && !message.text && reactable(message) && <div className="actions">{reactButton(message)}</div>}
                 </div>
               </Fragment>
             )
@@ -204,6 +235,16 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
           </div>
         </div>
       </div>
+      {picking && picked && reactable(picked) && (
+        <Picker
+          key={picking.id}
+          {...picking}
+          mine={picked.role === 'user'}
+          current={picked.reactions?.user}
+          onPick={(emoji) => toggle(picked, emoji)}
+          onClose={() => setPicking(null)}
+        />
+      )}
       <div className="thread-end">
         {away && (
           <Round kind="floating" size="medium" icon="down" label={t('Scroll to the latest message')} onPress={jumpToLatest} />
@@ -255,20 +296,35 @@ function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean;
   )
 }
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; target?: RefObject<HTMLDivElement | null> }
+type BubbleProps = {
+  message: Message
+  pending: boolean
+  /** Only for a message with a team. */
+  doing?: Turn['doing']
+  target?: RefObject<HTMLDivElement | null>
+  /** These two are missing when the message cannot get a reaction. */
+  onReact?(message: Message, emoji: string): void
+  onHold?(message: Message, element: HTMLElement): void
+}
 
-const Bubble = memo(function Bubble({ message, pending, doing, target }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
+  const [had] = useState(message.reactions)
+  const held = useHold(onHold && ((element) => onHold(message, element)))
+  const pills = message.reactions && (
+    <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />
+  )
   if (message.role === 'user') {
     return (
-      <div className="from-user" ref={target} data-pending={pending}>
+      <div className="from-user" ref={target} data-pending={pending} {...held}>
         {message.files && <Files files={message.files} />}
         {message.text && <p>{message.text}</p>}
+        {pills}
       </div>
     )
   }
   return (
-    <div className="from-bot" ref={target}>
+    <div className="from-bot" ref={target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
       {message.error && (
@@ -276,6 +332,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, target }: BubbleP
           {fromServer(message.error)}
         </p>
       )}
+      {pills}
     </div>
   )
 })

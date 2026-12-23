@@ -3,6 +3,7 @@ import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
@@ -21,6 +22,7 @@ import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
 import { Markdown } from './Markdown'
+import { Pills, reactionMenu } from './Reactions'
 import { Receipt } from './Receipt'
 import { easeOut, opening } from './replyMotion'
 import { Scroller } from './Scroller'
@@ -53,9 +55,16 @@ type Props = {
     /** Whether an edited question goes on in a copy. */
     continuesInCopy(message: Message): boolean
   }
+  /** Puts the user's reaction on a message or takes it back. Missing in the list preview and when the server has no reactions. */
+  react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Props) {
+export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes, react }: Props) {
+  const reacting = useRef(react)
+  useEffect(() => {
+    reacting.current = react
+  })
+  const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   // The rows get functions that never change, so they are not redrawn with every word of a reply.
   const latest = useRef(changes)
   useEffect(() => {
@@ -178,9 +187,11 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
           const delivered = mine ? deliveryOf(item) : undefined
           // Until a message arrives and its reply ends, the server has nothing to change.
           const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
+          const finished = delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
           return (
             <Bubble
               message={item}
+              onReact={react && finished && (item.text || item.files) ? toggle : undefined}
               pending={delivered === 'pending'}
               animate={item === tail && Boolean(turn || beat) && !still}
               time={startsAt(index)}
@@ -219,14 +230,17 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onRetry, onEdit, onBranch }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   // A row that was already in the history on opening needs no clock and no measuring.
   const [enter] = useState(animate)
+  const [had] = useState(message.reactions)
   const actions: HeldAction[] = []
+  // A message of files alone has no bubble to hold.
+  if (onReact && (text || !files)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
   if (text) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
@@ -261,6 +275,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
       {files && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
+      {message.reactions && <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />}
     </View>
   )
   return (
