@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState, type PointerEvent, type RefObject } from 'react'
 import type { AgentId } from './agents'
-import type { Place } from './layout'
+import { LOOSE, type Place } from './layout'
 
 export type Dragged = { kind: 'agent' | 'group'; id: string }
 /**
@@ -14,7 +14,7 @@ const START = 5
 const HOLD = 500
 const EDGE = 28
 /**
- * Na takiej drodze kursor dogania listę, którą na początku odsunęło puste pole przypiętych. W górę szybko, bo tam ono jest,
+ * Na takiej drodze kursor dogania listę, którą na początku odsunęły puste pola. W górę szybko, bo tam jest pole przypiętych,
  * a w dół powoli, bo inaczej agent najpierw przeskoczyłby w górę.
  */
 const CATCH = { up: 20, down: 120 }
@@ -22,8 +22,8 @@ const CATCH = { up: 20, down: 120 }
 const RIM = 0.3
 
 type Slot = { id: string; top: number; bottom: number; middle: number }
-/** `enter`: od tej wysokości kursor jest w sekcji. `grid`: agenci stoją obok siebie, więc liczy się też położenie w poziomie. */
-type Area = Slot & { enter: number; group: boolean; closed: boolean; grid: boolean; agents: Slot[] }
+/** `grid`: agenci stoją obok siebie, więc liczy się też położenie w poziomie. */
+type Area = Slot & { group: boolean; closed: boolean; grid: boolean; agents: Slot[] }
 
 /**
  * Układ panelu z chwili podniesienia, we współrzędnych listy. Miejsce upuszczenia liczymy zawsze z niego,
@@ -35,22 +35,15 @@ function survey(nav: HTMLElement): Area[] {
     const { top, bottom, left, right } = element.getBoundingClientRect()
     return { id, top: top + shift, bottom: bottom + shift, middle: (left + right) / 2 }
   }
-  const areas = [...nav.querySelectorAll<HTMLElement>('[data-place]')].map((section) => ({
+  // Ukryte sekcje nie są miejscem.
+  const sections = [...nav.querySelectorAll<HTMLElement>('[data-place]')].filter((section) => section.offsetHeight > 0)
+  return sections.map((section) => ({
     ...slot(section, section.dataset.place!),
-    enter: section.getBoundingClientRect().top + shift + 6,
     group: section.dataset.group !== undefined,
     grid: section.dataset.grid !== undefined,
     closed: section.querySelector('[aria-expanded="false"]') !== null,
     agents: [...section.querySelectorAll<HTMLElement>('[data-agent]')].map((agent) => slot(agent, agent.dataset.agent!)),
   }))
-  // Pustego zespołu nie widać. Jego miejsce jest nad pierwszą grupą, do połowy jej nazwy.
-  const at = areas.findIndex(({ id }) => id === 'main')
-  if (areas[at].agents.length === 0) {
-    const next = areas.at(at + 1)
-    areas[at].enter = next ? next.top - 10 : areas[at - 1].bottom
-    if (next) next.enter = next.top + 17
-  }
-  return areas
 }
 
 function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): Spot {
@@ -58,14 +51,14 @@ function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): 
     const before = areas.find((area) => area.group && area.id !== id && line < (area.top + area.bottom) / 2)
     return { place: '', before: before?.id }
   }
-  const area = areas.findLast(({ enter }) => line >= enter) ?? areas[0]
+  const area = areas.findLast(({ top }) => line >= top + 6) ?? areas[0]
   const place = area.id
   const others = area.agents.filter((agent) => agent.id !== id)
-  if (place !== 'main' && (area.closed || area.agents.length === 0)) return { place, into: true }
+  if (area.closed || area.agents.length === 0) return { place, into: true }
   if (area.grid) return { place, before: others.find(({ top, bottom, middle }) => line < top || (line <= bottom && x < middle))?.id }
   const held = areas.flatMap(({ agents }) => agents).find((agent) => agent.id === id)!
   for (const [at, { id: other, top, bottom }] of others.entries()) {
-    const rim = (bottom - top) * (area.group ? 0.5 : RIM)
+    const rim = (bottom - top) * (place === LOOSE ? RIM : 0.5)
     if (line < top + rim) return { place, before: other }
     // Szpara zostaje po tej stronie, z której przyszedł agent, więc cel się nie rusza.
     if (line < bottom - rim) return { place, onto: other, before: held.top < top ? other : others[at + 1]?.id }

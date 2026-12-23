@@ -79,17 +79,17 @@ test('przypięci to taka sama sekcja paska, a szefa można z niej odpiąć', asy
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
   const panel = (layout, open = true) => draw(Sidebar, {
-    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [], layout: { groups: [], ...layout },
+    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [], layout,
   })
   const group = { id: 'g1', name: 'Ekipa', agents: [] }
   const order = (html) => [...html.matchAll(/data-(place|agent)="([^"]+)"/g)].map(([, , id]) => id)
-  const layout = { pinned: ['meldbot', 'byte'], main: ['atlas'], groups: [{ ...group, agents: ['luna'] }] }
+  const layout = { pinned: ['meldbot', 'byte'], groups: [{ id: 'main', name: 'Bez grupy', agents: ['atlas'] }, { ...group, agents: ['luna'] }] }
   // W obu szerokościach te same sekcje i każdy agent raz.
   for (const open of [true, false]) assert.deepEqual(order(panel(layout, open)), ['pinned', 'meldbot', 'byte', 'main', 'atlas', 'g1', 'luna'])
   assert.equal(panel(layout).match(/class="[^"]*home[^"]*"/g).length, 2)
-  const loose = panel({ pinned: [], main: ['meldbot', 'byte', 'atlas', 'luna'], groups: [group] })
+  const loose = panel({ pinned: [], groups: [{ id: 'main', name: 'Bez grupy', agents: ['meldbot', 'byte', 'atlas', 'luna'] }, group] })
   assert.deepEqual(order(loose), ['pinned', 'main', 'meldbot', 'byte', 'atlas', 'luna', 'g1'])
-  assert.match(loose, /data-place="pinned".*Upuść tu, aby przypiąć.*data-head="g1".*Przeciągnij tu agenta/)
+  assert.match(loose, /data-place="pinned".*Upuść tu, aby przypiąć.*data-head="main".*Bez grupy.*data-head="g1".*Przeciągnij tu agenta/)
 })
 
 test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, kto pracuje', async () => {
@@ -98,7 +98,7 @@ test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, 
   for (const open of [true, false]) {
     const html = draw(Sidebar, {
       open, chats: [{ id: 'c1', agent: 'luna' }], latest: new Map(), agent: 'byte', busy: ['c1'], helping: [],
-      layout: { pinned: ['meldbot'], main: ['byte', 'luna', 'atlas'], groups: [] },
+      layout: { pinned: ['meldbot'], groups: [{ id: 'main', name: 'Bez grupy', agents: ['byte', 'luna', 'atlas'] }] },
     })
     const tag = (id) => html.match(new RegExp(`<button[^>]*data-agent="${id}"[^>]*>`))[0]
     assert.match(tag('byte'), /aria-current="true"/)

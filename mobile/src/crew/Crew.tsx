@@ -5,7 +5,7 @@ import { useKeyboardState } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { fade, radius, row, veil } from '../../../src/design/tokens'
 import { type Agent, useAgents } from '../../../src/lib/agents'
-import { addGroup, editGroup, type Group, type Layout, move, placeOf, removeGroup, sectionsOf, shift, shiftGroup, togglePin } from '../../../src/lib/layout'
+import { addGroup, editGroup, type Group, type Layout, LOOSE, move, placeOf, removeGroup, sectionsOf, shift, shiftGroup, togglePin } from '../../../src/lib/layout'
 import type { Chat } from '../../../src/types'
 import { haptics } from '../haptics'
 import { AgentRow, MovableRow } from '../Rows'
@@ -47,7 +47,7 @@ type Props = {
   groupActions(group: Group): HeldAction[]
 }
 
-/** Przypięci, zespół i grupy. W trakcie edycji ta sama lista dostaje uchwyty i daje się przestawiać. */
+/** Przypięci i grupy. W trakcie edycji ta sama lista dostaje uchwyty i daje się przestawiać. */
 export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
   const agents = useAgents()
   const list = usePageList()
@@ -81,8 +81,6 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
         if (line.kind === 'pinned') return <MovableRow {...state} place="Przypięty" actions={moves(id)} />
         return <MovableRow {...state} place={nameOf(line.place)} trail={grip} actions={moves(id)} />
       }
-      case 'title':
-        return <Label kind="subheadline" muted accessibilityRole="header" style={styles.title}>Zespół</Label>
       case 'hole':
         return <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label>
       case 'add':
@@ -193,7 +191,7 @@ function movesOf(layout: Layout, change: Props['change'], agents: Record<string,
       } }]
     })
   const spot = (ids: string[], id: string) => `Miejsce ${ids.indexOf(id) + 1} z ${ids.length}`
-  const groupMoves = kept((id) => steps((now, step) => shiftGroup(now, id, step), ({ groups }) => spot(groups.map((group) => group.id), id)))
+  const groupMoves = kept((id) => steps((now, step) => shiftGroup(now, id, step), ({ groups }) => spot(groups.filter((group) => group.id !== LOOSE || group.agents.length > 0).map((group) => group.id), id)))
   const moves = kept((id) => {
     const place = placeOf(layout, id)
     const to = (where: string, title: string): HeldAction => ({ title, onPress: () => {
@@ -204,7 +202,6 @@ function movesOf(layout: Layout, change: Props['change'], agents: Record<string,
     return [
       ...steps((now, step) => shift(now, id, step), (now) => spot(sectionsOf(now).find(({ agents }) => agents.includes(id))!.agents, id)),
       ...(others.length > 0 ? [{ title: 'Przenieś do grupy', items: others.map((group) => to(group.id, group.name)) }] : []),
-      ...(layout.groups.some((group) => group.id === place) ? [to('main', 'Wyjmij z grupy')] : []),
       {
         title: place === 'pinned' ? 'Odepnij' : 'Przypnij',
         onPress: () => change((now) => togglePin(now, id)),
@@ -226,7 +223,6 @@ function kept(make: (id: string) => HeldAction[]) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  title: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6 },
   group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 8, minHeight: row.phone.medium, paddingHorizontal: 20, paddingTop: 16 },
   name: { flexShrink: 1 },
   hole: { paddingHorizontal: 20, paddingVertical: 8, opacity: 0.6 },

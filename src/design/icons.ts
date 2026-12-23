@@ -11,7 +11,7 @@ export const icons = [
   // Stan
   'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star', 'context',
   // Agenci i grupy
-  'newAgent', 'group', 'moveToGroup', 'addGroup', 'leaveGroup', 'settings', 'pin', 'unpin',
+  'newAgent', 'group', 'moveToGroup', 'addGroup', 'settings', 'pin', 'unpin',
   // Serwery i urządzenie
   'server', 'serverOff', 'computer', 'serverSettings', 'user', 'qr', 'light', 'dark',
   // Listy
