@@ -230,7 +230,10 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
 
 const opening = { duration: 255, easing: Easing.bezier(0.36, 0.05, 0.22, 1) }
 
-/** Mierzymy treść bez przycinania. Przy kolejnych fragmentach rośnie tylko jej okno. */
+/**
+ * Mierzymy treść bez przycinania. Przy kolejnych fragmentach rośnie tylko jej okno.
+ * Treść leży poza układem okna, bo telefon w oknie o wysokości 0 w ogóle by jej nie zmierzył.
+ */
 function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
   const measured = useRef(0)
   const height = useSharedValue(0)
@@ -308,7 +311,7 @@ const styles = StyleSheet.create({
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },
-  inner: { flexShrink: 0 },
+  inner: { position: 'absolute', top: 0, left: 0, right: 0 },
   fromLeft: { transformOrigin: 'left top' },
   fromRight: { transformOrigin: 'right top' },
   near: { paddingTop: 6 },
