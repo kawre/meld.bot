@@ -20,11 +20,12 @@
  * @property {boolean} think
  * @property {string} profile nazwa zestawu instrukcji, bezpieczna jako nazwa folderu
  * @property {string} instructions
+ * @property {(used: number, limit: number) => void} [onContext] Stan okna kontekstu ostatniego wywołania.
  */
 
 /**
  * Port dostawcy modelu. Nowa subskrypcja to jeden taki obiekt dopisany do listy
- * w providers/index.js (wszędzie) albo providers/accounts.js (konta na komputerze).
+ * w providers/accounts.js.
  * @typedef {object} Provider
  * @property {string} id
  * @property {string} label
@@ -36,6 +37,7 @@
  * @property {{label: string, url: string}} [link]
  * @property {() => Promise<{plan?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]
  *   dane znane dopiero po połączeniu, np. lista modeli; ChatError 'missing' to brak programu, 'setup' brak logowania
+ * @property {() => Promise<import('../src/types.ts').Quota>} [limits]
  * @property {(request: ChatRequest, config: Record<string, string>, signal: AbortSignal) => Promise<Reply>} reply
  *   koniec iteracji to pełna odpowiedź, wszystko inne to ChatError
  */

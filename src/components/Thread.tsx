@@ -44,6 +44,14 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const [away, setAway] = useState(false)
+
+  function jumpToLatest() {
+    const panel = scroller.current!
+    pinned.current = true
+    setAway(false)
+    panel.scrollTop = panel.scrollHeight
+  }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color } = useAgent(agent)
@@ -54,6 +62,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
     const panel = scroller.current!
     const follow = () => {
       if (pinned.current) panel.scrollTop = panel.scrollHeight
+      setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
     }
     const observer = new ResizeObserver(follow)
     observer.observe(column.current!)
@@ -91,49 +100,57 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
   }, [tail, turn, beat, still])
 
   return (
-    <div
-      className="thread"
-      ref={scroller}
-      onClickCapture={({ target }) => {
-        // Rozwinięty wynik czyta się od góry, więc nie przewijamy na koniec.
-        if ((target as Element).closest('summary')) pinned.current = false
-      }}
-      onScroll={({ currentTarget: el }) => {
-        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-      }}
-    >
-      <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
-        {rows.map((message, index) => {
-          const before = rows[index - 1]?.at ?? 0
-          const isLast = message === tail
-          return (
-            <Fragment key={message.id}>
-              {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
-              <div className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step}>
-                <Bubble message={message} target={isLast ? target : undefined}
-                  pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
-                {!isLast && message.role === 'assistant' && message.text && !message.step && (
-                  <div className="actions"><CopyButton text={message.text} /></div>
-                )}
+    <>
+      <div
+        className="thread"
+        ref={scroller}
+        onClickCapture={({ target }) => {
+          // Rozwinięty wynik czyta się od góry, więc nie przewijamy na koniec.
+          if ((target as Element).closest('summary')) pinned.current = false
+        }}
+        onScroll={({ currentTarget: el }) => {
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+          setAway(!pinned.current)
+        }}
+      >
+        <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
+          {rows.map((message, index) => {
+            const before = rows[index - 1]?.at ?? 0
+            const isLast = message === tail
+            return (
+              <Fragment key={message.id}>
+                {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
+                <div className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
+                  <Bubble message={message} target={isLast ? target : undefined}
+                    pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
+                  {!isLast && message.role === 'assistant' && message.text && !message.step && (
+                    <div className="actions"><CopyButton text={message.text} /></div>
+                  )}
+                </div>
+              </Fragment>
+            )
+          })}
+          <div className="reply-seat">
+            <Companion agent={agent} working={working} />
+            <span className="sr-only" role="status">
+              {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
+            </span>
+            {delivery && <Receipt status={delivery} />}
+            {canRetry && tail && (
+              <div className="actions">
+                {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
+                <Round icon="retry" label="Ponów odpowiedź" onPress={onRetry} />
               </div>
-            </Fragment>
-          )
-        })}
-        <div className="reply-seat">
-          <Companion agent={agent} working={working} />
-          <span className="sr-only" role="status">
-            {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
-          </span>
-          {delivery && <Receipt status={delivery} />}
-          {canRetry && tail && (
-            <div className="actions">
-              {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
-              <Round icon="retry" label="Ponów odpowiedź" onPress={onRetry} />
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-    </div>
+      <div className="thread-end">
+        {away && (
+          <Round kind="floating" size="medium" icon="down" label="Przewiń do najnowszej wiadomości" onPress={jumpToLatest} />
+        )}
+      </div>
+    </>
   )
 }
 

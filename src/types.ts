@@ -18,6 +18,7 @@ export type Message = {
   step?: boolean
   /** Kto pracował nad odpowiedzią szefa. Nie trafia do modelu. */
   team?: Member[]
+  context?: { provider: string; model: string; used: number; limit: number }
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
   error?: string
   /** Zabrakło klucza albo logowania, więc pomoże tylko zmiana ustawień. */
@@ -144,6 +145,9 @@ export type Field = {
   filled: boolean
   value: string
 }
+
+export type QuotaWindow = { used: number; resetsAt?: number }
+export type Quota = { fiveHour?: QuotaWindow; weekly?: QuotaWindow; rejected?: boolean }
 
 export type ProviderDetails = {
   /** Plan konta. */

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, type PointerEvent, type RefObject } from 'react'
-import type { AgentId } from './agents'
+import { LEAD, type AgentId } from './agents'
 import type { Place } from './layout'
 
 export type Dragged = { kind: 'agent' | 'group'; id: string }
@@ -7,7 +7,7 @@ export type Dragged = { kind: 'agent' | 'group'; id: string }
  * Miejsce upuszczenia: przed `before` albo na końcu sekcji `place`. Grupy przestawia się tylko między sobą,
  * więc `place` mają puste. `into`: sekcja nie pokazuje swoich agentów. `onto`: z tym agentem powstanie nowa grupa.
  */
-export type Spot = { place: Place; before?: string; into?: boolean; onto?: AgentId }
+export type Spot = { place: Place; before?: string; into?: boolean; onto?: AgentId; pin?: boolean; pinIndex?: number }
 export type Drag = Dragged & { x: number; y: number; spot: Spot | null }
 
 const START = 5
@@ -74,6 +74,7 @@ export function useDrag(
   useEffect(() => {
     if (!press) return
     const { item, target, touch } = press
+    const fromPins = !!target.closest('.home')
     let { x, y } = press
     let state: 'waiting' | 'dragging' | 'over' = 'waiting'
     let frame = 0
@@ -90,6 +91,27 @@ export function useDrag(
       if (x < area.left || x > area.right + EDGE || y < area.top || y > area.bottom) return null
       const nav = root.current!.querySelector('nav')!
       const view = nav.getBoundingClientRect()
+      if (item?.kind === 'agent') {
+        const pins = root.current!.querySelector<HTMLElement>('.pinned-agents')
+        const bounds = pins?.getBoundingClientRect()
+        if (pins && bounds && y >= bounds.top && y < view.top) {
+          if (x > area.right) return null
+          const tiles = [...pins.querySelectorAll<HTMLElement>('.home')]
+          // Pozycje pól bez animowanego przesunięcia kafelków.
+          const localY = y - bounds.top + pins.scrollTop
+          const at = tiles.findIndex((tile) => {
+            return localY < tile.offsetTop || (localY <= tile.offsetTop + tile.offsetHeight &&
+              x - bounds.left <= tile.offsetLeft + tile.offsetWidth * (fromPins ? 1 : .5))
+          })
+          return { place: '', pin: true, pinIndex: at < 0 ? tiles.length : at }
+        }
+        if (fromPins) {
+          if (item.id === LEAD || y < view.top || y > view.bottom || x > area.right) return null
+          const line = y - view.top + nav.scrollTop
+          const group = areas.find((a) => a.group && line >= a.top && line <= a.bottom)
+          return { place: group?.id ?? '', pin: false, into: !!group }
+        }
+      }
       return spotAt(areas, item!, Math.min(view.bottom, Math.max(view.top, y)) - view.top + nav.scrollTop)
     }
     const update = () => setDrag({ ...item!, x, y, spot: spot() })
@@ -97,7 +119,14 @@ export function useDrag(
     const scroll = () => {
       const nav = root.current!.querySelector('nav')!
       const { top, bottom } = nav.getBoundingClientRect()
-      const speed = Math.max(0, y - bottom + EDGE) - Math.max(0, top + EDGE - y)
+      const pins = root.current!.querySelector<HTMLElement>('.pinned-agents')
+      if (pins && item?.kind === 'agent' && y < top) {
+        const box = pins.getBoundingClientRect()
+        const previous = pins.scrollTop
+        pins.scrollTop += y < box.top + EDGE ? -5 : y > box.bottom - EDGE ? 5 : 0
+        if (previous !== pins.scrollTop) update()
+      }
+      const speed = y < top ? 0 : Math.max(0, y - bottom + EDGE) - Math.max(0, top + EDGE - y)
       const before = nav.scrollTop
       nav.scrollTop += Math.max(-EDGE, Math.min(EDGE, speed)) / 3
       if (nav.scrollTop !== before) update()
@@ -128,7 +157,8 @@ export function useDrag(
       if (event.buttons === 0) return setPress(null)
       update()
     }
-    const up = () => {
+    const up = (event: globalThis.PointerEvent) => {
+      ;({ clientX: x, clientY: y } = event)
       const place = state === 'dragging' && spot()
       finish()
       if (place) drop(item!, place)

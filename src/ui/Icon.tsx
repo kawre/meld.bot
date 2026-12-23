@@ -1,8 +1,8 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FolderInput, FolderMinus, FolderPlus, Lightbulb, type LucideProps, MessageCircle, Mic,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FolderInput, FolderMinus, FolderPlus, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, Square,
-  SquarePen, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, X,
+  Pin, PinOff, SquarePen, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { IconName as AnyIcon } from '../design/icons'
@@ -40,10 +40,13 @@ const glyphs = {
   check: [Check],
   received: [CheckCheck],
   clock: [Clock3],
+  context: [Layers],
   cancelled: [Square],
   warning: [CircleAlert],
   consent: [ShieldQuestion],
   star: [FullStar],
+  pin: [Pin],
+  unpin: [PinOff],
   newAgent: [UserPlus],
   group: [UsersRound],
   moveToGroup: [FolderInput],

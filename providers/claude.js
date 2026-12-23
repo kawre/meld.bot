@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { findCommand, killTree, run, signedOut } from './process.js'
+import { findCommand, killTree, output, run, shared, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -29,9 +29,42 @@ const OPTIONS = [
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
 
+// Na `/usage` odpowiada sam program, bez pytania modelu, więc niczego to nie zużywa.
+const USAGE = [
+  '-p', '/usage', '--output-format', 'stream-json', '--verbose', '--tools', '',
+  '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
+]
+const WINDOWS = { session: 'fiveHour', weekly_all: 'weekly' }
+
 /** @returns {import('../core/ports.js').Provider} */
 export function createClaude({ folder, ask, command = () => findCommand('claude'), before = [] }) {
-  const start = (args) => run({ label: 'Claude', command, args: [...before, ...args], folder })
+  const program = (args) => ({ label: 'Claude', command, args: [...before, ...args], folder })
+  const start = (args) => run(program(args))
+  // Limity z raportu `/usage`, a gdy starszy program go nie zna, z ostatnich odpowiedzi.
+  const windows = new Map()
+  let blockedUntil = 0
+  function record(info) {
+    const rejected = info.status === 'rejected' && !info.isUsingOverage
+    const resetsAt = Number(info.resetsAt) || undefined
+    const key = info.rateLimitType === 'five_hour' ? 'fiveHour' : info.rateLimitType === 'seven_day' ? 'weekly' : null
+    if (key && (rejected || Number.isFinite(info.utilization))) {
+      windows.set(key, { used: rejected ? 100 : Math.round(info.utilization * 100), resetsAt })
+    }
+    if (rejected) {
+      blockedUntil = resetsAt ?? Date.now() / 1000 + 300
+      throw new ChatError('limit', 'Claude: wyczerpano limit. Sprawdź subskrypcję na górnym pasku.')
+    }
+    if (info.status === 'allowed' || info.status === 'allowed_warning') blockedUntil = 0
+  }
+
+  const check = shared(async () => {
+    const events = (await output(program(USAGE))).split('\n').map(parse)
+    const report = events.find((event) => event?.usage_report)?.usage_report
+    for (const { kind, percent, resets_at: resets } of report?.rate_limits?.limits ?? []) {
+      if (!WINDOWS[kind] || !Number.isFinite(percent)) continue
+      windows.set(WINDOWS[kind], { used: Math.round(percent), resetsAt: resets ? Date.parse(resets) / 1000 : undefined })
+    }
+  })
 
   return {
     id: 'claude',
@@ -41,6 +74,13 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
     install: 'https://code.claude.com/docs/en/setup',
     note: 'Odpowiedzi zużywają limity Twojego konta. Przed każdym poleceniem na komputerze agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
+
+    async limits() {
+      await check()
+      const now = Date.now() / 1000
+      const quota = Object.fromEntries([...windows].filter(([, value]) => !value.resetsAt || value.resetsAt > now))
+      return { ...quota, rejected: blockedUntil > now }
+    },
 
     async describe() {
       const child = start(['auth', 'status'])
@@ -58,14 +98,14 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ messages, think, instructions }, { model }, signal) {
+    async reply({ messages, think, instructions, onContext }, { model }, signal) {
       const child = start([...OPTIONS, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, createConsent(ask), signal)
+      return answer(child, messages, createConsent(ask), signal, onContext, record)
     },
   }
 }
 
-function answer(child, messages, consent, signal) {
+function answer(child, messages, consent, signal, onContext, record) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -103,16 +143,22 @@ function answer(child, messages, consent, signal) {
   say(messages)
 
   async function* read() {
+    let lastMessage
     let result
     let problem
     let text = ''
     try {
       for await (const line of createInterface({ input: child.stdout })) {
         const event = parse(line)
+        if (event?.type === 'rate_limit_event' && event.rate_limit_info) record(event.rate_limit_info)
+        if (event?.error === 'rate_limit' || (event?.subtype === 'api_retry' && event.error_status === 429)) {
+          record({ status: 'rejected' })
+        }
         if (event?.type === 'control_request') void askUser(event)
         if (event?.type === 'control_cancel_request') questions.get(event.request_id)?.abort()
         const content = Array.isArray(event?.message?.content) ? event.message.content : []
         if (event?.type === 'assistant') {
+          if (event.message?.usage) lastMessage = event.message
           problem = event.error ?? problem
           for (const block of content) {
             // Przerwana odpowiedź przychodzi urwana w pół zdania, więc ją pomijamy.
@@ -138,13 +184,14 @@ function answer(child, messages, consent, signal) {
         if (event?.type === 'result') {
           tools.clear()
           // Nieprzeczytany dopisek zaczyna następną turę w tym samym procesie.
-          if (waiting.size > 0) continue
+          if (waiting.size > 0 && !event.is_error && event.subtype === 'success') continue
           result = event
           break
         }
       }
     } finally {
       open = false
+      for (const question of questions.values()) question.abort()
       signal.removeEventListener('abort', kill)
       kill()
     }
@@ -153,6 +200,13 @@ function answer(child, messages, consent, signal) {
     if (result.is_error || result.subtype !== 'success') {
       if (problem === 'authentication_failed') throw signedOut('Claude', LOGIN)
       throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'nieznany błąd'}`)
+    }
+    // result.usage sumuje też wcześniejsze wywołania narzędzi.
+    const usage = lastMessage?.usage
+    const limit = result.modelUsage?.[lastMessage?.model]?.contextWindow
+    if (usage && limit) {
+      const used = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens
+      onContext?.(used, limit)
     }
     yield text || result.result
   }

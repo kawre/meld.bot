@@ -1,6 +1,6 @@
 # Meldbot
 
-Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA, a do tego jest aplikacja na telefon.
+Minimalistyczny czat z modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA, a do tego jest aplikacja na telefon.
 
 Wszystko trzyma jeden serwer Meldbota: rozmowy, agentów, ustawienia i pracę w toku. Komputer, przeglądarka i telefon pokazują jego stan na żywo, więc na każdym ekranie widać to samo.
 
@@ -27,7 +27,7 @@ Kod QR pokaże urządzenie, które już jest połączone (Ustawienia serwera →
 
 Ikona na dole paska pokazuje, gdzie działa otwarty serwer: komputer albo chmura. Po najechaniu rozwija się w panel, w którym przełączysz serwer i otworzysz ustawienia. **Ustawienia serwera** (agenci, konta, łączenie urządzeń) są wspólne dla wszystkich urządzeń, a **ustawienia użytkownika** (motyw, blokada) dotyczą tylko tego, przy którym siedzisz.
 
-Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
+Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest).
 
 ## Desktop
 
@@ -37,7 +37,7 @@ npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/
 npm run package:installer   # instalator Windows
 ```
 
-Na ekranie powitalnym podłącz subskrypcje albo podaj klucz API z [console.x.ai](https://console.x.ai). Klucz jest szyfrowany przez system.
+Na ekranie powitalnym podłącz subskrypcje.
 
 ### Subskrypcje
 
@@ -63,7 +63,7 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
 
 ## Serwer (PWA)
 
-1. Skopiuj `.env.example` do `.env`, wpisz `XAI_API_KEY` i `MELDBOT_PASSWORD`.
+1. Skopiuj `.env.example` do `.env`, ustaw `MELDBOT_PASSWORD` i `MELDBOT_ACCOUNTS=1`.
 2. `npm install`, `npm run build`, `npm start`. Serwer działa na `http://localhost:5173`.
 3. Aby otworzyć aplikację na telefonie, wystaw ten port przez HTTPS, np. za Caddy:
 
@@ -75,7 +75,7 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
 
 4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj kod dostępu. Aby `npm run code` pokazywał też kod QR, wpisz ten adres w `.env` jako `MELDBOT_URL`.
 
-Klucz i agentów zmienisz też w ustawieniach serwera; mają pierwszeństwo przed `.env`. Na serwerze działa na razie tylko Grok.
+Opcja `MELDBOT_ACCOUNTS=1` udostępnia użytkownikom serwera konta zalogowane na jego komputerze. Włącz ją tylko dla zaufanych urządzeń. Bez niej serwer udostępnia historię bez modeli.
 
 Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
 
@@ -113,8 +113,8 @@ Nakładka sama zestawia tunel SSH i wznawia go po zerwaniu sieci.
 ## Praca nad kodem
 
 ```bash
-npm run dev           # wersja webowa, klucz z .env, osobna baza w node_modules/.meldbot
-npm run dev:desktop   # okno Electrona z podglądem zmian, klucz z .env
+npm run dev           # wersja webowa, konta przez MELDBOT_ACCOUNTS=1 w .env, osobna baza w node_modules/.meldbot
+npm run dev:desktop   # okno Electrona z podglądem zmian
 npm run desktop       # Electron na zbudowanych plikach
 npm test
 ```
@@ -122,7 +122,7 @@ npm test
 Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
 
 - `core/`: wspólny stan wszystkich urządzeń (`hub.js`), jedna odpowiedź od początku do końca (`run.js`, `timeline.js`), prośby o zgodę (`asks.js`), rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy, bazy, ustawień i sejfu na klucze (`ports.js`)
-- `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
+- `providers/`: dostawcy modeli: `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
 - `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
 - `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
 - `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
@@ -148,8 +148,8 @@ Napisz skórkę zgodną z typem `Skin` z `src/skin/contract.ts` i wskaż ją w `
 
 ### Nowa subskrypcja
 
-1. Dodaj plik w `providers/`. Agent z ACP to sama konfiguracja, jak `antigravity.js`; inne API implementuje `reply()`, jak `grok.js`.
-2. Dopisz go do listy w `providers/index.js` (wszędzie) albo `providers/accounts.js` (konta na komputerze).
+1. Dodaj plik w `providers/`. Agent z ACP to sama konfiguracja, jak `antigravity.js`; inne API implementuje `reply()`.
+2. Dopisz go do listy w `providers/accounts.js`.
 
 Formularz w ustawieniach, walidacja i szyfrowanie powstają z opisu pól (`fields`). Przed podłączeniem subskrypcji sprawdź, czy jej regulamin pozwala na użycie w innych aplikacjach.
 

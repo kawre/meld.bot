@@ -1,8 +1,8 @@
-// Grok przez Responses API, na klucz.
+// Atrapa dostawcy na klucz do testów strumieniowania i zapisu ustawień.
 import { ChatError } from '../core/ports.js'
 
 /** @returns {import('../core/ports.js').Provider} */
-export const createGrok = ({ fetch: request = fetch } = {}) => ({
+export const createGrok = ({ fetch: request } = {}) => ({
   id: 'grok',
   label: 'Grok',
   fields: [

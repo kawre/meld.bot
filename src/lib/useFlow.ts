@@ -10,6 +10,7 @@ const TIME = 260
  */
 export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown) {
   const last = useRef({ mode, places: new Map<string, { top: number; height: number }>(), drag })
+  const pins = useRef(new Map<string, { left: number; top: number }>())
 
   useLayoutEffect(() => {
     const nav = root.current!.querySelector('nav')!
@@ -20,6 +21,25 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
     const landed = drag ? null : dragged
 
     const glide = (element: Element, frames: Keyframe[]) => element.animate(frames, { duration: TIME, easing: EASE, composite: 'add' })
+    const previousPins = pins.current
+    pins.current = new Map()
+    for (const tile of root.current!.querySelectorAll<HTMLElement>('.pinned-agents > .home')) {
+      const id = tile.dataset.agent!
+      const left = tile.offsetLeft
+      const top = tile.offsetTop
+      pins.current.set(id, { left, top })
+      if (still || drag?.id === id) continue
+      const was = previousPins.get(id)
+      if (landed?.id === id) {
+        const box = tile.getBoundingClientRect()
+        const x = landed.x - box.left - box.width / 2
+        const y = landed.y - box.top - box.height / 2
+        glide(tile, [{ transform: `translate(${x}px, ${y}px) scale(1.04)` }, { transform: 'none' }])
+      } else if (was && (was.left !== left || was.top !== top)) {
+        glide(tile, [{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: 'none' }])
+      }
+    }
+
     /** Zwraca, o ile element zjechał względem listy. */
     const settle = (element: HTMLElement, id: string, top: number, carried: number) => {
       const height = element.offsetHeight

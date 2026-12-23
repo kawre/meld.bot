@@ -60,6 +60,7 @@ export function createApi({ hub, chat }) {
         if (name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
         if (name === 'status') return json(status(door))
         if (name === 'providers') return json(await chat.describe(id))
+        if (name === 'limits') return json(await chat.limits(id))
         if (name === 'events') return watch(hub, url.searchParams)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {

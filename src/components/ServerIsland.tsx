@@ -1,8 +1,8 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
+import { DynamicIsland } from '../ui/DynamicIsland'
 import { Icon } from '../ui/Icon'
-import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 
@@ -20,17 +20,10 @@ export const serverName = (own?: string) => (isHere ? 'Ten komputer' : own || lo
 
 /** Ikona serwera na dole paska, która po najechaniu rozwija się w panel z wyborem serwera i ustawieniami. */
 export function ServerIsland({ name, online, onServer, onUser }: Props) {
-  const { open, close, area, head } = useIsland()
+  const state = useIsland()
+  const { open, close } = state
   const [servers, setServers] = useState<DesktopServer[]>([])
   const { desktop } = window
-  const label = useRef<HTMLElement>(null)
-  /** Szerokość samej nazwy. Animacja między dwiema liczbami nie przeskakuje, a z dopasowaniem do treści tak. */
-  const [room, setRoom] = useState(0)
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver(() => setRoom(label.current!.getBoundingClientRect().width))
-    observer.observe(label.current!)
-    return () => observer.disconnect()
-  }, [])
 
   useEffect(() => {
     void desktop?.listServers?.().then(setServers)
@@ -47,36 +40,40 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   }
 
   return (
-    <div className="server-spot" style={room ? ({ '--name': `${room}px` } as CSSProperties) : undefined}>
-      <div className="server-island" {...area}>
-        <Press className="server-head" label="Serwer i ustawienia" aria-controls="server-card" {...head}>
-          <Icon name={isHere ? 'computer' : online ? 'server' : 'serverOff'} size={17} />
-          <span>
-            <strong ref={label}>{name}</strong>
-            <small>{online ? 'Połączono' : 'Brak połączenia'}</small>
-          </span>
-        </Press>
-        <Round className="server-more" size="large" icon="serverSettings" label="Ustawienia serwera" inert={!open} onPress={then(onServer)} />
-        <div className="island-card" id="server-card" inert={!open}>
-          <div>
-            <div className="server-card">
-              <Row icon="user" title="Ustawienia użytkownika" onPress={then(onUser)} />
-              {(others.length > 0 || desktop?.openServers) && <hr />}
-              {others.map((server) => (
-                <Row
-                  key={server.id}
-                  icon={server.here ? 'computer' : 'server'}
-                  title={server.name}
-                  onPress={then(() => desktop!.pickServer!(server.id))}
-                />
-              ))}
-              {desktop?.openServers && (
-                <Row icon="add" title="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
-              )}
-            </div>
-          </div>
+    <div className="server-spot">
+      <DynamicIsland
+        state={state}
+        className="server-island"
+        anchor="bottom-left"
+        label="Serwer i ustawienia"
+        trigger={
+          <>
+            <Icon name={isHere ? 'computer' : online ? 'server' : 'serverOff'} size={17} />
+            <strong>{name}</strong>
+          </>
+        }
+        extra={<Round size="medium" icon="serverSettings" label="Ustawienia serwera" onPress={then(onServer)} />}
+      >
+        <div className="server-card">
+          <Row icon="user" title="Ustawienia użytkownika" onPress={then(onUser)} />
+          {(others.length > 0 || desktop?.openServers) && <hr />}
+          {others.map((server) => (
+            <Row
+              key={server.id}
+              icon={server.here ? 'computer' : 'server'}
+              title={server.name}
+              onPress={then(() => desktop!.pickServer!(server.id))}
+            />
+          ))}
+          {desktop?.openServers && (
+            <Row icon="add" title="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
+          )}
         </div>
-      </div>
+        <div className="server-status">
+          <strong>{name}</strong>
+          {online ? 'Połączono' : 'Brak połączenia'}
+        </div>
+      </DynamicIsland>
     </div>
   )
 }

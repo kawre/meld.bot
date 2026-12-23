@@ -9,9 +9,9 @@ export const icons = [
   // Rozmowy i wiadomości
   'chat', 'chats', 'newChat', 'send', 'stop', 'insert', 'attach', 'file', 'mic', 'think', 'copy', 'retry', 'share',
   // Stan
-  'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star',
+  'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star', 'context',
   // Agenci i grupy
-  'newAgent', 'group', 'moveToGroup', 'addGroup', 'leaveGroup', 'settings',
+  'newAgent', 'group', 'moveToGroup', 'addGroup', 'leaveGroup', 'settings', 'pin', 'unpin',
   // Serwery i urządzenie
   'server', 'serverOff', 'computer', 'serverSettings', 'user', 'qr', 'light', 'dark',
   // Listy

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
-import { createGrok } from '../providers/grok.js'
+import { createGrok } from './grok.js'
 import { createApi, guard, isPrivate, toMiddleware } from '../server/api.js'
 import { createSettings, plainVault } from '../server/settings.js'
 

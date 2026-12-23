@@ -16,7 +16,7 @@ const port = Number(env.PORT || 5173)
 const host = env.HOST || '127.0.0.1'
 
 if (password.length < 12) {
-  console.error('Ustaw MELDBOT_PASSWORD (co najmniej 12 znaków) w pliku .env. Bez hasła każdy mógłby korzystać z Twojego klucza.')
+  console.error('Ustaw MELDBOT_PASSWORD (co najmniej 12 znaków) w pliku .env. Bez hasła każdy mógłby korzystać z Twoich rozmów.')
   process.exit(1)
 }
 
@@ -27,7 +27,7 @@ try {
   console.error(`Nie udało się otworzyć bazy: ${error.message}`)
   process.exit(1)
 }
-if (!backend.ready()) console.warn('Brak klucza do modelu: aplikacja działa, ale model nie odpowie. Dodaj go w ustawieniach albo w .env.')
+if (!backend.ready()) console.warn('Brak kont. Aby korzystać z subskrypcji na serwerze, ustaw MELDBOT_ACCOUNTS=1 w .env.')
 
 const types = {
   '.html': 'text/html; charset=utf-8',

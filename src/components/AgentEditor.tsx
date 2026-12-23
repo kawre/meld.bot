@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { type AgentId, agentColors } from '../lib/agents'
-import { useAccounts } from '../lib/useAccounts'
+import type { Account } from '../lib/useAccounts'
 import { useAgentDraft } from '../lib/useAgentDraft'
 import { skin } from '../skin'
 import type { Status } from '../types'
@@ -14,6 +14,7 @@ import { ModelPicker } from './ModelPicker'
 import { SaveForm } from './ServerSettings'
 
 type Props = {
+  accounts: Account[]
   /** Brak oznacza nowego agenta. */
   agent?: AgentId
   status: Status
@@ -23,8 +24,7 @@ type Props = {
 }
 
 /** Tworzenie i edycja agenta: wygląd, model i wskazówki. Wbudowani mają stałą nazwę i wygląd. */
-export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Props) {
-  const { accounts } = useAccounts(status)
+export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onClose }: Props) {
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent, status, shape: skin.newShape })
   const [sure, setSure] = useState(false)
   const [error, setError] = useState('')

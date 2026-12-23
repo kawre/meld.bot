@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Aside, AsideButton } from './components/Aside'
+import { SidebarResize } from './components/SidebarResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
 import { Consent } from './components/Consent'
@@ -9,6 +10,7 @@ import { Avatar, Welcome } from './components/Agents'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
+import { ModelInfo } from './components/ModelInfo'
 import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings } from './components/ServerSettings'
@@ -19,6 +21,7 @@ import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
+import { useAccounts } from './lib/useAccounts'
 import { makeLink } from '../core/link.js'
 import { getPassword, saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
@@ -60,6 +63,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
+  const showAccounts = !welcomed || tuning || online !== false
+  const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning)
   const agents = useAgents()
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
@@ -204,13 +209,11 @@ export function App({ mirror }: { mirror: Mirror }) {
       <div className="app">
         {window.desktop && <div className="titlebar" />}
         <Onboarding
+          accounts={accounts}
+          check={check}
           status={status}
           onStatus={setStatus}
           onDone={() => setWelcomed(true)}
-          onKey={() => {
-            setWelcomed(true)
-            openServerSettings()
-          }}
         />
       </div>
     )
@@ -221,11 +224,10 @@ export function App({ mirror }: { mirror: Mirror }) {
       <MarkFilter />
       {titlebar && (
         <Titlebar
+          accounts={online === false ? [] : accounts}
           narrow={narrow}
           sidebar={sidebar}
           onSidebar={setSidebar}
-          aside={aside}
-          onAside={setAside}
           onSearch={() => setSearching(true)}
           back={back}
           forward={forward}
@@ -265,6 +267,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
           foot={<ServerIsland name={server} online={online !== false} onServer={openServerSettings} onUser={() => setSettings('user')} />}
         />
+        {sidebar && !narrow && <SidebarResize />}
         <div className="scrim" onClick={closePanels} />
 
         <main className="main">
@@ -287,7 +290,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             {/* W przeglądarce na telefonie nie ma górnego paska z menu rozmowy. */}
             <div className="topbar-end">
               {active && !titlebar && <Round kind="floating" size="large" icon="share" label="Udostępnij" onPress={() => void share(active)} />}
-              {narrow && <AsideButton size="large" open={aside} onPress={() => setAside(true)} />}
+              <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>
 
@@ -327,6 +330,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               }}
               onStop={() => active && stop(active.id)}
             />
+            <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
           </div>
         </main>
         <Aside open={aside} narrow={narrow} onClose={closePanels} />
@@ -365,6 +369,7 @@ export function App({ mirror }: { mirror: Mirror }) {
       )}
       {tuning && status && (
         <AgentEditor
+          accounts={accounts}
           agent={tuning.id}
           status={status}
           onStatus={setStatus}

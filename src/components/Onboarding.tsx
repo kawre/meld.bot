@@ -1,7 +1,7 @@
 import { type CSSProperties, useState } from 'react'
 import { LEAD, useAgent } from '../lib/agents'
 import { saveTeam } from '../lib/api'
-import { type Account, problemOf, useAccounts } from '../lib/useAccounts'
+import { type Account, problemOf } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -11,16 +11,15 @@ import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
 
 type Props = {
+  accounts: Account[]
+  check(id: string): void
   status: Status | null
   onStatus(status: Status): void
   onDone(): void
-  /** Dostawcy na klucz konfiguruje się w ustawieniach. */
-  onKey(): void
 }
 
 /** Ekran powitalny: podłączanie kont. */
-export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
-  const { accounts, check } = useAccounts(status)
+export function Onboarding({ status, accounts, check, onStatus, onDone }: Props) {
   const [error, setError] = useState('')
   const connected = accounts.filter(({ details }) => details)
 
@@ -58,7 +57,6 @@ export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
         )}
         <Button label="Zacznij" disabled={connected.length === 0} onPress={() => void next()} />
         <div className="onboarding-more">
-          <Button kind="quiet" size="small" label="Mam klucz API Groka" onPress={onKey} />
           <Button kind="quiet" size="small" label="Pomiń na razie" onPress={onDone} />
         </div>
       </div>

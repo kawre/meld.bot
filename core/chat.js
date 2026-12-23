@@ -38,11 +38,12 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
   const active = () => find(settings.load().provider) ?? providers[0]
-  const configOf = ({ id, fields }) => {
+  const configOf = ({ id, fields } = { id: '', fields: [] }) => {
     const saved = settings.load().values[id] ?? {}
     return Object.fromEntries(fields.map((field) => [field.name, saved[field.name] || field.default || '']))
   }
   const isReady = (provider) => {
+    if (!provider) return false
     const config = configOf(provider)
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
@@ -90,12 +91,12 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
       const current = active()
       return {
         ready: isReady(current),
-        provider: current.id,
+        provider: current?.id ?? '',
         rev: settings.load().rev ?? 0,
         agents: Object.fromEntries(
           agentIds().map((id) => {
             const { provider, config, ...rest } = jobOf(id)
-            return [id, { provider: provider.id, model: config.model ?? '', ready: isReady(provider), ...rest }]
+            return [id, { provider: provider?.id ?? '', model: config.model ?? '', ready: isReady(provider), ...rest }]
           }),
         ),
         providers: providers.map((provider) => {
@@ -123,6 +124,12 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
           }
         }),
       }
+    },
+
+    async limits(id) {
+      const provider = find(id)
+      if (!provider) throw new ChatError('not-found', 'Nie ma takiego dostawcy.')
+      return provider.limits?.() ?? {}
     },
 
     async describe(id) {
@@ -164,7 +171,7 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
       settings.save({ ...settings.load(), agents: { ...settings.load().agents, ...Object.fromEntries(valid) } })
     },
 
-    async reply({ chat, messages, think, agent }, signal) {
+    async reply({ chat, messages, think, agent }, signal, reportContext) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'Model nie jest jeszcze podłączony. Uzupełnij ustawienia.')
       const history = readMessages(messages)
@@ -172,8 +179,12 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
       const talk = (who, messages, { chat = '', profile = who, extra = '' } = {}) => {
         const { provider, config, notes, think: always } = jobOf(who)
         const instructions = `${profileOf(who)} ${extra}\nOdpowiadaj zwięźle, w języku użytkownika, w Markdownie. ${PROGRESS} ${setting} Dzisiejsza data: ${today}.${notes && `\nWskazówki użytkownika: ${notes}`}`
+        // Licznik rozmowy nie obejmuje osobnych okien kontekstu pomocników.
+        const onContext = who === id && reportContext
+          ? (used, limit) => reportContext({ provider: provider.id, model: config.model || '', used, limit })
+          : undefined
         const ask = (messages, signal) =>
-          provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions }, config, signal)
+          provider.reply({ chat, messages, think: Boolean(think) || always, profile, instructions, onContext }, config, signal)
         return createTalk(ask, messages, signal)
       }
       const thread = typeof chat === 'string' ? chat : ''

@@ -70,9 +70,91 @@ test('cała aplikacja działa z innym wyglądem, bez zmian w komponentach', asyn
 
   const { AgentEditor } = await from('components/AgentEditor.tsx')
   const status = { agents: { meldbot: { provider: 'a', model: 'm' } }, providers: [] }
-  const editor = draw(AgentEditor, { status, onStatus() {}, onCreated() {}, onClose() {} })
+  const editor = draw(AgentEditor, { status, accounts: [], onStatus() {}, onCreated() {}, onClose() {} })
   assert.equal(editor.match(/aria-label="Kształt \d/g).length, 3)
   assert.match(editor, /aria-label="Kształt 2" aria-pressed="true"/)
+})
+
+test('przypięty agent nie powtarza się w grupie i po odpięciu wraca na miejsce', async (t) => {
+  const { from } = await load()
+  const { Sidebar } = await from('components/Sidebar.tsx')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  let pins = ['byte', 'luna']
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: { getItem: (key) => key === 'meldbot.pinnedAgents' ? JSON.stringify(pins) : null },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
+    else delete globalThis.localStorage
+  })
+  const panel = (open = true) => draw(Sidebar, {
+    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [],
+    layout: { main: ['atlas'], groups: [{ id: 'g1', name: 'Ekipa', agents: ['byte', 'luna'] }] },
+  })
+  const pinned = panel()
+  assert.match(pinned, /data-agent="meldbot".*data-agent="byte"/)
+  pins = ['byte', 'meldbot', 'luna']
+  assert.match(panel(), /data-agent="byte".*data-agent="meldbot".*data-agent="luna"/)
+  assert.equal(pinned.match(/data-agent="byte"/g).length, 1)
+  assert.doesNotMatch(pinned, /pins-heading/)
+  assert.match(pinned, /data-head="g1".*Przeciągnij tu agenta/)
+  assert.match(panel(false), /data-head="g1".*data-agent="byte"/)
+  pins = ['byte']
+  const partial = panel()
+  assert.match(partial, /data-head="g1".*data-agent="luna"/)
+  assert.equal(partial.match(/data-agent="byte"/g).length, 1)
+})
+
+test('dymki mają stałą treść poza przyciskiem, a zamknięta karta nie przejmuje fokusu', async () => {
+  const { from } = await load()
+  const { Island } = await from('components/Island.tsx')
+  const { ServerIsland } = await from('components/ServerIsland.tsx')
+  const { Titlebar } = await from('components/Titlebar.tsx')
+  const accounts = [{ provider: { id: 'claude', label: 'Claude' }, details: {} }]
+  for (const [anchor, html] of [
+    ['top-center', draw(Island, { agent: 'byte', status: null })],
+    ['bottom-left', draw(ServerIsland, { name: 'Ten komputer', online: true })],
+    ['top-right', draw(Titlebar, { accounts, narrow: false })],
+  ]) {
+    assert.ok(html.includes(`data-anchor="${anchor}"`))
+    const id = html.match(/aria-controls="([^"]+)" aria-expanded="false"/)?.[1]
+    assert.ok(id && html.includes(`class="island-content" id="${id}" inert`))
+    assert.match(html, /class="island-trigger".*<\/button>.*class="island-content"/)
+  }
+})
+
+test('pasek okna pokazuje tylko połączone subskrypcje, a przycisk panelu zostawia w czacie', async () => {
+  const { from } = await load()
+  const { Titlebar } = await from('components/Titlebar.tsx')
+  const accounts = [
+    { provider: { id: 'chatgpt', label: 'ChatGPT' }, details: { plan: 'Plus' } },
+    { provider: { id: 'claude', label: 'Claude' }, details: null },
+    { provider: { id: 'antigravity', label: 'Antigravity' }, details: {} },
+  ]
+  const bar = draw(Titlebar, { accounts, narrow: false })
+  assert.match(bar, /ChatGPT · Plus · Połączono/)
+  assert.match(bar, /Antigravity · Połączono/)
+  assert.equal(bar.match(/class="island-trigger"/g).length, 1)
+  assert.equal(bar.match(/class="subscription-card"/g).length, 1)
+  assert.equal(bar.match(/aria-label="Odśwież limity · /g).length, 2)
+  assert.doesNotMatch(bar, /Active/)
+  assert.equal(bar.match(/class="quota-row"/g).length, 4)
+  assert.doesNotMatch(bar, /Claude|Panel rozmowy/)
+  assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
+})
+
+test('pod polem wiadomości widać model i kontekst tylko dla bieżącego wyboru', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const job = { provider: 'chatgpt', model: 'gpt-test' }
+  const messages = [{ role: 'assistant', context: { ...job, used: 12345, limit: 200000 } }]
+  const props = { job, accounts: [], messages }
+  const info = draw(ModelInfo, props)
+  assert.match(info, /gpt-test.*role="meter"/)
+  assert.match(info, /Context<div class="context-meter">/)
+  assert.match(info, /aria-valuemax="200000" aria-valuenow="12345"/)
+  assert.match(info, /width:6\.1725%/)
+  assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
 })
 
 test('zapisani agenci zachowują wygląd, a nieznany kształt nie psuje postaci', async () => {

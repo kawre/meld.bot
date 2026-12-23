@@ -26,6 +26,35 @@ export function run({ label, command, args, folder }) {
   return child
 }
 
+/** Jedno polecenie: oddaje wszystko, co wypisało. Zawieszone kończymy, żeby nikt na nie nie czekał. */
+export async function output(options, patience = 9_000) {
+  const child = run(options)
+  child.on('error', () => {})
+  child.stdin.end()
+  const timer = setTimeout(killTree, patience, child)
+  let text = ''
+  try {
+    for await (const chunk of child.stdout.setEncoding('utf8')) text += chunk
+  } finally {
+    clearTimeout(timer)
+  }
+  return text
+}
+
+/** Pytania zadane jedno po drugim dostają tę samą odpowiedź, żeby każde nie uruchamiało programu od nowa. */
+export function shared(ask, fresh = 10_000) {
+  let last
+  let until = 0
+  return () => {
+    if (Date.now() > until) {
+      until = Infinity
+      last = ask()
+      last.then(() => (until = Date.now() + fresh), () => (until = 0))
+    }
+    return last
+  }
+}
+
 /** Kończy program razem z poleceniami, które uruchomił. Windows sam zamyka tylko wskazany proces. */
 export function killTree(child) {
   if (process.platform !== 'win32' || child.exitCode !== null || !child.pid) return void child.kill()

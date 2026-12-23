@@ -87,7 +87,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
    * ACP nie ma dopisywania w trakcie, a drugi prompt obok pierwszego potrafi zawiesić agenta.
    * Przerywamy więc pracę i w tej samej sesji, z całym kontekstem, wysyłamy dopisek.
    */
-  function prompt(link, session, messages, fresh, signal) {
+  function prompt(link, session, messages, fresh, signal, onContext) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
@@ -139,6 +139,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     turns.set(session.id, turn)
     listeners.set(session.id, (update) => {
       // Tekst sprzed użycia narzędzia i każda wcześniejsza wiadomość to komunikaty z pracy.
+      if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
       if (update.sessionUpdate === 'tool_call') settle(true)
       if (update.sessionUpdate !== 'agent_message_chunk' || update.content?.type !== 'text') return
       if (update.messageId !== part) settle(true)
@@ -188,7 +189,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, messages, think, instructions, profile = 'meldbot' }, { model }, signal) {
+    async reply({ chat, messages, think, instructions, onContext, profile = 'meldbot' }, { model }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -207,7 +208,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         }
       }
       await configure(link, session, model, think)
-      return prompt(link, session, messages, fresh, signal)
+      return prompt(link, session, messages, fresh, signal, onContext)
     },
 
     stop: () => connection.stop(),

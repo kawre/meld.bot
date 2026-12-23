@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Provider, ProviderDetails, Status } from '../types'
 import { type ApiError, type Connection, getProviderDetails, here } from './api'
 
@@ -33,7 +33,7 @@ export function useDetails(id: string | null) {
 export const cachedDetails = (id: string) => cache.get(keyOf(id))
 
 /** Łączy się ze wszystkimi kontami naraz i oddaje ich modele albo powód, dla którego nie działają. */
-export function useAccounts(status: Status | null, to?: Connection) {
+export function useAccounts(status: Status | null, to?: Connection, editorOpen = false) {
   const [found, setFound] = useState<Record<string, ProviderDetails | ApiError | null>>({})
   const providers = status?.editable ? status.providers.filter(({ login }) => login) : []
   const ids = providers.map(({ id }) => id).join(' ')
@@ -46,9 +46,12 @@ export function useAccounts(status: Status | null, to?: Connection) {
       put(value)
     }, put)
   }
+  const previous = useRef('')
   useEffect(() => {
-    if (ids) ids.split(' ').forEach(check)
-  }, [ids])
+    // Odśwież wspólną listę przy otwarciu edytora, ale nie przy jego zamknięciu.
+    if (ids && (ids !== previous.current || editorOpen)) ids.split(' ').forEach(check)
+    previous.current = ids
+  }, [ids, editorOpen])
 
   const accounts = providers.map((provider): Account => {
     const value = found[provider.id] ?? cache.get(keyOf(provider.id, to)) ?? null

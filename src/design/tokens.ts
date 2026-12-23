@@ -43,6 +43,8 @@ export const signal = {
   onAccent: '#181620',
   /** Połączono. */
   good: '#58dfbd',
+  /** Wypełnienie liczników kontekstu i subskrypcji. */
+  meter: '#2483e5',
   /** Systemowa czerwień usuwania na telefonie. */
   danger: '#ff453a',
   white: '#ffffff',

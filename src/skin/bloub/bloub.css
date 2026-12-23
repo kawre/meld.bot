@@ -3,6 +3,7 @@
 /* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
 .bloub-companion {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
 }

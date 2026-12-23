@@ -57,6 +57,10 @@ export function createChatGPT({
       const turn = turns.get(params?.threadId)
       if (method === 'item/started' && params.item.type === 'fileChange') turn?.changes.set(params.item.id, params.item.changes)
       if (method === 'item/completed') turn?.onItem(params.item)
+      if (method === 'thread/tokenUsage/updated') {
+        const usage = params.tokenUsage
+        turn?.onContext?.(usage?.last?.totalTokens, usage?.modelContextWindow)
+      }
       if (method === 'turn/completed') turn?.done(params.turn)
     },
     onRequest: askUser,
@@ -70,7 +74,7 @@ export function createChatGPT({
   }
 
   /** Odpowiedź rusza od razu, a zdarzenia zbiera kolejka, bo dopisek może przyjść w każdej chwili. */
-  function answer(link, threadId, messages, effort, signal) {
+  function answer(link, threadId, messages, effort, signal, onContext) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
     let held = null
@@ -84,6 +88,7 @@ export function createChatGPT({
       consent: createConsent(ask),
       changes: new Map(),
       done: resolve,
+      onContext,
       onItem({ type, text, phase, clientId }) {
         // Nie każdy model oznacza komentarze; wtedy poznajemy je po tym, że praca trwa dalej.
         if (type !== 'userMessage' && type !== 'reasoning') release(true)
@@ -143,6 +148,19 @@ export function createChatGPT({
     note: 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zmianą pliku agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select' }],
 
+    async limits() {
+      const { link } = await connect()
+      const { rateLimits, rateLimitsByLimitId } = await link.call('account/rateLimits/read')
+      const limits = rateLimitsByLimitId?.codex ?? rateLimits
+      const quota = {}
+      for (const window of [limits?.primary, limits?.secondary]) {
+        if (!Number.isFinite(window?.usedPercent)) continue
+        const key = window.windowDurationMins === 300 ? 'fiveHour' : window.windowDurationMins === 10080 ? 'weekly' : null
+        if (key) quota[key] = { used: window.usedPercent, resetsAt: window.resetsAt }
+      }
+      return quota
+    },
+
     async describe() {
       const { link, account } = await connect()
       const { data } = await link.call('model/list', { limit: 100 })
@@ -159,7 +177,7 @@ export function createChatGPT({
       }
     },
 
-    async reply({ messages, think, instructions }, { model }, signal) {
+    async reply({ messages, think, instructions, onContext }, { model }, signal) {
       const { link } = await connect()
       // Serwery MCP z ustawień użytkownika mogłyby działać na jego komputerze, więc je wyłączamy.
       const { config } = await link.call('config/read', {})
@@ -174,7 +192,7 @@ export function createChatGPT({
         baseInstructions: instructions,
         config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext)
     },
 
     stop: () => connection.stop(),

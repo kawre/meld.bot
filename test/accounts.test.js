@@ -4,7 +4,10 @@ import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { createChat } from '../core/chat.js'
+import { startRun } from '../core/run.js'
 import { createChatGPT } from '../providers/chatgpt.js'
+import { createAntigravity } from '../providers/antigravity.js'
 import { createClaude } from '../providers/claude.js'
 
 const node = () => process.execPath
@@ -38,10 +41,17 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   const end = (status, error = null) => send({ method: 'turn/completed', params: { threadId, turn: { status, error } } })
   if (method === 'account/read') send({ id, result: { account: process.argv.includes('wylogowany') ? null : { type: 'chatgpt', planType: 'plus' } } })
   else if (method === 'model/list') send({ id, result: { data: [{ model: 'x', displayName: 'X', hidden: true }, { model: 'a', displayName: 'A' }, { model: 'b', displayName: 'B', isDefault: true }] } })
+  else if (method === 'account/rateLimits/read') send({ id, result: { rateLimits: {
+    primary: { windowDurationMins: 10080, usedPercent: 32, resetsAt: 2000000000 },
+    secondary: { windowDurationMins: 300, usedPercent: 78, resetsAt: 1900000000 }
+  } } })
   else if (method === 'config/read') send({ id, result: { config: { mcp_servers: { komputer: {} } } } })
   else if (method === 'thread/start') { start = params; send({ id, result: { thread: { id: threadId } } }) }
   else if (method === 'turn/start') {
     send({ id, result: { turn: { id: 'u1' } } })
+    send({ method: 'thread/tokenUsage/updated', params: { threadId, tokenUsage: {
+      last: { totalTokens: 12345 }, total: { totalTokens: 60000 }, modelContextWindow: 200000,
+    } } })
     const { text } = params.input.at(-1)
     if (text === 'limit') end('failed', { message: 'koniec limitu', codexErrorInfo: 'usageLimitExceeded' })
     else if (text === 'padnij') process.exit(1)
@@ -60,6 +70,13 @@ function chatgpt(t, ...extra) {
   return provider
 }
 
+test('ChatGPT rozpoznaje okna limitów niezależnie od kolejności', async (t) => {
+  assert.deepEqual(await chatgpt(t).limits(), {
+    fiveHour: { used: 78, resetsAt: 1900000000 },
+    weekly: { used: 32, resetsAt: 2000000000 },
+  })
+})
+
 test('ChatGPT: plan i modele, brak logowania i brak programu', async (t) => {
   assert.deepEqual(await chatgpt(t).describe(), {
     plan: 'Plus',
@@ -67,6 +84,17 @@ test('ChatGPT: plan i modele, brak logowania i brak programu', async (t) => {
   })
   await assert.rejects(chatgpt(t, 'wylogowany').describe(), { code: 'setup', message: /codex login/ })
   await assert.rejects(createChatGPT({ folder: '', command: () => null }).describe(), { code: 'missing' })
+})
+
+test('do odpowiedzi trafia ostatni stan kontekstu, bez sumowania wywołań', async (t) => {
+  const settings = { load: () => ({ values: { chatgpt: { model: 'b' } } }) }
+  const chat = createChat({ providers: [chatgpt(t)], settings })
+  const run = startRun({
+    chat, id: 'test', agent: 'byte', history: [{ ...user('hej'), id: 'q' }],
+    think: false, newId: () => 'a', now: Date.now, onChange() {},
+  })
+  const { messages } = await run.done
+  assert.deepEqual(messages.at(-1).context, { provider: 'chatgpt', model: 'b', used: 12345, limit: 200000 })
 })
 
 test('ChatGPT: rozmowa bez zapisu i serwerów MCP, polecenia tylko za zgodą', async (t) => {
@@ -100,6 +128,11 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
   const { text } = content.at(-1)
   if (text === 'czekaj') return setInterval(() => {}, 1000)
   if (text === 'padnij') process.exit(1)
+  if (text === 'quota') {
+    send({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.27 } })
+    send({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 2000000000 } })
+    return
+  }
   if (text === 'limit' || text === 'wylogowany') {
     send({ type: 'assistant', error: text === 'limit' ? 'rate_limit' : 'authentication_failed' })
     send({ type: 'result', subtype: 'success', is_error: true, result: 'odmowa' })
@@ -108,6 +141,44 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
 })`
 
 const claude = (t, ...extra) => createClaude({ folder: temp(t), command: node, before: ['-e', CLAUDE, '--', ...extra] })
+
+test('Claude kończy pracę po odmowie bez czekania na wynik i zachowuje oba limity', { timeout: 5000 }, async (t) => {
+  const provider = claude(t)
+  await assert.rejects(read(provider, [user('quota')]), { code: 'limit' })
+  const quota = await provider.limits()
+  assert.equal(quota.fiveHour.used, 27)
+  assert.deepEqual(quota.weekly, { used: 100, resetsAt: 2000000000 })
+  assert.equal(quota.rejected, true)
+})
+
+test('Claude: limity z raportu /usage, bez pytania modelu', async (t) => {
+  const report = { limits: [
+    { kind: 'session', percent: 41.6, resets_at: '2030-01-01T00:00:00Z' },
+    { kind: 'weekly_all', percent: 0, resets_at: null },
+    { kind: 'weekly_scoped', percent: 90, resets_at: null },
+  ] }
+  const fake = `if (process.argv.includes('/usage')) console.log(JSON.stringify({ type: 'assistant', usage_report: { rate_limits: ${JSON.stringify(report)} } }))`
+  const provider = createClaude({ folder: temp(t), command: node, before: ['-e', fake, '--'] })
+  assert.deepEqual(await provider.limits(), {
+    fiveHour: { used: 42, resetsAt: Date.UTC(2030, 0) / 1000 },
+    weekly: { used: 0, resetsAt: undefined },
+    rejected: false,
+  })
+})
+
+test('Antigravity: limity modeli, które są bliżej końca, i czytelny błąd starszego programu', async (t) => {
+  const bucket = (window, left, reset_time) => ({ window, remaining_fraction: left, reset_time })
+  const groups = [
+    { name: 'Claude and GPT models', buckets: [bucket('weekly', 1), bucket('5h', 1)] },
+    { name: 'Gemini Models', buckets: [bucket('weekly', 0.624, '2030-01-01T00:00:00Z'), bucket('5h', 0.85), bucket('monthly', 0)] },
+  ]
+  const agy = (code) => createAntigravity({ folder: temp(t), command: node, usage: ['-e', code] })
+  assert.deepEqual(await agy(`console.log(${JSON.stringify(JSON.stringify({ command: { data: { groups } } }))})`).limits(), {
+    weekly: { used: 38, resetsAt: Date.UTC(2030, 0) / 1000 },
+    fiveHour: { used: 15, resetsAt: undefined },
+  })
+  await assert.rejects(agy('console.log("unknown command")').limits(), { code: 'model' })
+})
 
 test('Claude: plan bez danych osobowych, brak logowania i brak programu', async (t) => {
   const details = await claude(t).describe()

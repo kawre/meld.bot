@@ -1,5 +1,70 @@
 /* Wygląd komponentów z tego folderu. Wartości są w src/design/tokens.ts; ekrany układają komponenty, ale ich nie przerabiają. */
 .ui-press, .ui-input { font: inherit; color: inherit; }
+
+/* Karta ma stały układ. Pozycja przycisku wyznacza punkt, od którego rośnie tło. */
+.dynamic-island {
+  position: absolute;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: var(--island-width);
+  padding: 1px;
+  pointer-events: none;
+  font-size: var(--text-subheadline);
+}
+.dynamic-island::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  width: var(--compact-width, 36px);
+  height: var(--compact-height, 36px);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--compact-height, 36px) / 2);
+  background: var(--raised);
+  transition: width var(--spring), height var(--spring), border-radius var(--spring), box-shadow .3s;
+}
+.dynamic-island[data-anchor='top-center']::before { top: 0; left: 50%; translate: -50% 0; }
+.dynamic-island[data-anchor='top-right']::before { top: 0; right: 0; }
+.dynamic-island[data-anchor='bottom-left']::before { bottom: 0; left: 0; }
+.dynamic-island[data-anchor='bottom-left'] { flex-direction: column-reverse; }
+.dynamic-island[data-open='false'] { pointer-events: none; --spring: .36s cubic-bezier(.32,.72,0,1); }
+.dynamic-island[data-open='true'] { pointer-events: auto; -webkit-app-region: no-drag; }
+.dynamic-island[data-open='true']::before { width: 100%; height: 100%; border-radius: 24px; box-shadow: var(--shadow-high); }
+.island-trigger { flex: none; align-self: center; max-width: 100%; pointer-events: auto; -webkit-app-region: no-drag; }
+[data-anchor='top-right'] > .island-trigger { align-self: flex-end; }
+[data-anchor='bottom-left'] > .island-trigger { align-self: flex-start; }
+.island-trigger .ui-press {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  max-width: 100%;
+  border-radius: 18px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.island-trigger .ui-press:focus-visible { outline-offset: -3px; }
+.island-extra { position: absolute; }
+.island-content {
+  max-height: calc(100dvh - var(--island-space, 80px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.dynamic-island > :is(.island-content, .island-extra) {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .1s, visibility 0s .1s;
+}
+.dynamic-island[data-open='true'] > :is(.island-content, .island-extra) {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: .12s, 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dynamic-island::before, .dynamic-island > :is(.island-content, .island-extra) { transition: none; }
+}
 .ui-press { border: 0; background: none; padding: 0; cursor: pointer; }
 .ui-press:disabled { cursor: default; }
 

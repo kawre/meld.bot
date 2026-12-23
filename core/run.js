@@ -21,6 +21,10 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
   const timeline = createTimeline({ newId, now })
   const prompt = history.at(-1)
   const earlier = history.slice(0, -1)
+  let context
+  function reportContext(value) {
+    if (Number.isSafeInteger(value.used) && value.used >= 0 && Number.isSafeInteger(value.limit) && value.limit > 0) context = value
+  }
   let accepted = false
   let lastShown = -Infinity
   let timer
@@ -46,6 +50,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     const refused = ['setup', 'missing'].includes(error?.code)
     const { messages, missed } = timeline.finish(error && { error: error.message, ...(refused && { refused }) })
     if (!error) {
+      if (context && messages.length) messages[messages.length - 1] = { ...messages.at(-1), context }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
     }
@@ -59,7 +64,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal)
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, reportContext)
       if (signal.aborted) return null
       accepted = true
       publish()

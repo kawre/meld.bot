@@ -1,4 +1,4 @@
-import type { Assignment, HubEvent, ProviderDetails, Status } from '../types.ts'
+import type { Assignment, HubEvent, ProviderDetails, Quota, Status } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -58,6 +58,10 @@ async function call(path: string, body?: unknown, signal?: AbortSignal, { origin
     throw new ApiError(error ?? `Serwer zwrócił błąd ${response.status}.`, code ?? 'server')
   }
   return response
+}
+
+export async function getLimits(id: string, signal: AbortSignal): Promise<Quota> {
+  return (await call(`/api/limits/${id}`, undefined, signal)).json()
 }
 
 export async function getStatus(to?: Connection): Promise<Status> {
