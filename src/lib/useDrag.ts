@@ -14,7 +14,7 @@ const START = 5
 const HOLD = 500
 const EDGE = 28
 /**
- * Na takiej drodze kursor dogania listę, którą na początku odsunęły puste pola. W górę szybko, bo tam są te pola,
+ * Na takiej drodze kursor dogania listę, którą na początku odsunęło puste pole przypiętych. W górę szybko, bo tam ono jest,
  * a w dół powoli, bo inaczej agent najpierw przeskoczyłby w górę.
  */
 const CATCH = { up: 20, down: 120 }
@@ -22,8 +22,8 @@ const CATCH = { up: 20, down: 120 }
 const RIM = 0.3
 
 type Slot = { id: string; top: number; bottom: number; middle: number }
-/** `grid`: agenci stoją obok siebie, więc liczy się też położenie w poziomie. */
-type Area = Slot & { group: boolean; closed: boolean; grid: boolean; agents: Slot[] }
+/** `enter`: od tej wysokości kursor jest w sekcji. `grid`: agenci stoją obok siebie, więc liczy się też położenie w poziomie. */
+type Area = Slot & { enter: number; group: boolean; closed: boolean; grid: boolean; agents: Slot[] }
 
 /**
  * Układ panelu z chwili podniesienia, we współrzędnych listy. Miejsce upuszczenia liczymy zawsze z niego,
@@ -35,13 +35,22 @@ function survey(nav: HTMLElement): Area[] {
     const { top, bottom, left, right } = element.getBoundingClientRect()
     return { id, top: top + shift, bottom: bottom + shift, middle: (left + right) / 2 }
   }
-  return [...nav.querySelectorAll<HTMLElement>('[data-place]')].map((section) => ({
+  const areas = [...nav.querySelectorAll<HTMLElement>('[data-place]')].map((section) => ({
     ...slot(section, section.dataset.place!),
+    enter: section.getBoundingClientRect().top + shift + 6,
     group: section.dataset.group !== undefined,
     grid: section.dataset.grid !== undefined,
     closed: section.querySelector('[aria-expanded="false"]') !== null,
     agents: [...section.querySelectorAll<HTMLElement>('[data-agent]')].map((agent) => slot(agent, agent.dataset.agent!)),
   }))
+  // Pustego zespołu nie widać. Jego miejsce jest nad pierwszą grupą, do połowy jej nazwy.
+  const at = areas.findIndex(({ id }) => id === 'main')
+  if (areas[at].agents.length === 0) {
+    const next = areas.at(at + 1)
+    areas[at].enter = next ? next.top - 10 : areas[at - 1].bottom
+    if (next) next.enter = next.top + 17
+  }
+  return areas
 }
 
 function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): Spot {
@@ -49,10 +58,10 @@ function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): 
     const before = areas.find((area) => area.group && area.id !== id && line < (area.top + area.bottom) / 2)
     return { place: '', before: before?.id }
   }
-  const area = areas.findLast(({ top }) => line >= top + 6) ?? areas[0]
+  const area = areas.findLast(({ enter }) => line >= enter) ?? areas[0]
   const place = area.id
   const others = area.agents.filter((agent) => agent.id !== id)
-  if (area.closed || area.agents.length === 0) return { place, into: true }
+  if (place !== 'main' && (area.closed || area.agents.length === 0)) return { place, into: true }
   if (area.grid) return { place, before: others.find(({ top, bottom, middle }) => line < top || (line <= bottom && x < middle))?.id }
   const held = areas.flatMap(({ agents }) => agents).find((agent) => agent.id === id)!
   for (const [at, { id: other, top, bottom }] of others.entries()) {
