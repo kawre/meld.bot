@@ -492,7 +492,7 @@ ul { list-style: none; }
 [data-grid] { min-height: var(--pinned-height, 0); }
 .crew-section[data-empty]:is([data-place='pinned'], [data-place='main']) { display: none; }
 [data-dragging='agent'] .sidebar:not([data-rail]) .crew-section[data-empty] { display: grid; }
-[data-grid] > .hole { height: auto; min-height: 46px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-grid] > .hole { height: auto; min-height: 46px; border-radius: 18px; box-shadow: var(--aim); }
 /* Przypięci: ta sama lista, tylko jako siatka większych pól. */
 [data-grid] > .crew-list {
   grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
@@ -603,6 +603,14 @@ ul { list-style: none; }
 
 /* Grupy */
 .crew-section { position: relative; margin-bottom: 10px; }
+/* Agenci są odsunięci od ramki grupy, więc nic, co ich zaznacza, jej nie dotyka. Twarze zostają w jednej linii z resztą. */
+.sidebar:not([data-rail]) [data-group] {
+  &:has(> .crew-list) { margin-bottom: 4px; }
+  > .crew-list { padding: 0 6px 6px; }
+  > .crew-list .ui-row { padding-inline: 4px; border-radius: 12px; }
+  > .crew-list .mark { --round: 12px; }
+  > .crew-list > li::before { border-radius: 12px; }
+}
 .group-back { position: absolute; inset: 0; border-radius: 18px; transition: background 0.18s, scale 0.18s var(--ease); }
 .group-head { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 34px; padding: 0 10px; border-radius: 14px; text-align: left; }
 .group-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -634,25 +642,25 @@ ul { list-style: none; }
 .crew-list > li::before { content: ''; position: absolute; inset: 2px 0; border-radius: 14px; background: var(--active); opacity: 0; transition: opacity 0.18s; }
 .tiles .crew-list > li::before { inset: 3px calc(50% - 22px); }
 [data-group] .crew-list > li::before { background: var(--pressed); }
-/* W podświetlonej grupie miejsce agenta mieści się w jej ramce. */
-.sidebar:not([data-rail]) [data-into] .crew-list > li[data-held]::before { inset: 2px 7px; border-radius: 12px; }
-.sidebar:not([data-rail]) [data-into] .crew-list > li[data-held]:last-child::before { bottom: 7px; }
 .crew-list > li[data-held]::before { opacity: 1; }
 [data-joining] .crew-list > li[data-held]::before { opacity: 0; }
 .crew-list > li[data-held] > .ui-press { opacity: 0; }
-.crew-section[data-held] { opacity: 0.38; }
-.crew-section[data-held] .group-back { background: var(--raised); outline: 1px dashed var(--muted); }
+.crew-section[data-held] > :not(.group-back) { opacity: 0.38; }
 .crew-list > li[data-onto]::before { z-index: 1; pointer-events: none; }
-/* Grupa, do której trafi agent, podświetla się cała, razem z nazwą i resztą agentów. Poza grupą widać samo miejsce agenta. */
-[data-into] > .group-back {
+/*
+ * Wszystko, co zaznacza przeciąganie, ma tę samą cienką ramkę: grupa, do której trafi agent, grupa w ruchu,
+ * agent, z którym powstanie nowa grupa, i pole do przypięcia. Poza grupą widać samo miejsce agenta.
+ */
+.sidebar { --aim: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
+:is([data-into], .crew-section[data-held]) > .group-back {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+  box-shadow: var(--aim);
   animation: meld-aim 0.16s var(--ease);
 }
 @keyframes meld-aim { from { opacity: 0; } }
 .crew-list > li[data-onto]::before {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--muted);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: var(--aim);
   opacity: 1;
   animation: meld-join 0.16s var(--ease);
 }
