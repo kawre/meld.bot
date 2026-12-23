@@ -11,6 +11,7 @@ import { Face } from './Face'
 import { colors } from './theme'
 import { Dot } from './ui/Dot'
 import { Empty } from './ui/Empty'
+import { Spinner } from './ui/Spinner'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Press } from './ui/Press'
@@ -27,10 +28,11 @@ export function Browser({ chat, open }: { chat?: string; open: boolean }) {
   const { status, connection } = useConversations()
   const available = status?.browser ?? false
   const active = useSyncExternalStore(subscribe, isActive)
-  const { screens, screen, image, lost, pick, control, notice } = useBrowser(chat, open && active && available, connection)
+  const { screens, screen, loading, image, lost, pick, control, notice } = useBrowser(chat, open && active && available, connection)
   const agents = useAgents()
   const [large, setLarge] = useState(false)
 
+  if (!screen && loading) return <Spinner size="large" label={t('Loading…')} />
   if (!screen) return <Empty icon="computer" text={t(browserText[!available ? 'none' : lost ? 'lost' : 'idle'])} />
   const name = agentOf(agents, screen.agent).name
   const label = t('The page {name} has open', { name })
@@ -52,7 +54,7 @@ export function Browser({ chat, open }: { chat?: string; open: boolean }) {
           <Image source={{ uri: image }} fadeDuration={0} resizeMode="contain" accessibilityLabel={label} style={styles.picture} />
         </Press>
       ) : (
-        <View style={[styles.page, styles.closed]}><Label kind="footnote" muted>{t(browserText.closed)}</Label></View>
+        <View style={[styles.page, styles.closed]}>{loading ? <Spinner label={t('Loading…')} /> : <Label kind="footnote" muted>{t(browserText.closed)}</Label>}</View>
       )}
       {lost ? <Label kind="footnote" muted>{t(browserText.lost)}</Label> : (
         <View>

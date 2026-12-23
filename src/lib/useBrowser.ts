@@ -101,5 +101,7 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
   } as const
   const notice = token ? (failure?.token === token ? failure.message : t('Enlarge the page to click. Return control when done.'))
     : screen?.challenge && t(warnings[screen.challenge])
-  return { screens, screen, image: view?.image ? `data:image/jpeg;base64,${view.image}` : null, lost, pick, control, notice }
+  /** Nothing has come yet: neither who has a browser open nor, later, the picture. */
+  const loading = Boolean(chat) && on && !lost && (!view || (screen !== undefined && view.image === undefined))
+  return { screens, screen, loading, image: view?.image ? `data:image/jpeg;base64,${view.image}` : null, lost, pick, control, notice }
 }

@@ -29,6 +29,8 @@ type State = {
   status: Status | null
   /** Null until the first connection attempt ends. */
   online: boolean | null
+  /** The chats are here: from this device or from the server. */
+  loaded: boolean
 }
 
 type Edit = (layout: unknown) => unknown
@@ -61,6 +63,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
     status: cached.status ?? null,
     online: null,
+    loaded: cached.store !== undefined || Boolean(cached.chats?.length),
   }
   const listeners = new Set<() => void>()
   /** Chats changed here before the server confirms it; null is a deleted one. We do not save them on the device. */
@@ -82,9 +85,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const listener of listeners) listener()
   }
   function view() {
-    const { asks, status, online } = state
+    const { asks, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, status, online }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, status, online, loaded }
   }
 
   // ── Connection ──
@@ -165,6 +168,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       ...(event.asks && { asks: event.asks }),
       ...(unsent.length < state.unsent.length && { unsent }),
       online: true,
+      loaded: true,
     })
     if (event.status && !event.store) void refresh().catch(() => {})
   }

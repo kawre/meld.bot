@@ -7,6 +7,7 @@ import type { QuotaWindow } from '../types'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Round } from '../ui/Round'
+import { Spinner } from '../ui/Spinner'
 import { ModelIcon } from './ModelIcon'
 
 type Props = {
@@ -95,7 +96,7 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
                     onPress={() => void refresh(provider.id)}
                   />
                 </div>
-                <p data-full={full}>{note}</p>
+                <p data-full={full}>{quota === undefined && <Spinner />}{note}</p>
                 <QuotaBar label={t('5 h')} value={quota?.fiveHour} />
                 <QuotaBar label={t('Week')} value={quota?.weekly} />
               </section>

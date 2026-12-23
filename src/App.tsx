@@ -37,6 +37,7 @@ import { useUpdate } from './lib/useUpdate'
 import type { Chat, Theme } from './types'
 import { Button } from './ui/Button'
 import { Round } from './ui/Round'
+import { Spinner } from './ui/Spinner'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
@@ -52,7 +53,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, canEdit } =
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, canEdit } =
     useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
@@ -297,6 +298,8 @@ export function App({ mirror }: { mirror: Mirror }) {
           {active ? (
             <Thread key={active.id} chat={active} turn={turn} goal={goal} onRetry={() => retry(think)}
               changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+          ) : !loaded && online !== false ? (
+            <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           ) : (
             <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
           )}

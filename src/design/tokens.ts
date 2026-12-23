@@ -62,6 +62,9 @@ export function fade(color: string, alpha: number) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+/** Loading shows only when it takes longer than this, in milliseconds. */
+export const spinnerDelay = 300
+
 /** Round buttons: the diameter and the icon inside. */
 export const round = {
   /** Removing an attachment. */

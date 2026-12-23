@@ -10,6 +10,7 @@ import { Card } from './ui/Card'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Row } from './ui/Row'
+import { Spinner } from './ui/Spinner'
 
 type Props = { status: Status; accounts: Account[]; value: Assignment; onChange(value: Assignment): void }
 
@@ -17,6 +18,7 @@ type Props = { status: Status; accounts: Account[]; value: Assignment; onChange(
 export function ModelPicker({ status, accounts, value, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
+  const loading = accounts.some(({ details, error }) => !details && !error)
   return (
     <Card>
       <Row
@@ -46,7 +48,8 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
           ))}
         </View>
       ))}
-      {open && groups.length === 0 && <Label kind="subheadline" muted style={styles.provider}>{t('Connect an account in the server settings on your computer first.')}</Label>}
+      {open && loading && <View style={styles.provider}><Spinner label={t('Checking…')} /></View>}
+      {open && groups.length === 0 && !loading && <Label kind="subheadline" muted style={styles.provider}>{t('Connect an account in the server settings on your computer first.')}</Label>}
     </Card>
   )
 }

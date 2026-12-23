@@ -8,6 +8,7 @@ import { Button } from '../ui/Button'
 import { Empty } from '../ui/Empty'
 import { Icon } from '../ui/Icon'
 import { Press } from '../ui/Press'
+import { Spinner } from '../ui/Spinner'
 import { Sheet } from '../ui/Sheet'
 import { Avatar } from './Agents'
 
@@ -21,10 +22,11 @@ type Props = {
 
 /** The enlarged picture accepts clicks only during a handoff. */
 export function Browser({ chat, open, available }: Props) {
-  const { screens, screen, image, lost, pick, control, notice } = useBrowser(chat, useVisible() && open && available)
+  const { screens, screen, loading, image, lost, pick, control, notice } = useBrowser(chat, useVisible() && open && available)
   const agents = useAgents()
   const [large, setLarge] = useState(false)
 
+  if (!screen && loading) return <div className="loading"><Spinner size="large" label={t('Loading…')} /></div>
   if (!screen) {
     return <Empty icon="computer" text={t(browserText[!available ? 'none' : lost ? 'lost' : 'idle'])} />
   }
@@ -53,7 +55,7 @@ export function Browser({ chat, open, available }: Props) {
           {picture}
         </Press>
       ) : (
-        <div className="browser-page">{t(browserText.closed)}</div>
+        <div className="browser-page">{loading ? <Spinner size="large" label={t('Loading…')} /> : t(browserText.closed)}</div>
       )}
       {lost ? <p role="status">{t(browserText.lost)}</p> : (
         <div className="browser-address">
