@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Attachment, Chat } from '../types'
-import { answerAsk, command } from './api'
+import type { Answer, Attachment, Chat } from '../types'
+import type { ApiError } from './api'
 import { LEAD, useAgents } from './agents'
 import { arrange, type Layout } from './layout'
 import type { Mirror } from './mirror'
@@ -18,6 +18,7 @@ type Options = {
 
 /** Rozmowy ze wspólnego serwera i to, co można z nimi zrobić. */
 export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Options) {
+  const { command } = mirror
   const { chats: all, turns, asks, status, online } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   const [activeId, setActiveId] = useState<string | null>(null)
   const chats = useMemo(() => all.map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
@@ -70,7 +71,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     rename: (chat: string, title: string) => run(mirror.rename(chat, title)),
     restore: (chat: Chat) => run(mirror.restore(chat)),
     // Ktoś mógł już odpowiedzieć na innym urządzeniu; wtedy prośba sama zniknie.
-    answer: (id: string, answer: Parameters<typeof answerAsk>[1]) => void answerAsk(id, answer).catch((error) => error.code !== 'conflict' && onProblem(error.message)),
+    answer: (id: string, answer: Answer) => void command('answer', { id, answer }).catch((error: ApiError) => error.code !== 'conflict' && onProblem(error.message)),
   }
 }
 

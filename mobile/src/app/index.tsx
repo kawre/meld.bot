@@ -1,5 +1,6 @@
 import addIcon from '@expo/material-symbols/add.xml'
 import groupIcon from '@expo/material-symbols/create_new_folder.xml'
+import serversIcon from '@expo/material-symbols/dns.xml'
 import { router, Stack, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { LayoutAnimation, SectionList, StyleSheet, View } from 'react-native'
@@ -9,7 +10,7 @@ import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup 
 import type { Chat } from '../../../src/types'
 import { ask } from '../ask'
 import { chatsOf, useConversations } from '../chats'
-
+import { openServers } from '../connect/open'
 import { haptics } from '../haptics'
 import { Held } from '../Held'
 import type { HeldAction } from '../held-types'
@@ -174,13 +175,15 @@ export default function List() {
         }}
       />
       <Stack.Screen options={{ headerSearchBarOptions: search }} />
-      {/* Android nie ma przycisków po lewej na pierwszym ekranie, więc oba są tam po prawej. */}
+      {/* Android nie ma przycisków po lewej na pierwszym ekranie, więc wszystkie są tam po prawej. */}
       {isIOS && (
         <Stack.Toolbar placement="left">
+          <Stack.Toolbar.Button icon="server.rack" accessibilityLabel="Serwery" onPress={() => openServers()} />
           <Stack.Toolbar.Button icon="folder.badge.plus" accessibilityLabel="Nowa grupa" onPress={() => create()} />
         </Stack.Toolbar>
       )}
       <Stack.Toolbar placement="right">
+        {!isIOS && <Stack.Toolbar.Button icon={serversIcon} accessibilityLabel="Serwery" onPress={() => openServers()} />}
         {!isIOS && <Stack.Toolbar.Button icon={groupIcon} accessibilityLabel="Nowa grupa" onPress={() => create()} />}
         <Stack.Toolbar.Button icon={isIOS ? 'plus' : addIcon} accessibilityLabel="Nowa rozmowa" onPress={() => router.push('/agents')} />
       </Stack.Toolbar>

@@ -11,7 +11,6 @@ export type List = {
 export type Found = {
   url: string
   name: string
-  version: string
   /** Wpuszcza bez kodu. */
   open: boolean
   /** Kod z wklejonego linku. */

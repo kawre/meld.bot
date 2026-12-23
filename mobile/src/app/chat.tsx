@@ -21,7 +21,7 @@ import { Welcome } from '../Welcome'
 
 /** Wiąże gest chowania klawiatury z polem wiadomości. */
 const INPUT = 'composer'
-/** Wspólny szkic nowych rozmów, więc zmiana agenta nie gubi tekstu. */
+/** Wspólny szkic nowych rozmów na serwerze, więc zmiana agenta nie gubi tekstu. */
 const NEW = 'nowa'
 
 function pickAgent() {
@@ -31,7 +31,7 @@ function pickAgent() {
 
 export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { chats, active, picked, turn, open, start, send, stop, retry, actionsOf } = useConversations()
+  const { server, chats, active, picked, turn, open, start, send, stop, retry, actionsOf } = useConversations()
   const isPreview = useIsPreview()
   // Lista podaje w adresie rozmowę albo agenta do nowej; po otwarciu ekran pokazuje już tę, która jest aktywna.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
@@ -46,7 +46,7 @@ export default function ChatScreen() {
     router.setParams({ id: undefined, agent: undefined })
   }, [id, fresh, isPreview]))
 
-  const slot = chat?.id ?? NEW
+  const slot = `${server.id}/${chat?.id ?? NEW}`
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
   if (shown !== slot) {

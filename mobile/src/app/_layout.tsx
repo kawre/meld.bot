@@ -1,16 +1,16 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { AppState, StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { syncAgents } from '../../../src/lib/agents'
-import { type Mirror, openMirror } from '../../../src/lib/mirror'
 import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
-import { restoreCode, saveCode } from '../connection'
+import { ServersHost } from '../connect/Servers'
+import { session, start } from '../connection'
 import { Pair } from '../Pair'
-import { storage } from '../storage'
+import type { Session } from '../session'
 import { colors, hasGlass, isIOS } from '../theme'
 
 /** Lista jest pod każdym ekranem, więc z rozmowy zawsze da się cofnąć gestem. */
@@ -27,51 +27,47 @@ const header = isIOS && !hasGlass
   : {}
 
 export default function Layout() {
-  const [mirror, setMirror] = useState<Mirror | null>(null)
+  const opened = useSyncExternalStore(session.subscribe, session.read)
   useEffect(() => {
-    let opened: Mirror | null = null
-    let gone = false
-    void Promise.all([openMirror(storage), restoreCode()]).then(([mirror]) => {
-      if (gone) return
-      opened = mirror
-      mirror.start()
-      setMirror(mirror)
-    })
+    void start()
     // System zrywa połączenie aplikacji w tle, więc po powrocie łączymy się od razu.
-    const listener = AppState.addEventListener('change', (state) => state === 'active' && opened?.wake())
+    const listener = AppState.addEventListener('change', (state) => void (state === 'active' ? session.wake() : session.flush()))
     return () => {
-      gone = true
       listener.remove()
-      opened?.close()
+      void session.close()
     }
   }, [])
-  return mirror ? <Main mirror={mirror} /> : <Frame><Pair problem={null} onCode={() => {}} onRetry={() => {}} /></Frame>
+  return (
+    <Frame>
+      {/* Nowe lustro to nowy serwer, więc nic z poprzedniego nie może zostać na ekranie. */}
+      {opened ? <Main key={opened.visit} {...opened} /> : <Pair server={null} problem={null} onCode={() => {}} onRetry={() => {}} />}
+      <ServersHost />
+    </Frame>
+  )
 }
 
-function Main({ mirror }: { mirror: Mirror }) {
+function Main({ server, mirror }: Session) {
   const { status, online } = useSyncExternalStore(mirror.subscribe, mirror.read)
-  useEffect(() => {
+  // Przed pierwszym rysowaniem, żeby nie mignęli agenci z innego serwera.
+  useLayoutEffect(() => {
     if (status) syncAgents(status)
   }, [status])
   // Kto był już połączony, widzi swoje rozmowy także bez sieci.
   if (status && !status.locked) {
     return (
-      <Frame>
-        <ChatsProvider mirror={mirror}>
-          <Screens />
-          <AskHost />
-        </ChatsProvider>
-      </Frame>
+      <ChatsProvider server={server} mirror={mirror}>
+        <Screens />
+        <AskHost />
+      </ChatsProvider>
     )
   }
   return (
-    <Frame>
-      <Pair
-        problem={status?.locked ? 'code' : online === false ? 'network' : null}
-        onCode={(code) => void saveCode(code).then(mirror.refresh)}
-        onRetry={mirror.wake}
-      />
-    </Frame>
+    <Pair
+      server={server}
+      problem={status?.locked ? 'code' : online === false ? 'network' : null}
+      onCode={(code) => void session.unlock(code)}
+      onRetry={mirror.wake}
+    />
   )
 }
 

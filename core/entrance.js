@@ -1,0 +1,56 @@
+// Wejście na serwer Meldbota: najpierw adres, potem kod. Wspólne dla okna „Serwery” i telefonu.
+import { readLink } from './link.js'
+
+/**
+ * Zwykłe GET bez ciasteczek i bez podążania za przekierowaniem, żeby kod nie trafił gdzie indziej.
+ * @typedef {(url: string, headers: Record<string, string>) => Promise<{ status: number, json(): Promise<any> }>} Get
+ *   odrzuca, gdy nic nie odpowiada
+ */
+
+/** @param {Get} get */
+export function createEntrance(get) {
+  /** Czy pod adresem działa Meldbot. Null, gdy nic nie odpowiada. */
+  async function probe(/** @type {string} */ url) {
+    try {
+      const response = await get(`${url}/api/info`, {})
+      const info = await response.json().catch(() => null)
+      return { url, version: info?.app === 'meldbot' ? String(info.version) : null }
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Czy serwer wpuszcza z tym kodem (albo bez żadnego).
+   * @param {string} url
+   * @param {string} [code]
+   */
+  async function admits(url, code) {
+    let status
+    try {
+      ;({ status } = await get(`${url}/api/status`, code ? { authorization: `Bearer ${encodeURIComponent(code)}` } : {}))
+    } catch {
+      throw new Error('Połączenie z serwerem zostało przerwane. Spróbuj ponownie.')
+    }
+    if (status === 200) return true
+    if (status === 401) return false
+    throw new Error(status === 403 ? 'Ten serwer nie ma ustawionego kodu dostępu, więc nie wpuszcza innych urządzeń.' : `Serwer zwrócił błąd ${status}.`)
+  }
+
+  return {
+    /** Sprawdza wpisany adres. `open` znaczy, że serwer wpuszcza bez kodu, a `code` to kod z wklejonego linku. */
+    async check(/** @type {unknown} */ text) {
+      const { origins, code } = readLink(text)
+      const found = (await Promise.all(origins.map(probe))).flatMap((one) => one ?? [])
+      const server = found.find(({ version }) => version)
+      if (server) return { url: server.url, name: new URL(server.url).host, open: await admits(server.url), code }
+      throw new Error(found.length > 0 ? 'Pod tym adresem coś działa, ale to nie jest Meldbot.' : 'Serwer nie odpowiada. Sprawdź adres i to, czy Meldbot na nim działa.')
+    },
+    /** Oddaje adres serwera dopiero wtedy, gdy kod pasuje. */
+    async enter(/** @type {string} */ url, /** @type {string} */ code) {
+      const [origin] = readLink(url).origins
+      if (!(await admits(origin, code))) throw new Error('Ten kod nie pasuje do tego serwera.')
+      return origin
+    },
+  }
+}

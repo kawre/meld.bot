@@ -85,9 +85,13 @@ Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem 
 
 Kod QR od razu paruje telefon. Telefon łączy się z serwerem na komputerze, więc widzi te same rozmowy, agentów i układ, a komputer musi być włączony. Rozmowy zapisane wcześniej tylko na telefonie trafią na serwer przy pierwszym połączeniu.
 
+Telefon może też łączyć się z innymi serwerami, np. na VPS-ie. Dotknij ikony serwera nad listą agentów (albo „Zmień serwer”, gdy nie ma połączenia) i wybierz „Dodaj serwer”: wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
+
+Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic nie przechodzi między nimi. Usunięcie z listy kasuje je tylko z telefonu. Aplikacja otwiera się na ostatnio wybranym serwerze, a nowy kod parowania z `npm run phone` wraca do komputera. Samą aplikację Expo Go nadal pobiera z komputera, więc `npm run phone` musi działać przy jej uruchamianiu.
+
 Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
 
-Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/`, wspólnej z wersją na komputer.
+Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/` i `core/`, wspólnych z wersją na komputer. Listę serwerów trzyma `mobile/src/servers.ts`, otwarty serwer `session.ts`, a kopię rozmów `cache.ts`; żaden z nich nie zna Expo, które podłącza dopiero `connection.ts`.
 
 ## Okno u siebie, aplikacja na VPS-ie
 
@@ -118,7 +122,7 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
 - `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
 - `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
-- `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`
+- `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`, a sprawdza go `core/entrance.js`, wspólny z telefonem
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
 - `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
 
