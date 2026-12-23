@@ -9,10 +9,9 @@ import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
 import { session, start } from '../connection'
-import { header } from '../HomeStack'
 import { Pair } from '../Pair'
 import type { Session } from '../session'
-import { colors, hasGlass } from '../theme'
+import { colors, hasGlass, isIOS } from '../theme'
 
 /** Lista jest pod każdym ekranem, więc z rozmowy zawsze da się cofnąć gestem. */
 export const unstable_settings = { anchor: '(home)' }
@@ -21,6 +20,11 @@ const theme = {
   ...DarkTheme,
   colors: { ...DarkTheme.colors, background: colors.paper, card: colors.paper, text: colors.ink, border: colors.line, primary: colors.ink },
 }
+
+// Od iOS 26 pasek sam jest ze szkła; wcześniej dostaje systemowe rozmycie, a treść i tak pod nim przechodzi.
+const header = isIOS && !hasGlass
+  ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterialDark', headerLargeStyle: { backgroundColor: 'transparent' } } as const
+  : {}
 
 export default function Layout() {
   const opened = useSyncExternalStore(session.subscribe, session.read)
@@ -82,7 +86,7 @@ function Frame({ children }: { children: ReactNode }) {
 
 function Screens() {
   return (
-    <Stack screenOptions={header}>
+    <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
       {/* Tytuł czyta tylko przycisk wstecz. */}
       <Stack.Screen name="(home)" options={{ title: 'Meldbot', headerShown: false }} />
       <Stack.Screen

@@ -2,17 +2,18 @@ import { router } from 'expo-router'
 import { useCallback } from 'react'
 import { LayoutAnimation, SectionList, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import { LEAD, useAgents } from '../../../../../src/lib/agents'
-import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup } from '../../../../../src/lib/layout'
-import { ask } from '../../../ask'
-import { chatsOf, useConversations } from '../../../chats'
-import { haptics } from '../../../haptics'
-import { Held } from '../../../Held'
-import type { HeldAction } from '../../../held-types'
-import { Icon } from '../../../Icon'
-import { Label } from '../../../Label'
-import { AgentRow } from '../../../Rows'
-import { colors } from '../../../theme'
+import { LEAD, useAgents } from '../../../../src/lib/agents'
+import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup } from '../../../../src/lib/layout'
+import { ask } from '../../ask'
+import { chatsOf, useConversations } from '../../chats'
+import { haptics } from '../../haptics'
+import { Held } from '../../Held'
+import type { HeldAction } from '../../held-types'
+import { Icon } from '../../Icon'
+import { Label } from '../../Label'
+import { Page, usePageList } from '../../Page'
+import { AgentRow } from '../../Rows'
+import { colors } from '../../theme'
 
 type Item = { id: string }
 /** Sekcja bez tytułu to zwykła lista. */
@@ -25,6 +26,7 @@ export default function List() {
   const agents = useAgents()
   const { chats, working, arranged: [layout, change] } = useConversations()
   const still = useReducedMotion()
+  const list = usePageList()
 
   const mine = (id: string) => {
     const own = chatsOf(chats, agents, id)
@@ -85,41 +87,39 @@ export default function List() {
   }, [layout, change, create])
 
   return (
-    <SectionList<Item, Section>
-      sections={sections}
-      keyExtractor={({ id }) => id}
-      stickySectionHeadersEnabled={false}
-      contentInsetAdjustmentBehavior="automatic"
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      renderSectionHeader={({ section: { title, group } }) => {
-        if (!title) return null
-        if (!group) return <Label kind="subheadline" muted accessibilityRole="header" style={styles.section}>{title}</Label>
-        const fresh = group.collapsed && group.agents.find((id) => mine(id).unread)
-        return (
-          <Held
-            style={[styles.section, styles.group]}
-            actions={groupActions(group)}
-            onPress={() => fold(group)}
-            expanded={!group.collapsed}
-            label={[title, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
-          >
-            <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{title}</Label>
-            <Icon name={group.collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
-            {fresh && <View style={[styles.dot, { backgroundColor: agents[fresh].color }]} />}
-          </Held>
-        )
-      }}
-      renderSectionFooter={({ section: { group } }) =>
-        group && !group.collapsed && group.agents.length === 0 ? <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label> : null}
-      renderItem={({ item: { id } }) => <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />}
-    />
+    <Page>
+      <SectionList<Item, Section>
+        {...list}
+        sections={sections}
+        keyExtractor={({ id }) => id}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section: { title, group } }) => {
+          if (!title) return null
+          if (!group) return <Label kind="subheadline" muted accessibilityRole="header" style={styles.section}>{title}</Label>
+          const fresh = group.collapsed && group.agents.find((id) => mine(id).unread)
+          return (
+            <Held
+              style={[styles.section, styles.group]}
+              actions={groupActions(group)}
+              onPress={() => fold(group)}
+              expanded={!group.collapsed}
+              label={[title, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
+            >
+              <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{title}</Label>
+              <Icon name={group.collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
+              {fresh && <View style={[styles.dot, { backgroundColor: agents[fresh].color }]} />}
+            </Held>
+          )
+        }}
+        renderSectionFooter={({ section: { group } }) =>
+          group && !group.collapsed && group.agents.length === 0 ? <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label> : null}
+        renderItem={({ item: { id } }) => <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />}
+      />
+    </Page>
   )
 }
 
 const styles = StyleSheet.create({
-  list: { flex: 1, backgroundColor: colors.paper },
-  content: { paddingVertical: 8 },
   section: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6 },
   group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 48 },
   name: { flexShrink: 1 },

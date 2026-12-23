@@ -2,7 +2,6 @@ import { useFocusEffect } from 'expo-router'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { useCallback } from 'react'
 import { useConversations } from '../../chats'
-import { openServers } from '../../connect/open'
 import { colors } from '../../theme'
 
 const { Trigger } = NativeTabs
@@ -21,21 +20,17 @@ export default function Home() {
       indicatorColor={colors.mine}
       labelVisibilityMode="labeled"
     >
-      <Trigger name="(agenci)">
-        <Trigger.Icon sf="person.2" md="group" />
+      {/* Ikony są z Lucide, jak na komputerze. */}
+      <Trigger name="index">
+        <Trigger.Icon src={require('../../../assets/tabs/agents.png')} renderingMode="template" />
         <Trigger.Label>Agenci</Trigger.Label>
       </Trigger>
       <Trigger name="rozmowy">
-        <Trigger.Icon sf="bubble.left.and.bubble.right" md="forum" />
+        <Trigger.Icon src={require('../../../assets/tabs/chats.png')} renderingMode="template" />
         <Trigger.Label>Rozmowy</Trigger.Label>
       </Trigger>
-      <Trigger name="szukaj">
-        <Trigger.Icon sf="magnifyingglass" md="search" />
-        <Trigger.Label>Szukaj</Trigger.Label>
-      </Trigger>
-      {/* Wyłączona zakładka nie zmienia ekranu, ale zgłasza dotknięcie, więc otwiera arkusz. */}
-      <Trigger name="serwery" disabled listeners={{ tabPress: () => openServers() }}>
-        <Trigger.Icon sf="server.rack" md="dns" />
+      <Trigger name="serwery">
+        <Trigger.Icon src={require('../../../assets/tabs/servers.png')} renderingMode="template" />
         <Trigger.Label>Serwery</Trigger.Label>
       </Trigger>
     </NativeTabs>

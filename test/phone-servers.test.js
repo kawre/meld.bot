@@ -113,7 +113,7 @@ test('serwer trafia na listę dopiero, gdy kod pasuje', async (t) => {
   net.hosts[VPS] = serve(t, 'vps', 'żółw 1').handle
   await servers.connect(VPS, 'żółw 1')
   await servers.connect(VPS, 'żółw 1')
-  assert.deepEqual(servers.all().map(({ name }) => name), ['Ten komputer', '100.64.0.7:5173'])
+  assert.deepEqual(servers.all().map(({ name }) => name), ['Twój komputer', '100.64.0.7:5173'])
   assert.equal(servers.current().url, VPS)
   assert.doesNotMatch([...docs.values()].join(), /żółw/, 'kod jest tylko w sejfie')
 })

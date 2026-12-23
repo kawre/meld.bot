@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -17,7 +17,7 @@ import { colors, isIOS } from '../theme'
 import { onOpenServers, type Reason } from './open'
 import { askCamera, Scanner } from './Scanner'
 
-/** Arkusz „Serwery”. Jest nad całą aplikacją, bo przydaje się też wtedy, gdy nie ma połączenia. */
+/** Arkusz z serwerami na czas, gdy nie ma połączenia, więc nie ma też zakładki „Serwery”. */
 export function ServersHost() {
   const [open, setOpen] = useState(false)
   // Numer otwarcia: arkusz zaczyna zawsze od początku, a przy zamykaniu nie znika przed końcem animacji.
@@ -26,13 +26,57 @@ export function ServersHost() {
     setVisit(({ count }) => ({ count: count + 1, reason }))
     setOpen(true)
   }), [])
-  return <Sheet key={visit.count} open={open} renew={visit.reason.renew} onClose={() => setOpen(false)} />
+  const { top } = useSafeAreaInsets()
+  const flow = useRef<FlowHandle>(null)
+  const close = () => setOpen(false)
+  return (
+    <Modal
+      visible={open}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      allowSwipeDismissal
+      statusBarTranslucent
+      navigationBarTranslucent
+      // Na iPhonie to przeciągnięcie arkusza w dół, a na Androidzie przycisk wstecz.
+      onRequestClose={() => {
+        if (isIOS || !flow.current?.back()) close()
+      }}
+    >
+      <View style={styles.sheet}>
+        <ServersFlow
+          key={visit.count}
+          ref={flow}
+          top={isIOS ? 16 : top + 8}
+          renew={open ? visit.reason.renew : undefined}
+          onClose={close}
+          onOpen={() => {
+            close()
+            void session.open()
+          }}
+        />
+      </View>
+    </Modal>
+  )
 }
 
 type Step = { name: 'list' } | { name: 'address' } | { name: 'code' | 'scan'; server: Found }
 
+/** Cofa o krok; fałsz, gdy to już lista. */
+export type FlowHandle = { back(): boolean }
+
+type FlowProps = {
+  ref?: Ref<FlowHandle>
+  /** Odstęp od góry ekranu. */
+  top: number
+  renew?: string
+  /** Tylko w arkuszu; zakładki nie da się zamknąć. */
+  onClose?(): void
+  /** Serwer jest wybrany i trzeba go otworzyć. */
+  onOpen(): void
+}
+
 /** Te same kroki co na komputerze: lista → adres i sprawdzenie połączenia → kod QR albo wpisany → otwarcie. */
-function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClose(): void }) {
+export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   const [list, setList] = useState(servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
@@ -41,7 +85,7 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
   const [error, setError] = useState('')
   /** Zgodę na aparat można dać już tylko w ustawieniach telefonu. */
   const [blocked, setBlocked] = useState(false)
-  const { top, bottom } = useSafeAreaInsets()
+  const { bottom } = useSafeAreaInsets()
 
   async function run(job: () => Promise<unknown>) {
     if (busy) return
@@ -63,8 +107,7 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
   }
   function finish() {
     haptics.finished()
-    onClose()
-    void session.open()
+    onOpen()
   }
 
   const check = (text: string) =>
@@ -79,8 +122,8 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
     })
   // Otwarty serwer odrzucił zapisany kod: od razu pytamy o nowy.
   useEffect(() => {
-    if (open && renew) void check(renew)
-  }, [open, renew])
+    if (renew) void check(renew)
+  }, [renew])
 
   const connect = (server: Found, given: () => string) =>
     run(async () => {
@@ -105,7 +148,7 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
     setError(blocked ? 'Telefon nie pozwala użyć aparatu. Włącz go dla Expo Go w ustawieniach albo wpisz kod ręcznie.' : 'Bez zgody na aparat wpisz kod ręcznie.')
   }
   function pick({ id }: Server) {
-    if (id === servers.current().id) return onClose()
+    if (id === servers.current().id) return onClose?.()
     void run(async () => {
       await servers.pick(id)
       finish()
@@ -126,109 +169,106 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
   }
 
   const back = step.name === 'list' ? null : (): void => go(step.name === 'scan' ? { name: 'code', server: step.server } : step.name === 'code' ? { name: 'address' } : { name: 'list' })
+  useImperativeHandle(ref, () => ({
+    back() {
+      back?.()
+      return back !== null
+    },
+  }))
   const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Label>
 
   return (
-    <Modal
-      visible={open}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      allowSwipeDismissal
-      statusBarTranslucent
-      navigationBarTranslucent
-      // Na iPhonie to przeciągnięcie arkusza w dół, a na Androidzie przycisk wstecz.
-      onRequestClose={isIOS || !back ? onClose : back}
-    >
-      <View style={[styles.sheet, { paddingTop: isIOS ? 16 : top + 8 }]}>
+    <View style={[styles.flow, { paddingTop: top }]}>
+      {(back || onClose) && (
         <View style={styles.bar}>
           {back ? <Round icon="back" label="Wróć" onPress={back} /> : <View />}
-          <Round icon="close" label="Zamknij" onPress={onClose} />
+          {onClose && <Round icon="close" label="Zamknij" onPress={onClose} />}
         </View>
-        <ScrollView
-          style={styles.scroll}
-          automaticallyAdjustKeyboardInsets
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          alwaysBounceVertical={false}
-          contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
-        >
-          <Animated.View key={step.name} entering={FadeIn.duration(220)} style={styles.step}>
-            {step.name === 'list' && (
-              <>
-                <Label kind="title1" accessibilityRole="header" style={styles.left}>Serwery</Label>
-                <Label muted style={styles.left}>Rozmowy i agenci są na serwerze. Każdy serwer ma własne.</Label>
-                {problem}
-                <View style={styles.list}>
-                  {list.map((server, index) => (
-                    <Row
-                      key={server.id}
-                      server={server}
-                      first={index === 0}
-                      current={server.id === servers.current().id}
-                      onPick={() => pick(server)}
-                      onRemove={() => askRemove(server)}
-                    />
-                  ))}
-                </View>
-                <Button icon="plus" label="Dodaj serwer" onPress={() => go({ name: 'address' })} />
-              </>
-            )}
-            {step.name === 'address' && (
-              <>
-                <Face size={112} />
-                <Label kind="title1" accessibilityRole="header" style={styles.center}>Połącz z serwerem</Label>
-                <Label muted style={styles.center}>Wpisz adres, pod którym działa Twój Meldbot.</Label>
-                <Field
-                  label="Adres serwera"
-                  placeholder="meldbot.twoja-siec.ts.net"
-                  keyboardType="url"
-                  autoFocus={!renew}
-                  value={address}
-                  onChangeText={setAddress}
-                  onSubmitEditing={() => void check(address)}
-                />
-                {problem}
-                <Button label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} disabled={!address.trim()} onPress={() => void check(address)} />
-              </>
-            )}
-            {(step.name === 'code' || step.name === 'scan') && (
-              <View style={styles.connected} accessible>
-                <Icon name="check" size={14} color={colors.muted} />
-                <Label kind="subheadline" muted style={styles.shrink}>Połączono z {step.server.name}</Label>
+      )}
+      <ScrollView
+        style={styles.scroll}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        alwaysBounceVertical={false}
+        contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
+      >
+        <Animated.View key={step.name} entering={FadeIn.duration(220)} style={styles.step}>
+          {step.name === 'list' && (
+            <>
+              {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>Serwery</Label>}
+              <Label muted style={styles.left}>Telefon łączy się z Meldbotem, który już gdzieś działa. Każdy serwer ma własne rozmowy i agentów.</Label>
+              {problem}
+              <View style={styles.list}>
+                {list.map((server, index) => (
+                  <Row
+                    key={server.id}
+                    server={server}
+                    first={index === 0}
+                    current={server.id === servers.current().id}
+                    onPick={() => pick(server)}
+                    onRemove={() => askRemove(server)}
+                  />
+                ))}
               </View>
-            )}
-            {step.name === 'code' && (
-              <>
-                <Label kind="title1" accessibilityRole="header" style={styles.center}>Podaj kod dostępu</Label>
-                <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void scan(step.server)} />
-                <Label kind="subheadline" muted>albo</Label>
-                <Field label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
-                {problem}
-                {blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />}
-                {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
-                <Label kind="footnote" muted style={styles.center}>
-                  Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem npm run code.
-                </Label>
-              </>
-            )}
-            {step.name === 'scan' && (
-              <>
-                <Label kind="title1" accessibilityRole="header" style={styles.center}>Zeskanuj kod QR</Label>
-                <Scanner
-                  onText={(text) => void connect(step.server, () => codeFor(text, step.server.url))}
-                  onProblem={() => {
-                    setStep({ name: 'code', server: step.server })
-                    setError('Nie udało się włączyć aparatu. Wpisz kod ręcznie.')
-                  }}
-                />
-                {problem || <Label muted style={styles.center}>{busy ? 'Sprawdzam kod…' : 'Skieruj aparat na kod QR.'}</Label>}
-                <Button quiet label="Wpisz kod ręcznie" onPress={() => go({ name: 'code', server: step.server })} />
-              </>
-            )}
-          </Animated.View>
-        </ScrollView>
-      </View>
-    </Modal>
+              <Button icon="plus" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />
+            </>
+          )}
+          {step.name === 'address' && (
+            <>
+              <Face size={112} />
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>Połącz z serwerem</Label>
+              <Label muted style={styles.center}>Wpisz adres, pod którym działa Twój Meldbot.</Label>
+              <Field
+                label="Adres serwera"
+                placeholder="meldbot.twoja-siec.ts.net"
+                keyboardType="url"
+                autoFocus={!renew}
+                value={address}
+                onChangeText={setAddress}
+                onSubmitEditing={() => void check(address)}
+              />
+              {problem}
+              <Button label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} disabled={!address.trim()} onPress={() => void check(address)} />
+            </>
+          )}
+          {(step.name === 'code' || step.name === 'scan') && (
+            <View style={styles.connected} accessible>
+              <Icon name="check" size={14} color={colors.muted} />
+              <Label kind="subheadline" muted style={styles.shrink}>Połączono z {step.server.name}</Label>
+            </View>
+          )}
+          {step.name === 'code' && (
+            <>
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>Podaj kod dostępu</Label>
+              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void scan(step.server)} />
+              <Label kind="subheadline" muted>albo</Label>
+              <Field label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
+              {problem}
+              {blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />}
+              {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
+              <Label kind="footnote" muted style={styles.center}>
+                Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem npm run code.
+              </Label>
+            </>
+          )}
+          {step.name === 'scan' && (
+            <>
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>Zeskanuj kod QR</Label>
+              <Scanner
+                onText={(text) => void connect(step.server, () => codeFor(text, step.server.url))}
+                onProblem={() => {
+                  setStep({ name: 'code', server: step.server })
+                  setError('Nie udało się włączyć aparatu. Wpisz kod ręcznie.')
+                }}
+              />
+              {problem || <Label muted style={styles.center}>{busy ? 'Sprawdzam kod…' : 'Skieruj aparat na kod QR.'}</Label>}
+              <Button quiet label="Wpisz kod ręcznie" onPress={() => go({ name: 'code', server: step.server })} />
+            </>
+          )}
+        </Animated.View>
+      </ScrollView>
+    </View>
   )
 }
 
@@ -266,6 +306,7 @@ function Row({ server: { id, name, url }, first, current, onPick, onRemove }: Ro
 
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
+  flow: { flex: 1 },
   bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16 },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   scroll: { flex: 1 },

@@ -87,7 +87,7 @@ Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem 
 
 Kod QR od razu paruje telefon. Telefon łączy się z serwerem na komputerze, więc widzi te same rozmowy, agentów i układ, a komputer musi być włączony. Rozmowy zapisane wcześniej tylko na telefonie trafią na serwer przy pierwszym połączeniu.
 
-Telefon może też łączyć się z innymi serwerami, np. na VPS-ie. Dotknij „Serwery” na dolnym pasku (albo „Zmień serwer”, gdy nie ma połączenia) i wybierz „Dodaj serwer”: wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
+Telefon może też łączyć się z innymi serwerami, np. na VPS-ie. Otwórz zakładkę „Serwery” (albo „Zmień serwer”, gdy nie ma połączenia) i wybierz „Połącz z innym serwerem”: wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
 
 Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic nie przechodzi między nimi. Usunięcie z listy kasuje je tylko z telefonu. Aplikacja otwiera się na ostatnio wybranym serwerze, a nowy kod parowania z `npm run phone` wraca do komputera. Samą aplikację Expo Go nadal pobiera z komputera, więc `npm run phone` musi działać przy jej uruchamianiu.
 

@@ -23,7 +23,7 @@ type Options = {
 
 /** Lista serwerów na telefonie. Każdy ma własny kod, a trafia tu dopiero wtedy, gdy kod pasuje. */
 export function createServers({ docs, secrets, entrance, computer, erase }: Options) {
-  const here: Server = { id: HERE, name: 'Ten komputer', url: computer }
+  const here: Server = { id: HERE, name: 'Twój komputer', url: computer }
   let saved: { current: string; list: Server[] } = { current: HERE, list: [] }
   /** Bez działającego sejfu kod trzeba podać po następnym uruchomieniu. */
   const codes = new Map<string, string>()

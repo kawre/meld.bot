@@ -14,6 +14,7 @@ import { Glass } from '../Glass'
 import { haptics } from '../haptics'
 import { Icon } from '../Icon'
 import { Label } from '../Label'
+import { Shade } from '../Shade'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, hasGlass, isIOS } from '../theme'
 import { useRise } from '../useRise'
@@ -95,7 +96,7 @@ export default function ChatScreen() {
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
-        {isIOS && <Shade />}
+        {isIOS && <Fade />}
         {chat && away && (
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
@@ -142,9 +143,9 @@ export default function ChatScreen() {
 }
 
 /** Pasek nie ma tła, więc rozmowa gaśnie pod nim ku górze; na iOS 26 system jeszcze ją rozmywa. */
-function Shade() {
+function Fade() {
   const height = use(HeaderHeightContext) ?? 0
-  return <View style={[styles.shade, { height: height + 20 }]} pointerEvents="none" />
+  return <Shade height={height + 20} />
 }
 
 /** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera wybór innego. */
@@ -172,13 +173,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   jumpGlass: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  shade: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    backgroundImage: 'linear-gradient(to bottom, rgba(18, 18, 18, 0.92), rgba(18, 18, 18, 0.7) 55%, rgba(18, 18, 18, 0))',
-  },
   title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingLeft: 6, paddingRight: 16, borderRadius: 22, borderCurve: 'continuous' },
   name: { flexShrink: 1 },
   dimmed: { opacity: 0.5 },
