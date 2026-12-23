@@ -12,6 +12,12 @@ main() {
   [ "$(uname -s)" = Linux ] || die "Meldbot can be installed only on Linux."
   [ "$(id -u)" = 0 ] || die "run it with sudo."
 
+  # An automatic update holds this lock itself while it runs this script.
+  if [ -z "${MELDBOT_UNATTENDED:-}" ]; then
+    exec 9> /run/meldbot-update.lock
+    flock -n 9 || die "Meldbot is updating itself right now. Try again in a few minutes."
+  fi
+
   # An update stays where the previous install is, so it keeps the settings and the access code.
   local folder
   folder=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' meldbot-server-1 2>/dev/null) || folder=

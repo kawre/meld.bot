@@ -3,7 +3,7 @@
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { COMPUTER, createConnection, findCommand, localApps, signedOut } from './process.js'
+import { COMPUTER, computerOf, createConnection, findCommand, localApps, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
@@ -188,12 +188,12 @@ export function createChatGPT({
       }
     },
 
-    async reply({ messages, think, instructions, onContext }, { model }, signal) {
+    async reply({ place, messages, think, instructions, onContext }, { model }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
-      if (computer) servers.push([COMPUTER, { url: computer, default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
+      if (computer) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
       const { thread } = await link.call('thread/start', {
         cwd: folder,
         model: model || null,

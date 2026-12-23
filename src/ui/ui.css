@@ -208,6 +208,7 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
   color: var(--ink);
   background: var(--paper);
 }
+.ui-sheet[data-wide='true'] { width: min(1366px, calc(100vw - 28px)); }
 .ui-sheet:focus { outline: 0; }
 .ui-sheet::backdrop { background: var(--scrim); }
 .ui-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }

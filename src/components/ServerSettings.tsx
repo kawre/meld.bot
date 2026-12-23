@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 import { Avatar } from './Agents'
+import { Update } from './Update'
 
 type Props = {
   /** Name of the open server. */
@@ -86,6 +87,7 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
         )}
 
         {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
+        {status?.updates && online && <Update />}
       </div>
       {(status?.editable || status?.protected) && (
         <div className="ui-sheet-actions">

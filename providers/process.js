@@ -12,6 +12,14 @@ import { ChatError } from '../core/ports.js'
  */
 export const COMPUTER = 'meldbot_computer'
 
+/** The computer's address with whose work it is, so that the user can watch the right tab. */
+export function computerOf(address, { chat, agent } = {}) {
+  if (!chat || !agent) return address
+  const url = new URL(address)
+  url.search = new URLSearchParams({ chat, agent })
+  return url.href
+}
+
 /** Looks for the program anew each time, so a freshly installed one works without a restart. */
 export function findCommand(name, extra = []) {
   const file = process.platform === 'win32' ? `${name}.exe` : name

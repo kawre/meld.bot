@@ -5,7 +5,7 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 /** A tar archive, identical on every system: no owner, and with the permissions the containers need. */
-export function pack(files) {
+export function pack(files, time = Math.floor(Date.now() / 1000)) {
   const blocks = []
   for (const { name, data } of files) {
     if (Buffer.byteLength(name) > 100) throw new Error(`File name too long: ${name}`)
@@ -16,7 +16,7 @@ export function pack(files) {
     octal(0, 108, 8)
     octal(0, 116, 8)
     octal(data.length, 124, 12)
-    octal(Math.floor(Date.now() / 1000), 136, 12)
+    octal(time, 136, 12)
     head.write('        0', 148)
     head.write('ustar\x0000', 257, 'latin1')
     head.write(`${head.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0')}\0 `, 148)

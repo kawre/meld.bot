@@ -7,6 +7,7 @@ import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
+import { Browser } from './components/Browser'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
@@ -335,7 +336,9 @@ export function App({ mirror }: { mirror: Mirror }) {
             <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
           </div>
         </main>
-        <Aside open={aside} narrow={narrow} onClose={closePanels} />
+        <Aside open={aside} narrow={narrow} onClose={closePanels}>
+          <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
+        </Aside>
       </div>
 
       <div className="toast-area" role="status">

@@ -4,7 +4,7 @@ import { opacity } from '../../../src/design/tokens'
 import { colors, hasGlass } from '../theme'
 
 export type PressExtras = Omit<PressableProps, keyof PressProps | 'style' | 'accessibilityLabel' | 'accessibilityState' | 'accessibilityRole'> & {
-  onPress?(): void
+  onPress?: PressableProps['onPress']
   style?: StyleProp<ViewStyle>
   role?: 'button' | 'menuitem'
   selected?: boolean

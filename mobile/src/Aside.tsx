@@ -1,6 +1,6 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { use, useEffect, useState } from 'react'
-import { Modal, StyleSheet, useWindowDimensions } from 'react-native'
+import { type ReactNode, use, useEffect, useState } from 'react'
+import { Modal, ScrollView, StyleSheet, useWindowDimensions } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -11,9 +11,9 @@ import { colors } from './theme'
 import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 
-/** A panel sliding out from the right of the chat, as in a narrow window on the computer; empty for now. */
-export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { top } = useSafeAreaInsets()
+/** A panel sliding out from the right of the chat, as in a narrow window on the computer. */
+export function Aside({ open, onClose, children }: { open: boolean; onClose(): void; children: ReactNode }) {
+  const { top, bottom } = useSafeAreaInsets()
   // The icon stays in the same place it has on the bar.
   const bar = (use(HeaderHeightContext) ?? 0) - top
   const drop = top + Math.max(0, (bar - round.float.box) / 2)
@@ -38,6 +38,7 @@ export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
       </Animated.View>
       <Animated.View accessibilityLabel={t('Chat panel')} accessibilityViewIsModal style={[styles.panel, { width, paddingTop: drop }, slide]}>
         <Round icon="aside" label={t('Close panel')} onPress={onClose} />
+        <ScrollView style={styles.content} contentContainerStyle={{ paddingTop: 14, paddingBottom: bottom + side }}>{children}</ScrollView>
       </Animated.View>
     </Modal>
   )
@@ -45,6 +46,7 @@ export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  content: { flex: 1, alignSelf: 'stretch' },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: scrim },
   panel: {
     position: 'absolute',

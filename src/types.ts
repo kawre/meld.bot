@@ -73,6 +73,20 @@ export type HubEvent = {
   status?: true
 }
 
+/** One thing an agent did in the browser. `tool` is the name of the browser tool, `detail` what it was about. */
+export type BrowserStep = { id: number; tool: string; detail: string; state: 'working' | 'done' | 'failed' }
+/** What an agent has open in the browser; empty `url` means the tab is gone. */
+export type BrowserScreen = {
+  agent: string; title: string; url: string; steps: BrowserStep[]
+  challenge?: 'checking' | 'needs-user' | 'blocked'
+  control?: string
+}
+/**
+ * The agents' browser in one chat. `agent` is whose picture it is; `image` is a JPEG in base64,
+ * null when there is nothing to show, and missing when nothing changed.
+ */
+export type BrowserEvent = { agent: string | null; screens: BrowserScreen[]; image?: string | null }
+
 export type Chat = {
   agent?: import('./lib/agents').AgentId
   id: string
@@ -95,6 +109,10 @@ export type Status = {
   protected: boolean
   /** An agent's command can be allowed over this connection. */
   safe: boolean
+  /** Agents have a browser of their own that can be watched. Older servers do not send this. */
+  browser?: boolean
+  /** The server can install a new release when asked. */
+  updates?: boolean
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */
@@ -104,6 +122,17 @@ export type Status = {
   /** The default provider. */
   provider: string
   providers: Provider[]
+}
+
+/**
+ * How the server's update is going. `current` is the version running, `version` the one being talked about,
+ * `latest` the newest release, or null when it could not be checked.
+ */
+export type Update = {
+  state: 'idle' | 'checking' | 'current' | 'updating' | 'later' | 'done' | 'failed' | 'error'
+  current: string
+  latest: string | null
+  version?: string
 }
 
 export type Assignment = {

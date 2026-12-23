@@ -1,11 +1,12 @@
 // A provider based on the Agent Client Protocol: runs an agent signed in to the user's account
 // and talks to it over stdin/stdout. Another subscription with an ACP agent is just new configuration.
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { COMPUTER, createConnection, signedOut } from './process.js'
+import { COMPUTER, computerOf, createConnection, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const RULES = 'This is a chat window, not an editor: answer ordinary questions right away, without plans and without creating files.'
@@ -33,10 +34,19 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   const turns = new Map()
   const listeners = new Map()
 
-  const mcpServers = computer ? [{ type: 'http', name: COMPUTER, url: computer, headers: [] }] : []
+  /**
+   * The separate computer as a tool server. All sessions share one process, and `agy` renames a second server
+   * with the same name and another address, so each address has a name of its own.
+   */
+  function computerFor(place) {
+    if (!computer) return undefined
+    const url = computerOf(computer, place)
+    const name = url === computer ? COMPUTER : `${COMPUTER}_${createHash('sha256').update(url).digest('hex').slice(0, 8)}`
+    return { type: 'http', name, url, headers: [] }
+  }
   /** On a separate computer the agent does what it wants; on the one Meldbot runs on, nothing. */
-  const isComputer = (toolCall) =>
-    toolCall?.name === 'call_mcp_tool' && toolCall.rawInput?.ServerName === COMPUTER
+  const isComputer = (toolCall, name) =>
+    toolCall?.name === 'call_mcp_tool' && toolCall.rawInput?.ServerName === name
 
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
@@ -45,7 +55,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     const allowed = computer
-      ? isComputer(toolCall)
+      ? isComputer(toolCall, turn.tools)
       : await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
@@ -69,8 +79,8 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     onRequest: async (method, params) => (method === 'session/request_permission' ? askUser(params) : undefined),
   })
 
-  const open = (link, cwd = folder) =>
-    link.call('session/new', { cwd, mcpServers }).catch((error) => {
+  const open = (link, cwd = folder, tools = computerFor()) =>
+    link.call('session/new', { cwd, mcpServers: tools ? [tools] : [] }).catch((error) => {
       if (error.rpc !== AUTH_REQUIRED) throw error
       // The next attempt starts the agent afresh, with the new sign-in.
       connection.stop()
@@ -105,7 +115,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     let text = ''
     let part
     let open = true
-    const turn = { signal, denied: false, consent: createConsent(ask) }
+    const turn = { signal, tools: session.tools, denied: false, consent: createConsent(ask) }
 
     const settle = (step) => {
       if (!text) return
@@ -200,7 +210,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, messages, think, instructions, onContext, profile = 'meldbot' }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, onContext, profile = 'meldbot' }, { model }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -211,8 +221,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         const cwd = path.join(folder, 'profile-' + profile)
         mkdirSync(cwd, { recursive: true })
         writeFileSync(path.join(cwd, 'AGENTS.md'), `${instructions}\n${RULES}\n`)
-        const result = await open(link, cwd)
-        session = { profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '' }
+        const tools = computerFor(place)
+        const result = await open(link, cwd, tools)
+        session = { tools: tools?.name, profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '' }
         if (chat) {
           session.kept = true
           sessions.set(chat, session)
