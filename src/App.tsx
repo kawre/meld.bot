@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Activity } from './components/Activity'
-import { Aside, AsideButton } from './components/Aside'
+import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { SidebarResize } from './components/SidebarResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
@@ -8,6 +8,7 @@ import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
+import { AgentFiles } from './components/AgentFiles'
 import { Browser } from './components/Browser'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
@@ -15,8 +16,7 @@ import { Onboarding } from './components/Onboarding'
 import { ModelInfo } from './components/ModelInfo'
 import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
-import { ServerSettings } from './components/ServerSettings'
-import { SharedSettings } from './components/SharedSettings'
+import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
@@ -45,9 +45,8 @@ type Toast = { text: string; action?: string; run?(): void }
 
 export function App({ mirror }: { mirror: Mirror }) {
   useLanguage()
-  const [settings, setSettings] = useState<'server' | 'user' | null>(null)
+  const [settings, setSettings] = useState<SettingsPage | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
-  const [sharing, setSharing] = useState(false)
   /** The message found in the search, in the chat opened from it. */
   const [goal, setGoal] = useState<string>()
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
@@ -55,11 +54,13 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, canEdit } =
-    useChats(mirror, { present: usePresent(), onProblem, onRefused: openServerSettings })
+    useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [aside, setAside] = useStored('meldbot.aside', false)
+  const [panel, setPanel] = useStored<'browser' | 'files'>('meldbot.panel', 'browser')
+  const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
@@ -72,7 +73,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
   const showAccounts = !welcomed || tuning || online !== false
-  const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning)
+  const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
   const agents = useAgents()
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
@@ -98,9 +99,10 @@ export function App({ mirror }: { mirror: Mirror }) {
   useTheme(theme)
   useVisibleHeight()
 
-  function openServerSettings() {
+  /** A server without settings in the app opens on the general page instead. */
+  function openServerSettings(page: SettingsPage = 'general') {
     mirror.refresh()
-    setSettings('server')
+    setSettings(page)
   }
 
   useEffect(() => {
@@ -183,26 +185,14 @@ export function App({ mirror }: { mirror: Mirror }) {
     />
   ) : settings && (
     <ServerSettings
+      page={settings}
       name={server}
       status={status}
       online={online !== false}
+      accounts={accounts}
+      check={check}
       onStatus={setStatus}
-      onAccounts={() => {
-        closeSettings()
-        setWelcomed(false)
-      }}
-      onPair={() => {
-        closeSettings()
-        setPairing(true)
-      }}
-      onAgent={(id) => {
-        closeSettings()
-        setTuning({ id })
-      }}
-      onShared={() => {
-        closeSettings()
-        setSharing(true)
-      }}
+      onPair={() => setPairing(true)}
       onClose={closeSettings}
     />
   )
@@ -278,7 +268,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onCreate={status?.editable ? () => setTuning({}) : undefined}
           onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-          foot={<ServerIsland name={server} online={online !== false} onServer={openServerSettings} onUser={() => setSettings('user')} />}
+          foot={<ServerIsland name={server} online={online !== false} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
         />
         {sidebar && !narrow && <SidebarResize />}
         <div className="scrim" onClick={closePanels} />
@@ -326,20 +316,23 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => setAside(true) : undefined} />}
+            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => {
+              setPanel('browser')
+              setAside(true)
+            } : undefined} />}
             <Composer
               busy={Boolean(turn)}
               input={input}
               insertRef={draft}
               agent={agent}
               skills={[...(status?.agents[agent]?.skills ?? []), ...(status?.shared?.skills ?? [])]}
-              onSkills={status?.editable && status.shared ? () => setSharing(true) : undefined}
+              onSkills={status?.editable && status.shared ? () => openServerSettings('instructions') : undefined}
               think={think}
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
                 if (status && !(status.agents[agent] ?? status).ready) {
-                  openServerSettings()
+                  openServerSettings('accounts')
                   return false
                 }
                 send(text, files, think, agent)
@@ -351,7 +344,10 @@ export function App({ mirror }: { mirror: Mirror }) {
           </div>
         </main>
         <Aside open={aside} narrow={narrow} onClose={closePanels}>
-          <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
+          {status?.browser && status.files && <AsideTabs shown={panel} onPick={setPanel} />}
+          {showFiles
+            ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
+            : <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />}
         </Aside>
       </div>
 
@@ -375,7 +371,6 @@ export function App({ mirror }: { mirror: Mirror }) {
 
       {dialog}
       {pairing && <Pairing link={makeLink(location.origin, getPassword())} code={getPassword()} onClose={() => setPairing(false)} />}
-      {sharing && status?.shared && <SharedSettings shared={status.shared} onStatus={setStatus} onClose={() => setSharing(false)} />}
       {searching && (
         <ChatSearch
           chats={chats}

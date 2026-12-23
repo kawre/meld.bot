@@ -23,7 +23,8 @@ export function Sheet({ title, wide, onClose, children }: SheetProps & { onClose
       data-wide={wide}
       tabIndex={-1}
       aria-labelledby={id}
-      onClose={onClose}
+      // A window opened from inside this one reaches it here too.
+      onClose={(event) => event.target === event.currentTarget && onClose()}
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
       <div className="ui-sheet-body">
