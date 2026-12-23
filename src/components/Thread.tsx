@@ -73,6 +73,8 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
   const { name, color } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
+  const doing = turn?.doing?.[agent]
+
   // When a bubble grows, keep the bottom in view unless the reader has scrolled back in the history.
   useLayoutEffect(() => {
     const panel = scroller.current!
@@ -162,7 +164,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
               <Fragment key={message.id}>
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
-                  <Bubble message={message} target={isLast ? target : undefined}
+                  <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
                     pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
                   {!isLast && !mine && message.text && !message.step && (
                     <div className="actions">
@@ -188,6 +190,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
             <span className="sr-only" role="status">
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
             </span>
+            {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
             {delivery && <Receipt status={delivery} />}
             {canRetry && tail && (
               <div className="actions">
@@ -250,9 +253,9 @@ function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean;
   )
 }
 
-type BubbleProps = { message: Message; pending: boolean; target?: RefObject<HTMLDivElement | null> }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; target?: RefObject<HTMLDivElement | null> }
 
-const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, target }: BubbleProps) {
   useLanguage()
   if (message.role === 'user') {
     return (
@@ -264,7 +267,7 @@ const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
   }
   return (
     <div className="from-bot" ref={target}>
-      {message.team && <Crew team={message.team} />}
+      {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
       {message.error && (
         <p className="error" role="alert">
@@ -316,7 +319,7 @@ function Prose({ text }: { text: string }) {
 const states = { working: 'working', done: 'done', failed: 'failed' } as const
 
 /** Who does what for the lead; each person's result can be expanded. */
-function Crew({ team }: { team: Member[] }) {
+function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
   const agents = useAgents()
   return (
     <ul className="crew" aria-label={t('Team')}>
@@ -326,7 +329,7 @@ function Crew({ team }: { team: Member[] }) {
             <summary>
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
-              <small>{(state === 'working' && notes.at(-1)) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}</small>
+              <small>{(state === 'working' && (doing?.[agent] ?? notes.at(-1))) || (from && state !== 'failed' ? t('asked by {name}', { name: agentOf(agents, from).name }) : t(states[state]))}</small>
               <Icon name="chevronRight" size={15} />
             </summary>
             <div className="crew-work">

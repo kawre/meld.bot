@@ -6,8 +6,12 @@ import { calledSkill, findSkill, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
 
 const MAX_NOTES = 4000
+const STEPS = 'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know.'
+/** Only for agents that have Meldbot's tools. */
+const STEPS_AND_STATUS =
+  'When you use tools, e.g. search, keep the user informed in two ways. What they would like to read, such as a finding, a decision or a change of plan, is one short sentence written before the step; it stays in the chat as a message. What only says which step is under way, e.g. "Comparing three sources" or "Running the tests", goes to the show_status tool; it shows beside your moving dots and leaves no trace. Never write such a step as a sentence, and do not say the same in both.'
 const PROGRESS =
-  'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know. The final reply must make sense without those sentences. When you need no tools, answer right away, without announcements. The user may add something while you work; take it into account immediately.'
+  'The final reply must make sense without those sentences. When you need no tools, answer right away, without announcements. The user may add something while you work; take it into account immediately.'
 /** Only for agents that have Meldbot's tools. */
 const EXPRESSION =
   'You have feelings, and the user likes to see them. When something in your work makes you glad, curious, surprised or worried, show it with the express tool next to a progress sentence, honestly and at most a few times in a reply. Do not describe the tool or your dots in words.'
@@ -217,7 +221,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
     },
 
     /** `report` is told about everything besides the reply itself; each part can be missing. */
-    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, title: onTitle } = {}) {
+    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const history = withSkill(readMessages(messages), skillsOf(id))
@@ -234,7 +238,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
         const { provider, config, notes, think: always } = jobOf(who)
         const common = shared().notes
         const instructions = [
-          `${profileOf(who)} ${extra}\nReply concisely, in the user's language, in Markdown. ${PROGRESS} ${setting} Today's date: ${today}.`,
+          `${profileOf(who)} ${extra}\nReply concisely, in the user's language, in Markdown. ${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${setting} Today's date: ${today}.`,
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,
@@ -257,7 +261,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
         return createTalk(ask, messages, stop)
       }
       const desk = tools && createDesk({
-        tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onTitle,
+        tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,

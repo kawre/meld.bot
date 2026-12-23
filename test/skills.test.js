@@ -53,9 +53,10 @@ function stage(t, act, settings = memory(), options) {
     const parts = []
     const feelings = []
     const titles = []
-    const reply = await chat.reply({ chat: 'c', messages: [{ role: 'user', text }], agent }, signal, { action: (one) => actions.push(one), feeling: (...one) => feelings.push(one), title: (one) => titles.push(one) && one !== 'Refused' })
+    const statuses = []
+    const reply = await chat.reply({ chat: 'c', messages: [{ role: 'user', text }], agent }, signal, { action: (one) => actions.push(one), feeling: (...one) => feelings.push(one), status: (...one) => statuses.push(one), title: (one) => titles.push(one) && one !== 'Refused' })
     for await (const part of reply) parts.push(part)
-    return { parts, actions, feelings, titles, said: parts.filter((part) => typeof part === 'string').join('') }
+    return { parts, actions, feelings, titles, statuses, said: parts.filter((part) => typeof part === 'string').join('') }
   }
   return { chat, calls, run }
 }
@@ -206,7 +207,7 @@ test('the tool server speaks the protocol, keeps the connection alive and lets n
   }, memory(), { beat: 10 })
   await run('Go')
   assert.equal(seen.hello.protocolVersion, '2025-06-18')
-  assert.deepEqual(seen.list.tools.map(({ name }) => name), ['read_skill', 'express', 'rename_chat', 'message_agent'])
+  assert.deepEqual(seen.list.tools.map(({ name }) => name), ['read_skill', 'show_status', 'express', 'rename_chat', 'message_agent'])
   assert.deepEqual([seen.page.status, seen.wrong.status, seen.get], [403, 404, 405])
   assert.match(seen.stream, /^:\n\n[\s\S]*event: message\ndata: .*slow/)
   const first = seen.url
@@ -377,4 +378,35 @@ test('devices see feelings and a new title, unless the user has named the chat',
   finish('ok')
   await settled()
   assert.equal(hub.snapshot().chats[0].title, 'My title')
+})
+
+test('an agent shows which step it is on, and what it says next replaces it', async (t) => {
+  const { run } = stage(t, async (request) => {
+    if (who(request) === 'luna') return use(request.tools, 'show_status', { status: 'Reading  the draft' })
+    await use(request.tools, 'message_agent', { agent: 'luna', message: 'Hi' })
+    return use(request.tools, 'show_status', { status: ' ' })
+  })
+  const { statuses, said } = await run('Plan')
+  assert.deepEqual(statuses, [['luna', ''], ['luna', 'Reading the draft']])
+  assert.match(said, /^ERROR/)
+
+  const tools = createTools()
+  t.after(() => tools.close())
+  let own
+  let finish
+  const { hub, settled } = serve(t, (request) => {
+    own = request.tools
+    return new Promise((resolve) => (finish = resolve))
+  }, tools)
+  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Hello' } })
+  await pause()
+  await use(own, 'show_status', { status: 'x'.repeat(200) })
+  await pause(100)
+  assert.deepEqual(hub.snapshot().turns.c.doing, { byte: 'x'.repeat(80) })
+  await use(own, 'show_status', { status: 'Counting' })
+  await pause(100)
+  assert.deepEqual(hub.snapshot().turns.c.doing, { byte: 'Counting' })
+  finish('Done')
+  await settled()
+  assert.equal(hub.snapshot().turns.c, undefined)
 })

@@ -1,4 +1,4 @@
-// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling and name the chat.
+// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling or a status and name the chat.
 import { createChannel } from './channel.js'
 import { run } from './lead.js'
 import { ChatError } from './ports.js'
@@ -9,6 +9,7 @@ const MAX_MESSAGES = 8
 /** An agent asked for help can ask one more; that one answers alone. */
 const MAX_ASKING = 2
 const MAX_TITLE = 60
+const MAX_STATUS = 80
 
 const READ_SKILL = {
   name: 'read_skill',
@@ -36,6 +37,16 @@ const EXPRESS = {
   description:
     'Shows the user how you feel about what just happened: your moving dots in the chat change their motion for a few seconds. Call it at the same time as another tool or together with a progress sentence, never as a step of its own. Show one feeling at a time, right when it happens.',
   inputSchema: { type: 'object', properties: { feeling: { type: 'string', enum: FEELINGS } }, required: ['feeling'] },
+}
+const SHOW_STATUS = {
+  name: 'show_status',
+  description:
+    'Shows a few words beside your moving dots: the step you are on. The next status or message replaces them, and they are not kept in the chat. Call it at the same time as the tool that does the step, never on its own.',
+  inputSchema: {
+    type: 'object',
+    properties: { status: { type: 'string', description: 'Two to six words in the language of the user, e.g. "Comparing three sources", without a full stop.' } },
+    required: ['status'],
+  },
 }
 const RENAME_CHAT = {
   name: 'rename_chat',
@@ -71,9 +82,10 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {AbortSignal} options.signal
  * @param {(action: import('./actions.js').Action) => void} options.onAction
  * @param {(agent: string, feeling: string) => void} options.onFeeling
+ * @param {(agent: string, status: string) => void} options.onStatus an empty one removes the previous one
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onTitle }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -113,6 +125,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     const talk = talks.get(key) ?? { said: [], last: Promise.resolve() }
     talks.set(key, talk)
     const work = talk.last.then(async () => {
+      onStatus(id, '')
       const question = { role: 'user', text: wrap(nameOf(from), entry.task), files: [] }
       const history = [...messages, ...talk.said, question]
       await run(entry, ask(id, history, path, AbortSignal.any([signal, over.signal, stop])), show)
@@ -144,6 +157,13 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return 'Shown.'
   }
 
+  function showStatus(chain, { status }) {
+    const text = typeof status === 'string' ? status.replace(/\s+/g, ' ').trim() : ''
+    if (!text) throw refuse('The status is empty.')
+    onStatus(chain.at(-1), [...text].slice(0, MAX_STATUS).join(''))
+    return 'Shown.'
+  }
+
   /** The chat belongs to the agent the user talks to, so only that one names it. */
   const names = (chain) => Boolean(onTitle) && chain.length === 1
   function renameChat(chain, { title }) {
@@ -168,10 +188,11 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     /** Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session. */
     async open(chain) {
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT])],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT])],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
+          if (name === SHOW_STATUS.name) return showStatus(chain, input)
           if (name === EXPRESS.name) return express(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
           throw refuse('There is no such tool.')
