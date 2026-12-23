@@ -1,11 +1,9 @@
-import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
-import { t } from '../i18n'
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useAttention } from '../lib/attention'
 import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
-import { Button } from '../ui/Button'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -77,22 +75,3 @@ export function Face({ look, size, busy, feeling, plush, glance }: FaceProps) {
 export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 'look' | 'feeling'> & { agent?: AgentId }) {
   return <Face look={useAgent(agent)} feeling={useFeeling(agent)} {...props} />
 })
-
-/** An empty chat: just the agent and suggestions. */
-export function Welcome({ agent, insert }: { agent: AgentId; insert(text: string): void }) {
-  const { name, role, color, prompts } = useAgent(agent)
-  return (
-    <div className="welcome">
-      <section className="hero" aria-labelledby="hero-title" style={{ '--tint': color } as CSSProperties}>
-        <Avatar key={agent} agent={agent} size={208} plush />
-        <h1 id="hero-title">{name}</h1>
-        <p>{role}</p>
-        <div className="starters" role="group" aria-label={t('Suggestions · {name}', { name })}>
-          {prompts.map(([title, text]) => (
-            <Button key={title} kind="raised" size="small" icon="insert" label={title} onPress={() => insert(text)} />
-          ))}
-        </div>
-      </section>
-    </div>
-  )
-}

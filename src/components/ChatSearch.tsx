@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
 import { findChats } from '../lib/search'
+import { shortTime } from '../lib/time'
 import type { Chat } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -20,12 +21,6 @@ type Props = {
   onRemove(chat: Chat): void
   onRestore(chat: Chat): void
   onClose(): void
-}
-
-/** The hour for today, the date before that. */
-function shortTime(time: number) {
-  const today = time >= new Date().setHours(0, 0, 0, 0)
-  return new Date(time).toLocaleString(locale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
 }
 
 /** The last message as plain text, without Markdown marks. */

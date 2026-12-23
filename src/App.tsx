@@ -7,7 +7,7 @@ import { ChatTitle } from './components/ChatTitle'
 import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { Avatar, Welcome } from './components/Agents'
+import { Avatar } from './components/Agents'
 import { Browser } from './components/Browser'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
@@ -19,6 +19,7 @@ import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
+import { Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
@@ -301,7 +302,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           ) : !loaded && online !== false ? (
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           ) : (
-            <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
+            <Welcome agent={agent} skills={status?.agents[agent]?.skills} chats={chats} insert={(text) => draft.current?.(text)} onOpen={go} />
           )}
           <div className="column dock">
             <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />

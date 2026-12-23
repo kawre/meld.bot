@@ -58,7 +58,8 @@ test('the whole app works with another look, without changes in components', asy
   const { from, libraries } = await load('test/letters.tsx')
   assert.deepEqual([...libraries].filter((name) => name.includes('bloub')), [])
 
-  const { Avatar, Face, Welcome } = await from('components/Agents.tsx')
+  const { Avatar, Face } = await from('components/Agents.tsx')
+  const { Welcome } = await from('components/Welcome.tsx')
   assert.match(draw(Avatar, { agent: 'byte', size: 20 }), /data-letters="flat".*#58DFBD.*>a</)
   assert.match(draw(Avatar, { agent: 'byte', size: 20, busy: true }), />…</)
   assert.match(draw(Face, { look: { ...look, shape: 'c' }, size: 20 }), />c</)
