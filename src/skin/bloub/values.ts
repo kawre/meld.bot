@@ -33,6 +33,18 @@ function avatarFit({ radii }: BotShape) {
 }
 export const fits = new Map(SHAPES.map((shape) => [shape.id, avatarFit(shape)]))
 
+/** How far apart the drops are and how high they jump; 1 is usual work. Each feeling also has a gesture of its own. */
+export const moods: Record<string, { reach: number; leap: number }> = {
+  happy: { reach: 1, leap: 1.45 },
+  excited: { reach: 1.15, leap: 1.8 },
+  curious: { reach: 0.95, leap: 0.8 },
+  surprised: { reach: 1.35, leap: 0.3 },
+  focused: { reach: 0.68, leap: 0.5 },
+  worried: { reach: 0.72, leap: 0.25 },
+  sad: { reach: 0.85, leap: 0.3 },
+}
+export const calm = { reach: 1, leap: 1 }
+
 // Calmly straight ahead, always the same: after an expression the eyes return exactly to their place.
 export const ahead = { yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 }
 // Looks at the reply above it. The angle is small, so that both eyes of the triangular Atlas stay visible.

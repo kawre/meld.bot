@@ -5,6 +5,7 @@ import Animated, {
   useReducedMotion, useSharedValue, withDelay, withTiming,
 } from 'react-native-reanimated'
 import Svg, { Circle, Defs, FeColorMatrix, FeGaussianBlur, Filter, G } from 'react-native-svg'
+import { calm, moods } from '../../src/skin/bloub/values'
 import { easeIn, easeOut } from './replyMotion'
 
 const Bead = Animated.createAnimatedComponent(Circle)
@@ -16,9 +17,28 @@ const gather = Easing.bezier(0.45, 0, 0.22, 1)
 // In SVG on the phone the blur radius is in iOS points or Android pixels.
 const density = Platform.OS === 'android' ? PixelRatio.get() : 1
 
-type Wave = { phase: SharedValue<number>; spread: SharedValue<number>; amplitude: SharedValue<number> }
+/** How a feeling moves all the drops together: the offset, turn and stretch at a given second. The same as in bloub.css. */
+function gesture(feeling: string, s: number): [x: number, y: number, turn: number, wide: number, tall: number] {
+  'worklet'
+  const wave = (period: number) => Math.sin((2 * Math.PI * s) / period)
+  switch (feeling) {
+    case 'happy': return [0, 0, 9 * wave(1.68), 1, 1]
+    case 'excited': return [0, -1.5 - 4.5 * wave(1), 0, 1.02 - 0.06 * wave(1), 1 + 0.1 * wave(1)]
+    case 'curious': return [5 * wave(2.8), -2 * Math.abs(wave(2.8)), -13 * wave(2.8), 1, 1]
+    case 'surprised': {
+      const pop = s < 0.7 ? Math.sin((Math.PI * s) / 0.7) : 0
+      return [0, -6 * pop, 0, 1 + 0.4 * pop, 1 + 0.4 * pop]
+    }
+    case 'focused': return [0, 0, 0, 1 + 0.06 * wave(3.6), 1 + 0.06 * wave(3.6)]
+    case 'worried': return [1.2 * wave(0.22), 0, 0, 1, 1]
+    case 'sad': return [0, 4.5 + 1.5 * wave(4.4), 0, 1.03 + 0.03 * wave(4.4), 0.92 - 0.08 * wave(4.4)]
+    default: return [0, 0, 0, 1, 1]
+  }
+}
 
-function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number; color: string }) {
+type Wave = { phase: SharedValue<number>; spread: SharedValue<number>; amplitude: SharedValue<number>; leap: SharedValue<number> }
+
+function Drop({ index, color, phase, spread, amplitude, leap }: Wave & { index: number; color: string }) {
   const still = useReducedMotion()
   const low = interpolateColor(0.66, [0, 1], ['#33205e', color], 'LAB')
   const high = interpolateColor(0.59, [0, 1], ['#fff8df', color], 'LAB')
@@ -30,7 +50,7 @@ function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number
     const tone = interpolateColor(crest, [0, 1], [low, high], 'LAB')
     return {
       cx: 32 + (index - 1) * 16 * spread.value,
-      cy: still ? 20 : 20 + a * (2 - 8 * crest),
+      cy: still ? 20 : 20 + a * (2 - 8 * leap.value * crest),
       r: 5.6 + a * (3 * crest - 1.15),
       color: a === 1 ? tone : interpolateColor(a, [0, 1], [color, tone], 'LAB'),
     }
@@ -38,10 +58,10 @@ function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number
   return <Bead fill="currentColor" animatedProps={props} />
 }
 
-type Props = { color: string; working?: boolean; width?: number }
+type Props = { color: string; working?: boolean; feeling?: string; width?: number }
 
 /** The shared clock of the three drops stops at the moment they return to the character. */
-export const Drops = memo(function Drops({ color, working = true, width = 48 }: Props) {
+export const Drops = memo(function Drops({ color, working = true, feeling = '', width = 48 }: Props) {
   const id = useId()
   const still = useReducedMotion()
   const phase = useSharedValue(0)
@@ -49,11 +69,29 @@ export const Drops = memo(function Drops({ color, working = true, width = 48 }: 
   const amplitude = useSharedValue(working ? 1 : 0)
   const size = useSharedValue(working ? 1 : 0)
   const previous = useRef(working)
+  const { reach: apart, leap: high } = moods[feeling] ?? calm
+  const leap = useSharedValue(high)
+  const mood = useSharedValue(feeling)
+  const since = useSharedValue(0)
+  /** The gesture fades in and out, so a change of feeling does not jerk. */
+  const strength = useSharedValue(0)
+  useEffect(() => {
+    if (!working || still) return
+    spread.value = withTiming(apart, { duration: 400, easing: easeOut })
+    leap.value = withTiming(high, { duration: 400, easing: easeOut })
+    if (moods[feeling]) {
+      mood.value = feeling
+      since.value = 0
+    }
+    strength.value = withTiming(moods[feeling] ? 1 : 0, { duration: 300, easing: easeOut })
+    // Starting and stopping work has its own movement below.
+  }, [feeling])
 
   const tick = useCallback(({ timeSincePreviousFrame }: FrameInfo) => {
     'worklet'
     phase.value = (phase.value + (timeSincePreviousFrame ?? 0) / 1260) % 1
-  }, [phase])
+    since.value += (timeSincePreviousFrame ?? 0) / 1000
+  }, [phase, since])
   const clock = useFrameCallback(tick, false)
   useEffect(() => {
     clock.setActive(working && !still)
@@ -74,7 +112,17 @@ export const Drops = memo(function Drops({ color, working = true, width = 48 }: 
       size.value = withDelay(195, withTiming(0, { duration: 170, easing: easeIn }))
     }
   }, [working, still, clock, size, spread, amplitude])
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }))
+  const motion = useAnimatedStyle(() => {
+    const [x, y, turn, wide, tall] = gesture(mood.value, since.value)
+    const k = strength.value
+    const unit = width / 64
+    return {
+      transform: [
+        { translateX: k * x * unit }, { translateY: k * y * unit }, { rotate: `${k * turn}deg` },
+        { scaleX: size.value * (1 + k * (wide - 1)) }, { scaleY: size.value * (1 + k * (tall - 1)) },
+      ],
+    }
+  })
   const blur = Platform.OS === 'web' ? 2.8 : 2.8 * width / 64 * density
   return (
     <Animated.View pointerEvents="none" style={motion}>
@@ -87,7 +135,7 @@ export const Drops = memo(function Drops({ color, working = true, width = 48 }: 
         </Defs>
         <G filter={`url(#${id})`}>
           {[0, 1, 2].map((index) => (
-            <Drop key={index} index={index} color={color} phase={phase} spread={spread} amplitude={amplitude} />
+            <Drop key={index} index={index} color={color} phase={phase} spread={spread} amplitude={amplitude} leap={leap} />
           ))}
         </G>
       </Svg>

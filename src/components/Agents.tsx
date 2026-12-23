@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
+import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
 import { Button } from '../ui/Button'
@@ -54,24 +55,25 @@ type FaceProps = {
   look: Appearance
   size: number
   busy?: boolean
+  feeling?: string
   glance?: 'button' | 'avatar' | 'off'
   /** A large character; the screen's style sets its box. */
   plush?: boolean
 }
 
-export function Face({ look, size, busy, plush, glance }: FaceProps) {
+export function Face({ look, size, busy, feeling, plush, glance }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
   const figure = useGlance(seat, look, busy, glance)
   const variant = plush ? 'large' : 'flat'
   return (
     <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
-      <skin.Figure {...figure} size={size} variant={variant} />
+      <skin.Figure {...figure} feeling={feeling} size={size} variant={variant} />
     </span>
   )
 }
 
-export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 'look'> & { agent?: AgentId }) {
-  return <Face look={useAgent(agent)} {...props} />
+export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 'look' | 'feeling'> & { agent?: AgentId }) {
+  return <Face look={useAgent(agent)} feeling={useFeeling(agent)} {...props} />
 })
 
 /** An empty chat: just the agent and suggestions. */

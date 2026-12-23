@@ -5,6 +5,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
+import { useFeeling } from '../../src/lib/feelings'
 import { Drops } from './Drops'
 import { Face } from './Face'
 import { ease, easeIn, easeInOut, easeOut } from './replyMotion'
@@ -16,6 +17,7 @@ const rest = [0, 0, 1, 1]
 /** Both layers stay below the bubble even while the state changes. */
 export const Companion = memo(function Companion({ agent, working }: Props) {
   const { color } = useAgent(agent)
+  const feeling = useFeeling(agent)
   const still = useReducedMotion()
   const body = useSharedValue(working ? 0 : 1)
   const shadow = useSharedValue(working ? 0 : 1)
@@ -67,7 +69,7 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
           <Ellipse cx={18} cy={5} rx={18} ry={5} fill="url(#shadow)" />
         </Svg>
       </Animated.View>
-      <Drops color={color} working={working} />
+      <Drops color={color} working={working} feeling={feeling} />
       <Animated.View style={[styles.body, scale]}>
         <Animated.View style={[styles.pivot, nod]}>
           <Face agent={agent} size={40} variant="companion" />

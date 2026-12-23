@@ -28,12 +28,12 @@ function flatLayer({ frame, ink }: BotLayerContext) {
 const lookAhead = () => ahead
 const lookUp = () => up
 
-function Figure({ look, variant, activity, size }: FigureProps) {
+function Figure({ look, variant, activity, feeling, size }: FigureProps) {
   const working = activity === 'working'
   const face = { ...dress(look), size, initialPhase: 1, paused: true }
   if (variant === 'large') return <PlushBot {...face} fps={30} eyeScale={1.2} />
   if (variant === 'flat') {
-    if (working) return <Drops color={look.color} inFace />
+    if (working) return <Drops color={look.color} feeling={feeling} inFace />
     return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={flatLayer} gaze={lookAhead} />
   }
   // The character and drops are together here, because they flow into each other.
@@ -42,7 +42,7 @@ function Figure({ look, variant, activity, size }: FigureProps) {
       <div className="bloub-body" style={styles.get(face.shape)}>
         <BloubBot {...face} layer={flatLayer} gaze={lookUp} />
       </div>
-      <Drops color={look.color} working={working} />
+      <Drops color={look.color} working={working} feeling={feeling} />
     </div>
   )
 }

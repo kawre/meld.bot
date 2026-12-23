@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { fromServer, t } from '../../src/i18n'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
+import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
@@ -141,67 +142,69 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
   const failed = tail && (tail.error || tail.role === 'user')
 
   return (
-    <FlatList
-      data={rows}
-      keyExtractor={({ id }) => id}
-      renderScrollComponent={renderScroll}
-      style={[styles.list, !settled && styles.hidden]}
-      contentContainerStyle={[styles.content, isIOS && { paddingTop: top + 8 }]}
-      scrollIndicatorInsets={isIOS ? { top } : undefined}
-      initialNumToRender={20}
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={32}
-      // Only a finger detaches it; a growing reply triggers scrolling too.
-      onScrollBeginDrag={() => {
-        pin(false)
-        rise?.touch(true)
-      }}
-      onScrollEndDrag={() => rise?.touch(false)}
-      // Tapping the status bar scrolls to the top without dragging.
-      onScrollToTop={() => {
-        pin(left.current < 24)
-        onAway?.(left.current > 160)
-      }}
-      onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
-        left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
-        if (left.current < 24) pin(true)
-        onAway?.(!pinned.current && left.current > 160)
-      }}
-      onContentSizeChange={() => follow()}
-      onLayout={() => follow()}
-      renderItem={({ item, index }) => {
-        const mine = item.role === 'user'
-        const delivered = mine ? deliveryOf(item) : undefined
-        // Until a message arrives and its reply ends, the server has nothing to change.
-        const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
-        return (
-          <Bubble
-            message={item}
-            pending={delivered === 'pending'}
-            animate={item === tail && Boolean(turn || beat) && !still}
-            time={startsAt(index)}
-            // Messages from the same person sit close together and turn their smaller corners towards each other.
-            above={joined(index)}
-            below={joined(index + 1)}
-            onRetry={item === tail ? retry : undefined}
-            onEdit={fixed && mine ? rewrite : undefined}
-            onBranch={fixed && !mine && !item.step ? branch : undefined}
-          />
-        )
-      }}
-      ListFooterComponent={
-        <View style={styles.seat}>
-          <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
-            <Companion agent={chat.agent} working={working} />
+    <Feelings value={turn?.feelings}>
+      <FlatList
+        data={rows}
+        keyExtractor={({ id }) => id}
+        renderScrollComponent={renderScroll}
+        style={[styles.list, !settled && styles.hidden]}
+        contentContainerStyle={[styles.content, isIOS && { paddingTop: top + 8 }]}
+        scrollIndicatorInsets={isIOS ? { top } : undefined}
+        initialNumToRender={20}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        // Only a finger detaches it; a growing reply triggers scrolling too.
+        onScrollBeginDrag={() => {
+          pin(false)
+          rise?.touch(true)
+        }}
+        onScrollEndDrag={() => rise?.touch(false)}
+        // Tapping the status bar scrolls to the top without dragging.
+        onScrollToTop={() => {
+          pin(left.current < 24)
+          onAway?.(left.current > 160)
+        }}
+        onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
+          left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
+          if (left.current < 24) pin(true)
+          onAway?.(!pinned.current && left.current > 160)
+        }}
+        onContentSizeChange={() => follow()}
+        onLayout={() => follow()}
+        renderItem={({ item, index }) => {
+          const mine = item.role === 'user'
+          const delivered = mine ? deliveryOf(item) : undefined
+          // Until a message arrives and its reply ends, the server has nothing to change.
+          const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
+          return (
+            <Bubble
+              message={item}
+              pending={delivered === 'pending'}
+              animate={item === tail && Boolean(turn || beat) && !still}
+              time={startsAt(index)}
+              // Messages from the same person sit close together and turn their smaller corners towards each other.
+              above={joined(index)}
+              below={joined(index + 1)}
+              onRetry={item === tail ? retry : undefined}
+              onEdit={fixed && mine ? rewrite : undefined}
+              onBranch={fixed && !mine && !item.step ? branch : undefined}
+            />
+          )
+        }}
+        ListFooterComponent={
+          <View style={styles.seat}>
+            <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
+              <Companion agent={chat.agent} working={working} />
+            </View>
+            {failed && retry && (
+              <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
+            )}
+            {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
           </View>
-          {failed && retry && (
-            <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
-          )}
-          {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
-        </View>
-      }
-    />
+        }
+      />
+    </Feelings>
   )
 }
 
@@ -296,6 +299,8 @@ function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
 
 const states = { working: 'working', done: 'done', failed: 'failed' } as const
 
+const Working = ({ agent, color }: { agent: string; color: string }) => <Drops color={color} feeling={useFeeling(agent)} width={34} />
+
 /** Who does what for the lead; each person's result can be expanded. */
 function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
@@ -314,7 +319,7 @@ function Crew({ team }: { team: Member[] }) {
               onPress={() => setOpen(expanded ? null : index)}
             >
               <View style={styles.memberFace}>
-                {state === 'working' ? <Drops color={color} width={34} /> : <Face agent={agent} size={26} variant="flat" />}
+                {state === 'working' ? <Working agent={agent} color={color} /> : <Face agent={agent} size={26} variant="flat" />}
               </View>
               <Label kind="headline">{name}</Label>
               <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>

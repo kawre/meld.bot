@@ -1,4 +1,4 @@
-// What agents can do inside Meldbot during one reply: read a skill and message one another.
+// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling and name the chat.
 import { createChannel } from './channel.js'
 import { run } from './lead.js'
 import { ChatError } from './ports.js'
@@ -8,6 +8,7 @@ import { findSkill } from './skills.js'
 const MAX_MESSAGES = 8
 /** An agent asked for help can ask one more; that one answers alone. */
 const MAX_ASKING = 2
+const MAX_TITLE = 60
 
 const READ_SKILL = {
   name: 'read_skill',
@@ -25,6 +26,25 @@ const MESSAGE_AGENT = {
       message: { type: 'string', description: 'What you want to ask, tell or hand over, in the language of the user.' },
     },
     required: ['agent', 'message'],
+  },
+}
+
+/** What an agent can feel; a look draws each in its own way, and one it does not know as usual work. */
+export const FEELINGS = ['happy', 'excited', 'curious', 'surprised', 'focused', 'worried', 'sad']
+const EXPRESS = {
+  name: 'express',
+  description:
+    'Shows the user how you feel about what just happened: your moving dots in the chat change their motion for a few seconds. Call it at the same time as another tool or together with a progress sentence, never as a step of its own. Show one feeling at a time, right when it happens.',
+  inputSchema: { type: 'object', properties: { feeling: { type: 'string', enum: FEELINGS } }, required: ['feeling'] },
+}
+const RENAME_CHAT = {
+  name: 'rename_chat',
+  description:
+    'Changes the title of this chat in the user\'s list. Until someone changes it, the title is the beginning of the user\'s first message. Use it when the chat has moved on to another topic or the title says little about it, not for a passing question. Call it at the same time as another tool when you can.',
+  inputSchema: {
+    type: 'object',
+    properties: { title: { type: 'string', description: 'Two to six words in the language of the user, without quotation marks or a full stop.' } },
+    required: ['title'],
   },
 }
 
@@ -50,14 +70,17 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {object[]} options.messages the chat including the question
  * @param {AbortSignal} options.signal
  * @param {(action: import('./actions.js').Action) => void} options.onAction
+ * @param {(agent: string, feeling: string) => void} options.onFeeling
+ * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onTitle }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
   const talks = new Map()
   const links = []
   let reads = 0
+  let named = false
   const over = new AbortController()
   let show = () => {}
 
@@ -115,6 +138,25 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return skill.text
   }
 
+  function express(chain, { feeling }) {
+    if (!FEELINGS.includes(feeling)) throw refuse(`Pick one of: ${FEELINGS.join(', ')}.`)
+    onFeeling(chain.at(-1), feeling)
+    return 'Shown.'
+  }
+
+  /** The chat belongs to the agent the user talks to, so only that one names it. */
+  const names = (chain) => Boolean(onTitle) && chain.length === 1
+  function renameChat(chain, { title }) {
+    const next = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
+    if (!names(chain)) throw refuse('Only the agent the user talks to can rename the chat.')
+    if (!next || next.length > MAX_TITLE) throw refuse('The title must be short and not empty.')
+    if (named) throw refuse('You have already renamed the chat in this reply.')
+    if (!onTitle(next)) throw refuse('The user named this chat, so the title stays.')
+    named = true
+    onAction({ id: 'title', agent: chain.at(-1), kind: 'title', detail: next, state: 'done' })
+    return 'Renamed. The user sees it, so do not mention it.'
+  }
+
   function end() {
     over.abort()
     for (const link of links.splice(0)) link.close()
@@ -126,10 +168,12 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     /** Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session. */
     async open(chain) {
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: chain.at(-1) === lead ? [READ_SKILL] : [READ_SKILL, MESSAGE_AGENT],
+        list: [READ_SKILL, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT])],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
+          if (name === EXPRESS.name) return express(chain, input)
+          if (name === RENAME_CHAT.name) return renameChat(chain, input)
           throw refuse('There is no such tool.')
         },
       })
