@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for the push before it. On main
+# each commit has a group of its own, so each one gets a result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A release that only bumps the version has nothing to test. A manual run
+  # tests everything.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release_only: ${{ steps.release.outputs.only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check release metadata
+        id: release
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          only=$(node scripts/release_only.js "$BASE" "$GITHUB_SHA")
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+
+  # The server runs on Linux, the desktop app mostly on Windows.
+  test:
+    name: Tests
+    needs: changes
+    if: needs.changes.outputs.release_only != 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  coverage:
+    name: Coverage
+    needs: changes
+    if: needs.changes.outputs.release_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      # At least 80% of the lines in total, and of the lines the change touches.
+      - name: Coverage
+        shell: bash
+        env:
+          COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          status=0
+          npm run coverage 2>&1 | tee coverage.txt || status=$?
+          pipx run --spec diff-cover==11.0.4 diff-cover coverage.lcov \
+            --compare-branch "$COVERAGE_BASE" --diff-range-notation=.. --fail-under=80 \
+            2>&1 | tee patch.txt || status=$?
+          {
+            echo '### Coverage'
+            echo '```'
+            sed -n '/start of coverage report/,$p' coverage.txt
+            sed -n '/^Diff Coverage$/,$p' patch.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.lcov
+      - uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.lcov
+          fail_ci_if_error: false
+
+  # The one check branch protection requires: every job above passed, or was
+  # skipped for having nothing to check.
+  ci:
+    name: All checks
+    if: always()
+    needs: [changes, test, coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or had nothing to check
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          echo "$RESULTS" | jq -e 'all(. == "success" or . == "skipped")'
