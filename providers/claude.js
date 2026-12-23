@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { findCommand, killTree, output, run, shared, signedOut } from './process.js'
+import { COMPUTER, findCommand, killTree, output, run, shared, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -16,18 +16,24 @@ const models = [
 ]
 
 const SHELL = process.platform === 'win32' ? 'PowerShell' : 'Bash'
-// Wyszukiwarka i polecenia, każde za zgodą. Bez wtyczek i ustawień użytkownika.
+// Bez wtyczek i ustawień użytkownika.
 const OPTIONS = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
   // Potwierdza, od którego miejsca odpowiedź uwzględnia dopisaną wiadomość.
   '--replay-user-messages',
-  '--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch', '--permission-mode', 'default',
+  '--permission-mode', 'default',
   // Pytania o zgodę przychodzą na stdout. Reguła `ask` obejmuje też polecenia, które Claude uznaje za bezpieczne.
   // Proces kończy się z odpowiedzią, więc polecenia w tle nie miałyby kiedy się skończyć.
   '--permission-prompt-tool', 'stdio',
   '--settings', JSON.stringify({ permissions: { ask: [SHELL] }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } }),
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
+
+/** Wyszukiwarka i polecenia na tym komputerze, każde za zgodą, albo swobodna praca na osobnym komputerze agentów. */
+const toolsFor = (computer) =>
+  computer
+    ? ['--tools', 'WebSearch', '--allowedTools', `WebSearch,mcp__${COMPUTER}`, '--mcp-config', JSON.stringify({ mcpServers: { [COMPUTER]: { type: 'http', url: computer } } })]
+    : ['--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch']
 
 // Na `/usage` odpowiada sam program, bez pytania modelu, więc niczego to nie zużywa.
 const USAGE = [
@@ -37,7 +43,7 @@ const USAGE = [
 const WINDOWS = { session: 'fiveHour', weekly_all: 'weekly' }
 
 /** @returns {import('../core/ports.js').Provider} */
-export function createClaude({ folder, ask, command = () => findCommand('claude'), before = [] }) {
+export function createClaude({ folder, ask, computer, login = LOGIN, command = () => findCommand('claude'), before = [] }) {
   const program = (args) => ({ label: 'Claude', command, args: [...before, ...args], folder })
   const start = (args) => run(program(args))
   // Limity z raportu `/usage`, a gdy starszy program go nie zna, z ostatnich odpowiedzi.
@@ -70,9 +76,11 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
     id: 'claude',
     label: 'Claude',
     via: 'Claude Code',
-    login: LOGIN,
+    login,
     install: 'https://code.claude.com/docs/en/setup',
-    note: 'Odpowiedzi zużywają limity Twojego konta. Przed każdym poleceniem na komputerze agent pyta o zgodę.',
+    note: computer
+      ? 'Odpowiedzi zużywają limity Twojego konta. Agent pracuje na własnym komputerze i nie pyta tam o zgodę.'
+      : 'Odpowiedzi zużywają limity Twojego konta. Przed każdym poleceniem na komputerze agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
 
     async limits() {
@@ -93,19 +101,19 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
       } catch {
         // Bez czytelnej odpowiedzi traktujemy konto jak niezalogowane.
       }
-      if (!account.loggedIn) throw signedOut('Claude', LOGIN)
+      if (!account.loggedIn) throw signedOut('Claude', login)
       const plan = account.subscriptionType ?? 'klucz API'
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
     async reply({ messages, think, instructions, onContext }, { model }, signal) {
-      const child = start([...OPTIONS, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, createConsent(ask), signal, onContext, record)
+      const child = start([...OPTIONS, ...toolsFor(computer), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+      return answer(child, messages, createConsent(ask), signal, onContext, record, login)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, record) {
+function answer(child, messages, consent, signal, onContext, record, login) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -198,7 +206,7 @@ function answer(child, messages, consent, signal, onContext, record) {
     if (signal.aborted) return
     if (!result) throw new ChatError('model', 'Claude zakończył pracę bez odpowiedzi. Ponów.')
     if (result.is_error || result.subtype !== 'success') {
-      if (problem === 'authentication_failed') throw signedOut('Claude', LOGIN)
+      if (problem === 'authentication_failed') throw signedOut('Claude', login)
       throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'nieznany błąd'}`)
     }
     // result.usage sumuje też wcześniejsze wywołania narzędzi.

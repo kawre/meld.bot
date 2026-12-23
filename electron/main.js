@@ -140,7 +140,11 @@ app.on('second-instance', () => {
   main.focus()
 })
 
-const reopen = () => app.isReady() && openWindow(fixed ?? servers.current())
+function reopen() {
+  if (!app.isReady()) return
+  if (servers?.isNew()) return servers.open()
+  openWindow(fixed ?? servers.current())
+}
 let local = null
 let makeLink
 
@@ -149,9 +153,11 @@ app.whenReady().then(async () => {
   protect(session.defaultSession)
   if (!fixed) {
     // Import warunkowy, bo tryb zdalny używa samego folderu electron/.
-    local = (await import('./local.js')).serveLocal()
+    const { hasData, serveLocal } = await import('./local.js')
+    const fresh = !hasData()
+    local = serveLocal()
     ;({ makeLink } = await import('../core/link.js'))
-    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look })
+    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look, fresh })
     protocol.handle('app', (request) => {
       const { host } = new URL(request.url)
       if (host === servers.host) return servers.serve(request)

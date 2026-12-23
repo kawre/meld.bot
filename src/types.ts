@@ -127,6 +127,10 @@ export type Provider = {
   login?: string
   /** Strona z jego instalacją. */
   install?: string
+  /** Serwer sam pobierze ten program, gdy użytkownik go wybierze. */
+  downloads?: boolean
+  /** Do konta loguje się w aplikacji. */
+  signsIn?: boolean
   note?: string
   link?: { label: string; url: string }
   /** Część danych, np. listę modeli, trzeba dociągnąć przez GET /api/providers/:id. */

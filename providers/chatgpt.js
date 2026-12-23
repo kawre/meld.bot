@@ -3,7 +3,7 @@
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { createConnection, findCommand, localApps, signedOut } from './process.js'
+import { COMPUTER, createConnection, findCommand, localApps, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
@@ -14,7 +14,9 @@ const DISABLED = [
   'unified_exec_tty', 'view_image', 'apps', 'plugins', 'hooks', 'multi_agent',
   'browser_use', 'browser_use_external', 'computer_use',
 ]
-const ARGS = ['app-server', ...DISABLED.flatMap((feature) => ['--disable', feature])]
+/** Z osobnym komputerem agentów nie ma poleceń na tym, na którym działa Meldbot. */
+const argsFor = (computer) =>
+  ['app-server', ...[...DISABLED, ...(computer ? ['shell_tool', 'unified_exec'] : [])].flatMap((feature) => ['--disable', feature])]
 const toInput = (messages) =>
   toParts(messages).map(({ text, image }) => (image ? { type: 'image', url: image.url } : { type: 'text', text, text_elements: [] }))
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
@@ -23,6 +25,8 @@ const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudge
 export function createChatGPT({
   folder,
   ask,
+  computer,
+  login = LOGIN,
   command = () => findCommand('codex', [localApps('Programs', 'OpenAI', 'Codex', 'bin')]),
   before = [],
 }) {
@@ -34,6 +38,7 @@ export function createChatGPT({
     if (!kind) return undefined
     const turn = turns.get(threadId)
     if (!turn || turn.signal.aborted) return { decision: 'cancel' }
+    if (computer) return { decision: 'decline' }
     const changes = turn.changes.get(itemId)?.map(({ path, diff }) => `${path}\n${diff}`)
     const detail = [reason, command, ...(changes ?? []), cwd && `Folder: ${cwd}`].filter(Boolean).join('\n\n')
     const allowed = await turn.consent({ title: `ChatGPT: ${kind}`, detail }, turn.signal)
@@ -43,7 +48,7 @@ export function createChatGPT({
   const connection = createConnection({
     label: 'ChatGPT',
     command,
-    args: [...before, ...ARGS],
+    args: [...before, ...argsFor(computer)],
     folder,
     async greet(link) {
       await link.call('initialize', {
@@ -69,7 +74,11 @@ export function createChatGPT({
   async function connect() {
     const link = await connection.get()
     const { account } = await link.call('account/read', { refreshToken: false })
-    if (!account) throw signedOut('ChatGPT', LOGIN)
+    if (!account) {
+      // Działający Codex nie zauważa nowego logowania, więc następna próba uruchomi go od nowa.
+      connection.stop()
+      throw signedOut('ChatGPT', login)
+    }
     return { link, account }
   }
 
@@ -111,7 +120,7 @@ export function createChatGPT({
       const { status, error } = await Promise.race([promise, link.closed])
       if (signal.aborted) return
       if (status !== 'completed') {
-        if (error?.codexErrorInfo === 'unauthorized') throw signedOut('ChatGPT', LOGIN)
+        if (error?.codexErrorInfo === 'unauthorized') throw signedOut('ChatGPT', login)
         const code = LIMITS.has(error?.codexErrorInfo) ? 'limit' : 'model'
         throw new ChatError(code, `ChatGPT: ${error?.message ?? 'odpowiedź została przerwana'}`)
       }
@@ -143,9 +152,11 @@ export function createChatGPT({
     id: 'chatgpt',
     label: 'ChatGPT',
     via: 'Codex',
-    login: LOGIN,
+    login,
     install: 'https://learn.chatgpt.com/codex/cli',
-    note: 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zmianą pliku agent pyta o zgodę.',
+    note: computer
+      ? 'Odpowiedzi zużywają limity Twojego konta. Agent pracuje na własnym komputerze i nie pyta tam o zgodę.'
+      : 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zmianą pliku agent pyta o zgodę.',
     fields: [{ name: 'model', label: 'Model', type: 'select' }],
 
     async limits() {
@@ -182,6 +193,7 @@ export function createChatGPT({
       // Serwery MCP z ustawień użytkownika mogłyby działać na jego komputerze, więc je wyłączamy.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
+      if (computer) servers.push([COMPUTER, { url: computer, default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
       const { thread } = await link.call('thread/start', {
         cwd: folder,
         model: model || null,

@@ -1,10 +1,16 @@
 // Wspólne dla dostawców, którzy uruchamiają program zalogowany na konto użytkownika.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
+
+/**
+ * Nazwa komputera agentów wśród ich narzędzi (MCP). Po niej poznajemy te, które nie wymagają zgody.
+ * Z tym komputerem agenci nie dostają poleceń na maszynie, na której działa Meldbot.
+ */
+export const COMPUTER = 'meldbot_computer'
 
 /** Szuka programu za każdym razem od nowa, żeby świeżo zainstalowany działał bez restartu. */
 export function findCommand(name, extra = []) {
@@ -16,12 +22,24 @@ export function findCommand(name, extra = []) {
 /** Folder programów użytkownika w Windows; gdzie indziej pusty. */
 export const localApps = (...parts) => process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, ...parts)
 
+/**
+ * Program z kontem nie dostaje naszych zmiennych, bo jest wśród nich hasło serwera.
+ * W kontenerze (MELDBOT_AGENT_HOME) działa też jako właściciel tego folderu, więc nie przeczyta bazy rozmów.
+ */
+function identity() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('MELDBOT_')))
+  const home = process.env.MELDBOT_AGENT_HOME
+  if (!home) return { env }
+  const { uid, gid } = statSync(home)
+  return { env: { ...env, HOME: home }, uid, gid }
+}
+
 /** Uruchamia program w osobnym, pustym folderze. */
 export function run({ label, command, args, folder }) {
   const file = command()
   if (!file) throw new ChatError('missing', `Nie znaleziono programu, przez który działa ${label}.`)
   mkdirSync(folder, { recursive: true })
-  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...identity() })
   child.stdin.on('error', () => {})
   return child
 }
@@ -62,7 +80,9 @@ export function killTree(child) {
   spawn(taskkill, ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
 }
 
-export const signedOut = (label, login) => new ChatError('setup', `${label}: brak logowania. Uruchom w terminalu: ${login}`)
+/** Bez polecenia, gdy do kont loguje się w aplikacji. */
+export const signedOut = (label, login) =>
+  new ChatError('setup', `${label}: brak logowania. ${login ? `Uruchom w terminalu: ${login}` : 'Zaloguj się w ustawieniach serwera, na liście kont.'}`)
 
 /**
  * JSON-RPC przez stdin/stdout. Jeden proces, uruchamiany przy pierwszym użyciu i ponownie po awarii.

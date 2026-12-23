@@ -11,6 +11,8 @@ const WINDOWS = { '5h': 'fiveHour', weekly: 'weekly' }
 export function createAntigravity({
   folder,
   ask,
+  computer,
+  login = 'agy login',
   command = () => findCommand('agy', [localApps('agy', 'bin')]),
   args = ['acp'],
   usage = ['usage', '--json'],
@@ -19,13 +21,16 @@ export function createAntigravity({
     id: 'antigravity',
     label: LABEL,
     via: 'agy',
-    login: 'agy login',
+    login,
     install: 'https://antigravity.google/docs/getting-started/',
-    note: 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zapisem pliku agent pyta o zgodę, chyba że reguły agy na to pozwalają (domyślnie: folder tymczasowy).',
+    note: computer
+      ? 'Odpowiedzi zużywają limity Twojego konta. Agent pracuje na własnym komputerze i nie pyta tam o zgodę.'
+      : 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zapisem pliku agent pyta o zgodę, chyba że reguły agy na to pozwalają (domyślnie: folder tymczasowy).',
     command,
     args,
     folder,
     ask,
+    computer,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
   })
 

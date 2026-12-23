@@ -195,6 +195,8 @@ ul { list-style: none; }
 .account small { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-footnote); }
 .account-help { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; color: var(--muted); font-size: var(--text-footnote); }
 .account-help a { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); text-underline-offset: 3px; }
+.sign-in { display: contents; }
+.sign-in .ui-input { flex: 1 1 160px; width: auto; background: var(--soft); }
 .command { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 /* Agenci w ustawieniach serwera */
 .roster { display: grid; margin-inline: -10px; }

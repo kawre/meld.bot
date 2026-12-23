@@ -1,10 +1,11 @@
-import { type CSSProperties, useState } from 'react'
+import { type CSSProperties, useEffect, useEffectEvent, useState } from 'react'
 import { LEAD, useAgent } from '../lib/agents'
-import { saveTeam } from '../lib/api'
+import { downloadProgram, enterSignInCode, saveTeam, signInState, startSignIn } from '../lib/api'
 import { type Account, problemOf } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
+import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Avatar } from './Agents'
@@ -82,10 +83,14 @@ function AccountRow({ provider, details, error, onCheck }: Account & { onCheck()
       </div>
       {error && (
         <div className="account-help">
-          {error.code === 'missing' ? (
+          {error.code === 'missing' && provider.downloads ? (
+            <Download provider={provider} onDone={onCheck} />
+          ) : error.code === 'missing' ? (
             <a href={provider.install} target="_blank" rel="noreferrer">
               Zainstaluj {provider.via} <Icon name="openLink" size={14} />
             </a>
+          ) : error.code === 'setup' && provider.signsIn ? (
+            <SignIn provider={provider} onDone={onCheck} />
           ) : error.code === 'setup' ? (
             <>
               Uruchom w terminalu: <Command text={provider.login!} />
@@ -99,6 +104,99 @@ function AccountRow({ provider, details, error, onCheck }: Account & { onCheck()
   )
 }
 
+/** Na serwerze w kontenerze programy pobiera się dopiero tutaj, tylko te wybrane. */
+function Download({ provider, onDone }: { provider: Account['provider']; onDone(): void }) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  async function start() {
+    setBusy(true)
+    setProblem('')
+    try {
+      await downloadProgram(provider.id)
+      onDone()
+    } catch (reason) {
+      setProblem((reason as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Button kind="soft" size="small" label={busy ? 'Pobieram…' : `Pobierz ${provider.via}`} busy={busy} onPress={() => void start()} />
+      {problem && <span role="alert">{problem}</span>}
+    </>
+  )
+}
+
+/** Logowanie na serwerze: strona dostawcy otwiera się tutaj, a kod przepisuje się w jedną albo drugą stronę. */
+function SignIn({ provider, onDone }: { provider: Account['provider']; onDone(): void }) {
+  const [page, setPage] = useState<{ url: string; code: string | null } | null>(null)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  async function run(job: () => Promise<unknown>) {
+    setBusy(true)
+    setProblem('')
+    try {
+      await job()
+    } catch (reason) {
+      setProblem((reason as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const look = useEffectEvent(async () => {
+    const state = await signInState(provider.id).then((found) => found.state, () => 'waiting')
+    if (state === 'done') return onDone()
+    if (state === 'waiting' || busy) return
+    setPage(null)
+    setCode('')
+    setProblem((before) => before || 'Logowanie się nie udało. Zacznij od nowa.')
+  })
+  useEffect(() => {
+    if (!page) return
+    const timer = setInterval(() => void look(), 2000)
+    return () => clearInterval(timer)
+  }, [page])
+
+  const alert = problem && <span role="alert">{problem}</span>
+  if (!page) {
+    return (
+      <>
+        <Button kind="soft" size="small" label={busy ? 'Przygotowuję…' : 'Zaloguj'} about={`Zaloguj: ${provider.label}`} busy={busy} onPress={() => void run(async () => setPage(await startSignIn(provider.id)))} />
+        {alert}
+      </>
+    )
+  }
+  return (
+    <form
+      className="sign-in"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void run(() => enterSignInCode(provider.id, code))
+      }}
+    >
+      <a href={page.url} target="_blank" rel="noreferrer">
+        Otwórz stronę logowania <Icon name="openLink" size={14} />
+      </a>
+      {page.code ? (
+        <span>
+          i wpisz na niej kod <Command text={page.code} />
+        </span>
+      ) : (
+        <>
+          <span>i wklej kod, który na niej dostaniesz:</span>
+          <Field label="Kod ze strony logowania" placeholder="Kod" size="small" value={code} onChange={(event) => setCode(event.target.value)} autoCapitalize="off" autoComplete="off" spellCheck={false} required />
+          <Button submit kind="soft" size="small" label={busy ? 'Sprawdzam…' : 'Gotowe'} busy={busy} />
+        </>
+      )}
+      {alert}
+    </form>
+  )
+}
+
 function Command({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -107,7 +205,7 @@ function Command({ text }: { text: string }) {
       kind="soft"
       size="tiny"
       label={text}
-      about={`Kopiuj polecenie ${text}`}
+      about={`Kopiuj: ${text}`}
       trail={<Icon name={copied ? 'check' : 'copy'} size={13} />}
       onPress={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
     />

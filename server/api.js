@@ -40,6 +40,10 @@ export function createApi({ hub, chat }) {
     remove: hub.remove,
     restore: hub.restore,
     layout: hub.arrange,
+    download: ({ provider }) => chat.download(provider),
+    'sign-in': ({ provider }) => chat.signIn(provider).start(),
+    'sign-in-state': ({ provider }) => ({ state: chat.signIn(provider).state() }),
+    'sign-in-code': ({ provider, code }) => chat.signIn(provider).enter(code),
     adopt: (body) => hub.adopt(body),
     answer(body, { safe = true }) {
       if (body.answer && !safe) throw new ChatError('forbidden', 'Ta sieć nie jest szyfrowana, więc zgodę dasz w aplikacji na komputerze.')
@@ -70,7 +74,7 @@ export function createApi({ hub, chat }) {
       if (!req.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid', 'Oczekiwano danych JSON.')
       const body = await req.json().catch(() => null)
       if (typeof body !== 'object' || !body) return fail(400, 'invalid', 'Nieprawidłowe dane.')
-      return json(commands[name](body, door) ?? {})
+      return json((await commands[name](body, door)) ?? {})
     } catch (error) {
       if (error instanceof ChatError) return fail(STATUS[error.code] ?? 502, error.code, error.message)
       console.error(error)

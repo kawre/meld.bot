@@ -21,7 +21,7 @@ Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyc
 
 Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
 
-Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): skanujesz kod QR, w którym jest adres i kod dostępu, albo wpisujesz jedno i drugie ręcznie. Po zeskanowaniu kamera od razu się wyłącza, dane trafiają do pól, a Meldbot sprawdza połączenie. Serwer trafia na listę dopiero, gdy kod pasuje. Otwarty panel na dole paska co 5 sekund mierzy, jak szybko odpowiadają serwery: trzy kreski to mniej niż 100 ms, dwie mniej niż 300 ms, jedna więcej.
+Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska). Jest tam polecenie, które instaluje Meldbota na nowym serwerze. Żeby się połączyć, skanujesz kod QR, w którym jest adres i kod dostępu, albo wpisujesz jedno i drugie ręcznie. Po zeskanowaniu kamera od razu się wyłącza, dane trafiają do pól, a Meldbot sprawdza połączenie. Serwer trafia na listę dopiero, gdy kod pasuje. Otwarty panel na dole paska co 5 sekund mierzy, jak szybko odpowiadają serwery: trzy kreski to mniej niż 100 ms, dwie mniej niż 300 ms, jedna więcej.
 
 Kod QR pokaże urządzenie, które już jest połączone (Ustawienia serwera → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
 
@@ -37,7 +37,7 @@ npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/
 npm run package:installer   # instalator Windows
 ```
 
-Na ekranie powitalnym podłącz subskrypcje.
+Instalator (`Meldbot-Setup-….exe`) instaluje aplikację bez pytań i od razu ją otwiera. Przy pierwszym uruchomieniu wybierasz, gdzie ma działać Meldbot: na tym komputerze albo na VPS, na którym instaluje go jedno polecenie. Potem podłączasz subskrypcje.
 
 ### Subskrypcje
 
@@ -60,6 +60,33 @@ Zgodzić się można tylko przez połączenie, którego nikt nie podejrzy ani ni
 Bez pytania działa to, na co pozwalają Twoje własne reguły w `~/.codex/rules`. `agy` bez pytania zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 
 Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
+
+## Serwer w kontenerach, z komputerem dla agentów
+
+Na serwerze z Linuksem i połączonym Tailscale wklej w terminalu:
+
+```bash
+curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo bash
+```
+
+To samo polecenie pokazuje aplikacja na komputer po wybraniu **Dodaj serwer**. W razie potrzeby instaluje Dockera, a na końcu pokazuje kod QR i link, którymi połączysz aplikację albo telefon. Uruchomione drugi raz aktualizuje Meldbota. Pliki dla niego robi `npm run package:server`; trzeba je dołączyć do wydania na GitHubie. Z kopii projektu instaluje `bash docker/install.sh`.
+
+Instalator sam ustala kod dostępu, buduje obrazy, uruchamia całość i pokazuje kod QR. Po otwarciu Meldbota wybierasz, które programy pobrać (Codex, Claude Code, Antigravity), a potem do każdego raz się logujesz przyciskiem „Zaloguj”: otwiera się strona dostawcy, a Meldbot nie widzi Twojego hasła. Gdy na serwerze jest Tailscale, Meldbot jest dostępny tylko w tej sieci; bez niego tylko na samym serwerze, więc wystaw go przez HTTPS (niżej). Drugie uruchomienie aktualizuje Meldbota i pobrane programy, a rozmowy, konta i kod zostają.
+
+Agenci mają tu własny mały komputer: Linuksa z przeglądarką i terminalem. Robią na nim, co chcą, i nie pytają o zgodę. Karty, logowania w przeglądarce i pliki zostają między odpowiedziami.
+
+```
+Ty → server → gateway → computer
+                 └────→ publiczny internet
+```
+
+- `computer` widzi tylko bramkę: nie ma dostępu do rozmów, kont, kodu dostępu, samego serwera, sieci domowej ani Tailscale. Agent nie ma w nim roota.
+- `gateway` wypuszcza z niego tylko ruch do stron w publicznym internecie (`docker/gateway.js`).
+- `server` nie daje agentom żadnych poleceń u siebie, a programy z kontami działają w nim jako inny użytkownik, który nie przeczyta bazy.
+
+To kontener, a nie maszyna wirtualna, więc ma wspólne jądro z serwerem. Agent, którego oszuka treść strony, może zrobić wszystko, na co pozwala jego komputer, dlatego nie loguj go w przeglądarce do ważnych kont.
+
+Agentów zaczynających od zera dostaniesz, usuwając pliki ich komputera: `docker compose rm -sf computer && docker volume rm meldbot_computer`, a potem znowu `bash docker/install.sh`.
 
 ## Serwer (PWA)
 
@@ -124,6 +151,7 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `core/`: wspólny stan wszystkich urządzeń (`hub.js`), jedna odpowiedź od początku do końca (`run.js`, `timeline.js`), prośby o zgodę (`asks.js`), rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy, bazy, ustawień i sejfu na klucze (`ports.js`)
 - `providers/`: dostawcy modeli: `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
 - `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
+- `docker/`: kontenery na serwer: instalator, komputer agentów (`computer/`) i bramka, która go odcina (`gateway.js`)
 - `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
 - `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`, a sprawdza go `core/entrance.js`, wspólny z telefonem

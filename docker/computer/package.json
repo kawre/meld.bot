@@ -1,0 +1,9 @@
+{
+  "name": "meldbot-computer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@playwright/mcp": "0.0.88"
+  }
+}

@@ -33,6 +33,8 @@
  * @property {string} [via] program z kontem użytkownika, np. Codex; brak oznacza dostawcę na klucz
  * @property {string} [login] polecenie logowania w tym programie
  * @property {string} [install] strona z jego instalacją
+ * @property {() => Promise<void>} [download] pobiera ten program, gdy użytkownik wybierze go w aplikacji
+ * @property {{ start(): Promise<{ url: string, code: string | null }>, state(): string, enter(code: unknown): Promise<void> }} [signIn] logowanie w aplikacji
  * @property {string} [note] podpowiedź pod formularzem
  * @property {{label: string, url: string}} [link]
  * @property {() => Promise<{plan?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]

@@ -79,6 +79,16 @@ export async function getProviderDetails(id: string, to?: Connection): Promise<P
   return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
 
+/** Serwer pobiera program konta; może to potrwać kilka minut, więc bez limitu czasu. */
+export async function downloadProgram(provider: string): Promise<void> {
+  await call('/api/download', { provider })
+}
+
+/** Zaczyna logowanie do konta na serwerze. `code` wpisuje się na stronie; bez niego to strona podaje kod. */
+export const startSignIn = (provider: string) => command<{ url: string; code: string | null }>('sign-in', { provider })
+export const signInState = (provider: string) => command<{ state: 'none' | 'waiting' | 'done' | 'failed' }>('sign-in-state', { provider })
+export const enterSignInCode = (provider: string, code: string) => command('sign-in-code', { provider, code })
+
 /** `rev` to wersja ustawień, na której pracował użytkownik; nowsza na serwerze odrzuca zapis. */
 export async function saveSettings(provider: string, values: Record<string, string>, rev: number): Promise<Status> {
   return (await call('/api/settings', { provider, values, rev })).json()

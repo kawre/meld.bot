@@ -19,6 +19,11 @@
 .connect summary:hover { color: var(--ink); }
 .connect details p { margin-top: 8px; }
 .connect code { color: var(--ink); font-size: var(--text-footnote); }
+.places { display: grid; gap: 8px; margin-block: 6px; text-align: left; }
+.places .ui-row { min-height: 64px; padding-inline: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
+.install { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); text-align: left; }
+.install code { overflow-wrap: anywhere; line-height: 1.5; user-select: all; }
+.install .ui-button { justify-self: end; }
 .servers { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; margin-inline: -10px; overflow-y: auto; text-align: left; }
 .servers li { display: flex; align-items: center; gap: 4px; }
 .scanner { align-self: center; width: min(100%, 320px); aspect-ratio: 1; border-radius: 28px; overflow: hidden; background: var(--raised); }

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { createConnection, signedOut } from './process.js'
+import { COMPUTER, createConnection, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const RULES = 'To okno czatu, nie edytor: na zwykłe pytania odpowiadaj od razu, bez planów i bez tworzenia plików.'
@@ -23,14 +23,20 @@ const AUTH_REQUIRED = -32000
  * @param {string[]} options.args
  * @param {string} options.folder osobny folder roboczy agenta
  * @param {import('./consent.js').Ask} options.ask pytanie o zgodę
+ * @param {string} [options.computer] adres narzędzi osobnego komputera agentów
  * @param {(session: object) => string | undefined} [options.planOf] nazwa planu konta
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, planOf }) {
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf }) {
   // Agent sam pamięta rozmowę; `seen` mówi, czy zgadza się z tym, co widać w oknie.
   const sessions = new Map()
   const turns = new Map()
   const listeners = new Map()
+
+  const mcpServers = computer ? [{ type: 'http', name: COMPUTER, url: computer, headers: [] }] : []
+  /** Na osobnym komputerze agent robi, co chce, a na tym, na którym działa Meldbot, nic. */
+  const isComputer = (toolCall) =>
+    toolCall?.name === 'call_mcp_tool' && toolCall.rawInput?.ServerName === COMPUTER
 
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
@@ -38,7 +44,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     if (!turn || turn.signal.aborted) return cancelled
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
-    const allowed = await turn.consent({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
+    const allowed = computer
+      ? isComputer(toolCall)
+      : await turn.consent({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
@@ -62,8 +70,11 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   })
 
   const open = (link, cwd = folder) =>
-    link.call('session/new', { cwd, mcpServers: [] }).catch((error) => {
-      throw error.rpc === AUTH_REQUIRED ? signedOut(label, login) : error
+    link.call('session/new', { cwd, mcpServers }).catch((error) => {
+      if (error.rpc !== AUTH_REQUIRED) throw error
+      // Następna próba uruchomi agenta od nowa, już z nowym logowaniem.
+      connection.stop()
+      throw signedOut(label, login)
     })
   const close = (link, sessionId) => void link.call('session/close', { sessionId }).catch(() => {})
   const optionOf = (options, category) => options?.find((option) => option.category === category)

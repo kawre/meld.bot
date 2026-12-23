@@ -8,6 +8,8 @@ export type List = {
   renew?: boolean
   /** Od razu dodawanie nowego. */
   add?: boolean
+  /** Pierwsze uruchomienie: trzeba wybrać, gdzie ma działać Meldbot. */
+  setup?: boolean
 }
 /** Serwer, z którym jest połączenie. */
 export type Found = {
@@ -18,6 +20,9 @@ export type Found = {
   /** Kod z linku. */
   code: string
 }
+
+/** Instaluje albo aktualizuje Meldbota na serwerze (docker/get.sh) i pokazuje kod QR. */
+export const INSTALL = 'curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo bash'
 
 declare global {
   interface Window {
