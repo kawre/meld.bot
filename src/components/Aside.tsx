@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { t } from '../i18n'
 import { Round } from '../ui/Round'
 
@@ -18,11 +19,14 @@ export function AsideButton({ open, onPress }: ButtonProps) {
   )
 }
 
-/** The panel to the right of the chat; empty for now. In a narrow window it slides over the chat. */
-export function Aside({ open, narrow, onClose }: { open: boolean; narrow: boolean; onClose(): void }) {
+type Props = { open: boolean; narrow: boolean; onClose(): void; children: ReactNode }
+
+/** The panel to the right of the chat. In a narrow window it slides over the chat. */
+export function Aside({ open, narrow, onClose, children }: Props) {
   return (
     <aside className="aside" id="aside" aria-label={t('Chat panel')} inert={!open}>
       {narrow && <AsideButton open={open} onPress={onClose} />}
+      <div className="aside-content">{children}</div>
     </aside>
   )
 }

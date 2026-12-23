@@ -26,8 +26,10 @@ services:
       MELDBOT_AGENT_WORK: /work
       # Programs the user picks, downloads and signs in to in Meldbot.
       MELDBOT_PROGRAMS: /opt/programs
+      # How updates are going, written by docker/update.sh on the host.
+      MELDBOT_UPDATES: /updates
     ports: ["${MELDBOT_BIND:-127.0.0.1}:${MELDBOT_PORT:-5173}:5173"]
-    volumes: ["data:/data", "accounts:/home/agents", "programs:/opt/programs"]
+    volumes: ["data:/data", "accounts:/home/agents", "programs:/opt/programs", "/var/lib/meldbot/updates:/updates:ro"]
     networks: [front, tools]
     depends_on: [gateway]
     cap_drop: [ALL]

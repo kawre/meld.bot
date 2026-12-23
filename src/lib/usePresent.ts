@@ -8,5 +8,8 @@ const subscribe = (listener: () => void) => {
   }
 }
 
+/** Whether this window can be seen, even if the user is working in another one. */
+export const useVisible = () => useSyncExternalStore(subscribe, () => document.visibilityState === 'visible')
+
 /** Whether the user is looking at this window now. */
 export const usePresent = () => useSyncExternalStore(subscribe, () => document.visibilityState === 'visible' && document.hasFocus())

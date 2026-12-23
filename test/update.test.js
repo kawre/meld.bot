@@ -1,0 +1,125 @@
+// Updating a server: automatically from a release and by hand with a version in progress.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { gunzipSync } from 'node:zlib'
+import { parcel } from '../docker/deploy.js'
+import app from '../package.json' with { type: 'json' }
+import { createApi } from '../server/api.js'
+import { createUpdates } from '../server/updates.js'
+import { isNewer } from '../src/lib/version.ts'
+
+const root = path.join(import.meta.dirname, '..')
+
+async function run(command, args, env) {
+  const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let out = ''
+  for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (out += text))
+  const [code] = await once(child, 'close')
+  return { code, out }
+}
+
+test('an update replaces, refuses and brings back versions', { skip: process.platform !== 'linux' && 'needs Linux' }, async () => {
+  const { code, out } = await run('bash', ['test/update.sh'])
+  assert.equal(code, 0, out)
+})
+
+test('a version in progress is one line about it and separate code for the server and the computer', () => {
+  const files = ['compose.yaml', 'core/a.js', 'docker/server.Dockerfile', 'docker/computer/Dockerfile', 'docker/computer/server.js']
+    .map((name) => ({ name, data: Buffer.from(`${name}\n`) }))
+  const data = parcel(files)
+  const end = data.indexOf('\n')
+  const [, first, second, recipe, now] = data.toString('utf8', 0, end).match(/^meldbot-dev ([0-9]{1,8}) ([0-9]{1,8}) ([0-9a-f]{64}) ([01])$/)
+  assert.equal(data.length, end + 1 + Number(first) + Number(second))
+  const names = (from, size) => {
+    const tar = gunzipSync(data.subarray(from, from + Number(size)))
+    return files.map(({ name }) => name).concat('Dockerfile', 'server.js').filter((name) => [...Array(tar.length / 512).keys()].some((block) => tar.toString('utf8', block * 512, block * 512 + name.length + 1) === `${name}\0`))
+  }
+  assert.deepEqual(names(end + 1, first), ['compose.yaml', 'core/a.js', 'docker/server.Dockerfile'])
+  assert.deepEqual(names(end + 1 + Number(first), second), ['Dockerfile', 'server.js'])
+  // The same as `cat compose.yaml docker/server.Dockerfile docker/computer/Dockerfile | sha256sum` in update.sh.
+  assert.equal(recipe, createHash('sha256').update('compose.yaml\ndocker/server.Dockerfile\ndocker/computer/Dockerfile\n').digest('hex'))
+  assert.equal(now, '0')
+  assert.deepEqual(parcel(files), data)
+  assert.match(parcel(files, { now: true }).toString('utf8', 0, end), / 1$/)
+})
+
+test('an update waits until agents finish writing', async (t) => {
+  // The shape of the first event is checked against the real server in api.test.js and hub.test.js.
+  const answers = []
+  const server = createServer((req, res) => {
+    if (req.headers.authorization !== `Bearer ${encodeURIComponent('zażółć code')}`) return res.writeHead(401).end()
+    res.write(`data: ${JSON.stringify({ store: 's', chats: [{ text: 'ż'.repeat(50_000) }], turns: answers.shift() ?? {} })}\n\n`)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const busy = (seconds, code = 'zażółć code') =>
+    run(process.execPath, ['docker/busy.js', String(seconds)], { PORT: String(server.address().port), MELDBOT_PASSWORD: code })
+
+  assert.deepEqual(await busy(0), { code: 0, out: '' })
+  answers.push({ chat: {} })
+  assert.equal((await busy(0)).code, 75)
+  answers.push({ chat: {} })
+  assert.deepEqual(await busy(30), { code: 0, out: 'Agents are writing. Waiting until they finish.\n' })
+  // It cannot tell, which must not look like "still writing": a broken server has to be updatable.
+  assert.equal((await busy(0, 'wrong')).code, 1)
+})
+
+test('the interface asks for an update and follows it, and the host has the last word', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const file = path.join(folder, 'status')
+  const request = path.join(folder, 'update')
+  let location = 'https://github.com/kawre/meld.bot/releases/tag/v99.1.0'
+  const make = () => createUpdates({ folder, status: folder, fetch: async () => ({ headers: new Headers(location && { location }) }) })
+  const updates = make()
+  const hub = { snapshot: () => ({}), subscribe: () => () => {} }
+  const handle = createApi({ hub, chat: { status: () => ({}) }, updates })
+  const ask = async (method, name = 'update') => {
+    const response = await handle(new Request(`http://localhost/api/${name}`, method === 'POST' ? { method, body: '{}', headers: { 'content-type': 'application/json' } } : {}))
+    return { http: response.status, ...(await response.json()) }
+  }
+  const old = (name, hours) => utimesSync(name, new Date(), new Date(Date.now() - hours * 3_600_000))
+
+  // Without the host's file nobody would answer, so there is no button.
+  assert.equal((await ask('GET', 'status')).updates, false)
+  assert.equal((await ask('GET')).http, 404)
+  assert.equal((await ask('POST')).http, 503)
+  assert.equal(existsSync(request), false)
+
+  writeFileSync(file, 'idle\n')
+  assert.equal((await ask('GET', 'status')).updates, true)
+  assert.deepEqual(await ask('GET'), { http: 200, current: app.version, latest: '99.1.0', state: 'idle' })
+  assert.equal((await ask('POST')).state, 'checking')
+  assert.equal(existsSync(request), true)
+  old(request, 1)
+  assert.equal((await ask('GET')).state, 'error')
+
+  rmSync(request)
+  writeFileSync(file, 'updating 99.1.0\n')
+  assert.deepEqual(await ask('POST'), { http: 200, current: app.version, latest: '99.1.0', state: 'updating', version: '99.1.0' })
+  assert.equal(existsSync(request), false)
+  old(file, 5)
+  assert.equal(updates.state().state, 'error')
+  writeFileSync(file, 'nonsense <b>\n')
+  assert.deepEqual(updates.state(), { state: 'idle' })
+
+  location = 'https://github.com/login'
+  assert.equal(await make().latest(), null)
+  location = undefined
+  assert.equal(await make().latest(), null)
+})
+
+test('a release is newer by its numbers', () => {
+  assert.equal(isNewer('1.10.0', '1.9.3'), true)
+  assert.equal(isNewer('2.0.0', '1.9.3'), true)
+  assert.equal(isNewer('1.9.3', '1.9.3'), false)
+  assert.equal(isNewer('1.9.3', '1.10.0'), false)
+})

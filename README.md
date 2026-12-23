@@ -75,7 +75,29 @@ The desktop app shows the same command after you choose **Add server**. It insta
 
 The installer sets the access code itself, builds the images, starts everything and shows the QR code. After opening Meldbot you choose which programs to download (Codex, Claude Code, Antigravity), and then sign in to each once with the "Sign in" button: the provider's page opens, and Meldbot does not see your password. If the server has Tailscale, Meldbot is available only in that network; without it, only on the server itself, so put it behind HTTPS (below). A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
 
+### Updates
+
+A server installed with the command above looks for a new release every hour and installs it by itself. It waits until agents finish writing, and when the new version does not start, it brings the previous one back and waits for the next release. `systemctl list-timers meldbot-update.timer` shows when it looks next and `journalctl -u meldbot-update` what it did. The server settings (desktop app and browser) show the server's version next to the newest release. When the release is newer, **Update** there installs it at once, also when it did not start before. To turn off the hourly updates, add `MELDBOT_AUTO_UPDATE=0` to `.env` in the install folder and run `docker/updates.sh` from it with `sudo`. A server installed from a copy of the project does not update itself.
+
+To try a version in progress, allow it once for a user who can connect over SSH with a key:
+
+```bash
+curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo MELDBOT_DEV_USER=name bash
+```
+
+Then, from the project on your computer:
+
+```bash
+npm run deploy -- name@server
+```
+
+This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats and accounts. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
+
 Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
+
+Open the Browser panel beside the chat to see each agent's page and latest steps. Pictures are sent only while the panel is open. Typed text is omitted from the steps but may appear in the picture.
+
+When a site asks for verification, the agent can call `browser_request_takeover`. You have 45 seconds to enlarge the picture, click on the page and choose **Return control** (on a phone, close the enlarged view first). This requires a trusted connection. The agent should read the page again after you return control. Only clicks are supported. The computer and browser are shared with other agents, so keep secrets out of the session.
 
 ```
 You → server → gateway → computer
@@ -150,8 +172,8 @@ The architecture is hexagonal: `core/` imports nothing from outside itself, the 
 
 - `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
-- `docker/`: the server's containers: the installer, the agents' computer (`computer/`) and the gateway that isolates it (`gateway.js`)
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations
 - `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, the panel layout (`layout.ts`), the copy in IndexedDB, attachments, dictation, PWA updates

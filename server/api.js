@@ -15,6 +15,8 @@ const BEAT = 15_000
 const MAX_WAITING = 500
 const STATUS = { invalid: 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
 
+const STREAM = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }
+
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } })
 const fail = (status, code, error) => json({ code, error }, status)
 
@@ -26,12 +28,26 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @typedef {(req: Request, door?: Door) => Promise<Response>} Handle
  */
 
-/** @returns {Handle} */
-export function createApi({ hub, chat }) {
+/**
+ * @param {object} options
+ * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
+ * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
+ * @returns {Handle}
+ */
+export function createApi({ hub, chat, view, updates }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()) })
+  const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const commands = {
+    ...(view && { 'browser-control'(body, { safe = true }) {
+      if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
+      return view.control(body)
+    } }),
+    ...(updates && { update() {
+      if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
+      return update(updates.ask())
+    } }),
     send: hub.send,
     stop: hub.stop,
     retry: hub.retry,
@@ -66,6 +82,8 @@ export function createApi({ hub, chat }) {
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'events') return watch(hub, url.searchParams)
+        if (name === 'update' && updates?.available()) return json(await update(updates.state()))
+        if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
         return fail(404, 'not-found', 'There is no such address.')
@@ -108,9 +126,34 @@ function watch(hub, query) {
     },
     cancel: close,
   })
-  return new Response(stream, {
-    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' },
-  })
+  return new Response(stream, { headers: STREAM })
+}
+
+/** The live view of the agents' browser. The next change is taken only when the device has received the previous one. */
+async function relay(view, query, signal) {
+  const gone = new AbortController()
+  const place = { chat: query.get('chat') ?? '', agent: query.get('agent') ?? undefined }
+  const events = await view(place, AbortSignal.any([signal, gone.signal]))
+  const encoder = new TextEncoder()
+  let next
+  const stream = new ReadableStream({
+    async pull(controller) {
+      if (!next) {
+        next = events.next()
+        // After the device leaves, nobody waits for it.
+        next.catch(() => {})
+      }
+      let timer
+      const beat = new Promise((resolve) => (timer = setTimeout(resolve, BEAT)))
+      const result = await Promise.race([next, beat]).finally(() => clearTimeout(timer))
+      if (!result) return controller.enqueue(encoder.encode(':\n\n'))
+      next = undefined
+      if (result.done) controller.close()
+      else controller.enqueue(encoder.encode(`data: ${JSON.stringify(result.value)}\n\n`))
+    },
+    cancel: () => gone.abort(),
+  }, { highWaterMark: 0 })
+  return new Response(stream, { headers: STREAM })
 }
 
 const same = (a, b) => {

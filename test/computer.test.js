@@ -14,6 +14,8 @@ import { createChatGPT } from '../providers/chatgpt.js'
 import { createClaude } from '../providers/claude.js'
 
 const URL_OF = 'http://gateway:8931/mcp'
+/** What an agent gets: the same tools, labelled with its chat. */
+const LABELLED = `${URL_OF}?chat=c1&agent=byte`
 
 async function listen(t, server) {
   server.listen(0, '127.0.0.1')
@@ -80,7 +82,7 @@ async function echo(t, create, code, text = 'hey') {
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   let out = ''
-  for await (const part of await provider.reply({ chat: '', messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x' }, { model: 'm' }, new AbortController().signal)) out += part
+  for await (const part of await provider.reply({ chat: '', place: { chat: 'c1', agent: 'byte' }, messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x' }, { model: 'm' }, new AbortController().signal)) out += part
   return out
 }
 
@@ -95,7 +97,7 @@ test('Claude with a separate computer has no commands on the server and no passw
   const after = (name) => result.args[result.args.indexOf(name) + 1]
   assert.equal(after('--tools'), 'WebSearch')
   assert.equal(after('--allowedTools'), 'WebSearch,mcp__meldbot_computer')
-  assert.deepEqual(JSON.parse(after('--mcp-config')), { mcpServers: { meldbot_computer: { type: 'http', url: URL_OF } } })
+  assert.deepEqual(JSON.parse(after('--mcp-config')), { mcpServers: { meldbot_computer: { type: 'http', url: LABELLED } } })
   assert.deepEqual(result.env, [])
 })
 
@@ -120,17 +122,18 @@ test('ChatGPT with a separate computer has no commands on the server and refuses
   assert.equal(decision, 'decline')
   assert.ok(off.includes('shell_tool') && off.includes('unified_exec'))
   assert.deepEqual(servers.foreign, { enabled: false })
-  assert.equal(servers.meldbot_computer.url, URL_OF)
+  assert.equal(servers.meldbot_computer.url, LABELLED)
   assert.equal(servers.meldbot_computer.default_tools_approval_mode, 'approve')
 })
 
-test('An ACP agent does everything on the separate computer and nothing on the server', async (t) => {
+test('An ACP agent does everything on its separate computer and nothing on the server', async (t) => {
   const agent = `
     const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
     const calls = [
+      { name: 'call_mcp_tool', rawInput: { ServerName: 'OWN', ToolName: 'shell' } },
       { name: 'call_mcp_tool', rawInput: { ServerName: 'meldbot_computer', ToolName: 'shell' } },
       { name: 'call_mcp_tool', rawInput: { ServerName: 'other', ToolName: 'meldbot_computer' } },
-      { name: 'run_command', rawInput: { CommandLine: 'cat /data/meldbot.db', ServerName: 'meldbot_computer' } },
+      { name: 'run_command', rawInput: { CommandLine: 'cat /data/meldbot.db', ServerName: 'OWN' } },
     ]
     const options = [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
     const got = []
@@ -138,7 +141,7 @@ test('An ACP agent does everything on the separate computer and nothing on the s
     const next = () => send({ id: 'p' + got.length, method: 'session/request_permission', params: { sessionId: 's', toolCall: calls[got.length], options } })
     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
       const { id, method, params, result } = JSON.parse(line)
-      if (method === 'session/new') { servers = params.mcpServers; send({ id, result: { sessionId: 's' } }) }
+      if (method === 'session/new') { servers = params.mcpServers; for (const { rawInput } of calls) if (rawInput.ServerName === 'OWN') rawInput.ServerName = servers[0].name; send({ id, result: { sessionId: 's' } }) }
       else if (method === 'session/prompt') { prompt = id; next() }
       else if (String(id).startsWith('p')) {
         got.push(result.outcome.optionId)
@@ -148,6 +151,9 @@ test('An ACP agent does everything on the separate computer and nothing on the s
       } else if (id !== undefined) send({ id, result: {} })
     })`
   const result = JSON.parse(await echo(t, ({ before, ...options }) => createAcpProvider({ id: 'x', label: 'Agent', args: before, ...options }), agent))
-  assert.deepEqual(result.got, ['yes', 'no', 'no'])
-  assert.deepEqual(result.servers, [{ type: 'http', name: 'meldbot_computer', url: URL_OF, headers: [] }])
+  assert.deepEqual(result.got, ['yes', 'no', 'no', 'no'])
+  const [{ name, ...server }, ...others] = result.servers
+  assert.deepEqual([server, others], [{ type: 'http', url: LABELLED, headers: [] }, []])
+  // `agy` renames a second server with the same name, and then its tools would be refused.
+  assert.match(name, /^meldbot_computer_[0-9a-f]{8}$/)
 })

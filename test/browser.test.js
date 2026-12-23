@@ -1,0 +1,231 @@
+// Watching the agents' browser: what the computer tells, what the server lets through and what reaches the device.
+import assert from 'node:assert/strict'
+import { EventEmitter, once } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { createScreens } from '../docker/computer/screens.js'
+import { classify, createHandoffs } from '../docker/computer/handoff.js'
+import { computerOf } from '../providers/process.js'
+import { createApi, guard, toMiddleware } from '../server/api.js'
+import { createBackend } from '../server/backend.js'
+import { createViewer } from '../server/viewer.js'
+import { controlBrowser, watchBrowser } from '../src/lib/api.ts'
+import { stepText } from '../src/lib/useBrowser.ts'
+
+const JPEG = '/9j/4AAQ'
+
+test('verification notices distinguish waiting, manual checks and denied access', () => {
+  assert.equal(classify('Checking your browser...'), 'checking')
+  assert.equal(classify('Potwierdź, że jesteś człowiekiem'), 'needs-user')
+  assert.equal(classify('403 Forbidden'), 'blocked')
+  assert.equal(classify('Verify you are human' + ' news'.repeat(500)), undefined)
+  assert.equal(classify('About CAPTCHA'), undefined)
+})
+
+test('a handoff belongs to one chat and agent and expires on cancellation, close or timeout', async () => {
+  const handoffs = createHandoffs()
+  const place = { chat: 'c', agent: 'a' }
+  const clicks = []
+  const page = Object.assign(new EventEmitter(), {
+    isClosed: () => false,
+    evaluate: async () => ({ width: 800, height: 600 }),
+    mouse: { click: (...args) => clicks.push(args) },
+  })
+  const screen = { control(value) { this.token = value } }
+  const pending = handoffs.start(place, page, screen)
+  const click = { action: 'click', token: screen.token, x: 0.25, y: 0.5 }
+  assert.equal(await handoffs.input({ ...place, chat: 'd' }, click), false)
+  assert.equal(await handoffs.input({ ...place, agent: 'b' }, click), false)
+  assert.equal(await handoffs.input(place, { ...click, x: -1 }), false)
+  assert.equal(await handoffs.input(place, click), true)
+  assert.deepEqual(clicks, [[200, 300]])
+  assert.equal(await handoffs.input(place, { ...click, action: 'resume' }), true)
+  assert.equal(await pending, 'Returned')
+  for (const reason of ['close', 'cancel', 'timeout']) {
+    const stop = new AbortController()
+    const next = handoffs.start(place, page, screen, stop.signal, 30)
+    assert.equal(await handoffs.input(place, click), false)
+    if (reason === 'close') page.emit('close')
+    if (reason === 'cancel') stop.abort()
+    assert.equal(await next, 'Expired')
+    assert.equal(screen.token, undefined)
+    assert.equal(handoffs.held(place), false)
+    assert.equal(page.listenerCount('close'), 0)
+  }
+})
+
+test('control requires a secure connection and forwards only valid clicks to the computer', async t => {
+  const calls = []
+  const address = await listen(t, (req, res) => {
+    calls.push([req.method, req.url, req.headers['x-handoff']])
+    res.writeHead(204).end()
+  })
+  const handle = createApi({ hub: {}, chat: {}, view: createViewer({ address }) })
+  const token = crypto.randomUUID()
+  const send = (safe, x) => controlBrowser('c&d', 'a', token, { x, y: 0.25 }, {
+    origin: 'https://app.test', password: '', fetch: (url, init) => handle(new Request(url, init), { safe }),
+  })
+  await assert.rejects(send(false, 0.5), { code: 'forbidden' })
+  await assert.rejects(send(true, 2), { code: 'invalid' })
+  await send(true, 0.5)
+  assert.deepEqual(calls, [['POST', '/control?chat=c%26d&agent=a&action=click&x=0.5&y=0.25', token]])
+})
+
+async function listen(t, handler) {
+  const server = createServer(handler).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  return `http://127.0.0.1:${server.address().port}`
+}
+
+/** A browser with the given tabs, where every picture says which tab it shows. */
+async function browser(t, tabs) {
+  const cdp = await listen(t, (_req, res) => res.end(JSON.stringify([...tabs].map(([id, title]) => ({ id, title, url: `https://${id}.example/`, webSocketDebuggerUrl: id })))))
+  const real = globalThis.WebSocket
+  t.after(() => (globalThis.WebSocket = real))
+  globalThis.WebSocket = class extends EventTarget {
+    constructor(tab) {
+      super()
+      this.tab = tab
+      setTimeout(() => this.dispatchEvent(new Event('open')))
+    }
+    send(text) {
+      const { id, method } = JSON.parse(text)
+      assert.equal(method, 'Page.captureScreenshot')
+      setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id, result: { data: `${JPEG}${this.tab}` } }) })))
+    }
+    close() {
+      this.dispatchEvent(new Event('close'))
+    }
+  }
+  return cdp
+}
+
+test('the computer shows each agent\'s own tab and steps, without the typed text', { timeout: 10_000 }, async (t) => {
+  const tabs = new Map([['one', 'First'], ['two', 'Second']])
+  const screens = createScreens({ cdp: await browser(t, tabs), pace: 5 })
+  const byte = screens.open({ chat: 'c', agent: 'byte' })
+  const luna = screens.open({ chat: 'c', agent: 'luna' })
+  screens.open({ chat: 'other', agent: 'atlas' }).begin('browser_navigate', { url: 'https://private.example/' })
+  screens.open({ chat: '' }).begin('browser_navigate', {})(true)
+
+  const gone = new AbortController()
+  const events = screens.watch({ chat: 'c' }, gone.signal)
+  const next = async () => (await events.next()).value
+  assert.deepEqual(await next(), { agent: null, screens: [], image: null })
+
+  byte.begin('browser_navigate', { url: 'https://one.example/' })(true)
+  byte.show('one')
+  const first = await next()
+  assert.equal(first.image, `${JPEG}one`)
+  assert.deepEqual(first.screens.map(({ agent, title, url }) => [agent, title, url]), [['byte', 'First', 'https://one.example/']])
+
+  // Another agent starts later, but the picture stays with the one being watched.
+  luna.show('two')
+  const end = luna.begin('browser_type', { element: 'Password', text: 'hunter2' })
+  const second = await next()
+  assert.equal(second.agent, 'byte')
+  assert.ok(!('image' in second), 'an unchanged picture is not sent again')
+  assert.deepEqual(second.screens[1].steps.map(({ tool, detail, state }) => [tool, detail, state]), [['browser_type', 'Password', 'working']])
+  assert.doesNotMatch(JSON.stringify(second), /hunter2|private/)
+  end(false)
+  assert.equal((await next()).screens[1].steps[0].state, 'failed')
+
+  const other = screens.watch({ chat: 'c', agent: 'luna' }, gone.signal)
+  assert.equal((await other.next()).value.image, `${JPEG}two`)
+
+  tabs.delete('one')
+  const closed = await next()
+  assert.equal(closed.image, null)
+  assert.equal(closed.screens[0].steps.length, 1, 'the steps outlive the tab')
+  gone.abort()
+  assert.equal((await events.next()).done, true)
+})
+
+test('the server lets through only short texts and JPEG pictures', async (t) => {
+  const lines = [
+    { agent: 'byte', screens: [{ agent: 'byte', title: 'x'.repeat(5000), url: { evil: 1 }, steps: [{ id: '7', tool: 'browser_click', detail: null, state: 'odd', more: 1 }] }], image: JPEG, extra: 'no' },
+    { agent: 5, screens: 'no', image: 'PHN2Zz4=' },
+    null,
+  ]
+  const address = await listen(t, (_req, res) => res.end(lines.map((line) => `${JSON.stringify(line)}\n`).join('')))
+  const events = await Array.fromAsync(await createViewer({ address })({ chat: 'c' }, new AbortController().signal))
+  assert.deepEqual(events, [
+    { agent: 'byte', screens: [{ agent: 'byte', title: 'x'.repeat(300), url: '', steps: [{ id: 7, tool: 'browser_click', detail: '', state: 'done' }] }], image: JPEG },
+    { agent: null, screens: [] },
+    { agent: null, screens: [] },
+  ])
+})
+
+test('the server follows no redirect from the computer and reports one that is down', async (t) => {
+  let reached = false
+  const secret = await listen(t, (_req, res) => {
+    reached = true
+    res.end('{}\n')
+  })
+  const address = await listen(t, (_req, res) => res.writeHead(302, { location: secret }).end())
+  const broken = await listen(t, (_req, res) => res.writeHead(500).end())
+  for (const one of [address, broken]) {
+    await assert.rejects(createViewer({ address: one })({ chat: 'c' }, new AbortController().signal), { code: 'network', message: /not responding/ })
+  }
+  assert.equal(reached, false)
+})
+
+/** The whole server; `computer` is the address of the agents' tools. */
+async function serve(t, computer) {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-browser-'))
+  const backend = createBackend({ folder, env: { MELDBOT_COMPUTER: computer }, accounts: () => [] })
+  t.after(async () => {
+    backend.close()
+    await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  const api = toMiddleware(guard(backend.api, { password: 'secret' }))
+  return listen(t, (req, res) => api(req, res, () => res.end()))
+}
+
+test('a device gets the view with the access code, and leaving ends it on the computer too', { timeout: 10_000 }, async (t) => {
+  const asked = Promise.withResolvers()
+  const left = Promise.withResolvers()
+  const computer = await listen(t, (req, res) => {
+    asked.resolve(req.url)
+    res.on('close', left.resolve)
+    res.write(`${JSON.stringify({ agent: 'byte', screens: [], image: JPEG })}\n`)
+  })
+  const origin = await serve(t, `${computer}/mcp`)
+  const get = (path, code) => fetch(origin + path, { headers: code ? { authorization: `Bearer ${code}` } : {} })
+  assert.equal((await get('/api/browser?chat=c')).status, 401)
+  assert.equal((await (await get('/api/status', 'secret')).json()).browser, true)
+
+  const controller = new AbortController()
+  const events = watchBrowser('a&b', 'byte', controller.signal, () => {}, { origin, password: 'secret', fetch })
+  assert.deepEqual((await events.next()).value, { agent: 'byte', screens: [], image: JPEG })
+  assert.equal(await asked.promise, '/watch?chat=a%26b&agent=byte')
+  controller.abort()
+  await assert.rejects(events.next())
+  await left.promise
+})
+
+test('a server without a computer for the agents has no view', async (t) => {
+  const origin = await serve(t)
+  const get = (path) => fetch(origin + path, { headers: { authorization: 'Bearer secret' } })
+  assert.equal((await (await get('/api/status')).json()).browser, false)
+  assert.equal((await get('/api/browser?chat=c')).status, 404)
+})
+
+test('the tools\' address says whose work it is', () => {
+  assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'a&b', agent: 'byte' }), 'http://gateway:8931/mcp?chat=a%26b&agent=byte')
+  assert.equal(computerOf('http://gateway:8931/mcp', { chat: '', agent: 'byte' }), 'http://gateway:8931/mcp')
+  assert.equal(computerOf('http://gateway:8931/mcp'), 'http://gateway:8931/mcp')
+})
+
+test('every step has a name, also from a tool we do not know', () => {
+  assert.equal(stepText({ tool: 'browser_click' }), 'Clicks')
+  assert.equal(stepText({ tool: 'constructor' }), 'Works in the browser')
+})

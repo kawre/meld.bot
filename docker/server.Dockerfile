@@ -19,7 +19,7 @@ COPY package.json ./
 COPY core core
 COPY providers providers
 COPY server server
-COPY docker/gateway.js docker/update-programs.js docker/
+COPY docker/gateway.js docker/update-programs.js docker/busy.js docker/
 COPY --from=build /app/dist dist
 COPY --from=build /app/node_modules/qr node_modules/qr
 # Programs behind the subscriptions are chosen and downloaded in Meldbot. Their folder comes last,

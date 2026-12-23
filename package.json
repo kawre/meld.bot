@@ -17,6 +17,7 @@
     "desktop": "npm run build && electron .",
     "package": "npm run build && electron-builder",
     "package:server": "npm run build && node docker/pack.js",
+    "deploy": "vite build --logLevel warn && node docker/deploy.js",
     "package:installer": "npm run build && electron-builder --win nsis",
     "icons": "pwa-assets-generator",
     "phone": "node --env-file-if-exists=.env server/phone.js"

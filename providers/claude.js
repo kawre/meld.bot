@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { COMPUTER, findCommand, killTree, output, run, shared, signedOut } from './process.js'
+import { COMPUTER, computerOf, findCommand, killTree, output, run, shared, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -106,8 +106,8 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ messages, think, instructions, onContext }, { model }, signal) {
-      const child = start([...OPTIONS, ...toolsFor(computer), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+    async reply({ place, messages, think, instructions, onContext }, { model }, signal) {
+      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place)), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
       return answer(child, messages, createConsent(ask), signal, onContext, record, login)
     },
   }

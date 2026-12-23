@@ -16,6 +16,7 @@
 /**
  * @typedef {object} ChatRequest
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
+ * @property {{chat: string, agent: string}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching
  * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text', data: string}[]}[]} messages
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name

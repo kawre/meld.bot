@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Assignment, HubEvent, ProviderDetails, Quota, Status } from '../types.ts'
+import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Status, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -61,6 +61,16 @@ async function call(path: string, body?: unknown, signal?: AbortSignal, { origin
   return response
 }
 
+export async function controlBrowser(chat: string, agent: string, token: string, point?: { x: number; y: number }, to?: Connection) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
+  try {
+    await call('/api/browser-control', { chat, agent, token, action: point ? 'click' : 'resume', ...point }, controller.signal, to)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function getLimits(id: string, signal: AbortSignal): Promise<Quota> {
   return (await call(`/api/limits/${id}`, undefined, signal)).json()
 }
@@ -79,6 +89,9 @@ export async function getStatus(to?: Connection): Promise<Status> {
 export async function getProviderDetails(id: string, to?: Connection): Promise<ProviderDetails> {
   return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
+
+export const getUpdate = async (): Promise<Update> => (await call('/api/update')).json()
+export const askUpdate = () => command<Update>('update', {})
 
 /** The server downloads the account's program; this can take a few minutes, so there is no time limit. */
 export async function downloadProgram(provider: string): Promise<void> {
@@ -113,9 +126,19 @@ export async function command<T = object>(name: string, body: object, to?: Conne
 }
 
 /** Changes from the shared server, starting with everything newer than `since`. Ends together with the connection. */
-export async function* watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection): AsyncGenerator<HubEvent> {
+export function watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection) {
   const from = store ? `?store=${encodeURIComponent(store)}&since=${since}` : ''
-  const response = await call(`/api/events${from}`, undefined, signal, to)
+  return follow<HubEvent>(`/api/events${from}`, signal, onSign, to)
+}
+
+/** The agents' browser in a chat, live: the given agent's or, without one, the last active one's. */
+export function watchBrowser(chat: string, agent: string | undefined, signal: AbortSignal, onSign: () => void, to?: Connection) {
+  const whose = agent ? `&agent=${encodeURIComponent(agent)}` : ''
+  return follow<BrowserEvent>(`/api/browser?chat=${encodeURIComponent(chat)}${whose}`, signal, onSign, to)
+}
+
+async function* follow<T>(path: string, signal: AbortSignal, onSign: () => void, to?: Connection): AsyncGenerator<T> {
+  const response = await call(path, undefined, signal, to)
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError(t('The server is not Meldbot.'))
   const reader = response.body.getReader()
   const decoder = new TextDecoder()

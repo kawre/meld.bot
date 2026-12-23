@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -9,6 +10,9 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import playwright from '@playwright/mcp'
+import { chromium } from 'playwright-core'
+import { createScreens } from './screens.js'
+import { advise, createHandoffs, inspect, takeover } from './handoff.js'
 
 const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0' } = process.env
 const MAX_TEXT = 20_000
@@ -76,11 +80,21 @@ function shell({ command, timeout }, gone) {
 }
 
 const callers = new AsyncLocalStorage()
+const screens = createScreens({ cdp: CDP })
+const handoffs = createHandoffs()
+const browsing = new Set()
 
 /** One session per answer. The browser is shared and keeps running, so tabs and logins survive. */
-async function openSession() {
+async function openSession(place) {
   const [near, far] = InMemoryTransport.createLinkedPair()
-  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files` })
+  const screen = screens.open(place)
+  let link
+  const connect = async () => {
+    await link?.close().catch(() => {})
+    link = await chromium.connectOverCDP(CDP, { noDefaults: true })
+    return link.contexts()[0]
+  }
+  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files` }, connect)
   const browser = new Client({ name: 'computer', version: '1.0.0' })
   await driver.connect(far)
   await browser.connect(near)
@@ -94,33 +108,99 @@ async function openSession() {
     if ((content[0]?.text?.match(/^- \d+:/gm) ?? []).length >= MAX_TABS) await tabs('close', 0)
     await tabs('new')
   }
+  /** Tells the people watching which tab the agent is in. Only the driver knows, by the number on its list. */
+  async function point() {
+    try {
+      const { content } = await tabs('list')
+      const page = link.contexts()[0].pages()[content[0].text.match(/^- (\d+): \(current\)/m)[1]]
+      const session = await page.context().newCDPSession(page)
+      const { targetInfo } = await session.send('Target.getTargetInfo')
+      await session.detach()
+      const state = await inspect(page)
+      screen.show(targetInfo.targetId, state)
+      return { page, state }
+    } catch {
+      // Nothing is open, or the page is just closing. The work itself must not suffer from it.
+    }
+  }
   async function browse(params) {
+    const message = (text) => ({ content: [{ type: 'text', text }] })
+    const owner = place.chat && place.agent ? JSON.stringify([place.chat, place.agent]) : place
+    if (browsing.has(owner)) return message('Wait for the current browser action to finish.')
+    browsing.add(owner)
+    const end = screen.begin(params.name, params.arguments)
+    let done = false
+    try {
+      let result
+      if (params.name === takeover.name) {
+        const current = tab && await point()
+        const status = await handoffs.start(place, current?.page, screen, callers.getStore())
+        if (status === 'Returned') await point()
+        result = message(status === 'Returned' ? 'Control returned. Read a fresh snapshot.' : 'No handoff completed. Stop and ask the user.')
+      } else result = await act(params)
+      done = !result.isError
+      return result
+    } finally {
+      browsing.delete(owner)
+      end(done)
+    }
+  }
+  async function act(params) {
     // Listing and choosing tabs means the agent wants an older one.
     if (params.name === 'browser_tabs') tab ??= Promise.resolve()
     await (tab ??= openTab())
     // Closing only lets go of the browser; coming back must not land in somebody else's tab.
     if (params.name === 'browser_close') tab = undefined
-    return browser.callTool(params, undefined, { timeout: 120_000 })
+    const result = await browser.callTool(params, undefined, { timeout: 120_000 })
+    if (params.name !== 'browser_close') return advise(result, (await point())?.state)
+    return result
   }
 
   const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [SHELL, ...tools] }))
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [SHELL, ...tools, takeover] }))
   server.setRequestHandler(CallToolRequestSchema, ({ params }) =>
     params.name === SHELL.name ? shell(params.arguments ?? {}, callers.getStore()) : browse(params))
-  return { server, close: () => browser.close().catch(() => {}) }
+  async function close() {
+    await browser.close().catch(() => {})
+    await link?.close().catch(() => {})
+  }
+  return { server, close }
 }
 
 const sessions = new Map()
 
+/** Streams what happens on the agents' screens, one JSON object per line. */
+async function show(place, res) {
+  const gone = new AbortController()
+  res.on('close', () => gone.abort())
+  res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
+  for await (const event of screens.watch(place, gone.signal)) {
+    // The next picture is taken only when this one has left, so a slow connection gets fewer of them.
+    if (!res.write(`${JSON.stringify(event)}\n`)) await once(res, 'drain', { signal: gone.signal }).catch(() => {})
+  }
+  res.end()
+}
+
 async function handle(req, res) {
   if (req.url === '/health') return res.writeHead(200).end('ok')
+  const { pathname, searchParams } = new URL(req.url, 'http://computer')
   // Pages opened in the browser can reach this port too; only the Meldbot server uses this name and sends no Origin.
-  if (req.url !== '/mcp' || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
+  if (!['/mcp', '/watch', '/control'].includes(pathname) || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
+  const place = { chat: searchParams.get('chat') ?? '', agent: searchParams.get('agent') ?? undefined }
+  if (pathname === '/control') {
+    if (req.method !== 'POST') return res.writeHead(405).end()
+    const ok = await handoffs.input(place, {
+      token: req.headers['x-handoff'], action: searchParams.get('action'),
+      x: Number(searchParams.get('x') ?? NaN), y: Number(searchParams.get('y') ?? NaN),
+    })
+    return res.writeHead(ok ? 204 : 409).end()
+  }
+  if (pathname === '/watch') return req.method === 'GET' ? show(place, res) : res.writeHead(405).end()
   const id = req.headers['mcp-session-id']
   let session = sessions.get(id)
   if (id && !session) return res.writeHead(404).end()
   if (!session) {
-    const { server, close } = await openSession()
+    const { server, close } = await openSession(place)
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => sessions.set(id, session),

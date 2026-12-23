@@ -10,6 +10,7 @@ import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { Aside } from '../Aside'
+import { Browser } from '../Browser'
 import { useConversations } from '../chats'
 import { Dock, type DockHandle, hasDraft } from '../Dock'
 import { Face } from '../Face'
@@ -143,7 +144,9 @@ export default function ChatScreen() {
           }}
         />
       </Stack.Toolbar>
-      <Aside open={aside} onClose={() => setAside(false)} />
+      <Aside open={aside} onClose={() => setAside(false)}>
+        <Browser key={chatId} chat={chatId ?? undefined} open={aside} />
+      </Aside>
     </>
   )
 }

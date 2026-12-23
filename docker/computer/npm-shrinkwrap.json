@@ -7,7 +7,8 @@
       "name": "meldbot-computer",
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.3",
-        "@playwright/mcp": "0.0.88"
+        "@playwright/mcp": "0.0.88",
+        "playwright-core": "1.67.0-alpha-2026-12-17"
       }
     },
     "node_modules/@hono/node-server": {

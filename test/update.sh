@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# docker/update.sh with a pretended Docker and GitHub: what it installs, what it refuses and what it brings back.
+# Run by test/update.test.js on Linux.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+script=$PWD/docker/update.sh
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+export ROOT=$root MELDBOT_LOCK=$root/lock MELDBOT_STATE=$root/state MELDBOT_RELEASES=https://releases.test
+folder=$root/meldbot
+mkdir -p "$root/bin" "$root/tags" "$root/images"
+
+# Images are files in tags/ that hold an identifier. `broken` makes one version unhealthy, `writing` keeps agents busy.
+cat > "$root/bin/docker" <<'TEXT'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "$ROOT/log"
+file() { echo "$ROOT/tags/${1//[\/:]/_}"; }
+id() { if [ -f "$ROOT/images/$1" ]; then echo "$1"; else cat "$(file "$1")"; fi; }
+case "$1 ${2:-}" in
+  "inspect "*) echo "$ROOT/meldbot" ;;
+  "image inspect") if [[ $4 == *RepoTags* ]]; then grep -lx "$(id "$5")" "$ROOT"/tags/* | wc -l; else id "$5"; fi ;;
+  "tag "*) one=$(id "$2"); echo "$one" > "$(file "$3")" ;;
+  "rmi "*) rm "$ROOT/images/$2" ;;
+  "build "*) new=built-$(cat "$5"/* | sha256sum | cut -c1-8); touch "$ROOT/images/$new"; echo "$new" > "$(file "$4")" ;;
+  "compose up") cat "$(file meldbot/server)" > "$ROOT/running" ;;
+  "compose exec")
+    if [[ $* == *busy.js* ]]; then [ ! -e "$ROOT/writing" ] || exit 75
+    else [ "$(cat "$ROOT/running")" != "$(cat "$ROOT/broken" 2>/dev/null)" ]; fi ;;
+  "compose logs") echo "the logs" ;;
+  *) echo "unexpected: docker $*" >&2; exit 1 ;;
+esac
+TEXT
+cat > "$root/bin/curl" <<'TEXT'
+#!/usr/bin/env bash
+if [[ $* == *url_effective* ]]; then printf 'https://releases.test/tag/%s' "$(cat "$ROOT/latest")"; else cp "$ROOT/install.sh" "${@: -1}"; fi
+TEXT
+# The installer of the new release, which replaces the folder the way docker/get.sh does.
+cat > "$root/install.sh" <<'TEXT'
+echo "$MELDBOT_SOURCE $MELDBOT_UNATTENDED" >> "$ROOT/installs"
+sed -i "s/\"version\": .*/\"version\": \"$(cut -c2- "$ROOT/latest")\",/" "$ROOT/meldbot/package.json"
+touch "$ROOT/images/new"; echo new > "$ROOT/tags/meldbot_server"; echo new > "$ROOT/tags/meldbot_computer"
+[ ! -e "$ROOT/writing" ] || exit 75
+echo new > "$ROOT/running"
+[ "$(cat "$ROOT/broken" 2>/dev/null)" != new ]
+TEXT
+printf '#!/bin/sh\n' > "$root/bin/sleep"
+chmod +x "$root"/bin/*
+export PATH=$root/bin:$PATH
+
+reset() {
+  rm -rf "$folder" "$root"/{state,installs,broken,writing,log} "$root"/tags/* "$root"/images/*
+  mkdir -p "$folder/docker/computer"
+  printf '{\n  "name": "meldbot",\n  "version": "1.9.0",\n  "type": "module"\n}\n' > "$folder/package.json"
+  echo secret > "$folder/.env"
+  touch "$folder/docker/install.sh"
+  echo compose > "$folder/compose.yaml"; echo server > "$folder/docker/server.Dockerfile"; echo computer > "$folder/docker/computer/Dockerfile"
+  touch "$root/images/old-server" "$root/images/old-computer"
+  for tag in meldbot_server meldbot_server_base; do echo old-server > "$root/tags/$tag"; done
+  for tag in meldbot_computer meldbot_computer_base; do echo old-computer > "$root/tags/$tag"; done
+  echo old-server > "$root/running"
+}
+fail() { echo "FAILED: $1"; echo "${out:-}"; cat "$root/log" 2>/dev/null; exit 1; }
+# expect NAME EXIT_CODE TEXT COMMAND...
+expect() {
+  local name=$1 want=$2 text=$3 code=0
+  shift 3
+  out=$("$@" 2>&1) || code=$?
+  [ "$code" = "$want" ] || fail "$name: exit code $code"
+  [[ $out == *"$text"* ]] || fail "$name: no \"$text\""
+}
+status() { same "the status for the app" "$(cat "$root/state/updates/status")" "$1"; }
+same() { [ "$2" = "$3" ] || fail "$1: \"$2\" is not \"$3\""; }
+update() { bash "$script"; }
+asked() { MELDBOT_REQUEST=$root/request bash "$script"; }
+recipe=$(printf 'compose\nserver\ncomputer\n' | sha256sum | cut -d' ' -f1)
+# send CONTENTS [NOW] [RECIPE]
+send() { { printf 'meldbot-dev %d 3 %s %d\n' "${#1}" "${3:-$recipe}" "${2:-0}"; printf '%spc!' "$1"; } | bash "$script" dev; }
+
+reset; echo v1.9.0 > "$root/latest"
+expect "the same release" 0 "1.9.0 is up to date" update
+reset; echo v1.8.7 > "$root/latest"
+expect "an older release" 0 "1.9.0 is up to date" update
+status "current 1.9.0"
+reset; echo latest > "$root/latest"
+expect "no version in the address" 1 "has no version" update
+status error
+[ ! -e "$root/installs" ] || fail "something was installed without need"
+
+reset; echo v1.10.0 > "$root/latest"
+expect "a newer release" 0 "1.10.0 is running" update
+status "done 1.10.0"
+same "where it came from" "$(cat "$root/installs")" "https://releases.test/download/v1.10.0 1"
+[ ! -e "$folder.old" ] || fail "the old folder was left behind"
+
+reset; mkdir "$folder/src"
+expect "a copy of the project" 1 "copy of the project" update
+[ ! -e "$root/installs" ] || fail "a copy of the project was replaced"
+
+reset; echo new > "$root/broken"
+expect "a release that does not start" 1 "so 1.9.0 is back" update
+same "the version running after a failure" "$(cat "$root/running")" old-server
+same "the settings after a failure" "$(cat "$folder/.env")" secret
+grep -q 1.9.0 "$folder/package.json" || fail "the old folder is not back"
+expect "the same broken release again" 0 "is skipped" update
+status "failed 1.10.0"
+same "the number of attempts" "$(wc -l < "$root/installs")" 1
+touch "$root/request"
+expect "the same broken release when asked for" 1 "so 1.9.0 is back" asked
+same "the number of attempts when asked" "$(wc -l < "$root/installs")" 2
+[ ! -e "$root/request" ] || fail "the request was left, so systemd would repeat it"
+echo v1.10.1 > "$root/latest"; rm "$root/broken"
+expect "the release that fixes it" 0 "1.10.1 is running" update
+
+reset; echo v1.10.0 > "$root/latest"; touch "$root/writing"
+expect "a release while agents write" 0 "waits for the next time" update
+status "later 1.10.0"
+same "the version running while agents write" "$(cat "$root/running") $(cat "$root/tags/meldbot_server")" "old-server old-server"
+rm "$root/writing"
+expect "the next time" 0 "1.10.0 is running" update
+
+reset
+expect "a version in progress" 0 "This version is running" send one
+[[ $out != *Note:* ]] || fail "a note about nothing"
+first=$(cat "$root/running"); [[ $first == built-* ]] || fail "it does not run"
+expect "another one" 0 "This version is running" send two
+[ -e "$root/images/old-server" ] || fail "the base is gone"
+[ ! -e "$root/images/$first" ] || fail "the replaced image was left behind"
+expect "changes that need an install" 0 "need a full install" send three 0 "$(printf 0%.0s $(seq 64))"
+before=$(cat "$root/running")
+touch "$root/writing"
+expect "a version in progress while agents write" 1 "add --now" send four
+same "the version running then" "$(cat "$root/running")" "$before"
+expect "interrupting them" 0 "This version is running" send four 1
+rm "$root/writing"
+
+before=$(cat "$root/running")
+echo "built-$( (cd "$root" && mkdir probe && printf five > probe/app.tgz && sed -n "/server\/Dockerfile/,/^TEXT/p" "$script" | sed '1d;$d' > probe/Dockerfile && cat probe/*) | sha256sum | cut -c1-8)" > "$root/broken"
+expect "a version in progress that does not start" 1 "the previous one is back" send five
+same "the version running after it" "$(cat "$root/running")" "$before"
+
+cut() { printf 'meldbot-dev 100 3 %s 0\nshort' "$recipe" | bash "$script" dev; }
+expect "a broken connection" 1 "connection broke" cut
+unset -f cut
+wrong() { echo 'rm -rf /' | bash "$script" dev; }
+expect "something else" 1 "not a version sent by" wrong
+busy() { (exec 8> "$MELDBOT_LOCK"; flock 8; bash "$script"); }
+expect "two updates at once" 1 "another update is running" busy
+# The container may leave anything under that name.
+reset; echo v1.9.0 > "$root/latest"; mkdir "$root/precious"; touch "$root/precious/file"; ln -s "$root/precious" "$root/request"
+expect "a link instead of a request" 0 "up to date" asked
+[ -e "$root/precious/file" ] && [ ! -L "$root/request" ] || fail "the link was followed"
+echo "All update checks passed."

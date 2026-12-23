@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs or updates Meldbot on a server: bash docker/install.sh
 # Installs Docker when it is missing (28 or newer is needed). Safe to run again; chats, accounts and the password stay.
+# Later it updates itself (docker/update.sh), which sets MELDBOT_UNATTENDED. MELDBOT_DEV_USER may send versions in progress.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -47,6 +48,13 @@ put MELDBOT_HOST_ADDRESSES "$(hostname -I | tr ' ' '\n' | grep -E '^[0-9.]+$' | 
 
 "${docker[@]}" build --pull -t meldbot/server -f docker/server.Dockerfile .
 "${docker[@]}" build --pull -t meldbot/computer docker/computer
+
+# Nobody is watching an automatic update, so it must not cut off a reply. 75 means "try again later".
+if [ -n "${MELDBOT_UNATTENDED:-}" ]; then
+  code=0
+  "${docker[@]}" compose exec -T server node docker/busy.js 1800 || code=$?
+  [ "$code" != 75 ] || exit 75
+fi
 "${docker[@]}" compose create --no-build --remove-orphans
 # Volumes keep the owner they were created with, which may be a user of an earlier version.
 own() { "${docker[@]}" run --rm --network none --user 0 --entrypoint chown "${@:3}" "$1" -Rh "$2" /own; }
@@ -70,8 +78,15 @@ if [ -z "${cut:-}" ]; then
   die "the agents' computer did not pass the check above, so it was stopped."
 fi
 
+# This version works, so versions in progress (docker/update.sh) are laid on top of it.
+for name in server computer; do "${docker[@]}" tag "meldbot/$name" "meldbot/$name:base"; done
+
 # Refreshes only the programs that were chosen earlier.
 "${docker[@]}" compose exec -T server node docker/update-programs.js || echo "Could not update the programs; the current ones stay."
+# Without updates Meldbot still works, so a problem with them does not stop the install.
+"${as_root[@]}" bash docker/updates.sh "${MELDBOT_DEV_USER:-}" || echo "Could not turn on automatic updates."
+# The access code must not end up in the system log.
+[ -z "${MELDBOT_UNATTENDED:-}" ] || exit 0
 "${docker[@]}" compose exec -T server node server/code.js
 cat <<TEXT
 Meldbot is running. Open it with the code above and choose which programs to download:

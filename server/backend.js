@@ -6,6 +6,8 @@ import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
+import { createUpdates } from './updates.js'
+import { createViewer } from './viewer.js'
 
 /**
  * @param {object} options
@@ -29,7 +31,11 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   return {
     hub,
     ready: () => chat.status().ready,
-    api: createApi({ hub, chat }),
+    api: createApi({
+      hub, chat,
+      view: computer ? createViewer({ address: computer }) : undefined,
+      updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
+    }),
     close() {
       hub.close()
       providers.forEach((account) => account.stop?.())
