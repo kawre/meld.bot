@@ -24,6 +24,8 @@ export type FigureProps = {
   look: Appearance
   variant: Variant
   activity: Activity
+  /** A feeling to show while working, e.g. `happy`. May be one this skin does not know. */
+  feeling?: string
   /** Side of the drawing in px. The app sets the space on the screen, and the character fills it. */
   size: number
 }

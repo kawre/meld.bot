@@ -14,9 +14,10 @@ const PACE = 64
  * @param {string} [options.agent]
  * @param {import('../src/types.ts').Message[]} options.history the chat including the question
  * @param {boolean} options.think
+ * @param {(title: string) => boolean} options.onTitle an agent names the chat; false when it may not
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onChange }) {
+export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onChange }) {
   const controller = new AbortController()
   const { signal } = controller
   const timeline = createTimeline({ newId, now })
@@ -34,6 +35,14 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     // A late report must not bring a finished reply back.
     if (accepted && !over && !signal.aborted) refresh()
   }, now)
+  /** @type {import('../src/types.ts').Turn['feelings']} */
+  let feelings
+  function reportFeeling(who, kind) {
+    if (over || signal.aborted) return
+    feelings = { ...feelings, [who]: { kind, at: now() } }
+    if (accepted) refresh()
+  }
+  const reportTitle = (title) => !over && !signal.aborted && onTitle(title)
   let accepted = false
   let lastShown = -Infinity
   let timer
@@ -42,7 +51,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }) })
+    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }), ...(feelings && { feelings }) })
   }
   /** Shows the change right away or together with the next ones. */
   function refresh() {
@@ -81,7 +90,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, reportContext, reportAction)
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, title: reportTitle })
       if (signal.aborted) return null
       accepted = true
       publish()

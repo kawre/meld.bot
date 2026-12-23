@@ -392,6 +392,8 @@ export const ui = {
   'Remove the agent?': 'Usunąć agenta?',
   'Remove the server from the list?': 'Usunąć serwer z listy?',
   Rename: 'Zmień nazwę',
+  'Renaming the chat': 'Zmienia nazwę rozmowy',
+  'Renamed the chat': 'Zmieniono nazwę rozmowy',
   'Rename chat': 'Zmień nazwę rozmowy',
   'Rename group': 'Zmień nazwę grupy',
   'Rename: {name}': 'Zmień nazwę: {name}',

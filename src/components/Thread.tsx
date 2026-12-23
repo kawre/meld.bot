@@ -13,6 +13,7 @@ import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { Feelings } from '../lib/feelings'
 
 const HOUR = 3600e3
 
@@ -125,7 +126,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
   }, [tail, turn, beat, still])
 
   return (
-    <>
+    <Feelings value={turn?.feelings}>
       <div
         className="thread"
         ref={scroller}
@@ -203,7 +204,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
           <Round kind="floating" size="medium" icon="down" label={t('Scroll to the latest message')} onPress={jumpToLatest} />
         )}
       </div>
-    </>
+    </Feelings>
   )
 }
 

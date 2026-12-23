@@ -9,6 +9,7 @@ const ID = /^[\w-]{1,64}$/
 const invalid = () => new ChatError('invalid', 'Invalid data.')
 const moved = () => new ChatError('conflict', 'This chat has already moved on, on another device.')
 /** @param {{text: string, files?: {name: string}[]}} question */
+const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, ' ').trim().slice(0, 80)
 const titleOf = ({ text, files }) => (text || files[0].name).replace(/\s+/g, ' ').trim().slice(0, 80)
 
 /**
@@ -111,6 +112,12 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   function answer(id, history, think) {
     const run = startRun({
       chat, id, agent: get(id).agent, history, think, newId, now,
+      onTitle(title) {
+        const chat = get(id)
+        if (chat.named) return false
+        save({ ...chat, title: nameFrom(title) })
+        return true
+      },
       onChange(turn) {
         turns.set(id, turn)
         touch('turns', id)
@@ -230,9 +237,9 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     },
     stop: ({ chat }) => stop(chat),
     rename({ chat: id, title }) {
-      const name = typeof title === 'string' && title.replace(/\s+/g, ' ').trim().slice(0, 80)
+      const name = nameFrom(title)
       if (!name) throw invalid()
-      save({ ...get(id), title: name })
+      save({ ...get(id), title: name, named: true })
     },
     read({ chat: id }) {
       const { unread, ...chat } = get(id)
@@ -319,8 +326,12 @@ function trim(before, chat) {
 }
 
 /** The smallest change: usually just a few words at the end of the last message. */
-function difference(before, { accepted, tail, actions }) {
-  const base = { accepted, ...(actions !== before?.actions && { actions: actions ?? [] }) }
+function difference(before, { accepted, tail, actions, feelings }) {
+  const base = {
+    accepted,
+    ...(actions !== before?.actions && { actions: actions ?? [] }),
+    ...(feelings !== before?.feelings && { feelings: feelings ?? {} }),
+  }
   const old = before?.tail ?? []
   let from = 0
   while (from < old.length && old[from] === tail[from]) from++
@@ -334,12 +345,13 @@ const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === J
 
 /** A chat from a device: only known fields are taken. */
 function readChat(raw, spare) {
-  const { id, agent, title, updatedAt, unread, messages } = raw ?? {}
+  const { id, agent, title, named, updatedAt, unread, messages } = raw ?? {}
   if (!ID.test(id) || typeof title !== 'string' || !Array.isArray(messages)) throw invalid()
   const chat = {
     id,
     ...(ID.test(agent ?? '') && { agent }),
     title: title.slice(0, 80),
+    ...(named === true && { named }),
     updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
     ...(unread === true && { unread }),
     messages: messages.map(readSaved),

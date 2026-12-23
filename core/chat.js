@@ -8,6 +8,12 @@ import { createTalk } from './talk.js'
 const MAX_NOTES = 4000
 const PROGRESS =
   'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know. The final reply must make sense without those sentences. When you need no tools, answer right away, without announcements. The user may add something while you work; take it into account immediately.'
+/** Only for agents that have Meldbot's tools. */
+const EXPRESSION =
+  'You have feelings, and the user likes to see them. When something in your work makes you glad, curious, surprised or worried, show it with the express tool next to a progress sentence, honestly and at most a few times in a reply. Do not describe the tool or your dots in words.'
+/** Only for the agent the user talks to. The title itself stays out, because changed instructions restart a kept session. */
+const TITLE =
+  'The title of this chat in the user\'s list is the beginning of their first message until someone changes it. As soon as the topic is clear and that beginning does not name it, e.g. it is a greeting, or when the chat has moved on to something else, call rename_chat.'
 /** Rules at the computer; other places, e.g. the phone, pass their own. */
 const DESKTOP =
   'When the user asks for something on their computer and you have a command tool, use it instead of giving a command to paste; the app itself asks the user for permission.'
@@ -210,7 +216,8 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
       settings.save({ ...settings.load(), shared: next })
     },
 
-    async reply({ chat, messages, think, agent }, signal, reportContext, reportAction = () => {}) {
+    /** `report` is told about everything besides the reply itself; each part can be missing. */
+    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, title: onTitle } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const history = withSkill(readMessages(messages), skillsOf(id))
@@ -230,6 +237,8 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
           `${profileOf(who)} ${extra}\nReply concisely, in the user's language, in Markdown. ${PROGRESS} ${setting} Today's date: ${today}.`,
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
+          desk && EXPRESSION,
+          desk && onTitle && chain.length === 1 && TITLE,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
         ].filter(Boolean).join('\n')
@@ -248,7 +257,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
         return createTalk(ask, messages, stop)
       }
       const desk = tools && createDesk({
-        tools, thread, team, skillsOf, signal, onAction: reportAction,
+        tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onTitle,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,
