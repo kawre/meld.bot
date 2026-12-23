@@ -1,0 +1,92 @@
+name: Release assets
+
+# Makes a release complete before anyone sees it. The install command downloads
+# install.sh and meldbot-server.tgz from the latest release, so a release
+# without them would break it. release-please saves each release as a draft,
+# which has no tag yet and is not the latest one; this builds both files, and
+# only then attaches them and publishes the release, which is when GitHub
+# creates the tag. A failed build leaves the draft as it is.
+#
+# The Release workflow calls it right after release-please makes the draft:
+# GitHub starts no workflow for the events of a draft release, so it cannot
+# wait for one. By hand it takes the tag and, for a draft, the commit of the
+# release, since its tag does not exist yet; for a release already out it
+# builds the files again and replaces them.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Tag of the release, such as v1.1.0
+        type: string
+        required: true
+      ref:
+        description: Commit of the release
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release, such as v1.1.0
+        required: true
+      ref:
+        description: Commit of the release, for a draft whose tag does not exist yet (default the tag)
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  server:
+    name: Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run package:server
+      - name: Check the files
+        working-directory: release/server
+        run: |
+          bash -n install.sh
+          tar -xzf meldbot-server.tgz -C "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/docker/install.sh"
+          version=$(jq -r .version "$RUNNER_TEMP/package.json")
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::The package has version $version, not ${TAG#v}"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: release/server
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: server
+          path: out
+      - name: Attach and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" out/install.sh out/meldbot-server.tgz --clobber --repo "$GITHUB_REPOSITORY"
+          # Publishing makes the tag, now that both files are there.
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"

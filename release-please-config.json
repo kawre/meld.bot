@@ -6,7 +6,8 @@
       "release-type": "node",
       "package-name": "meldbot",
       "include-component-in-tag": false,
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "draft": true
     }
   }
 }
