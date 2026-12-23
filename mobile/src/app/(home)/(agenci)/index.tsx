@@ -1,66 +1,44 @@
 import addIcon from '@expo/material-symbols/add.xml'
 import groupIcon from '@expo/material-symbols/create_new_folder.xml'
-import serversIcon from '@expo/material-symbols/dns.xml'
-import { router, Stack, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { router, Stack } from 'expo-router'
+import { useCallback } from 'react'
 import { LayoutAnimation, SectionList, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import { LEAD, useAgents } from '../../../src/lib/agents'
-import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup } from '../../../src/lib/layout'
-import type { Chat } from '../../../src/types'
-import { ask } from '../ask'
-import { chatsOf, useConversations } from '../chats'
-import { openServers } from '../connect/open'
-import { haptics } from '../haptics'
-import { Held } from '../Held'
-import type { HeldAction } from '../held-types'
-import { Icon } from '../Icon'
-import { Label } from '../Label'
-import { AgentRow, ChatRow } from '../Rows'
-import { colors, hasGlass, isIOS } from '../theme'
+import { LEAD, useAgents } from '../../../../../src/lib/agents'
+import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup } from '../../../../../src/lib/layout'
+import { ask } from '../../../ask'
+import { chatsOf, useConversations } from '../../../chats'
+import { haptics } from '../../../haptics'
+import { Held } from '../../../Held'
+import type { HeldAction } from '../../../held-types'
+import { Icon } from '../../../Icon'
+import { Label } from '../../../Label'
+import { AgentRow } from '../../../Rows'
+import { colors, isIOS } from '../../../theme'
 
-type Item = { id: string; chat?: Chat }
+type Item = { id: string }
 /** Sekcja bez tytułu to zwykła lista. */
 type Section = { key: string; title?: string; group?: Group; data: Item[] }
 
 const items = (ids: string[]): Item[] => ids.map((id) => ({ id }))
 
-/** Jeden wiersz na agenta: szef, zespół i grupy. Wszystkie rozmowy znajduje szukanie. */
+/** Jeden wiersz na agenta: szef, zespół i grupy. Wszystkie rozmowy są w drugiej zakładce. */
 export default function List() {
   const agents = useAgents()
-  const { chats, inFlight, working, open, askRemove, actionsOf, arranged: [layout, change] } = useConversations()
+  const { chats, working, arranged: [layout, change] } = useConversations()
   const still = useReducedMotion()
-  const [searching, setSearching] = useState(false)
-  const [query, setQuery] = useState('')
-  const wanted = query.trim().toLocaleLowerCase('pl')
-  const has = (...texts: string[]) => texts.some((text) => text.toLocaleLowerCase('pl').includes(wanted))
-
-  // Na liście żadna rozmowa nie jest otwarta, więc odpowiedź, która teraz przyjdzie, będzie nieprzeczytana.
-  useFocusEffect(useCallback(() => open(null), []))
 
   const mine = (id: string) => {
     const own = chatsOf(chats, agents, id)
     return { chat: own[0], unread: own.some(({ unread }) => unread) }
   }
   const { main, groups } = layout
-  const sections: Section[] = searching || wanted
-    ? [
-        { key: 'agenci', title: 'Agenci', data: wanted ? items(Object.keys(agents).filter((id) => has(agents[id].name, agents[id].role))) : [] },
-        {
-          key: 'rozmowy',
-          title: 'Rozmowy',
-          data: chats
-            .filter((chat) => !wanted || has(chat.title, ...chat.messages.map(({ text }) => text)))
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .map((chat) => ({ id: chat.id, chat })),
-        },
-      ].filter(({ data }) => data.length > 0)
-    : [
-        { key: 'szef', data: items([LEAD]) },
-        // Bez grup cała lista jest jedna, więc nie potrzebuje nagłówka.
-        ...(main.length > 0 ? [{ key: 'main', title: groups.length > 0 ? 'Zespół' : undefined, data: items(main) }] : []),
-        ...groups.map((group) => ({ key: group.id, title: group.name, group, data: group.collapsed ? [] : items(group.agents) })),
-      ]
+  const sections: Section[] = [
+    { key: 'szef', data: items([LEAD]) },
+    // Bez grup cała lista jest jedna, więc nie potrzebuje nagłówka.
+    ...(main.length > 0 ? [{ key: 'main', title: groups.length > 0 ? 'Zespół' : undefined, data: items(main) }] : []),
+    ...groups.map((group) => ({ key: group.id, title: group.name, group, data: group.collapsed ? [] : items(group.agents) })),
+  ]
 
   const create = useCallback((agent?: string) => {
     ask({
@@ -108,30 +86,6 @@ export default function List() {
     ]
   }, [layout, change, create])
 
-  const search = useMemo(() => {
-    const close = () => {
-      setSearching(false)
-      setQuery('')
-    }
-    return {
-      placeholder: 'Szukaj',
-      cancelButtonText: 'Anuluj',
-      autoCapitalize: 'none' as const,
-      // Od iOS 26 system sam kładzie takie pole na dole ekranu, na szkle.
-      placement: hasGlass ? 'integrated' as const : 'stacked' as const,
-      hideWhenScrolling: false,
-      obscureBackground: false,
-      textColor: colors.ink,
-      hintTextColor: colors.muted,
-      headerIconColor: colors.ink,
-      onChangeText: ({ nativeEvent }: { nativeEvent: { text: string } }) => setQuery(nativeEvent.text),
-      onFocus: () => setSearching(true),
-      onOpen: () => setSearching(true),
-      onCancelButtonPress: close,
-      onClose: close,
-    }
-  }, [])
-
   return (
     <>
       <SectionList<Item, Section>
@@ -139,8 +93,6 @@ export default function List() {
         keyExtractor={({ id }) => id}
         stickySectionHeadersEnabled={false}
         contentInsetAdjustmentBehavior="automatic"
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
         style={styles.list}
         contentContainerStyle={styles.content}
         renderSectionHeader={({ section: { title, group } }) => {
@@ -163,27 +115,15 @@ export default function List() {
         }}
         renderSectionFooter={({ section: { group } }) =>
           group && !group.collapsed && group.agents.length === 0 ? <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label> : null}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Icon name="search" size={34} color={colors.muted} />
-            <Label kind="title3">{wanted ? 'Brak wyników' : 'Brak rozmów'}</Label>
-          </View>
-        }
-        renderItem={({ item: { id, chat } }) => {
-          if (chat) return <ChatRow chat={chat} working={inFlight.includes(id)} onRemove={askRemove} actionsOf={actionsOf} />
-          return <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />
-        }}
+        renderItem={({ item: { id } }) => <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />}
       />
-      <Stack.Screen options={{ headerSearchBarOptions: search }} />
-      {/* Android nie ma przycisków po lewej na pierwszym ekranie, więc wszystkie są tam po prawej. */}
+      {/* Android nie ma przycisków po lewej na pierwszym ekranie, więc oba są tam po prawej. */}
       {isIOS && (
         <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button icon="server.rack" accessibilityLabel="Serwery" onPress={() => openServers()} />
           <Stack.Toolbar.Button icon="folder.badge.plus" accessibilityLabel="Nowa grupa" onPress={() => create()} />
         </Stack.Toolbar>
       )}
       <Stack.Toolbar placement="right">
-        {!isIOS && <Stack.Toolbar.Button icon={serversIcon} accessibilityLabel="Serwery" onPress={() => openServers()} />}
         {!isIOS && <Stack.Toolbar.Button icon={groupIcon} accessibilityLabel="Nowa grupa" onPress={() => create()} />}
         <Stack.Toolbar.Button icon={isIOS ? 'plus' : addIcon} accessibilityLabel="Nowa rozmowa" onPress={() => router.push('/agents')} />
       </Stack.Toolbar>
@@ -199,5 +139,4 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   hole: { paddingHorizontal: 20, paddingVertical: 8, opacity: 0.6 },
-  empty: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingTop: 48 },
 })

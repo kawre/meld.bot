@@ -207,7 +207,7 @@ function Sheet({ open, renew, onClose }: { open: boolean; renew?: string; onClos
                 {blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />}
                 {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
                 <Label kind="footnote" muted style={styles.center}>
-                  Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia → Połącz urządzenie. Albo na serwerze, poleceniem npm run code.
+                  Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem npm run code.
                 </Label>
               </>
             )}

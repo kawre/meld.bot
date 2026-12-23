@@ -5,6 +5,7 @@ import { colors } from './theme'
 /** SF Symbols na iPhonie, a na Androidzie ich odpowiedniki z Material Symbols. */
 const names = {
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
+  chats: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
   check: { ios: 'checkmark', android: 'check', web: 'check' },
   chevronDown: { ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
