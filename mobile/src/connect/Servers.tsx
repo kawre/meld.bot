@@ -60,7 +60,8 @@ export function ServersHost() {
   )
 }
 
-type Step = { name: 'list' } | { name: 'address' } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
+/** `full`: obok adresu jest też pole na kod, bo oba są z kodu QR. */
+type Step = { name: 'list' } | { name: 'address'; full?: boolean } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
 
 /** Cofa o krok; fałsz, gdy to już lista. */
 export type FlowHandle = { back(): boolean }
@@ -76,7 +77,7 @@ type FlowProps = {
   onOpen(): void
 }
 
-/** Te same kroki co na komputerze: lista → kod QR z adresem i kodem albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
+/** Te same kroki co na komputerze: lista → adres i kod z kodu QR albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
 export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
@@ -111,11 +112,12 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     onOpen()
   }
 
-  const check = (text: string) =>
+  const check = (text: string, known = '') =>
     run(async () => {
       const server = await servers.check(text)
-      if (server.open || server.code) {
-        await servers.connect(server.url, server.code)
+      const code = server.code || known
+      if (server.open || code) {
+        await servers.connect(server.url, code)
         return finish()
       }
       setCode('')
@@ -126,18 +128,31 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     if (renew) void check(renew)
   }, [renew])
 
-  const connect = (find: () => Promise<{ url: string; code: string }>) =>
-    run(async () => {
-      const { url, code } = await find()
-      await servers.connect(url, code)
-      finish()
-    })
-  const scan = (text: string) => connect(() => servers.scan(text))
+  /** Aparat wyłącza się od razu: dane z kodu QR widać w polach, a połączenie sprawdza się przy nich. */
+  function scan(text: string) {
+    let found
+    try {
+      found = servers.scan(text)
+    } catch (reason) {
+      haptics.failed()
+      return setError((reason as Error).message)
+    }
+    setAddress(found.url)
+    setCode(found.code)
+    go({ name: 'address', full: true })
+    void check(found.url, found.code)
+  }
   function submit({ url }: Found) {
     const text = code.trim()
+    if (!text) return
     // Ktoś może wkleić tu cały link spod kodu QR.
-    if (text) void (/^https?:\/\//i.test(text) ? scan(text) : connect(async () => ({ url, code: text })))
+    if (/^https?:\/\//i.test(text)) return scan(text)
+    void run(async () => {
+      await servers.connect(url, text)
+      finish()
+    })
   }
+  const submitAddress = () => void check(address, step.name === 'address' && step.full ? code.trim() : '')
   async function openScanner() {
     Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
@@ -225,7 +240,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               <Face size={112} />
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Połącz z serwerem</Label>
-              <Label muted style={styles.center}>W kodzie QR jest adres i kod dostępu, więc nic nie trzeba wpisywać.</Label>
+              {!step.full && <Label muted style={styles.center}>W kodzie QR jest adres i kod dostępu, więc nic nie trzeba wpisywać.</Label>}
               <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
               <Label kind="subheadline" muted>albo</Label>
               <Field
@@ -235,11 +250,12 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                 keyboardType="url"
                 value={address}
                 onChangeText={setAddress}
-                onSubmitEditing={() => void check(address)}
+                onSubmitEditing={submitAddress}
               />
+              {step.full && <Field code label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />}
               {problem}
               {settings}
-              {address.trim() !== '' && <Button label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} onPress={() => void check(address)} />}
+              {address.trim() !== '' && <Button label={busy ? 'Sprawdzam połączenie…' : step.full ? 'Połącz' : 'Dalej'} busy={busy} onPress={submitAddress} />}
               <Label kind="footnote" muted style={styles.center}>
                 Kod QR pokaże urządzenie, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Na serwerze: polecenie npm run code.
               </Label>
@@ -269,13 +285,13 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Zeskanuj kod QR</Label>
               <Scanner
-                onText={(text) => void scan(text)}
+                onText={scan}
                 onProblem={() => {
                   setStep(byHand)
                   setError('Nie udało się włączyć aparatu. Wpisz dane ręcznie.')
                 }}
               />
-              {problem || <Label muted style={styles.center}>{busy ? 'Łączę…' : 'Skieruj aparat na kod QR.'}</Label>}
+              {problem || <Label muted style={styles.center}>Skieruj aparat na kod QR.</Label>}
               <Button kind="quiet" label="Wpisz ręcznie" onPress={() => go(byHand)} />
             </>
           )}

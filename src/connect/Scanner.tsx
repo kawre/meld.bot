@@ -1,15 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 type Props = {
-  /** Treść kodu przed kamerą; ten sam kod wraca dopiero po chwili. */
+  /** Treść kodu, raz na każdy nowy kod przed kamerą. */
   onText(text: string): void
   /** Kamery nie ma albo nie wolno jej użyć. */
   onProblem(message: string): void
 }
 
 const PAUSE = 150
-/** Po tylu ms próbujemy ponownie z tym samym kodem, np. gdy serwer nie odpowiedział. */
-const AGAIN = 4000
 /** Większy obraz nie pomaga w czytaniu, a trwa dłużej. */
 const SIDE = 640
 
@@ -24,7 +22,7 @@ export function Scanner({ onText, onProblem }: Props) {
     let stream: MediaStream | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let gone = false
-    let last = { text: '', at: 0 }
+    let last = ''
     const canvas = new OffscreenCanvas(SIDE, SIDE)
     const context = canvas.getContext('2d', { willReadFrequently: true })!
 
@@ -50,8 +48,8 @@ export function Scanner({ onText, onProblem }: Props) {
         } catch {
           // W tej klatce nie ma czytelnego kodu.
         }
-        if (text && (text !== last.text || Date.now() - last.at > AGAIN)) {
-          last = { text, at: Date.now() }
+        if (text && text !== last) {
+          last = text
           found(text)
         }
         timer = setTimeout(look, PAUSE)

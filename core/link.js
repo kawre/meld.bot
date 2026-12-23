@@ -34,8 +34,10 @@ export function readLink(text) {
 /**
  * Link z zeskanowanego kodu QR: jest w nim i adres, i kod dostępu.
  * @param {string} text
+ * @returns {{ url: string, code: string }}
  */
 export function readQr(text) {
   if (!/^https?:\/\/\S+#kod=./i.test(text.trim())) throw invalid('To nie jest kod QR Meldbota.')
-  return readLink(text)
+  const { origins, code } = readLink(text)
+  return { url: origins[0], code }
 }

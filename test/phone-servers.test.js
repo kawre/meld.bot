@@ -122,21 +122,23 @@ test('kod QR ma w sobie adres i kod, więc nic nie trzeba wpisywać', async (t) 
   const net = network({ [VPS]: serve(t, 'vps', 'żółw 1').handle, [COMPUTER]: serve(t, 'komputer', 'abcd-1').handle })
   const { servers } = phone(t, net)
   await servers.load()
-  const found = await servers.scan(makeLink(VPS, 'żółw 1'))
-  assert.deepEqual(found, { url: VPS, name: '100.64.0.7:5173', open: false, code: 'żółw 1' })
-  await servers.connect(found.url, found.code)
+  const found = servers.scan(makeLink(VPS, 'żółw 1'))
+  assert.deepEqual(found, { url: VPS, code: 'żółw 1' })
+  assert.equal(net.sent.length, 0, 'odczytanie kodu QR nie czeka na sieć')
+  const { url } = await servers.check(found.url)
+  await servers.connect(url, found.code)
   assert.equal(servers.current().url, VPS)
   assert.ok(net.sent.every(({ origin, code }) => origin === VPS || code === null), 'kod idzie tylko do serwera z tego samego kodu QR')
 
   // Kod QR z `npm run phone` wskazuje serwer, z którego przyszła aplikacja.
-  const own = await servers.scan('exp://192.168.1.5:8081/--/?code=abcd-1')
-  assert.deepEqual([own.url, own.code], [COMPUTER, 'abcd-1'])
+  const own = servers.scan('exp://192.168.1.5:8081/--/?code=abcd-1')
+  assert.deepEqual(own, { url: COMPUTER, code: 'abcd-1' })
+  assert.equal((await servers.check(own.url)).url, COMPUTER, 'adres z domowej sieci przechodzi też wpisany w pole')
 
   for (const text of ['https://example.pl', 'dowolny tekst', 'exp://192.168.1.6:8081/--/?code=abcd', 'https://example.pl/#kod=']) {
-    await assert.rejects(servers.scan(text), /nie jest kod QR Meldbota/)
+    assert.throws(() => servers.scan(text), /nie jest kod QR Meldbota/)
   }
-  await assert.rejects(servers.scan(makeLink('http://192.168.1.9', 'x')), /HTTPS/)
-  await assert.rejects(servers.scan(makeLink('https://nie-ma.example.pl', 'x')), /nie odpowiada/)
+  assert.throws(() => servers.scan(makeLink('http://192.168.1.9', 'x')), /HTTPS/)
 })
 
 test('kod QR z komputera paruje jak dotąd, a zwykłe otwarcie nie zmienia wybranego serwera', async (t) => {

@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
+import { readQr } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -6,11 +7,12 @@ import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { Scanner } from './Scanner'
-import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer, scanServer } from './servers'
+import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer } from './servers'
 
-type Step = { name: 'list' } | { name: 'address' } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
+/** `full`: obok adresu jest też pole na kod, bo oba są z kodu QR. */
+type Step = { name: 'list' } | { name: 'address'; full?: boolean } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
 
-/** Łączenie z serwerem: lista → kod QR z adresem i kodem albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
+/** Łączenie z serwerem: lista → adres i kod z kodu QR albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
 export function Connect({ initial }: { initial: List }) {
   const [list, setList] = useState(initial)
   const here = list.servers.find(({ id }) => id === list.current)!
@@ -37,10 +39,11 @@ export function Connect({ initial }: { initial: List }) {
     setStep(next)
   }
 
-  const check = (text: string) =>
+  const check = (text: string, known = '') =>
     run(async () => {
       const server = await checkServer(text)
-      if (server.open || server.code) return connectTo(server.url, server.code)
+      const code = server.code || known
+      if (server.open || code) return connectTo(server.url, code)
       setCode('')
       setStep({ name: 'code', server })
     })
@@ -54,16 +57,38 @@ export function Connect({ initial }: { initial: List }) {
     if (initial.renew) renew()
   }, [initial])
 
-  const scan = (text: string) =>
-    run(async () => {
-      const server = await scanServer(text)
-      await connectTo(server.url, server.code)
-    })
+  /** Kamera wyłącza się od razu: dane z kodu QR widać w polach, a połączenie sprawdza się przy nich. */
+  function scan(text: string) {
+    let found
+    try {
+      found = readQr(text)
+    } catch (reason) {
+      return setError((reason as Error).message)
+    }
+    setAddress(found.url)
+    setCode(found.code)
+    setStep({ name: 'address', full: true })
+    void check(found.url, found.code)
+  }
 
   const problem = error && (
     <p className="error" role="alert">
       {error}
     </p>
+  )
+
+  const codeField = (
+    <Field
+      label="Kod dostępu"
+      placeholder="Wpisz kod"
+      value={code}
+      onChange={(event) => setCode(event.target.value)}
+      autoCapitalize="off"
+      autoComplete="off"
+      spellCheck={false}
+      autoFocus={step.name === 'code'}
+      required
+    />
   )
 
   if (step.name === 'list') {
@@ -110,13 +135,13 @@ export function Connect({ initial }: { initial: List }) {
       <Frame onBack={() => go({ name: 'list' })} back="Lista serwerów">
         <Avatar size={112} plush />
         <h1>Połącz z serwerem</h1>
-        <p>W kodzie QR jest adres i kod dostępu. Pokaże go połączone urządzenie: Ustawienia serwera → Połącz urządzenie.</p>
+        {!step.full && <p>W kodzie QR jest adres i kod dostępu. Pokaże go połączone urządzenie: Ustawienia serwera → Połącz urządzenie.</p>}
         <Button kind="raised" icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => go({ name: 'scan', from: step })} />
         <div className="or">albo wpisz adres</div>
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            void check(address)
+            void check(address, step.full ? code.trim() : '')
           }}
         >
           <Field
@@ -127,11 +152,12 @@ export function Connect({ initial }: { initial: List }) {
             autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}
-            autoFocus
+            autoFocus={!step.full}
             required
           />
+          {step.full && codeField}
           {problem}
-          <Button submit label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} />
+          <Button submit label={busy ? 'Sprawdzam połączenie…' : step.full ? 'Połącz' : 'Dalej'} busy={busy} />
         </form>
       </Frame>
     )
@@ -142,13 +168,13 @@ export function Connect({ initial }: { initial: List }) {
       <Frame onBack={() => go(step.from)}>
         <h1>Zeskanuj kod QR</h1>
         <Scanner
-          onText={(text) => void scan(text)}
+          onText={scan}
           onProblem={(message) => {
             setStep(step.from)
             setError(message)
           }}
         />
-        {problem || <p role="status">{busy ? 'Łączę…' : 'Pokaż kod kamerze tego komputera.'}</p>}
+        {problem || <p>Pokaż kod kamerze tego komputera.</p>}
       </Frame>
     )
   }
@@ -167,21 +193,11 @@ export function Connect({ initial }: { initial: List }) {
           event.preventDefault()
           const text = code.trim()
           // Ktoś może wkleić tu cały link spod kodu QR.
-          if (/^https?:\/\//i.test(text)) void scan(text)
+          if (/^https?:\/\//i.test(text)) scan(text)
           else void run(() => connectTo(server.url, text))
         }}
       >
-        <Field
-          label="Kod dostępu"
-          placeholder="Wpisz kod"
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          autoCapitalize="off"
-          autoComplete="off"
-          spellCheck={false}
-          autoFocus
-          required
-        />
+        {codeField}
         {problem}
         <Button submit label={busy ? 'Łączę…' : 'Połącz'} busy={busy} />
       </form>
