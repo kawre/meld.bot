@@ -314,6 +314,8 @@ ul { list-style: none; }
   padding: calc((var(--round-medium) - 1lh) / 2) 4px;
   field-sizing: content;
 }
+/* A long suggestion shows only its beginning on a phone until it is accepted. */
+.composer .ui-input:placeholder-shown { max-height: calc(var(--round-medium) + 2lh); overflow: clip; overflow-clip-margin: content-box; }
 .menu-area { position: relative; }
 .composer .ui-menu { bottom: 44px; left: -6px; }
 /* The same menu at the cursor, in the agents panel */

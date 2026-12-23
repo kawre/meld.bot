@@ -24,6 +24,8 @@ type Props = {
   skills: Skill[]
   /** Opens the shared skills; missing when they cannot be changed. */
   onSkills?(): void
+  /** What the agent thinks the user may want to write next. */
+  suggestion?: string
   think: boolean
   onThink(value: boolean): void
   /** Returns false when the message cannot be sent now; the draft stays in the field. */
@@ -34,7 +36,7 @@ type Props = {
 
 const isTouch = matchMedia('(pointer: coarse)').matches
 
-export function Composer({ busy, input, agent, insertRef, skills, onSkills, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
@@ -54,6 +56,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, thin
   /** The text for which the skill menu was closed with Esc. */
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
+  const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const canSend = text.trim() !== '' || files.length > 0
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
@@ -61,6 +64,11 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, thin
   useEffect(() => {
     if (!isTouch) input.current?.focus()
   }, [])
+
+  function accept(hint: string) {
+    setText(hint)
+    input.current?.focus()
+  }
 
   function submit() {
     if (!canSend) return
@@ -181,7 +189,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, thin
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? t('Listening…') : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })}
+          placeholder={dictation.listening ? t('Listening…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })}
           label={t('Message')}
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
@@ -192,11 +200,19 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, thin
           }}
           onKeyDown={(event) => {
             if (!event.nativeEvent.isComposing && skillMenu.current?.onKey(event)) return
+            // Tab moves on as usual once the hint is in the field.
+            if (hint && event.key === 'Tab' && !event.shiftKey) {
+              event.preventDefault()
+              return accept(hint)
+            }
             if (event.key !== 'Enter' || event.shiftKey || isTouch || event.nativeEvent.isComposing) return
             event.preventDefault()
             submit()
           }}
         />
+        {hint && !dictation.listening && (
+          <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
+        )}
         {dictation.supported && (
           <Round
             kind={dictation.listening ? 'strong' : 'soft'}

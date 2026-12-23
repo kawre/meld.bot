@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
+import { withoutEnding } from '../core/ending.js'
 import { ChatError } from '../core/ports.js'
 import { action, describeTool } from './actions.js'
 import { createConsent } from './consent.js'
@@ -268,7 +269,8 @@ function describeCall({ sessionUpdate, name, title, kind, rawInput }) {
 const trace = (messages) => {
   const turns = []
   for (const { role, text } of messages) {
-    const words = text.replace(/\s+/g, '')
+    // The chat is saved without the hidden ending.
+    const words = withoutEnding(text).replace(/\s+/g, '')
     if (turns.at(-1)?.[0] === role) turns.at(-1)[1] += words
     else if (words) turns.push([role, words])
   }

@@ -325,9 +325,9 @@ test('a second device sees what the agent is doing until the reply ends, also wh
   assert.deepEqual(shown(), [['command', 'ls', 'working']])
 
   events.length = 0
-  reply('One ')
-  await until(() => pc.see().turns.c.tail[0]?.text === 'One ')
-  reply('two')
+  reply('One')
+  await until(() => pc.see().turns.c.tail[0]?.text === 'One')
+  reply(' two')
   await until(() => pc.see().turns.c.tail[0]?.text === 'One two')
   assert.ok(events.length > 0 && events.every((event) => !('actions' in event)), 'unchanged actions are not sent again')
   assert.deepEqual(shown(), [['command', 'ls', 'working']])

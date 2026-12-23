@@ -128,6 +128,7 @@ export default function ChatScreen() {
           slot={slot}
           agent={agent}
           busy={busy}
+          suggestion={chat?.next}
           activity={current && <Activity turn={current} agent={agent} onBrowser={status?.browser ? watch : undefined} />}
           inputId={INPUT}
           bottom={rest}
