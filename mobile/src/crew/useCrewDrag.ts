@@ -32,6 +32,8 @@ type Drag = { held: Held; from: number; index: number; /** Karta dojeżdża już
  */
 export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => Layout) => void, editing: boolean) {
   const { top: safeTop, bottom: safeBottom } = useSafeAreaInsets()
+  // Liczba, a nie funkcja: kod na wątku interfejsu nie może wołać zwykłych funkcji, bo aplikacja się zamyka.
+  const head = listTop(safeTop)
   const root = useAnimatedRef<View>()
   const scroller = useAnimatedRef<Animated.ScrollView>()
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -78,7 +80,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     haptics.lifted()
     slots.value = slotsOf(restOf(latest.current.lines, held), held, heightOf)
     // Góra listy na ekranie wynika z tego, gdzie palec jest w obu układach, więc nie zależy od zmierzonego przewinięcia.
-    scrolled.value = screen + listTop(safeTop) - (at - y)
+    scrolled.value = screen + head - (at - y)
     offset.value = top - y - screen
     active.value = true
     const next = { held, from, index: from }
@@ -98,7 +100,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const without = restOf(lines, now.held)
     // Liczone od nowa, bo ostatni ruch palca mógł jeszcze nie dotrzeć do Reacta.
     const spots = slotsOf(without, now.held, heightOf)
-    const { index, top } = nearest(spots, canceled ? heightAbove(lines, now.from) : finger.value + offset.value + scrolled.value - listTop(safeTop))
+    const { index, top } = nearest(spots, canceled ? heightAbove(lines, now.from) : finger.value + offset.value + scrolled.value - head)
     const landed = { ...now, index, landing: true }
     latest.current.drag = landed
     setDrag(landed)
@@ -108,7 +110,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
       if (JSON.stringify(drop(layout, now.held, to)) !== JSON.stringify(layout)) change((fresh) => drop(fresh, now.held, to))
     }
     haptics.dropped()
-    offset.value = withTiming(top + listTop(safeTop) - scrolled.value - finger.value, SETTLE, (done) => {
+    offset.value = withTiming(top + head - scrolled.value - finger.value, SETTLE, (done) => {
       if (done) scheduleOnRN(finish)
     })
   }
@@ -130,11 +132,11 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   }, [editing])
 
   useAnimatedReaction(
-    () => (active.value && slots.value.length > 0 ? nearest(slots.value, finger.value + offset.value + scrolled.value - listTop(safeTop)).index : -1),
+    () => (active.value && slots.value.length > 0 ? nearest(slots.value, finger.value + offset.value + scrolled.value - head).index : -1),
     (now, before) => {
       if (now >= 0 && now !== before) scheduleOnRN(hover, now)
     },
-    [safeTop],
+    [head],
   )
 
   const { setActive } = useFrameCallback(({ timeSincePreviousFrame }) => {
@@ -145,7 +147,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const below = at - (view - under - EDGE)
     const pull = above > 0 ? -above : below > 0 ? below : 0
     if (pull === 0) return
-    const most = Math.max(lowest, listTop(safeTop) + list + 8 + under - view)
+    const most = Math.max(lowest, head + list + 8 + under - view)
     const step = Math.max(-1, Math.min(1, pull / EDGE)) * SPEED * Math.min(timeSincePreviousFrame ?? 16, 40) / 1000
     const next = Math.max(lowest, Math.min(most, scrolled.value + step))
     if (next === scrolled.value) return
