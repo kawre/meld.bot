@@ -24,6 +24,7 @@
   background: var(--raised);
   transition: width var(--spring), height var(--spring), border-radius var(--spring), box-shadow .3s;
 }
+.dynamic-island[data-still]::before { transition: none; }
 .dynamic-island[data-anchor='top-center']::before { top: 0; left: 50%; translate: -50% 0; }
 .dynamic-island[data-anchor='top-right']::before { top: 0; right: 0; }
 .dynamic-island[data-anchor='bottom-left']::before { bottom: 0; left: 0; }

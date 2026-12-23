@@ -23,10 +23,18 @@ export function DynamicIsland({ state, anchor, className, label, trigger, extra,
   useLayoutEffect(() => {
     const frame = root.current!
     const compact = button.current!
+    /** Tło właśnie rozwija się albo zwija. */
+    const moving = () => frame.getAnimations({ subtree: true }).some(({ effect }) =>
+      effect instanceof KeyframeEffect && effect.target === frame && effect.pseudoElement === '::before')
     const measure = () => {
+      // Nowa nazwa ma od razu swój rozmiar. Animuje się tylko rozwijanie i zwijanie.
+      if (!moving()) frame.dataset.still = ''
       frame.style.setProperty('--compact-width', `${compact.offsetWidth + 2}px`)
       frame.style.setProperty('--compact-height', `${compact.offsetHeight + 2}px`)
       frame.style.setProperty('--extra-width', `${aside.current?.offsetWidth ?? 0}px`)
+      // Odczyt utrwala rozmiar, zanim animacje wrócą.
+      void getComputedStyle(frame, '::before').width
+      delete frame.dataset.still
     }
     measure()
     const observer = new ResizeObserver(measure)
