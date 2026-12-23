@@ -488,6 +488,11 @@ ul { list-style: none; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
 .group-head { color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
+/* Bez przypiętych albo zespołu nic tu nie ma, a pole do upuszczenia pojawia się dopiero razem z podniesionym agentem. */
+[data-grid] { min-height: var(--pinned-height, 0); }
+.crew-section[data-empty]:not([data-group]) { display: none; }
+[data-dragging='agent'] .sidebar:not([data-rail]) .crew-section[data-empty] { display: grid; }
+.crew-section:not([data-group]) > .hole { height: auto; min-height: 46px; box-shadow: inset 0 0 0 1px var(--line); }
 /* Przypięci: ta sama lista, tylko jako siatka większych pól. */
 [data-grid] > .crew-list {
   grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
@@ -604,11 +609,10 @@ ul { list-style: none; }
 .faces { flex: none; display: flex; margin-left: auto; }
 .faces > * + * { margin-left: -5px; }
 .hole { position: relative; display: grid; place-items: center; height: 50px; border-radius: 14px; color: var(--muted); font-size: var(--text-footnote); }
-.sidebar:not([data-rail]) .hole { justify-items: start; padding-inline: 10px; height: 34px; font-size: var(--text-caption1); }
+.sidebar:not([data-rail]) [data-group] > .hole { justify-items: start; padding-inline: 10px; height: 34px; font-size: var(--text-caption1); }
 .tiles .crew-section { width: 100%; }
 .tiles .crew-section:not([data-place='pinned']) { margin: 0; }
 .tiles .crew-list { gap: 6px; }
-.tiles .crew-section[data-empty]:not([data-group]) { display: none; }
 /* Grupa w wąskim pasku: otwarte oddziela sam separator, zwinięte mają tło pod miniaturami. */
 .tiles [data-group]:has(> .group-tile[aria-expanded='true']) { margin-top: -6px; }
 .group-tile[aria-expanded='false'] { --under: color-mix(in srgb, var(--ink) 5%, var(--rail)); --mark: var(--under); height: 46px; }

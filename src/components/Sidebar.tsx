@@ -264,7 +264,8 @@ export function Sidebar(props: Props) {
 
   const section = (one: Section) => {
     const { id, agents: members, group } = one
-    const empty = members.length === 0 && !(held && placeOf(layout, held) === id)
+    // Puste pola przypiętych i zespołu widać tylko podczas przeciągania (styles.css).
+    const empty = members.length === 0 && (!group || !(held && placeOf(layout, held) === id))
     return (
       <section
         key={id}
@@ -280,8 +281,8 @@ export function Sidebar(props: Props) {
         <i className="group-back" />
         {group && headOf(group)}
         {!group?.collapsed && members.length > 0 && <ul className="crew-list">{crew(one)}</ul>}
-        {!group?.collapsed && empty && (group || (wide && id === 'pinned')) && (
-          <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? 'Przeciągnij tu agenta' : 'Przeciągnij tu, aby przypiąć'}</p>
+        {!group?.collapsed && empty && (group || wide) && (
+          <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? 'Przeciągnij tu agenta' : id === 'pinned' ? 'Upuść tu, aby przypiąć' : 'Upuść tu, do zespołu'}</p>
         )}
       </section>
     )
@@ -297,7 +298,7 @@ export function Sidebar(props: Props) {
 
   const lift = ({ id, kind, x, y }: Drag) => {
     const group = kind === 'group' ? layout.groups.find((one) => one.id === id) : undefined
-    const target = spot?.onto ? 'Nowa grupa' : spot?.into ? (layout.groups.find((one) => one.id === spot.place)?.name ?? 'Przypięci') : undefined
+    const target = spot?.onto ? 'Nowa grupa' : spot?.into ? (layout.groups.find((one) => one.id === spot.place)?.name ?? (spot.place === 'pinned' ? 'Przypięci' : 'Zespół')) : undefined
     const position = { '--drag-x': `${x + 8}px`, '--drag-y': `${y}px` } as CSSProperties
     if (held && !spot?.into && (spot ? spot.place : placeOf(layout, held)) === 'pinned') {
       return <div className="lift home pin-lift" style={position} aria-hidden="true">{tileContent(id)}</div>

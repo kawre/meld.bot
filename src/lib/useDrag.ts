@@ -13,6 +13,11 @@ export type Drag = Dragged & { x: number; y: number; spot: Spot | null }
 const START = 5
 const HOLD = 500
 const EDGE = 28
+/**
+ * Na takiej drodze kursor dogania listę, którą na początku odsunęły puste pola. W górę szybko, bo tam są te pola,
+ * a w dół powoli, bo inaczej agent najpierw przeskoczyłby w górę.
+ */
+const CATCH = { up: 20, down: 120 }
 /** Jak daleko od brzegu agenta zaczyna się jego środek, na którym upuszczenie tworzy grupę. */
 const RIM = 0.3
 
@@ -44,13 +49,10 @@ function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): 
     const before = areas.find((area) => area.group && area.id !== id && line < (area.top + area.bottom) / 2)
     return { place: '', before: before?.id }
   }
-  const end = areas.at(-1)!
-  // Poniżej wszystkich grup jest puste miejsce, czyli wyjście z grupy.
-  if (end.group && line > end.bottom + 14) return { place: 'main' }
   const area = areas.findLast(({ top }) => line >= top + 6) ?? areas[0]
   const place = area.id
   const others = area.agents.filter((agent) => agent.id !== id)
-  if (place !== 'main' && (area.closed || area.agents.length === 0)) return { place, into: true }
+  if (area.closed || area.agents.length === 0) return { place, into: true }
   if (area.grid) return { place, before: others.find(({ top, bottom, middle }) => line < top || (line <= bottom && x < middle))?.id }
   const held = areas.flatMap(({ agents }) => agents).find((agent) => agent.id === id)!
   for (const [at, { id: other, top, bottom }] of others.entries()) {
@@ -82,6 +84,7 @@ export function useDrag(
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let areas: Area[] = []
+    let pushed = 0
 
     const swallow = (event: Event) => {
       event.preventDefault()
@@ -93,7 +96,8 @@ export function useDrag(
       if (x < area.left || x > area.right + EDGE || y < area.top || y > area.bottom) return null
       const nav = root.current!.querySelector('nav')!
       const view = nav.getBoundingClientRect()
-      return spotAt(areas, item!, x, Math.min(view.bottom, Math.max(view.top, y)) - view.top + nav.scrollTop)
+      const line = y + pushed * Math.max(0, 1 - Math.abs(y - press.y) / (y < press.y ? CATCH.up : CATCH.down))
+      return spotAt(areas, item!, x, Math.min(view.bottom, Math.max(view.top, line)) - view.top + nav.scrollTop)
     }
     const update = () => setDrag({ ...item!, x, y, spot: spot() })
     // Przy krawędzi listy przewija się ona sama, tym szybciej, im bliżej brzegu.
@@ -111,6 +115,7 @@ export function useDrag(
       cancelAnimationFrame(frame)
       clearTimeout(timer)
       delete document.documentElement.dataset.dragging
+      root.current?.style.removeProperty('--pinned-height')
       state = 'over'
       setDrag(null)
     }
@@ -122,8 +127,15 @@ export function useDrag(
         if (!far) return
         if (touch || !item) return setPress(null)
         state = 'dragging'
-        areas = survey(root.current!.querySelector('nav')!)
-        document.documentElement.dataset.dragging = ''
+        // Przypięci trzymają wysokość do upuszczenia, bo lista uciekłaby spod kursora, gdy zabraknie w nich ostatniego.
+        const nav = root.current!.querySelector('nav')!
+        const pinned = nav.querySelector<HTMLElement>('[data-grid]')
+        root.current!.style.setProperty('--pinned-height', `${pinned?.offsetHeight ?? 0}px`)
+        const grabbed = target.closest('[data-agent], [data-head]')!
+        const from = grabbed.getBoundingClientRect().top
+        document.documentElement.dataset.dragging = item.kind
+        pushed = grabbed.getBoundingClientRect().top - from
+        areas = survey(nav)
         addEventListener('click', swallow, true)
         frame = requestAnimationFrame(scroll)
       }

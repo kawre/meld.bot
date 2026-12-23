@@ -89,7 +89,7 @@ test('przypięci to taka sama sekcja paska, a szefa można z niej odpiąć', asy
   assert.equal(panel(layout).match(/class="[^"]*home[^"]*"/g).length, 2)
   const loose = panel({ pinned: [], main: ['meldbot', 'byte', 'atlas', 'luna'], groups: [group] })
   assert.deepEqual(order(loose), ['pinned', 'main', 'meldbot', 'byte', 'atlas', 'luna', 'g1'])
-  assert.match(loose, /data-place="pinned".*Przeciągnij tu, aby przypiąć.*data-head="g1".*Przeciągnij tu agenta/)
+  assert.match(loose, /data-place="pinned".*Upuść tu, aby przypiąć.*data-head="g1".*Przeciągnij tu agenta/)
 })
 
 test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, kto pracuje', async () => {
