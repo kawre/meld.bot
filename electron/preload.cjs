@@ -1,7 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+// Od razu, żeby okno nie mignęło innym motywem.
+const theme = ipcRenderer.sendSync('get-theme')
+
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
+  ...(theme && { theme }),
   setTheme: (theme) => ipcRenderer.send('theme', theme),
   callUser: () => ipcRenderer.send('call-user'),
   // Okno samego tunelu SSH ma tylko jeden serwer.

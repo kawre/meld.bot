@@ -1,17 +1,17 @@
-import { ChevronRight, Monitor, Moon, Plus, QrCode, Sun } from 'lucide-react'
+import { ChevronRight, Plus, QrCode } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
-import { getPassword, saveSettings, setPassword } from '../lib/api'
-import type { Provider, Status, Theme } from '../types'
+import { getPassword, saveSettings } from '../lib/api'
+import type { Provider, Status } from '../types'
 import { Modal } from './Modal'
 import { Avatar } from './Agents'
 
 type Props = {
+  /** Nazwa otwartego serwera. */
+  name: string
   status: Status | null
   /** Czy serwer teraz odpowiada. */
   online: boolean
-  theme: Theme
-  onTheme(theme: Theme): void
   onStatus(status: Status): void
   /** Otwiera ekran powitalny z kontami. */
   onAccounts(): void
@@ -22,31 +22,18 @@ type Props = {
   onClose(): void
 }
 
-const themes = [
-  { value: 'system', label: 'Systemowy', Icon: Monitor },
-  { value: 'light', label: 'Jasny', Icon: Sun },
-  { value: 'dark', label: 'Ciemny', Icon: Moon },
-] as const
-
-export function Settings({ status, online, theme, onTheme, onStatus, onAccounts, onPair, onAgent, onClose }: Props) {
+/** Agenci, konta i dostęp: wspólne dla wszystkich urządzeń połączonych z tym serwerem. */
+export function ServerSettings({ name: server, status, online, onStatus, onAccounts, onPair, onAgent, onClose }: Props) {
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
   // Wersja z chwili otwarcia okna: późniejsza zmiana na innym urządzeniu nie zostanie po cichu nadpisana.
   const [seen, setSeen] = useState(status?.rev)
   if (seen === undefined && status) setSeen(status.rev)
 
-
   return (
-    <Modal title="Ustawienia" onClose={onClose}>
+    <Modal title="Ustawienia serwera" onClose={onClose}>
       <div className="modal-content">
-        <div className="themes" role="group" aria-label="Motyw">
-          {themes.map(({ value, label, Icon }) => (
-            <button key={value} type="button" aria-pressed={theme === value} onClick={() => onTheme(value)}>
-              <Icon size={15} /> {label}
-            </button>
-          ))}
-        </div>
-
+        <p>{server} · wspólne dla wszystkich urządzeń.</p>
         {!online && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
 
         {status?.editable && (
@@ -108,19 +95,6 @@ export function Settings({ status, online, theme, onTheme, onStatus, onAccounts,
           {status?.editable && status.providers.some(({ login }) => login) && (
             <button type="button" className="quiet" onClick={onAccounts}>
               Zobacz wszystkie konta
-            </button>
-          )}
-          {status?.protected && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                setPassword('')
-                onStatus({ ...status, ready: false, locked: true })
-                onClose()
-              }}
-            >
-              Zablokuj na tym urządzeniu
             </button>
           )}
         </div>

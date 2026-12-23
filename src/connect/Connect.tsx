@@ -207,7 +207,7 @@ export function Connect({ initial }: { initial: List }) {
           <details>
             <summary>Gdzie znajdę kod?</summary>
             <p>
-              Na urządzeniu, które już jest połączone: Ustawienia → Połącz urządzenie. Albo na serwerze, poleceniem <code>npm run code</code>.
+              Na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem <code>npm run code</code>.
             </p>
           </details>
         </>

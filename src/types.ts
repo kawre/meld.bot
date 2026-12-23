@@ -156,6 +156,8 @@ declare global {
     /** Wystawiane przez electron/preload.cjs, w przeglądarce niezdefiniowane. */
     desktop?: {
       platform: string
+      /** Motyw wybrany w tej aplikacji, wspólny dla wszystkich serwerów. */
+      theme?: Theme
       setTheme(theme: Theme): void
       /** Miga ikoną na pasku, gdy okno jest w tle. */
       callUser?(): void

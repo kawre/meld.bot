@@ -32,7 +32,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
       <div className="onboarding-column">
         <Avatar size={168} plush />
         <h1>Podaj kod dostępu</h1>
-        <p>{connect ? `Serwer ${location.host} czeka na kod.` : 'Kod pokaże połączone już urządzenie: Ustawienia → Połącz urządzenie. Zeskanowany aparatem otworzy Meldbota od razu.'}</p>
+        <p>{connect ? `Serwer ${location.host} czeka na kod.` : 'Kod pokaże połączone już urządzenie: Ustawienia serwera → Połącz urządzenie. Zeskanowany aparatem otworzy Meldbota od razu.'}</p>
         {connect ? (
           <button className="primary unlock" onClick={() => connect('renew')}>
             Połącz

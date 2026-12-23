@@ -14,6 +14,7 @@ after(() => Promise.all(servers.map((server) => server.close())))
 /** Ładuje prawdziwe komponenty; `skin` podmienia plik, który wybiera wygląd. */
 async function load(skin) {
   globalThis.window ??= {}
+  globalThis.location ??= new URL('http://localhost/')
   globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
   const libraries = new Set()
   const server = await createServer({

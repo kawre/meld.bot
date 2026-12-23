@@ -23,9 +23,9 @@ Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez poł�
 
 Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer trafia na listę dopiero, gdy kod pasuje.
 
-Kod QR pokaże urządzenie, które już jest połączone (Ustawienia → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
+Kod QR pokaże urządzenie, które już jest połączone (Ustawienia serwera → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
 
-Ikona na dole paska pokazuje, gdzie działa otwarty serwer: komputer albo chmura. Po najechaniu rozwija się w panel, w którym przełączysz serwer i otworzysz ustawienia.
+Ikona na dole paska pokazuje, gdzie działa otwarty serwer: komputer albo chmura. Po najechaniu rozwija się w panel, w którym przełączysz serwer i otworzysz ustawienia. **Ustawienia serwera** (agenci, konta, łączenie urządzeń) są wspólne dla wszystkich urządzeń, a **ustawienia użytkownika** (motyw, blokada) dotyczą tylko tego, przy którym siedzisz.
 
 Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
 
@@ -49,7 +49,7 @@ Meldbot uruchamia oficjalny program dostawcy, zalogowany na Twoje konto. Działa
 | Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | wyszukiwarka i polecenia, pyta o zgodę |
 | Google | [Antigravity CLI](https://antigravity.google) | `agy login` | wyszukiwarka i polecenia, pyta o zgodę |
 
-Do ekranu wyboru wrócisz w ustawieniach: „Zobacz wszystkie konta”.
+Do ekranu wyboru wrócisz w ustawieniach serwera: „Zobacz wszystkie konta”.
 
 ### Polecenia
 
@@ -75,7 +75,7 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
 
 4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj kod dostępu. Aby `npm run code` pokazywał też kod QR, wpisz ten adres w `.env` jako `MELDBOT_URL`.
 
-Klucz i agentów zmienisz też w ustawieniach aplikacji; mają pierwszeństwo przed `.env`. Na serwerze działa na razie tylko Grok.
+Klucz i agentów zmienisz też w ustawieniach serwera; mają pierwszeństwo przed `.env`. Na serwerze działa na razie tylko Grok.
 
 Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
 

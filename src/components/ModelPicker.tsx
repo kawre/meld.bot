@@ -75,7 +75,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               })}
             </div>
           ))}
-          {groups.length === 0 && <p>Najpierw podłącz konto w ustawieniach.</p>}
+          {groups.length === 0 && <p>Najpierw podłącz konto w ustawieniach serwera.</p>}
         </div>
       )}
     </div>

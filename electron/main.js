@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
+import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { connect, REMOTE_URL } from './remote.js'
 
@@ -14,8 +15,16 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 
-// Ciemny motyw jest domyślny; wybór użytkownika przychodzi z interfejsu.
-nativeTheme.themeSource = 'dark'
+/** Ustawienia użytkownika: wspólne dla wszystkich serwerów, bo każdy ma w aplikacji osobną pamięć. */
+const userFile = path.join(app.getPath('userData'), 'uzytkownik.json')
+const THEMES = ['system', 'light', 'dark']
+let theme
+try {
+  theme = THEMES.find((one) => one === JSON.parse(readFileSync(userFile, 'utf8')).theme)
+} catch {
+  // Pierwsze uruchomienie: motyw poda interfejs.
+}
+nativeTheme.themeSource = theme ?? 'dark'
 
 const colors = () =>
   nativeTheme.shouldUseDarkColors
@@ -101,8 +110,14 @@ const protect = (session) =>
       permission === 'clipboard-sanitized-write' ||
       (permission === 'media' && servers !== null && URL.parse(requestingUrl)?.host === servers.host && mediaTypes?.join() === 'video')))
 
-ipcMain.on('theme', (_event, theme) => {
-  if (['system', 'light', 'dark'].includes(theme)) nativeTheme.themeSource = theme
+ipcMain.on('get-theme', (event) => {
+  event.returnValue = theme ?? null
+})
+ipcMain.on('theme', (event, next) => {
+  if (event.sender !== main?.webContents || next === theme || !THEMES.includes(next)) return
+  theme = next
+  nativeTheme.themeSource = theme
+  writeFileSync(userFile, JSON.stringify({ theme }))
 })
 
 ipcMain.on('call-user', () => {

@@ -7,7 +7,7 @@ import type { Assignment, Status } from '../types'
 import { Face } from './Agents'
 import { Modal } from './Modal'
 import { ModelPicker } from './ModelPicker'
-import { SaveForm } from './Settings'
+import { SaveForm } from './ServerSettings'
 
 const colors = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
 

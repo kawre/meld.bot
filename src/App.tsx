@@ -10,15 +10,16 @@ import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
 import { Pairing } from './components/Pairing'
-import { ServerIsland } from './components/ServerIsland'
-import { Settings } from './components/Settings'
+import { ServerIsland, serverName } from './components/ServerIsland'
+import { ServerSettings } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
 import { Unlock } from './components/Unlock'
+import { UserSettings } from './components/UserSettings'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { makeLink } from '../core/link.js'
-import { getPassword, saveTeam } from './lib/api'
+import { getPassword, saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
@@ -33,20 +34,23 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)')
 type Toast = { text: string; action?: string; run?(): void }
 
 export function App({ mirror }: { mirror: Mirror }) {
-  const [settings, setSettings] = useState(false)
+  const [settings, setSettings] = useState<'server' | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer } =
-    useChats(mirror, { present: usePresent(), onProblem, onRefused: openSettings })
+    useChats(mirror, { present: usePresent(), onProblem, onRefused: openServerSettings })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
-  const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
+  const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
+  // Aplikacja na komputer pamięta motyw sama, bo każdy serwer ma w niej osobną pamięć.
+  const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
+  const theme = desktopTheme ?? storedTheme
   const [think, setThink] = useState(false)
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
@@ -77,9 +81,9 @@ export function App({ mirror }: { mirror: Mirror }) {
   useTheme(theme)
   useVisibleHeight()
 
-  function openSettings() {
+  function openServerSettings() {
     mirror.refresh()
-    setSettings(true)
+    setSettings('server')
   }
 
   useEffect(() => {
@@ -137,26 +141,41 @@ export function App({ mirror }: { mirror: Mirror }) {
     return () => removeEventListener('keydown', listener)
   }, [])
 
-  const dialog = settings && (
-    <Settings
+  const server = serverName(status?.name)
+  const closeSettings = () => setSettings(null)
+  const dialog = settings === 'user' ? (
+    <UserSettings
+      theme={theme}
+      onTheme={(next) => {
+        setTheme(next)
+        setDesktopTheme(undefined)
+      }}
+      onLock={status?.protected ? () => {
+        setPassword('')
+        setStatus({ ...status, ready: false, locked: true })
+        closeSettings()
+      } : undefined}
+      onClose={closeSettings}
+    />
+  ) : settings && (
+    <ServerSettings
+      name={server}
       status={status}
       online={online !== false}
-      theme={theme}
-      onTheme={setTheme}
       onStatus={setStatus}
       onAccounts={() => {
-        setSettings(false)
+        closeSettings()
         setWelcomed(false)
       }}
       onPair={() => {
-        setSettings(false)
+        closeSettings()
         setPairing(true)
       }}
       onAgent={(id) => {
-        setSettings(false)
+        closeSettings()
         setTuning({ id })
       }}
-      onClose={() => setSettings(false)}
+      onClose={closeSettings}
     />
   )
 
@@ -180,7 +199,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onDone={() => setWelcomed(true)}
           onKey={() => {
             setWelcomed(true)
-            openSettings()
+            openServerSettings()
           }}
         />
       </div>
@@ -232,7 +251,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onCreate={status?.editable ? () => setTuning({}) : undefined}
           onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-          foot={<ServerIsland name={status?.name} online={online !== false} onSettings={openSettings} />}
+          foot={<ServerIsland name={server} online={online !== false} onServer={openServerSettings} onUser={() => setSettings('user')} />}
         />
         <div className="scrim" onClick={() => setSidebar(false)} />
 
@@ -289,7 +308,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
                 if (status && !(status.agents[agent] ?? status).ready) {
-                  openSettings()
+                  openServerSettings()
                   return false
                 }
                 send(text, files, think, agent)
