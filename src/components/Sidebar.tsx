@@ -2,7 +2,7 @@ import {
   ArrowDown, ArrowUp, ChevronDown, ChevronUp, FolderInput, FolderMinus, FolderPlus, MessageCircle, PanelLeft, Pencil, Plus, Search,
   Settings2, SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, agentOf, LEAD, useAgents } from '../lib/agents'
 import {
   addGroup, arrange, editGroup, emptyLayout, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
@@ -145,14 +145,16 @@ export function Sidebar(props: Props) {
     const own = chats.filter((chat) => (agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD) === id)
     return { unread: own.some((chat) => chat.unread), working: helping.includes(id) || own.some((chat) => busy.includes(chat.id)) }
   }
+  const workStyle = (id?: AgentId) =>
+    id ? { 'data-working': true, style: { '--work-color': agents[id].color } as CSSProperties } : {}
   const topic = (id: AgentId) => latest.get(id)?.title || 'Nowa rozmowa'
   const member = (id: AgentId, size: number) => {
     const { unread, working } = stateOf(id)
     return {
-      label: [agents[id].name, wide && agents[id].role, wide && topic(id), unread && 'Nowa odpowiedź'].filter(Boolean).join(', '),
+      label: [agents[id].name, wide && agents[id].role, wide && topic(id), working && 'Pracuje', unread && 'Nowa odpowiedź'].filter(Boolean).join(', '),
       face: (
         <span className="member-face">
-          <LiveAvatar size={size} agent={id} busy={working} />
+          <LiveAvatar size={size} agent={id} />
           {id === LEAD && <i className="star"><Star size={9} fill="currentColor" strokeWidth={0} /></i>}
           {unread && <i className="dot" />}
         </span>
@@ -167,6 +169,7 @@ export function Sidebar(props: Props) {
   const crew = (ids: AgentId[]) =>
     ids.map((id) => {
       const common = {
+        ...workStyle(stateOf(id).working ? id : undefined),
         'data-agent': id,
         'data-menu': marked(id),
         'aria-label': member(id, 0).label,
@@ -205,7 +208,7 @@ export function Sidebar(props: Props) {
     const few = [...states.slice(0, FACES - 1), ...(rest.length > 0 ? [rest.find((one) => one.working) ?? rest[0]] : [])]
     return (
       <span className="faces">
-        {few.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} busy={one.working} />)}
+        {few.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} />)}
         {few.length === 0 && <UsersRound size={16} />}
       </span>
     )
@@ -215,9 +218,10 @@ export function Sidebar(props: Props) {
     const { id, name, collapsed } = group
     const states = group.agents.map(stateOf)
     const unread = collapsed && states.some((one) => one.unread)
-    const working = collapsed && states.some((one) => one.working)
+    const working = collapsed ? group.agents.find((_, index) => states[index].working) : undefined
     const names = group.agents.map((one) => agents[one].name).join(', ') || 'Pusta grupa'
     const common = {
+      ...workStyle(working),
       'data-head': id,
       'data-menu': marked(id),
       // Zwinięta grupa pokazuje, że w środku jest otwarta rozmowa.
@@ -388,6 +392,7 @@ export function Sidebar(props: Props) {
       <SquarePen size={16} />
     </button>
   )
+  const leadWork = workStyle(stateOf(LEAD).working ? LEAD : undefined)
   const sections = (
     <>
       <section className="crew-section" data-place="main" data-flow="main">
@@ -427,7 +432,7 @@ export function Sidebar(props: Props) {
               {searchButton}
             </div>
           )}
-          <button className="home" data-agent={LEAD} aria-label={member(LEAD, 0).label} aria-current={agent === LEAD ? 'true' : undefined} onClick={() => choose(LEAD)}>
+          <button className="home" {...leadWork} data-agent={LEAD} aria-label={member(LEAD, 0).label} aria-current={agent === LEAD ? 'true' : undefined} onClick={() => choose(LEAD)}>
             {rowOf(LEAD)}
           </button>
           <nav aria-label="Agenci" onScroll={() => setTip(null)}>
@@ -448,6 +453,7 @@ export function Sidebar(props: Props) {
           <nav className="tiles" aria-label="Agenci" onScroll={() => setTip(null)}>
             <button
               className="tile"
+              {...leadWork}
               data-agent={LEAD}
               aria-label={member(LEAD, 0).label}
               aria-current={agent === LEAD ? 'true' : undefined}
