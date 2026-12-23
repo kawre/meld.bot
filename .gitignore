@@ -2,6 +2,7 @@ node_modules
 dist
 release
 *.log
+coverage.lcov
 .env
 .env.*
 !.env.example

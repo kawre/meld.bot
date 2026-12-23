@@ -1,0 +1,70 @@
+name: Release
+
+# release-please keeps a pull request "chore(main): release x.y.z" up to date
+# from the conventional commits on main (`feat:`, `fix:`, `!` for a breaking
+# change; any other title is left out): the version in package.json and
+# package-lock.json, and CHANGELOG.md. Merging it saves the GitHub release as a
+# draft, without a tag; the assets job then builds the files of the server,
+# attaches them and publishes it, which makes the tag.
+#
+# Its pull request needs CI to pass like any other. A pull request opened with
+# the default GITHUB_TOKEN starts no workflow, so set RELEASE_PLEASE_TOKEN: a
+# fine-grained token for this repository with Contents and Pull requests
+# read and write.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          skip-github-pull-request: true
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  assets:
+    name: Assets
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    uses: ./.github/workflows/assets.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+      ref: ${{ needs.release-please.outputs.sha }}
+
+  # Draft releases have no tag until their assets are published.
+  release-pr:
+    name: Release PR
+    needs: [release-please, assets]
+    if: >-
+      !cancelled() && needs.release-please.result == 'success' &&
+      (needs.assets.result == 'success' || needs.assets.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          skip-github-release: true
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

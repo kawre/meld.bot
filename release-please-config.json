@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "d9c6513dcca341e6b79bd0f28b3f760255624f09",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "meldbot",
+      "include-component-in-tag": false,
+      "changelog-path": "CHANGELOG.md",
+      "draft": true
+    }
+  }
+}
