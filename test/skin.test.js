@@ -63,7 +63,7 @@ test('the whole app works with another look, without changes in components', asy
   assert.match(draw(Avatar, { agent: 'byte', size: 20 }), /data-letters="flat".*#58DFBD.*>a</)
   assert.match(draw(Avatar, { agent: 'byte', size: 20, busy: true }), />…</)
   assert.match(draw(Face, { look: { ...look, shape: 'c' }, size: 20 }), />c</)
-  assert.match(draw(Welcome, { agent: 'luna', insert() {} }), /data-letters="large"/)
+  assert.match(draw(Welcome, { agent: 'luna' }), /data-letters="companion"/)
   const { Companion } = await from('components/Companion.tsx')
   assert.match(draw(Companion, { agent: 'atlas', working: true }), /data-letters="companion".*>…</)
   const { LiveAvatar } = await from('components/LiveAvatar.tsx')

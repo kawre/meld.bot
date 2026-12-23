@@ -5,10 +5,10 @@ import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
 import { useGlance } from './Agents'
 
-type Props = { agent: AgentId; working: boolean }
+type Props = { agent: AgentId; working: boolean; size?: number }
 
 /** One character per thread. While working, a work indicator replaces it. */
-export const Companion = memo(function Companion({ agent, working }: Props) {
+export const Companion = memo(function Companion({ agent, working, size = 40 }: Props) {
   const seat = useRef<HTMLDivElement>(null)
   const figure = useGlance(seat, useAgent(agent), working)
   const feeling = useFeeling(agent)
@@ -16,7 +16,7 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
 
   return (
     <div ref={seat} className="companion" aria-hidden="true">
-      <skin.Figure {...figure} feeling={feeling} gaze={gaze} size={40} variant="companion" />
+      <skin.Figure {...figure} feeling={feeling} gaze={gaze} size={size} variant="companion" />
     </div>
   )
 })

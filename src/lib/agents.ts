@@ -5,14 +5,14 @@ import type { Status } from '../types'
 
 export type AgentId = string
 export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
-export type Agent = Look & Appearance & { intro?: string; prompts: [title: string, text: string][]; custom?: boolean }
+export type Agent = Look & Appearance & { greeting: string; prompts: [title: string, text: string][]; custom?: boolean }
 type Agents = Record<AgentId, Agent>
-type BuiltIn = Omit<Agent, 'role' | 'intro' | 'prompts'> & { role: Text; intro: Text; prompts: [title: Text, text: Text][] }
+type BuiltIn = Omit<Agent, 'role' | 'greeting' | 'prompts'> & { role: Text; greeting: Text; prompts: [title: Text, text: Text][] }
 
 const builtIn: Record<AgentId, BuiltIn> = {
   meldbot: {
     name: 'Meld Bot', role: 'Team lead', shape: 'ghost', color: '#B49AFF', expression: 'curious',
-    intro: 'Give me any task. I will do it myself or share it out between the team.',
+    greeting: 'What should we get done?',
     prompts: [
       ['Delegate to the team', 'Split this task between the team and combine the results: '],
       ['Explain something', 'Explain with a simple example how this works: '],
@@ -21,7 +21,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
   },
   byte: {
     name: 'Byte', role: 'Coding', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
-    intro: 'Show me the code or the error, and we will get to the bottom of it.',
+    greeting: 'What are we building?',
     prompts: [
       ['Find a bug', 'Find the cause of the bug and show the smallest fix. Here is the code and the error message:\n'],
       ['Write tests', 'Write tests for this code, covering edge cases:\n'],
@@ -30,7 +30,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
   },
   luna: {
     name: 'Luna', role: 'Writing', shape: 'cloud', color: '#FF92B6', expression: 'happy',
-    intro: 'Bring me something to write, shorten or put more kindly.',
+    greeting: 'What are we writing?',
     prompts: [
       ['Shorten a text', 'Cut this text in half, keeping my style and the most important information:\n'],
       ['Write an e-mail', 'Write a short, polite e-mail about '],
@@ -39,7 +39,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
   },
   atlas: {
     name: 'Atlas', role: 'Planning', shape: 'triangle', color: '#FFB444', expression: 'proud',
-    intro: 'Tell me where you want to get to, and I will lay out the steps.',
+    greeting: 'Where are we headed?',
     prompts: [
       ['Make a plan', 'Break down into concrete steps how to reach this goal: '],
       ['Compare options', 'Compare the cost, time and risk of these options. Which one is worth choosing?\n'],
@@ -67,11 +67,11 @@ let current = merge()
 function merge(): Agents {
   const own = Object.entries(looks).map(([id, look]): [string, Agent] => [
     id,
-    { ...look, expression: 'curious', prompts: [], custom: true },
+    { ...look, expression: 'curious', greeting: t('What can I do for you?'), prompts: [], custom: true },
   ])
   const ours = Object.entries(builtIn).map(([id, agent]): [string, Agent] => [
     id,
-    { ...agent, role: t(agent.role), intro: t(agent.intro), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
+    { ...agent, role: t(agent.role), greeting: t(agent.greeting), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
   ])
   return Object.fromEntries([...ours, ...own])
 }
