@@ -70,7 +70,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
   }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
-  const { name, color } = useAgent(agent)
+  const { name, color, greeting } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
   const doing = turn?.doing?.[agent]
@@ -142,6 +142,8 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
+          {/* Every chat opens with the agent's words; they are not a part of what the model reads. */}
+          <div className="row assistant"><div className="from-bot"><p>{greeting}</p></div></div>
           {rows.map((message, index) => {
             const before = rows[index - 1]?.at ?? 0
             const isLast = message === tail

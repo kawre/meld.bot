@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { Chat } from '../types'
 
-/** Back/forward history. `null` means the start screen. */
+/** Back/forward history. `null` means a new chat. */
 export function useTrail(chats: Chat[], activeId: string | null, open: (id: string | null) => void) {
-  const [trail, setTrail] = useState<{ items: (string | null)[]; at: number }>({ items: [null], at: 0 })
+  const [trail, setTrail] = useState<{ items: (string | null)[]; at: number }>({ items: [], at: -1 })
 
   // A chat can be opened from many places, so we track just the outcome.
   useEffect(() => {

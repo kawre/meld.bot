@@ -5,37 +5,45 @@ import type { Status } from '../types'
 
 export type AgentId = string
 export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
-export type Agent = Look & Appearance & { prompts: [title: string, text: string][]; custom?: boolean }
+export type Agent = Look & Appearance & { greeting: string; prompts: [title: string, text: string][]; custom?: boolean }
 type Agents = Record<AgentId, Agent>
-type BuiltIn = Omit<Agent, 'role' | 'prompts'> & { role: Text; prompts: [title: Text, text: Text][] }
+type BuiltIn = Omit<Agent, 'role' | 'greeting' | 'prompts'> & { role: Text; greeting: Text; prompts: [title: Text, text: Text][] }
 
 const builtIn: Record<AgentId, BuiltIn> = {
   meldbot: {
     name: 'Meld Bot', role: 'Team lead', shape: 'ghost', color: '#B49AFF', expression: 'curious',
+    greeting: 'What should we get done?',
     prompts: [
       ['Delegate to the team', 'Split this task between the team and combine the results: '],
       ['Explain something', 'Explain with a simple example how this works: '],
+      ['Look something up', 'Search the web and answer briefly, with sources: '],
     ],
   },
   byte: {
     name: 'Byte', role: 'Coding', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
+    greeting: 'What are we building?',
     prompts: [
       ['Find a bug', 'Find the cause of the bug and show the smallest fix. Here is the code and the error message:\n'],
       ['Write tests', 'Write tests for this code, covering edge cases:\n'],
+      ['Explain code', 'Explain step by step what this code does:\n'],
     ],
   },
   luna: {
     name: 'Luna', role: 'Writing', shape: 'cloud', color: '#FF92B6', expression: 'happy',
+    greeting: 'What are we writing?',
     prompts: [
       ['Shorten a text', 'Cut this text in half, keeping my style and the most important information:\n'],
       ['Write an e-mail', 'Write a short, polite e-mail about '],
+      ['Correct mistakes', 'Correct the mistakes in this text and list what you changed:\n'],
     ],
   },
   atlas: {
     name: 'Atlas', role: 'Planning', shape: 'triangle', color: '#FFB444', expression: 'proud',
+    greeting: 'Where are we headed?',
     prompts: [
       ['Make a plan', 'Break down into concrete steps how to reach this goal: '],
       ['Compare options', 'Compare the cost, time and risk of these options. Which one is worth choosing?\n'],
+      ['Plan a trip', 'Plan a trip day by day. Where, when and with whom: '],
     ],
   },
 }
@@ -59,11 +67,11 @@ let current = merge()
 function merge(): Agents {
   const own = Object.entries(looks).map(([id, look]): [string, Agent] => [
     id,
-    { ...look, expression: 'curious', prompts: [], custom: true },
+    { ...look, expression: 'curious', greeting: t('What can I do for you?'), prompts: [], custom: true },
   ])
   const ours = Object.entries(builtIn).map(([id, agent]): [string, Agent] => [
     id,
-    { ...agent, role: t(agent.role), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
+    { ...agent, role: t(agent.role), greeting: t(agent.greeting), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
   ])
   return Object.fromEntries([...ours, ...own])
 }

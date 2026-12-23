@@ -20,7 +20,7 @@ type Props = {
 
 /** An empty chat: just the agent and suggestions. */
 export function Welcome({ agent, covered, onTouch, onPick }: Props) {
-  const { name, role, prompts } = useAgent(agent)
+  const { name, greeting, prompts } = useAgent(agent)
   const top = use(HeaderHeightContext) ?? 0
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
@@ -36,7 +36,7 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
         <Animated.View entering={FadeIn.duration(220)} style={styles.center}>
           <Face agent={agent} size={190} />
           <Label kind="title1">{name}</Label>
-          <Label muted style={styles.role}>{role}</Label>
+          <Label muted style={styles.role}>{greeting}</Label>
           <View style={styles.prompts}>
             {prompts.map(([title, prompt]) => (
               <Button key={title} kind="raised" size="medium" label={title} onPress={() => onPick(prompt)} />
