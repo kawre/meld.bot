@@ -1,20 +1,20 @@
 import type { ReactNode } from 'react'
 import type { round } from './tokens.ts'
 
-// Komponenty o tych samych nazwach są w src/ui (komputer) i mobile/src/ui (telefon). Tu są właściwości, które na obu
-// znaczą to samo; to, co ma tylko jedna platforma, dopisuje jej własny plik.
+// Components with the same names are in src/ui (computer) and mobile/src/ui (phone). Here are the properties that mean
+// the same on both; what only one platform has is added by its own file.
 
-/** Najprostszy przycisk, bez wyglądu; z niego są zrobione pozostałe. */
+/** The simplest button, with no look; the others are made from it. */
 export type PressProps = {
-  /** Nazwa dla czytnika ekranu. Może jej nie być, gdy mówi ją treść. */
+  /** The name for the screen reader. May be missing when the content says it. */
   label?: string
   disabled?: boolean
   children?: ReactNode
 }
 
 /**
- * `strong` to główna czynność, `soft` leży na uniesionej powierzchni, `floating` ma własną ramkę nad treścią,
- * a `plain` nie ma tła.
+ * `strong` is the main action, `soft` lies on a raised surface, `floating` has its own frame above the content,
+ * and `plain` has no background.
  */
 export type RoundKind = 'plain' | 'floating' | 'soft' | 'strong'
 export type RoundProps<Icon> = {
@@ -28,35 +28,35 @@ export type RoundProps<Icon> = {
 export type ButtonKind = 'strong' | 'raised' | 'soft' | 'quiet'
 export type ButtonProps<Icon> = {
   label: string
-  /** Pełniejsza nazwa dla czytnika ekranu, gdy sam napis nie wystarcza. */
+  /** A fuller name for the screen reader when the label alone is not enough. */
   about?: string
   icon?: Icon
-  /** Zamiast ikony, np. twarz agenta. */
+  /** In place of an icon, e.g. an agent's face. */
   lead?: ReactNode
   trail?: ReactNode
   kind?: ButtonKind
   size?: 'tiny' | 'small' | 'medium' | 'large'
   disabled?: boolean
-  /** Czeka na odpowiedź serwera. */
+  /** Waiting for the server's answer. */
   busy?: boolean
 }
 
 export type FieldProps = {
   label: string
-  /** Bez własnego tła i wysokości, bo leży w cudzej ramce. */
+  /** Without its own background and height, because it lies in someone else's frame. */
   bare?: boolean
 }
 
-/** Wiersz listy albo menu: coś z przodu, tekst i coś z tyłu. */
+/** A row of a list or menu: something in front, text and something at the back. */
 export type RowProps<Icon> = {
   title?: string
   note?: ReactNode
   icon?: Icon
-  /** Zamiast ikony, np. twarz agenta. */
+  /** In place of an icon, e.g. an agent's face. */
   lead?: ReactNode
   trail?: ReactNode
   selected?: boolean
-  /** Zamiast tytułu i dopisku. */
+  /** In place of the title and note. */
   children?: ReactNode
 }
 

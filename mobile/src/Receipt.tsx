@@ -4,6 +4,7 @@ import Animated, {
   Easing, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
+import { t } from '../../src/i18n'
 import { type Delivery, receiptText } from '../../src/lib/useReplyView'
 import { ease, easeOut } from './replyMotion'
 import { colors } from './theme'
@@ -57,7 +58,7 @@ function Checks({ color }: { color: string }) {
 
 export const Receipt = memo(function Receipt({ status, color }: { status: Delivery; color: string }) {
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={receiptText[status]} style={styles.receipt}>
+    <View accessible accessibilityRole="image" accessibilityLabel={t(receiptText[status])} style={styles.receipt}>
       {status === 'pending' ? <Clock /> : status === 'received' ? <Checks color={color} /> : (
         <Svg {...icon} stroke={status === 'failed' ? colors.error : colors.muted}>
           {status === 'failed' ? (

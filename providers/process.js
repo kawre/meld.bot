@@ -1,32 +1,50 @@
-// Wspólne dla dostawców, którzy uruchamiają program zalogowany na konto użytkownika.
+// Shared by providers that run a program signed in to the user's account.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 
-/** Szuka programu za każdym razem od nowa, żeby świeżo zainstalowany działał bez restartu. */
+/**
+ * Name of the agents' computer among their tools (MCP). It tells us which ones need no permission.
+ * With that computer, agents get no commands on the machine Meldbot runs on.
+ */
+export const COMPUTER = 'meldbot_computer'
+
+/** Looks for the program anew each time, so a freshly installed one works without a restart. */
 export function findCommand(name, extra = []) {
   const file = process.platform === 'win32' ? `${name}.exe` : name
   const folders = [...(process.env.PATH ?? '').split(path.delimiter), path.join(os.homedir(), '.local', 'bin'), ...extra]
   return folders.filter(Boolean).map((folder) => path.join(folder, file)).find((full) => existsSync(full)) ?? null
 }
 
-/** Folder programów użytkownika w Windows; gdzie indziej pusty. */
+/** The user's programs folder on Windows; empty elsewhere. */
 export const localApps = (...parts) => process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, ...parts)
 
-/** Uruchamia program w osobnym, pustym folderze. */
+/**
+ * The account program does not get our variables, because the server password is among them.
+ * In the container (MELDBOT_AGENT_HOME) it also runs as that folder's owner, so it cannot read the chat database.
+ */
+function identity() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('MELDBOT_')))
+  const home = process.env.MELDBOT_AGENT_HOME
+  if (!home) return { env }
+  const { uid, gid } = statSync(home)
+  return { env: { ...env, HOME: home }, uid, gid }
+}
+
+/** Runs the program in a separate, empty folder. */
 export function run({ label, command, args, folder }) {
   const file = command()
-  if (!file) throw new ChatError('missing', `Nie znaleziono programu, przez który działa ${label}.`)
+  if (!file) throw new ChatError('missing', `The program ${label} works through was not found.`)
   mkdirSync(folder, { recursive: true })
-  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...identity() })
   child.stdin.on('error', () => {})
   return child
 }
 
-/** Jedno polecenie: oddaje wszystko, co wypisało. Zawieszone kończymy, żeby nikt na nie nie czekał. */
+/** A single command: returns everything it printed. A hung one is killed, so that nobody waits for it. */
 export async function output(options, patience = 9_000) {
   const child = run(options)
   child.on('error', () => {})
@@ -41,7 +59,7 @@ export async function output(options, patience = 9_000) {
   return text
 }
 
-/** Pytania zadane jedno po drugim dostają tę samą odpowiedź, żeby każde nie uruchamiało programu od nowa. */
+/** Requests made one after another get the same answer, so that each does not start the program afresh. */
 export function shared(ask, fresh = 10_000) {
   let last
   let until = 0
@@ -55,25 +73,27 @@ export function shared(ask, fresh = 10_000) {
   }
 }
 
-/** Kończy program razem z poleceniami, które uruchomił. Windows sam zamyka tylko wskazany proces. */
+/** Ends the program together with the commands it started. Windows itself closes only the given process. */
 export function killTree(child) {
   if (process.platform !== 'win32' || child.exitCode !== null || !child.pid) return void child.kill()
   const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
   spawn(taskkill, ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
 }
 
-export const signedOut = (label, login) => new ChatError('setup', `${label}: brak logowania. Uruchom w terminalu: ${login}`)
+/** No command when accounts are signed in to inside the app. */
+export const signedOut = (label, login) =>
+  new ChatError('setup', `${label}: not signed in. ${login ? `Run in a terminal: ${login}` : 'Sign in from the account list in the server settings.'}`)
 
 /**
- * JSON-RPC przez stdin/stdout. Jeden proces, uruchamiany przy pierwszym użyciu i ponownie po awarii.
+ * JSON-RPC over stdin/stdout. One process, started on first use and again after a crash.
  * @param {object} options
  * @param {string} options.label
  * @param {() => string | null} options.command
  * @param {string[]} options.args
  * @param {string} options.folder
- * @param {(link: object) => Promise<unknown>} options.greet powitanie wymagane przez protokół
+ * @param {(link: object) => Promise<unknown>} options.greet the greeting required by the protocol
  * @param {(method: string, params: object) => void} options.onNotify
- * @param {(method: string, params: object) => Promise<object | undefined>} options.onRequest `undefined` to odmowa
+ * @param {(method: string, params: object) => Promise<object | undefined>} options.onRequest `undefined` is a refusal
  */
 export function createConnection({ label, command, args, folder, greet, onNotify, onRequest }) {
   let current = null
@@ -81,7 +101,7 @@ export function createConnection({ label, command, args, folder, greet, onNotify
   function start() {
     const child = run({ label, command, args, folder })
     const pending = new Map()
-    const stopped = () => new ChatError('model', `${label} przestało działać. Ponów.`)
+    const stopped = () => new ChatError('model', `${label} stopped working. Try again.`)
     const closed = Promise.withResolvers()
     let open = true
     let nextId = 0
@@ -90,7 +110,7 @@ export function createConnection({ label, command, args, folder, greet, onNotify
     const link = {
       notify: (method, params) => send({ method, params }),
       kill: () => child.kill(),
-      /** Odrzucana, gdy proces się kończy. */
+      /** Rejected when the process ends. */
       closed: closed.promise,
       call: (method, params) =>
         new Promise((resolve, reject) => {

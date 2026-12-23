@@ -1,20 +1,20 @@
 /**
- * Wszystkie ikony aplikacji: nazwa mówi, co ikona znaczy, a nie jak wygląda.
- * Rysunek wybiera platforma: Lucide w src/ui/Icon.tsx, SF Symbols i Material w mobile/src/ui/Icon.tsx.
+ * All the app's icons: the name says what an icon means, not how it looks.
+ * The platform picks the drawing: Lucide in src/ui/Icon.tsx, SF Symbols and Material in mobile/src/ui/Icon.tsx.
  */
 export const icons = [
-  // Ruch po aplikacji
+  // Moving around the app
   'back', 'forward', 'up', 'down', 'close', 'more', 'panel', 'aside', 'openLink',
   'chevronLeft', 'chevronRight', 'chevronUp', 'chevronDown',
-  // Rozmowy i wiadomości
+  // Chats and messages
   'chat', 'chats', 'newChat', 'send', 'stop', 'insert', 'attach', 'file', 'mic', 'think', 'copy', 'retry', 'share',
-  // Stan
+  // Status
   'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star', 'context',
-  // Agenci i grupy
+  // Agents and groups
   'newAgent', 'group', 'moveToGroup', 'addGroup', 'settings', 'pin', 'unpin',
-  // Serwery i urządzenie
+  // Servers and the device
   'server', 'serverOff', 'computer', 'serverSettings', 'user', 'qr', 'light', 'dark',
-  // Listy
+  // Lists
   'add', 'search', 'filter', 'edit', 'grip', 'rename', 'remove',
 ] as const
 

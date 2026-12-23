@@ -1,100 +1,102 @@
-// Porty: jedyne, co rdzeń wie o świecie zewnętrznym. Adaptery są w providers/, server/ i electron/.
+// Ports: all the core knows about the outside world. The adapters are in providers/, server/ and electron/.
 
 /**
- * Pole ustawień dostawcy. Z tego opisu powstaje formularz, walidacja i odczyt z .env.
+ * A provider settings field. The form, validation and reading from .env all come from this description.
  * @typedef {object} Field
  * @property {string} name
  * @property {string} label
- * @property {'secret' | 'url' | 'text' | 'select'} type `secret` nigdy nie wraca do interfejsu
+ * @property {'secret' | 'url' | 'text' | 'select'} type `secret` never goes back to the interface
  * @property {boolean} [required]
  * @property {string} [default]
  * @property {string} [placeholder]
- * @property {string} [env] nazwa zmiennej środowiskowej na serwerze
- * @property {string} [boundTo] sekret: pole z adresem, pod który wolno go wysyłać
+ * @property {string} [env] name of the environment variable on the server
+ * @property {string} [boundTo] for a secret: the field with the address it may be sent to
  */
 
 /**
  * @typedef {object} ChatRequest
- * @property {string} chat identyfikator rozmowy, dla dostawców pamiętających kontekst; pusty to jednorazowe pytanie
+ * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
  * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text', data: string}[]}[]} messages
  * @property {boolean} think
- * @property {string} profile nazwa zestawu instrukcji, bezpieczna jako nazwa folderu
+ * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
- * @property {(used: number, limit: number) => void} [onContext] Stan okna kontekstu ostatniego wywołania.
+ * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
  */
 
 /**
- * Port dostawcy modelu. Nowa subskrypcja to jeden taki obiekt dopisany do listy
- * w providers/accounts.js.
+ * The model provider port. A new subscription is one such object added to the list
+ * in providers/accounts.js.
  * @typedef {object} Provider
  * @property {string} id
  * @property {string} label
  * @property {Field[]} fields
- * @property {string} [via] program z kontem użytkownika, np. Codex; brak oznacza dostawcę na klucz
- * @property {string} [login] polecenie logowania w tym programie
- * @property {string} [install] strona z jego instalacją
- * @property {string} [note] podpowiedź pod formularzem
+ * @property {string} [via] the program holding the user's account, e.g. Codex; missing means a provider that uses a key
+ * @property {string} [login] the sign-in command of that program
+ * @property {string} [install] its installation page
+ * @property {() => Promise<void>} [download] downloads that program when the user picks it in the app
+ * @property {{ start(): Promise<{ url: string, code: string | null }>, state(): string, enter(code: unknown): Promise<void> }} [signIn] signing in inside the app
+ * @property {string} [note] a hint below the form
  * @property {{label: string, url: string}} [link]
  * @property {() => Promise<{plan?: string, fields: Record<string, {value: string, options: {value: string, name: string}[]}>}>} [describe]
- *   dane znane dopiero po połączeniu, np. lista modeli; ChatError 'missing' to brak programu, 'setup' brak logowania
+ *   data known only after connecting, e.g. the model list; ChatError 'missing' means no program, 'setup' not signed in
  * @property {() => Promise<import('../src/types.ts').Quota>} [limits]
  * @property {(request: ChatRequest, config: Record<string, string>, signal: AbortSignal) => Promise<Reply>} reply
- *   koniec iteracji to pełna odpowiedź, wszystko inne to ChatError
+ *   the end of iteration is a complete reply, anything else is a ChatError
  */
 
 /**
- * Odpowiedź w toku. Dostawca, który umie przyjąć wiadomość w trakcie, ma `steer` i oddaje `steered`
- * w miejscu, od którego ją uwzględnia. Bez tego zdarzenia dopisek wraca do użytkownika jako następne pytanie.
- * Dostawcy bez `steer` rdzeń sam przerywa i pyta ich ponownie.
+ * A reply in progress. A provider that can take a message midway has `steer` and yields `steered`
+ * at the point from which it takes it into account. Without that event the follow-up goes back to the user as the next question.
+ * Providers without `steer` are interrupted and asked again by the core.
  * @typedef {AsyncIterable<string | Step | Steered> & {steer?: (message: Note) => void}} Reply
  */
 
-/** Wiadomość dopisana w trakcie odpowiedzi. @typedef {ChatRequest['messages'][number] & {id: string}} Note */
-/** Tekst od ostatniego zdarzenia był komunikatem z pracy, nie odpowiedzią. @typedef {{step: true}} Step */
-/** Od tego miejsca odpowiedź uwzględnia dopisek. @typedef {{steered: string}} Steered */
+/** A message added during a reply. @typedef {ChatRequest['messages'][number] & {id: string}} Note */
+/** The text since the last event was a progress note, not the reply. @typedef {{step: true}} Step */
+/** From here on the reply takes the follow-up into account. @typedef {{steered: string}} Steered */
 
 /**
- * Fragment odpowiedzi dla interfejsu; `notes` to komunikaty agenta z pracy.
+ * A piece of the reply for the interface; `notes` are the agent's progress notes.
  * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]}} Part
  */
 
 /**
  * @typedef {object} SavedSettings
- * @property {string} [provider] konto domyślne
- * @property {number} [rev] rośnie z każdą zmianą konta; agenci mają własne
+ * @property {string} [provider] the default account
+ * @property {number} [rev] grows with every account change; agents have their own
  * @property {Record<string, Record<string, string>>} values
- * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, rev?: number, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] ustawienia agentów; `custom` mają utworzeni przez użytkownika
+ * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, rev?: number, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] agent settings; those created by the user have `custom`
  */
 
 /**
- * Port zapisu ustawień. Bez `save` ustawienia są tylko do odczytu.
+ * The settings storage port. Without `save` the settings are read-only.
  * @typedef {object} Settings
  * @property {() => SavedSettings} load
  * @property {(next: SavedSettings) => void} [save]
  */
 
 /**
- * Port trwałej pamięci wspólnego serwera. `rev` rośnie z każdą zmianą dowolnej rozmowy, więc urządzenie pyta tylko o nowsze.
+ * The shared server's persistent storage port. `rev` grows with every change to any chat, so a device only asks for newer ones.
  * @typedef {object} Store
- * @property {string} id rozpoznaje bazę; inna baza to inny identyfikator
+ * @property {string} id identifies the database; a different database has a different id
  * @property {() => ChatRow[]} readChats
  * @property {(row: ChatRow) => void} writeChat
- * @property {(name: string) => any} readDoc `undefined`, gdy nic nie zapisano
+ * @property {(name: string) => any} readDoc `undefined` when nothing was saved
  * @property {(name: string, data: any) => void} writeDoc
  * @property {() => void} close
  */
 
 /**
- * `removed` to czas usunięcia. Sama treść znika później, żeby dało się ją jeszcze przywrócić.
+ * `removed` is the time of deletion. The content itself goes later, so that it can still be restored.
  * @typedef {{id: string, rev: number, removed: number | null, chat: import('../src/types.ts').Chat | null}} ChatRow
  */
 
 /**
- * Port sejfu na klucze API. Bez niego kluczy nie da się ani odczytać, ani zapisać.
+ * The API key vault port. Without it keys can be neither read nor saved.
  * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault
  */
 
-/** Błąd zrozumiały dla użytkownika. */
+/** An error the user can understand. */
 export class ChatError extends Error {
   /**
    * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden'} code

@@ -5,16 +5,16 @@ import { colors, isIOS } from '../theme'
 import { useInsets } from './insets'
 import { Shade } from './Shade'
 
-/** Odstęp górnego rzędu od zegara. */
+/** Distance of the top row from the clock. */
 export const barGap = 4
-/** Górny rząd razem z odstępem. */
+/** The top row including its distance. */
 export const barHeight = barGap + round.float.box
-/** Odstęp listy od góry. iPhone sam odsuwa treść od zegara, Android nie. */
+/** Distance of the list from the top. iPhone moves content away from the clock by itself, Android does not. */
 export const listTop = (safeTop: number) => barHeight + 8 + (isIOS ? 0 : safeTop)
 
-type Props = { children: ReactNode; /** Rząd z nazwą i przyciskami. Lista zaczyna się pod nim, a przewijana gaśnie. */ bar?: ReactNode }
+type Props = { children: ReactNode; /** A row with the name and buttons. The list starts below it and fades when scrolled. */ bar?: ReactNode }
 
-/** Zakładka. Górny rząd rysuje sama, bo systemowy pasek nie umie rozciągnąć szukania. */
+/** A tab. It draws the top row itself, because the system bar cannot stretch the search. */
 export function Page({ children, bar }: Props) {
   const { top } = useInsets()
   return (
@@ -26,7 +26,7 @@ export function Page({ children, bar }: Props) {
   )
 }
 
-/** Wspólne ustawienia list pod górnym rzędem. Od dolnego paska odsuwa treść system. */
+/** Shared settings of lists below the top row. The system keeps the content away from the bottom bar. */
 export function usePageList() {
   const { top } = useInsets()
   return {

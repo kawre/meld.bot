@@ -4,7 +4,7 @@ import { Icon, type IconName } from './Icon'
 import { Label } from './Label'
 import { colors } from '../theme'
 
-/** Pusta lista: ikona i jedno zdanie. */
+/** An empty list: an icon and one sentence. */
 export function Empty({ icon, text }: EmptyProps<IconName>) {
   return (
     <View style={styles.root}>

@@ -1,9 +1,9 @@
 import { BODY_RADIUS, HALF_VIEWBOX, type BotShape, DEFAULT_EXPRESSION, DEFAULT_SHAPE, EXPRESSIONS, SHAPES } from '@meowsora/bloub'
 import type { Appearance } from '../contract'
 
-// Przekład z języka aplikacji na bibliotekę. Bez DOM-u, więc nadaje się też dla telefonu.
+// Translates from the app's language to the library's. No DOM, so it works for the phone too.
 
-/** Kolor oczu. */
+/** Eye color. */
 export const PAPER = '#191621'
 export const shapes = SHAPES.map(({ id }) => id)
 export const glances = EXPRESSIONS.map(({ id }) => id)
@@ -14,8 +14,8 @@ export const dress = ({ shape, color, expression }: Appearance) => ({
   expression: glances.find((id) => id === expression) ?? DEFAULT_EXPRESSION,
 })
 
-// Sylwetki Bloub mają wspólny punkt obrotu, ale różne wymiary i środki obrysu.
-// Obliczamy raz na kształt, dzięki czemu ruch oczu nie zmienia skali.
+// Bloub silhouettes share a pivot point but differ in size and outline center.
+// Computed once per shape, so eye movement does not change the scale.
 function avatarFit({ radii }: BotShape) {
   const axis = (project: (angle: number) => number) => {
     const points = radii.map((r, i) => r * project(2 * Math.PI * i / radii.length))
@@ -25,7 +25,7 @@ function avatarFit({ radii }: BotShape) {
   }
   const x = axis(Math.cos)
   const y = axis(Math.sin)
-  // Najdłuższy bok zajmuje 82% pola. Przy asymetrii zostawiamy nieco więcej luzu.
+  // The longest side takes 82% of the box. Asymmetric shapes get slightly more room.
   const fraction = 0.82 - 0.17 * Math.hypot(x.center, y.center)
   const unit = fraction / Math.max(x.span, y.span)
   const scale = 2 * HALF_VIEWBOX * unit / BODY_RADIUS
@@ -33,7 +33,7 @@ function avatarFit({ radii }: BotShape) {
 }
 export const fits = new Map(SHAPES.map((shape) => [shape.id, avatarFit(shape)]))
 
-// Spokojnie przed siebie, zawsze tak samo: po minie oczy wracają dokładnie na swoje miejsce.
+// Calmly straight ahead, always the same: after an expression the eyes return exactly to their place.
 export const ahead = { yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 }
-// Patrzy na odpowiedź nad sobą. Kąt jest mały, żeby u trójkątnego Atlasa było widać oba oczy.
+// Looks at the reply above it. The angle is small, so that both eyes of the triangular Atlas stay visible.
 export const up = { yaw: 16, pitch: 16, mix: 1, spin: 0, wander: 0 }

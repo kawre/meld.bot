@@ -2,20 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Quota } from '../types'
 import { getLimits } from './api'
 
-/** Co tyle limity pobierają się same, niezależnie od otwierania panelu. */
+/** How often limits are fetched by themselves, whether or not the panel is opened. */
 const EVERY = 5 * 60_000
-/** Po nieudanej próbie następna jest szybciej. */
+/** After a failed attempt the next one comes sooner. */
 const RETRY = 60_000
 const CHECK = 15_000
 
-/** `null`: nie udało się pobrać. */
+/** `null`: could not be fetched. */
 export type LimitState = Quota | null | undefined
 
-/** Limity kont. Gdy okno jest schowane, nikt o nie nie pyta, a po powrocie odświeżają się tylko nieaktualne. */
+/** Account limits. While the window is hidden nobody asks for them, and on return only the outdated ones are refreshed. */
 export function useLimits(providers: string[]) {
   const [limits, setLimits] = useState<Record<string, { quota: LimitState; busy: boolean }>>({})
   const pending = useRef(new Map<string, AbortController>())
-  /** Kiedy zapytać następny raz. */
+  /** When to ask next. */
   const next = useRef(new Map<string, number>())
   const ids = providers.join(' ')
 

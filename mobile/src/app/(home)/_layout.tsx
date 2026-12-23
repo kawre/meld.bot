@@ -1,16 +1,17 @@
 import { useFocusEffect } from 'expo-router'
 import { NativeTabs } from 'expo-router/native-tabs'
 import { useCallback } from 'react'
+import { t } from '../../../../src/i18n'
 import { useConversations } from '../../chats'
 import { colors } from '../../theme'
 import { SteadyTop } from '../../ui/insets'
 
 const { Trigger } = NativeTabs
 
-/** Systemowy pasek na dole, od iOS 26 ze szkła. Rozmowa otwiera się nad nim, więc go tam nie ma. */
+/** The system bar at the bottom, made of glass since iOS 26. A chat opens above it, so it is not there. */
 export default function Home() {
   const { open } = useConversations()
-  // Tu żadna rozmowa nie jest otwarta, więc odpowiedź, która teraz przyjdzie, będzie nieprzeczytana.
+  // No chat is open here, so a reply arriving now will be unread.
   useFocusEffect(useCallback(() => open(null), []))
   return (
     <SteadyTop>
@@ -22,18 +23,18 @@ export default function Home() {
         indicatorColor={colors.mine}
         labelVisibilityMode="labeled"
       >
-        {/* Ikony są z Lucide, jak na komputerze. */}
+        {/* The icons are from Lucide, as on the computer. */}
         <Trigger name="index">
           <Trigger.Icon src={require('../../../assets/tabs/agents.png')} renderingMode="template" />
-          <Trigger.Label>Agenci</Trigger.Label>
+          <Trigger.Label>{t('Agents')}</Trigger.Label>
         </Trigger>
-        <Trigger name="rozmowy">
+        <Trigger name="chats">
           <Trigger.Icon src={require('../../../assets/tabs/chats.png')} renderingMode="template" />
-          <Trigger.Label>Rozmowy</Trigger.Label>
+          <Trigger.Label>{t('Chats')}</Trigger.Label>
         </Trigger>
-        <Trigger name="serwery">
+        <Trigger name="servers">
           <Trigger.Icon src={require('../../../assets/tabs/servers.png')} renderingMode="template" />
-          <Trigger.Label>Serwery</Trigger.Label>
+          <Trigger.Label>{t('Servers')}</Trigger.Label>
         </Trigger>
       </NativeTabs>
     </SteadyTop>

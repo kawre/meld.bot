@@ -1,3 +1,4 @@
+import { fromServer, t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { cachedDetails, problemOf, useDetails } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
@@ -9,7 +10,7 @@ import { ModelIcon } from './ModelIcon'
 
 type Props = { agent: AgentId; status: Status | null; onSettings(): void }
 
-/** Nazwa agenta, która po najechaniu rozwija się w kartę z jego kontem i modelem. */
+/** The agent's name, which expands on hover into a card with its account and model. */
 export function Island({ agent, status, onSettings }: Props) {
   const state = useIsland()
   const { open, close } = state
@@ -32,19 +33,19 @@ export function Island({ agent, status, onSettings }: Props) {
       extra={role && <span className="agent-tag" title={role}>{role}</span>}
     >
       <dl>
-        <dt>Konto</dt>
+        <dt>{t('Account')}</dt>
         <dd data-error={Boolean(error)}>
-          {error && provider ? problemOf(error, provider) : [provider?.label, details?.plan].filter(Boolean).join(' · ') || 'Brak połączenia'}
+          {error && provider ? problemOf(error, provider) : [provider?.label, fromServer(details?.plan ?? '')].filter(Boolean).join(' · ') || t('No connection')}
         </dd>
-        <dt>Model</dt>
+        <dt>{t('Model')}</dt>
         <dd className="with-icon">
           {provider && <ModelIcon provider={provider.id} model={model} size={15} />}
-          {models?.options.find(({ value }) => value === model)?.name ?? (model || 'Domyślny')}
+          {models?.options.find(({ value }) => value === model)?.name ?? (model || t('Default'))}
         </dd>
         {job?.think && (
           <>
-            <dt>Myślenie</dt>
-            <dd>Zawsze dłuższe</dd>
+            <dt>{t('Thinking')}</dt>
+            <dd>{t('Always longer')}</dd>
           </>
         )}
       </dl>
@@ -53,7 +54,7 @@ export function Island({ agent, status, onSettings }: Props) {
           kind="soft"
           size="small"
           icon="settings"
-          label="Ustawienia agenta"
+          label={t('Agent settings')}
           onPress={() => {
             close()
             onSettings()

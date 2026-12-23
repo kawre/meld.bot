@@ -1,7 +1,9 @@
+import type { LanguageChoice } from './i18n/index.ts'
+
 export type Attachment = {
   name: string
   kind: 'image' | 'text'
-  /** Obraz jako data URL albo treść pliku tekstowego. */
+  /** An image as a data URL, or the content of a text file. */
   data: string
 }
 
@@ -9,19 +11,19 @@ export type Message = {
   id: string
   role: 'user' | 'assistant'
   text: string
-  /** Czas wysłania; brak w rozmowach z pierwszych wersji. */
+  /** Time of sending; missing in chats from the first versions. */
   at?: number
   files?: Attachment[]
-  /** Stan doręczenia wiadomości użytkownika. Starsze rozmowy nie mają potwierdzeń. */
+  /** Delivery state of the user's message. Older chats have no receipts. */
   delivery?: 'received' | 'failed' | 'cancelled'
-  /** Komunikat z pracy, po którym przyszło coś dalej. */
+  /** A progress note that something else followed. */
   step?: boolean
-  /** Kto pracował nad odpowiedzią szefa. Nie trafia do modelu. */
+  /** Who worked on the lead's reply. Does not go to the model. */
   team?: Member[]
   context?: { provider: string; model: string; used: number; limit: number }
-  /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
+  /** Notice of a failed reply; does not go to the model. */
   error?: string
-  /** Zabrakło klucza albo logowania, więc pomoże tylko zmiana ustawień. */
+  /** A key or sign-in was missing, so only changing the settings will help. */
   refused?: boolean
 }
 
@@ -29,33 +31,33 @@ export type Member = {
   agent: import('./lib/agents').AgentId
   provider: string
   model: string
-  /** Nazwa konta. */
+  /** Account name. */
   label: string
   task: string
   state: 'working' | 'done' | 'failed'
-  /** Komunikaty z pracy; brak w starszych rozmowach. */
+  /** Progress notes; missing in older chats. */
   notes?: string[]
-  /** Wynik albo powód niepowodzenia. */
+  /** The result or the reason for failure. */
   text?: string
 }
 
 /**
- * Odpowiedź w toku. `tail` to wszystko po pytaniu: komunikaty z pracy, zespół, odpowiedź
- * i dopiski użytkownika. Dopisek bez `delivery` czeka, aż agent go uwzględni.
+ * A reply in progress. `tail` is everything after the question: progress notes, the team, the reply
+ * and the user's follow-ups. A follow-up without `delivery` waits for the agent to take it into account.
  */
 export type Turn = { accepted: boolean; tail: Message[] }
 
-/** Agent prosi o zgodę na polecenie. */
+/** An agent asks for permission for a command. */
 export type Ask = { id: string; title: string; detail: string }
-/** `once` to zgoda na to jedno, `all` na wszystkie do końca odpowiedzi. */
+/** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 
-/** Dane z numerem wersji, który rośnie z każdą zmianą. */
+/** Data with a version number that grows with every change. */
 export type Versioned<T> = { rev: number; data: T }
 
 /**
- * Zmiana we wspólnym serwerze. Pierwsza po połączeniu ma `store` i zawiera wszystko, czego urządzenie nie ma,
- * a przy `full` zastępuje całą jego pamięć. Rozmowy i odpowiedzi podają tylko końcówkę od pozycji `from`.
+ * A change on the shared server. The first after connecting has `store` and contains everything the device lacks;
+ * with `full` it replaces the device's whole memory. Chats and replies carry only the ending from position `from`.
  */
 export type HubEvent = {
   store?: string
@@ -63,11 +65,11 @@ export type HubEvent = {
   seq: number
   chats?: (Chat & { from?: number })[]
   removed?: string[]
-  /** `more` to tekst dopisany do ostatniej wiadomości, null koniec odpowiedzi. */
+  /** `more` is text appended to the last message; null is the end of the reply. */
   turns?: Record<string, { accepted: boolean; from: number; tail: Message[] } | { accepted: boolean; more: string } | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
-  /** Zmienili się agenci albo konta: trzeba pobrać stan. */
+  /** Agents or accounts have changed: the state must be fetched. */
   status?: true
 }
 
@@ -76,30 +78,30 @@ export type Chat = {
   id: string
   title: string
   updatedAt: number
-  /** Odpowiedź przyszła, gdy otwarta była inna rozmowa. */
+  /** The reply arrived while another chat was open. */
   unread?: boolean
   messages: Message[]
 }
 
 export type Theme = 'system' | 'light' | 'dark'
 
-/** Stan połączenia z modelem, zwracany przez GET /api/status. */
+/** State of the model connection, returned by GET /api/status. */
 export type Status = {
   ready: boolean
-  /** Ustawienia modelu można zmienić w aplikacji (desktop). */
+  /** Model settings can be changed in the app (desktop). */
   editable: boolean
-  /** Serwer czeka na kod dostępu. */
+  /** The server is waiting for an access code. */
   locked: boolean
   protected: boolean
-  /** Na tym połączeniu można zgodzić się na polecenie agenta. */
+  /** An agent's command can be allowed over this connection. */
   safe: boolean
-  /** Nazwa komputera, na którym działa serwer. */
+  /** Name of the computer the server runs on. */
   name?: string
-  /** Wersja ustawień kont. */
+  /** Version of the account settings. */
   rev: number
-  /** Konta i modele agentów. */
+  /** Accounts and models of the agents. */
   agents: Record<string, Assignment & { ready: boolean; assigned: boolean; rev: number }>
-  /** Dostawca domyślny. */
+  /** The default provider. */
   provider: string
   providers: Provider[]
 }
@@ -107,29 +109,33 @@ export type Status = {
 export type Assignment = {
   provider: string
   model: string
-  /** Zawsze dłużej myśli, niezależnie od przełącznika w polu wiadomości. */
+  /** Always thinks longer, regardless of the switch in the message field. */
   think?: boolean
-  /** Własne wskazówki użytkownika dla agenta. */
+  /** The user's own instructions for the agent. */
   notes?: string
-  /** Wersja, na której pracował użytkownik. */
+  /** The version the user worked on. */
   rev?: number
-  /** Nazwa i wygląd agenta utworzonego przez użytkownika. */
+  /** Name and look of an agent created by the user. */
   custom?: import('./lib/agents').Look
 }
 
-/** Opis dostawcy modelu, z którego powstaje formularz ustawień. */
+/** Description of a model provider, from which the settings form is built. */
 export type Provider = {
   id: string
   label: string
-  /** Program z kontem użytkownika, np. Codex. */
+  /** The program holding the user's account, e.g. Codex. */
   via?: string
-  /** Polecenie logowania w tym programie. */
+  /** The sign-in command of that program. */
   login?: string
-  /** Strona z jego instalacją. */
+  /** Its installation page. */
   install?: string
+  /** The server downloads this program itself when the user picks it. */
+  downloads?: boolean
+  /** The account is signed in to inside the app. */
+  signsIn?: boolean
   note?: string
   link?: { label: string; url: string }
-  /** Część danych, np. listę modeli, trzeba dociągnąć przez GET /api/providers/:id. */
+  /** Some data, e.g. the model list, has to be fetched through GET /api/providers/:id. */
   dynamic: boolean
   fields: Field[]
 }
@@ -140,7 +146,7 @@ export type Field = {
   type: 'secret' | 'url' | 'text' | 'select'
   required?: boolean
   placeholder?: string
-  /** Zmienna środowiskowa, którą ustawia się pole na serwerze. */
+  /** The environment variable that sets the field on a server. */
   env?: string
   filled: boolean
   value: string
@@ -150,38 +156,41 @@ export type QuotaWindow = { used: number; resetsAt?: number }
 export type Quota = { fiveHour?: QuotaWindow; weekly?: QuotaWindow; rejected?: boolean }
 
 export type ProviderDetails = {
-  /** Plan konta. */
+  /** The account's plan. */
   plan?: string
   fields: Record<string, { value: string; options: { value: string; name: string }[] }>
 }
 
 declare global {
   interface Window {
-    /** Wystawiane przez electron/preload.cjs, w przeglądarce niezdefiniowane. */
+    /** Exposed by electron/preload.cjs, undefined in a browser. */
     desktop?: {
       platform: string
-      /** Motyw wybrany w tej aplikacji, wspólny dla wszystkich serwerów. */
+      /** The theme chosen in this app, shared by all servers. */
       theme?: Theme
       setTheme(theme: Theme): void
-      /** Miga ikoną na pasku, gdy okno jest w tle. */
+      /** The language chosen in this app, shared by all servers. Older app versions do not have this or `setLanguage`. */
+      language?: LanguageChoice
+      setLanguage?(language: LanguageChoice): void
+      /** Flashes the taskbar icon when the window is in the background. */
       callUser?(): void
-      /** Okno serwerów: lista, dodawanie nowego (`add`) albo nowy kod do otwartego (`renew`). Tego i niższych brak, gdy okno zna tylko jeden serwer. */
+      /** The servers window: the list, adding a new one (`add`) or a new code for the open one (`renew`). This and the ones below are missing when the window knows just one server. */
       openServers?(why?: 'add' | 'renew'): void
       listServers?(): Promise<DesktopServer[]>
-      /** Czas odpowiedzi w milisekundach albo null, gdy serwer milczy. Starsze wersje aplikacji tego nie mają. */
+      /** Response time in milliseconds, or null when the server is silent. Older app versions do not have this. */
       measureServer?(id: string): Promise<number | null>
       pickServer?(id: string): void
-      /** Nazwa otwartego serwera na liście, zamiast samego adresu. */
+      /** Name of the open server on the list, instead of the address alone. */
       nameServer?(name: string): void
     }
   }
 }
 
-/** Serwer z listy aplikacji na komputer. */
+/** A server from the desktop app's list. */
 export type DesktopServer = {
   id: string
   name: string
-  /** Wbudowany w tę aplikację. */
+  /** Built into this app. */
   here: boolean
   current: boolean
 }

@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { t } from '../i18n'
 import { type AgentId, agentColors } from '../lib/agents'
 import type { Account } from '../lib/useAccounts'
 import { useAgentDraft } from '../lib/useAgentDraft'
@@ -15,7 +16,7 @@ import { SaveForm } from './ServerSettings'
 
 type Props = {
   accounts: Account[]
-  /** Brak oznacza nowego agenta. */
+  /** Missing means a new agent. */
   agent?: AgentId
   status: Status
   onStatus(status: Status): void
@@ -23,7 +24,7 @@ type Props = {
   onClose(): void
 }
 
-/** Tworzenie i edycja agenta: wygląd, model i wskazówki. Wbudowani mają stałą nazwę i wygląd. */
+/** Creating and editing an agent: look, model and instructions. Built-in ones have a fixed name and look. */
 export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onClose }: Props) {
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent, status, shape: skin.newShape })
   const [sure, setSure] = useState(false)
@@ -47,9 +48,9 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
   }
 
   return (
-    <Sheet title={agent ? look.name || 'Agent' : 'Nowy agent'} onClose={onClose}>
+    <Sheet title={agent ? look.name || t('Agent') : t('New agent')} onClose={onClose}>
       <SaveForm
-        action={agent ? 'Zapisz' : 'Utwórz agenta'}
+        action={agent ? t('Save') : t('Create agent')}
         onSave={save}
         extra={
           agent &&
@@ -58,7 +59,7 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
               kind="quiet"
               size="small"
               danger
-              label={error || (sure ? 'Na pewno? Jego rozmowy przejmie Meld Bot' : 'Usuń agenta')}
+              label={error || (sure ? t('Are you sure? Its chats will go to Meld Bot') : t('Remove agent'))}
               onPress={() => void remove(agent)}
             />
           )
@@ -68,20 +69,20 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
           <>
             <div className="look">
               <Face look={{ ...look, expression: 'curious' }} size={120} plush />
-              <div className="swatches" role="group" aria-label="Kolor">
+              <div className="swatches" role="group" aria-label={t('Color')}>
                 {agentColors.map((color, index) => (
                   <Press
                     key={color}
-                    label={`Kolor ${index + 1}`}
+                    label={t('Color {number}', { number: index + 1 })}
                     pressed={look.color === color}
                     style={{ '--tint': color } as CSSProperties}
                     onPress={() => change({ color })}
                   />
                 ))}
               </div>
-              <div className="shapes" role="group" aria-label="Kształt">
+              <div className="shapes" role="group" aria-label={t('Shape')}>
                 {skin.shapes.map((shape, index) => (
-                  <Press key={shape} label={`Kształt ${index + 1}`} pressed={look.shape === shape} onPress={() => change({ shape })}>
+                  <Press key={shape} label={t('Shape {number}', { number: index + 1 })} pressed={look.shape === shape} onPress={() => change({ shape })}>
                     <Face look={{ shape, color: look.color, expression: 'curious' }} size={34} />
                   </Press>
                 ))}
@@ -89,49 +90,49 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
             </div>
             <Field
               above
-              label="Imię"
+              label={t('Name')}
               value={look.name}
               maxLength={24}
               required
               autoComplete="off"
-              placeholder="Np. Iskra"
+              placeholder={t('E.g. Spark')}
               onChange={({ target }) => change({ name: target.value })}
             />
             <Field
               above
-              label="W czym pomaga"
+              label={t('What it helps with')}
               value={look.role}
               maxLength={40}
               required
               autoComplete="off"
-              placeholder="Np. Nauka języków"
+              placeholder={t('E.g. Learning languages')}
               onChange={({ target }) => change({ role: target.value })}
             />
           </>
         )}
         <div className="ui-field">
-          Model
+          {t('Model')}
           <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
         </div>
         {note && <p>{note}</p>}
         <Switch
           name="think"
-          label="Zawsze dłużej myśl"
-          note="Dokładniejsze odpowiedzi, ale wolniejsze i bardziej obciążają limit"
+          label={t('Always think longer')}
+          note={t('More careful replies, but slower and heavier on the limit')}
           defaultChecked={saved?.think}
         />
         <Field
           above
           multiline
-          label={own ? 'Jak ma pracować' : 'Własne wskazówki'}
+          label={own ? t('How it should work') : t('Custom instructions')}
           name="notes"
           rows={4}
           maxLength={4000}
           defaultValue={saved?.notes}
           placeholder={
             own
-              ? 'Np. Ucz mnie hiszpańskiego. Poprawiaj błędy i tłumacz je po polsku.'
-              : 'Np. Odpowiadaj krócej i zwracaj się do mnie po imieniu.'
+              ? t('E.g. Teach me Spanish. Correct my mistakes and explain them in English.')
+              : t('E.g. Answer more briefly and call me by my first name.')
           }
         />
       </SaveForm>

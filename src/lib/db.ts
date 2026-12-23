@@ -1,7 +1,7 @@
 import type { Chat } from '../types'
 import type { Cache, Storage } from './mirror'
 
-// Kopia rozmów w IndexedDB, bo obrazy nie zmieściłyby się w localStorage. Dzięki niej historia działa bez połączenia.
+// A copy of the chats in IndexedDB, because images would not fit in localStorage. It makes the history work offline.
 const LAYOUT = 'meldbot.layout'
 const DELAY = 400
 type Meta = Omit<Cache, 'chats'>
@@ -28,12 +28,12 @@ async function load(): Promise<Partial<Cache>> {
     saved = chats
     return { chats, ...(meta ?? { layout: oldLayout() }) }
   } catch {
-    // Zablokowany zapis: aplikacja działa dalej, tylko bez pamięci.
+    // Storage is blocked: the app keeps working, just without memory.
     return {}
   }
 }
 
-/** Układ panelu sprzed wspólnego serwera. */
+/** The panel layout from before the shared server. */
 function oldLayout() {
   try {
     return JSON.parse(localStorage.getItem(LAYOUT) ?? 'null') ?? undefined
@@ -42,7 +42,7 @@ function oldLayout() {
   }
 }
 
-/** Zapisuje tylko różnice, razem z numerem ostatniej zmiany, żeby po starcie niczego nie brakowało. */
+/** Saves only the differences, together with the number of the last change, so nothing is missing after a start. */
 function write({ chats, ...meta }: Cache) {
   if (!db) return
   const before = new Map(saved.map((chat) => [chat.id, chat]))
@@ -70,7 +70,7 @@ addEventListener('pagehide', flush)
 
 export const storage: Storage = {
   load,
-  /** Zapis z małym opóźnieniem, a przy zamykaniu lub chowaniu aplikacji od razu. */
+  /** Saves with a small delay, but right away when the app is closed or hidden. */
   save(cache) {
     waiting = cache
     timer ??= setTimeout(flush, DELAY)

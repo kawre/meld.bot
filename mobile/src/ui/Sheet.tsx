@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { SheetProps } from '../../../src/design/contract'
 import { Label } from './Label'
 
-/** Treść arkusza od dołu. Ma wysokość tego, co w środku; dopiero długa lista się przewija. */
+/** The content of a bottom sheet. As tall as what is inside; only a long list scrolls. */
 export function Sheet({ title, children }: SheetProps) {
   const { height } = useWindowDimensions()
   const { bottom } = useSafeAreaInsets()

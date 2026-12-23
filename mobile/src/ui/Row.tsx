@@ -9,12 +9,12 @@ import { Press, type PressExtras } from './Press'
 type Props = RowProps<IconName> & PressExtras & {
   label?: string
   disabled?: boolean
-  /** `medium` w menu i listach do wyboru, `large` z twarzą albo dopiskiem. */
+  /** `medium` in menus and pick lists, `large` with a face or a note. */
   size?: 'medium' | 'large'
   danger?: boolean
 }
 
-/** Klikalny wiersz listy albo menu. Wybrany ma ptaszek. */
+/** A clickable row of a list or menu. The selected one has a check mark. */
 export function Row({ title, note, icon, lead, trail, selected, size = 'large', danger, children, style, ...rest }: Props) {
   return (
     <Press selected={selected} feedback="fill" style={[styles.row, { minHeight: row.phone[size] }, style]} {...rest}>

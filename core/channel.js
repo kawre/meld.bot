@@ -1,6 +1,6 @@
-// Kolejka łącząca zdarzenia z wielu źródeł w jeden strumień odpowiedzi.
+// A queue that merges events from many sources into one reply stream.
 
-/** `close` kończy strumień po oddaniu tego, co już czeka; z błędem zgłasza go na końcu. */
+/** `close` ends the stream after handing out what is already queued; given an error, it throws it at the end. */
 export function createChannel() {
   const queue = []
   let wake = () => {}

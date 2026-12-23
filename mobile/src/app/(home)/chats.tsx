@@ -1,0 +1,51 @@
+import { router } from 'expo-router'
+import { useState } from 'react'
+import { FlatList } from 'react-native'
+import { t } from '../../../../src/i18n'
+import { agentOf, useAgents } from '../../../../src/lib/agents'
+import { chatsOf, useConversations } from '../../chats'
+import { Bar } from '../../ui/Bar'
+import { Empty } from '../../ui/Empty'
+import { Page, usePageList } from '../../ui/Page'
+import { Round } from '../../ui/Round'
+import { ChatRow } from '../../Rows'
+import { SearchField } from '../../ui/SearchField'
+
+/** Chats with all agents, newest first. Search covers their whole content and the agent's name. */
+export default function Chats() {
+  const agents = useAgents()
+  const { chats, inFlight, filter, askRemove, actionsOf } = useConversations()
+  const [query, setQuery] = useState('')
+  const list = usePageList()
+  const wanted = query.trim().toLocaleLowerCase()
+  const has = (text: string) => text.toLocaleLowerCase().includes(wanted)
+  // Someone may have removed the picked agent on another device.
+  const agent = filter.agent && agents[filter.agent] ? filter.agent : undefined
+  const narrowed = agent !== undefined || filter.unread
+  return (
+    <Page
+      bar={
+        <SearchField label={t('Search chats')} value={query} onChange={setQuery}>
+          <Bar title={t('Chats')} left={<Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />} />
+        </SearchField>
+      }
+    >
+      <FlatList
+        {...list}
+        data={(agent ? chatsOf(chats, agents, agent) : chats)
+          .filter(({ unread }) => unread || !filter.unread)
+          .filter(({ title, agent, messages }) => !wanted || has(title) || has(agentOf(agents, agent).name) || messages.some(({ text }) => has(text)))
+          .sort((a, b) => b.updatedAt - a.updatedAt)}
+        keyExtractor={({ id }) => id}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={
+          wanted ? <Empty icon="search" text={t('No results')} />
+          : narrowed ? <Empty icon="filter" text={t('No chats match this filter')} />
+          : <Empty icon="chats" text={t('No chats')} />
+        }
+        renderItem={({ item }) => <ChatRow chat={item} working={inFlight.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
+      />
+    </Page>
+  )
+}

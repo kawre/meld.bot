@@ -1,6 +1,6 @@
 .bloub-flat, .bloub-body { transform: var(--avatar-fit); }
 
-/* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
+/* The silhouette and drops share a center below the last bubble. */
 .bloub-companion {
   position: relative;
   isolation: isolate;
@@ -23,8 +23,8 @@
 .bloub-companion[data-working='true'] .bloub-body { scale: 0; }
 .bloub-companion[data-working='true']::before { transform: scale(0); }
 
-/* Faza każdej kropli biegnie osobno. Amplituda wygasza ruch, rozmiar i kolor
-   od aktualnej klatki, niezależnie od chwili zakończenia odpowiedzi. */
+/* The phase of each drop runs separately. The amplitude fades out movement, size and color
+   from the current frame, whenever the reply ends. */
 @property --crest {
   syntax: '<number>';
   inherits: false;
@@ -60,8 +60,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .bloub-companion::before { transition: transform .36s var(--ease); }
   .bloub-body { transition: scale 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
-  /* Skala znika na opakowaniu, a ukłon jest na samym SVG.
-     Dzięki temu ruch powrotny zaczyna się dokładnie od aktualnego rozmiaru. */
+  /* The scale fades on the wrapper, and the bow is on the SVG itself.
+     This makes the return movement start exactly from the current size. */
   .bloub-companion[data-working='true'] .bloub-body {
     transition: scale 180ms ease-in 270ms;
   }

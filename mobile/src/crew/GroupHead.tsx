@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { row } from '../../../src/design/tokens'
+import { t } from '../../../src/i18n'
 import { cleanName, type Group, LOOSE } from '../../../src/lib/layout'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
@@ -13,28 +14,28 @@ import { Round } from '../ui/Round'
 import { Faces } from './Faces'
 import { Grip } from './Grip'
 
-/** Obok ołówka, kosza i uchwytu mieści się mniej twarzy. */
+/** Fewer faces fit next to the pencil, bin and grip. */
 const TIGHT = 3
-/** Odstęp od poprzedniej grupy jest tylko nad nazwą, więc tło nagłówka leży o połowę niżej i nazwa jest na środku. */
+/** The gap from the previous group is only above the name, so the header's background sits half of it lower and the name is centered. */
 const GAP = 16
 export const headInset = GAP / 2
 
 type Props = {
   group: Group
-  /** Przy przesuwaniu grup z każdej zostaje sama nazwa i małe twarze jej agentów. */
+  /** While moving groups, only the name and small agent faces remain of each. */
   folded: boolean
   naming: boolean
-  /** Tu wyląduje przeciągany agent. */
+  /** The dragged agent will land here. */
   aimed: boolean
   actions: HeldAction[]
   onFold(): void
   onName(): void
-  /** Pusta nazwa zostawia poprzednią. */
+  /** An empty name keeps the previous one. */
   onNamed(name: string): void
   onRemove(): void
 }
 
-/** Nagłówek grupy podczas edycji: zmiana nazwy, usuwanie i uchwyt są od razu na wierzchu. */
+/** A group header while editing: renaming, removing and the grip are all in plain sight. */
 export function GroupHead({ group: { id, name, collapsed, agents }, folded, naming, aimed, actions, onFold, onName, onNamed, onRemove }: Props) {
   if (folded) {
     return (
@@ -48,14 +49,14 @@ export function GroupHead({ group: { id, name, collapsed, agents }, folded, nami
   return (
     <View style={styles.root} pointerEvents="box-none">
       {naming ? <NameField name={name} onDone={onNamed} /> : (
-        <Press label={`${name}, grupa`} expanded={!collapsed} style={styles.name} onPress={onFold} {...accessOf(actions)}>
+        <Press label={t('{name}, group', { name })} expanded={!collapsed} style={styles.name} onPress={onFold} {...accessOf(actions)}>
           <Label kind="subheadline" muted={!aimed} numberOfLines={1} style={styles.text}>{name}</Label>
           {collapsed && <Faces agents={agents} most={TIGHT} />}
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={aimed ? colors.ink : colors.muted} />
         </Press>
       )}
-      {!naming && id !== LOOSE && <Round kind="plain" icon="rename" label={`Zmień nazwę: ${name}`} style={styles.button} onPress={onName} />}
-      {id !== LOOSE && <Round kind="plain" icon="remove" label={`Usuń grupę: ${name}`} style={styles.button} onPress={onRemove} />}
+      {!naming && id !== LOOSE && <Round kind="plain" icon="rename" label={t('Rename: {name}', { name })} style={styles.button} onPress={onName} />}
+      {id !== LOOSE && <Round kind="plain" icon="remove" label={t('Remove group: {name}', { name })} style={styles.button} onPress={onRemove} />}
       <Grip />
     </View>
   )
@@ -73,14 +74,14 @@ function NameField({ name, onDone }: { name: string; onDone(name: string): void 
   useEffect(() => {
     last.current = finish
   })
-  // „Gotowe” może zamknąć edycję, zanim pole zdąży oddać tekst.
+  // "Done" can end editing before the field manages to hand over its text.
   useEffect(() => () => last.current(), [])
   return (
     <Field
       bare
       autoFocus
       selectTextOnFocus
-      label="Nazwa grupy"
+      label={t('Group name')}
       defaultValue={name}
       maxLength={32}
       autoComplete="off"

@@ -1,2 +1,2 @@
-// Jedyne miejsce, w którym wybiera się wygląd agentów.
+// The only place where the agents' look is chosen.
 export { bloub as skin } from './bloub'

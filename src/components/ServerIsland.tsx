@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from '../i18n'
 import { OWN, useDelays } from '../lib/useDelays'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
@@ -15,18 +16,18 @@ type Props = {
   onUser(): void
 }
 
-/** Interfejs wbudowany w aplikację, a nie pobrany z serwera. */
+/** The interface built into the app, not downloaded from a server. */
 const isHere = location.protocol === 'app:'
-/** @param own jak przedstawia się serwer; starsze wersje tego nie robią */
-export const serverName = (own?: string) => (isHere ? 'Ten komputer' : own || location.hostname)
+/** @param own how the server introduces itself; older versions do not */
+export const serverName = (own?: string) => (isHere ? t('This computer') : own || location.hostname)
 
-/** Kreski jak przy zasięgu i czas odpowiedzi. */
+/** Signal-style bars and the response time. */
 function Signal({ delay }: { delay?: number | null }) {
   if (delay === undefined) return null
-  if (delay === null) return <span className="signal">Nie odpowiada</span>
+  if (delay === null) return <span className="signal">{t('Not responding')}</span>
   const level = delay < 100 ? 3 : delay < 300 ? 2 : 1
   return (
-    <span className="signal" title={['Słabe połączenie', 'Średnie połączenie', 'Dobre połączenie'][level - 1]}>
+    <span className="signal" title={[t('Poor connection'), t('Fair connection'), t('Good connection')][level - 1]}>
       <span className="signal-bars" data-level={level} aria-hidden>
         <i />
         <i />
@@ -37,7 +38,7 @@ function Signal({ delay }: { delay?: number | null }) {
   )
 }
 
-/** Ikona serwera na dole paska, która po najechaniu rozwija się w panel z wyborem serwera i ustawieniami. */
+/** The server icon at the bottom of the sidebar, which expands on hover into a panel with server switching and settings. */
 export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const state = useIsland()
   const { open, close } = state
@@ -48,14 +49,14 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
     void desktop?.listServers?.().then(setServers)
   }, [desktop, open])
   useEffect(() => {
-    // Sam adres jest już na liście.
+    // The address alone is already on the list.
     if (!isHere && name !== location.hostname) desktop?.nameServer?.(name)
   }, [desktop, name])
 
   const others = servers.filter(({ current }) => !current)
-  // Ten komputer nie ma łącza, które można zmierzyć: serwer działa w tej samej aplikacji.
+  // This computer has no link to measure: the server runs in the same app.
   const delays = useDelays(open, others.filter(({ here }) => !here).map(({ id }) => id), !isHere && online)
-  // Zerwane połączenie wychodzi na jaw dopiero po chwili, a pomiar przy otwartym panelu wykrywa je od razu.
+  // A broken connection only comes to light after a while, but measuring with the panel open detects it right away.
   const connected = online && !(open && delays[OWN] === null)
   const then = (job: () => void) => () => {
     close()
@@ -68,7 +69,7 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
         state={state}
         className="server-island"
         anchor="bottom-left"
-        label={`Serwer i ustawienia: ${connected ? 'połączono' : 'brak połączenia'}`}
+        label={t('Server and settings: {state}', { state: connected ? t('connected') : t('no connection') })}
         trigger={
           <>
             <span className="server-face">
@@ -78,15 +79,15 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
             <strong>{name}</strong>
           </>
         }
-        extra={<Round size="medium" icon="serverSettings" label="Ustawienia serwera" onPress={then(onServer)} />}
+        extra={<Round size="medium" icon="serverSettings" label={t('Server settings')} onPress={then(onServer)} />}
       >
         <div className="server-card">
-          <Row icon="user" title="Ustawienia użytkownika" onPress={then(onUser)} />
+          <Row icon="user" title={t('User settings')} onPress={then(onUser)} />
           {(others.length > 0 || desktop?.openServers) && (
             <div className="server-head">
-              <span>Serwery</span>
+              <span>{t('Servers')}</span>
               {desktop?.openServers && (
-                <Round size="small" icon="add" label="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
+                <Round size="small" icon="add" label={t('Add server')} onPress={then(() => desktop.openServers!('add'))} />
               )}
             </div>
           )}
@@ -94,17 +95,17 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
             <Row
               key={server.id}
               icon={server.here ? 'computer' : 'server'}
-              title={server.name}
+              title={server.here ? t('This computer') : server.name}
               trail={<Signal delay={delays[server.id]} />}
               onPress={then(() => desktop!.pickServer!(server.id))}
             />
           ))}
         </div>
-        {/* Otwarty serwer zamyka listę i jest zaznaczony tak jak otwarta rozmowa. */}
+        {/* The open server closes the list and is highlighted just like an open chat. */}
         <div className="server-status">
           <strong>{name}</strong>
           <span>
-            <b data-online={connected}>{connected ? 'Połączono' : 'Brak połączenia'}</b>
+            <b data-online={connected}>{connected ? t('Connected') : t('No connection')}</b>
             {connected && <Signal delay={delays[OWN]} />}
           </span>
         </div>

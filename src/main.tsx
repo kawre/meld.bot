@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { readCode } from '../core/link.js'
 import { App } from './App'
+import { applyLanguage, readChoice } from './i18n/web'
 import { setPassword } from './lib/api'
 import { storage } from './lib/db'
 import { openMirror } from './lib/mirror'
@@ -11,10 +12,10 @@ import './ui/ui.css'
 import './styles.css'
 
 if (window.desktop) document.documentElement.dataset.desktop = window.desktop.platform
-// Zainstalowana aplikacja prosi, by system nie czyścił kopii rozmów przy braku miejsca.
+// An installed app asks the system not to clear the copy of chats when space runs out.
 else if (matchMedia('(display-mode: standalone)').matches) void navigator.storage?.persist?.()
 
-/** Link z kodu QR loguje od razu. Kod znika z adresu, żeby nie został w historii. */
+/** The link from the QR code signs in right away. The code disappears from the address so that it does not stay in the history. */
 function takeCode() {
   const code = readCode(location.hash)
   if (!code) return false
@@ -23,6 +24,8 @@ function takeCode() {
   return true
 }
 takeCode()
+applyLanguage(readChoice())
+addEventListener('languagechange', () => applyLanguage(readChoice()))
 
 const root = createRoot(document.getElementById('root')!)
 void openMirror(storage).then((mirror) => {

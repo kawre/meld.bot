@@ -11,7 +11,7 @@ import { cacheOf } from './storage'
 const API_PORT = 5190
 const PATIENCE = 8000
 
-// Obok serwera, z którego przychodzi aplikacja, działa też Meldbot, więc znamy już jego adres.
+// Meldbot also runs next to the server the app comes from, so we already know its address.
 const origin = `http://${Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost'}:${API_PORT}`
 
 export const servers = createServers({
@@ -24,7 +24,7 @@ export const servers = createServers({
 
 export const session = createSession({ servers, cacheOf, fetch: fetch as unknown as typeof globalThis.fetch })
 
-/** Otwiera ostatni serwer albo ten, którego kod QR właśnie zeskanowano. */
+/** Opens the last server, or the one whose QR code was just scanned. */
 export async function start() {
   const link = await Linking.getInitialURL().catch(() => null)
   await servers.load(link?.match(/[?&]code=([a-z0-9-]+)/)?.[1])

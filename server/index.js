@@ -1,4 +1,4 @@
-// Meldbot na serwerze: pliki z dist/ i API pod jednym adresem, z jedną bazą dla wszystkich urządzeń.
+// Meldbot on a server: files from dist/ and the API at one address, with one database for all devices.
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -16,7 +16,7 @@ const port = Number(env.PORT || 5173)
 const host = env.HOST || '127.0.0.1'
 
 if (password.length < 12) {
-  console.error('Ustaw MELDBOT_PASSWORD (co najmniej 12 znaków) w pliku .env. Bez hasła każdy mógłby korzystać z Twoich rozmów.')
+  console.error('Set MELDBOT_PASSWORD (at least 12 characters) in the .env file. Without a password anyone could use your chats.')
   process.exit(1)
 }
 
@@ -24,10 +24,10 @@ let backend
 try {
   backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault })
 } catch (error) {
-  console.error(`Nie udało się otworzyć bazy: ${error.message}`)
+  console.error(`Could not open the database: ${error.message}`)
   process.exit(1)
 }
-if (!backend.ready()) console.warn('Brak kont. Aby korzystać z subskrypcji na serwerze, ustaw MELDBOT_ACCOUNTS=1 w .env.')
+if (!backend.ready()) console.warn('No accounts. To use subscriptions on the server, set MELDBOT_ACCOUNTS=1 in .env.')
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -54,13 +54,13 @@ async function serveFile(req, res) {
     res.writeHead(200, {
       'content-type': types[path.extname(file)] ?? 'application/octet-stream',
       'content-length': info.size,
-      // Pliki w assets/ mają skrót w nazwie, reszta (w tym sw.js) musi być zawsze świeża.
+      // Files in assets/ have a hash in their name; the rest (sw.js included) must always be fresh.
       'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     if (req.method === 'HEAD') return res.end()
     createReadStream(file).on('error', () => res.destroy()).pipe(res)
   } catch {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Nie znaleziono')
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Not found')
   }
 }
 
@@ -70,7 +70,7 @@ const server = createServer((req, res) => {
   res.setHeader('referrer-policy', 'no-referrer')
   void api(req, res, () => serveFile(req, res))
 })
-server.listen(port, host, () => console.log(`Meldbot działa: http://${host}:${port}`))
+server.listen(port, host, () => console.log(`Meldbot is running: http://${host}:${port}`))
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     backend.close()

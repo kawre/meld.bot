@@ -13,7 +13,7 @@ const ripple = Easing.bezierFn(0.42, 0, 0.58, 1)
 const reach = Easing.bezier(0.2, 1.4, 0.36, 1)
 const gather = Easing.bezier(0.45, 0, 0.22, 1)
 
-// W SVG na telefonie promień rozmycia jest w punktach iOS lub pikselach Androida.
+// In SVG on the phone the blur radius is in iOS points or Android pixels.
 const density = Platform.OS === 'android' ? PixelRatio.get() : 1
 
 type Wave = { phase: SharedValue<number>; spread: SharedValue<number>; amplitude: SharedValue<number> }
@@ -24,7 +24,7 @@ function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number
   const high = interpolateColor(0.59, [0, 1], ['#fff8df', color], 'LAB')
   const props = useAnimatedProps(() => {
     const t = (phase.value + (3 - index) / 3) % 1
-    // Szczyt po 41% cyklu, powrót po 94%, potem chwila spoczynku.
+    // Peak at 41% of the cycle, return by 94%, then a moment of rest.
     const crest = still ? resting[index] : ripple(t < 0.41 ? t / 0.41 : Math.max(0, (0.94 - t) / 0.53))
     const a = amplitude.value
     const tone = interpolateColor(crest, [0, 1], [low, high], 'LAB')
@@ -40,7 +40,7 @@ function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number
 
 type Props = { color: string; working?: boolean; width?: number }
 
-/** Wspólny zegar trzech kropli zatrzymuje się w chwili powrotu do postaci. */
+/** The shared clock of the three drops stops at the moment they return to the character. */
 export const Drops = memo(function Drops({ color, working = true, width = 48 }: Props) {
   const id = useId()
   const still = useReducedMotion()

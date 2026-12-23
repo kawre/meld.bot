@@ -1,21 +1,22 @@
 import type { ReactNode } from 'react'
 import { Modal, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native'
 import { scrim } from '../../../src/design/tokens'
+import { t } from '../../../src/i18n'
 
 type Props = {
   children: ReactNode
-  /** Gdzie leży treść. */
+  /** Where the content lies. */
   style?: StyleProp<ViewStyle>
   onClose(): void
-  /** Przycisk wstecz na Androidzie, gdy ma cofać zamiast zamykać. */
+  /** The back button on Android, when it should go back instead of closing. */
   onBack?(): void
 }
 
-/** Przygaszony ekran pod menu albo okienkiem; dotknięcie obok zamyka. */
+/** A dimmed screen under a menu or dialog; tapping outside closes it. */
 export function Overlay({ children, style, onClose, onBack = onClose }: Props) {
   return (
     <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onBack}>
-      <Pressable accessibilityLabel="Zamknij" style={styles.shade} onPress={onClose} />
+      <Pressable accessibilityLabel={t('Close')} style={styles.shade} onPress={onClose} />
       <View style={[styles.content, style]} pointerEvents="box-none">{children}</View>
     </Modal>
   )

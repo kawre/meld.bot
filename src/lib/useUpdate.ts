@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { registerSW } from 'virtual:pwa-register'
 
-/** Rejestruje service workera i zwraca funkcję instalującą nową wersję, gdy ta czeka. */
+/** Registers the service worker and returns a function that installs a new version when one is waiting. */
 export function useUpdate() {
   const [install, setInstall] = useState<(() => void) | null>(null)
   useEffect(() => {
-    // Electron ma pliki na dysku i service workera nie potrzebuje.
+    // Electron has its files on disk and needs no service worker.
     if (window.desktop) return
     let registration: ServiceWorkerRegistration | undefined
     const update = registerSW({
@@ -15,7 +15,7 @@ export function useUpdate() {
         registration = registered
       },
     })
-    // Zainstalowana PWA potrafi działać tygodniami bez przeładowania.
+    // An installed PWA can run for weeks without a reload.
     const check = () => {
       if (document.visibilityState === 'visible') void registration?.update().catch(() => {})
     }

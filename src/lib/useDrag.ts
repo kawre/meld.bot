@@ -4,8 +4,8 @@ import { LOOSE, type Place } from './layout'
 
 export type Dragged = { kind: 'agent' | 'group'; id: string }
 /**
- * Miejsce upuszczenia: przed `before` albo na końcu sekcji `place`. Grupy przestawia się tylko między sobą,
- * więc `place` mają puste. `into`: sekcja nie pokazuje swoich agentów. `onto`: z tym agentem powstanie nowa grupa.
+ * The drop spot: before `before` or at the end of section `place`. Groups are only reordered among themselves,
+ * so their `place` is empty. `into`: the section does not show its agents. `onto`: a new group will be made with this agent.
  */
 export type Spot = { place: Place; before?: string; into?: boolean; onto?: AgentId }
 export type Drag = Dragged & { x: number; y: number; spot: Spot | null }
@@ -14,20 +14,20 @@ const START = 5
 const HOLD = 500
 const EDGE = 28
 /**
- * Na takiej drodze kursor dogania listę, którą na początku odsunęły puste pola. W górę szybko, bo tam jest pole przypiętych,
- * a w dół powoli, bo inaczej agent najpierw przeskoczyłby w górę.
+ * Over this distance the cursor catches up with the list, which empty tiles pushed away at the start. Upwards quickly, because the pinned area is there,
+ * and downwards slowly, because otherwise the agent would first jump up.
  */
 const CATCH = { up: 20, down: 120 }
-/** Jak daleko od brzegu agenta zaczyna się jego środek, na którym upuszczenie tworzy grupę. */
+/** How far from an agent's edge its middle begins, where a drop makes a group. */
 const RIM = 0.3
 
 type Slot = { id: string; top: number; bottom: number; middle: number }
-/** `grid`: agenci stoją obok siebie, więc liczy się też położenie w poziomie. */
+/** `grid`: agents stand side by side, so the horizontal position counts too. */
 type Area = Slot & { group: boolean; closed: boolean; grid: boolean; agents: Slot[] }
 
 /**
- * Układ panelu z chwili podniesienia, we współrzędnych listy. Miejsce upuszczenia liczymy zawsze z niego,
- * a nie z tego, co widać: lista rozsuwa się pod kursorem i inaczej skakałaby tam i z powrotem.
+ * The panel layout from the moment of lifting, in list coordinates. The drop spot is always computed from it,
+ * not from what is visible: the list parts under the cursor and would otherwise jump back and forth.
  */
 function survey(nav: HTMLElement): Area[] {
   const shift = nav.scrollTop - nav.getBoundingClientRect().top
@@ -35,7 +35,7 @@ function survey(nav: HTMLElement): Area[] {
     const { top, bottom, left, right } = element.getBoundingClientRect()
     return { id, top: top + shift, bottom: bottom + shift, middle: (left + right) / 2 }
   }
-  // Ukryte sekcje nie są miejscem.
+  // Hidden sections are not a place.
   const sections = [...nav.querySelectorAll<HTMLElement>('[data-place]')].filter((section) => section.offsetHeight > 0)
   return sections.map((section) => ({
     ...slot(section, section.dataset.place!),
@@ -60,13 +60,13 @@ function spotAt(areas: Area[], { kind, id }: Dragged, x: number, line: number): 
   for (const [at, { id: other, top, bottom }] of others.entries()) {
     const rim = (bottom - top) * (place === LOOSE ? RIM : 0.5)
     if (line < top + rim) return { place, before: other }
-    // Szpara zostaje po tej stronie, z której przyszedł agent, więc cel się nie rusza.
+    // The gap stays on the side the agent came from, so the target does not move.
     if (line < bottom - rim) return { place, onto: other, before: held.top < top ? other : others[at + 1]?.id }
   }
   return { place }
 }
 
-/** Przeciąganie myszą i przytrzymanie palcem. Samo kliknięcie zostaje zwykłym kliknięciem. */
+/** Mouse dragging and holding with a finger. A click alone stays an ordinary click. */
 export function useDrag(
   root: RefObject<HTMLElement | null>,
   onDrop: (item: Dragged, spot: Spot) => void,
@@ -75,7 +75,7 @@ export function useDrag(
   const [drag, setDrag] = useState<Drag | null>(null)
   const drop = useEffectEvent(onDrop)
   const hold = useEffectEvent(onHold)
-  // Nasłuch zakłada efekt, bo tylko on ma zawsze aktualne funkcje z ostatniego renderu.
+  // An effect adds the listeners, because only it always has the current functions from the last render.
   const [press, setPress] = useState<{ item: Dragged | null; target: Element; touch: boolean; x: number; y: number } | null>(null)
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export function useDrag(
       event.preventDefault()
       event.stopPropagation()
     }
-    /** Poza panelem nie ma miejsca, więc element wraca tam, skąd go podniesiono. */
+    /** There is no spot outside the panel, so the item returns to where it was lifted from. */
     const spot = () => {
       const area = root.current!.getBoundingClientRect()
       if (x < area.left || x > area.right + EDGE || y < area.top || y > area.bottom) return null
@@ -102,7 +102,7 @@ export function useDrag(
       return spotAt(areas, item!, x, Math.min(view.bottom, Math.max(view.top, line)) - view.top + nav.scrollTop)
     }
     const update = () => setDrag({ ...item!, x, y, spot: spot() })
-    // Przy krawędzi listy przewija się ona sama, tym szybciej, im bliżej brzegu.
+    // Near the list's edge it scrolls by itself, faster the closer to the edge.
     const scroll = () => {
       const nav = root.current!.querySelector('nav')!
       const { top, bottom } = nav.getBoundingClientRect()
@@ -112,7 +112,7 @@ export function useDrag(
       if (nav.scrollTop !== before) update()
       frame = requestAnimationFrame(scroll)
     }
-    /** Koniec przeciągania; kliknięcie po puszczeniu przycisku nadal nie może otworzyć agenta. */
+    /** The end of dragging; a click after releasing the button still must not open the agent. */
     const finish = () => {
       cancelAnimationFrame(frame)
       clearTimeout(timer)
@@ -129,7 +129,7 @@ export function useDrag(
         if (!far) return
         if (touch || !item) return setPress(null)
         state = 'dragging'
-        // Przypięci trzymają wysokość do upuszczenia, bo lista uciekłaby spod kursora, gdy zabraknie w nich ostatniego.
+        // The pinned section keeps its height until the drop, because the list would run from under the cursor when its last agent is gone.
         const nav = root.current!.querySelector('nav')!
         const pinned = nav.querySelector<HTMLElement>('[data-grid]')
         root.current!.style.setProperty('--pinned-height', `${pinned?.offsetHeight ?? 0}px`)
@@ -141,7 +141,7 @@ export function useDrag(
         addEventListener('click', swallow, true)
         frame = requestAnimationFrame(scroll)
       }
-      // Przycisk puszczono poza oknem i zdarzenie o tym nie dotarło.
+      // The button was released outside the window and the event never arrived.
       if (event.buttons === 0) return setPress(null)
       update()
     }
@@ -177,12 +177,12 @@ export function useDrag(
       removeEventListener('pointercancel', cancel)
       removeEventListener('blur', cancel)
       removeEventListener('keydown', key, true)
-      // Kliknięcie przychodzi tuż po puszczeniu przycisku, a po palcu z małym opóźnieniem.
+      // The click comes right after the button is released, and with a small delay after a finger.
       setTimeout(() => removeEventListener('click', swallow, true), touch ? 50 : 0)
     }
   }, [press])
 
-  /** Bez `item` działa tylko przytrzymanie palcem. */
+  /** Without `item` only holding with a finger works. */
   const start = (event: PointerEvent, item: Dragged | null) => {
     if (event.button !== 0 || event.ctrlKey || !event.isPrimary) return
     setPress({ item, target: event.target as Element, touch: event.pointerType !== 'mouse', x: event.clientX, y: event.clientY })

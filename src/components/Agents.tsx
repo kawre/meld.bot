@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
+import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
@@ -14,8 +15,8 @@ const reduced = () => motion.matches
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
 /**
- * Losowa mina trwa tylko podczas najechania.
- * Mały awatar w przycisku reaguje na cały przycisk.
+ * A random expression lasts only while hovering.
+ * A small avatar in a button reacts to the whole button.
  */
 export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false, glance: FaceProps['glance'] = 'button') {
   const own = look.expression
@@ -28,7 +29,7 @@ export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance,
     const leave = () => setFace(null)
     const enter = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
-      // Dwa najechania z rzędu nie dają tej samej miny, a własna nie wyglądałaby na reakcję.
+      // Two hovers in a row never give the same expression, and its own would not look like a reaction.
       const others = skin.glances.filter((id) => id !== own && id !== last.current)
       last.current = others[Math.floor(Math.random() * others.length)] ?? own
       setFace(last.current)
@@ -54,7 +55,7 @@ type FaceProps = {
   size: number
   busy?: boolean
   glance?: 'button' | 'avatar' | 'off'
-  /** Duża postać; jej pole wyznacza styl ekranu. */
+  /** A large character; the screen's style sets its box. */
   plush?: boolean
 }
 
@@ -73,7 +74,7 @@ export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 
   return <Face look={useAgent(agent)} {...props} />
 })
 
-/** Pusta rozmowa: sam agent i podpowiedzi. */
+/** An empty chat: just the agent and suggestions. */
 export function Welcome({ agent, insert }: { agent: AgentId; insert(text: string): void }) {
   const { name, role, color, prompts } = useAgent(agent)
   return (
@@ -82,7 +83,7 @@ export function Welcome({ agent, insert }: { agent: AgentId; insert(text: string
         <Avatar key={agent} agent={agent} size={208} plush />
         <h1 id="hero-title">{name}</h1>
         <p>{role}</p>
-        <div className="starters" role="group" aria-label={`Podpowiedzi · ${name}`}>
+        <div className="starters" role="group" aria-label={t('Suggestions · {name}', { name })}>
           {prompts.map(([title, text]) => (
             <Button key={title} kind="raised" size="small" icon="insert" label={title} onPress={() => insert(text)} />
           ))}

@@ -5,7 +5,7 @@ import { Avatar } from './Agents'
 
 type Props = { agent?: AgentId; size: number; busy?: boolean }
 
-/** Awatar w panelu; podczas pracy agent ma w rogu znak pracy. */
+/** The avatar in the panel; while working, the agent has a work indicator in the corner. */
 export const LiveAvatar = memo(function LiveAvatar({ agent, size, busy = false }: Props) {
   const { color } = useAgent(agent)
   return (

@@ -1,16 +1,17 @@
 import { router } from 'expo-router'
+import { t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
 import { Face } from '../Face'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 
-/** Arkusz z wyborem agenta do nowej rozmowy. */
+/** A sheet for picking the agent of a new chat. */
 export default function Agents() {
   const agents = useAgents()
   const { start } = useConversations()
   return (
-    <Sheet title="Nowa rozmowa">
+    <Sheet title={t('New chat')}>
       {Object.entries(agents).map(([id, { name, role }]) => (
         <Row
           key={id}
@@ -19,7 +20,7 @@ export default function Agents() {
           note={role}
           onPress={() => {
             start(id)
-            // Z listy otwiera rozmowę, a z rozmowy wraca do niej, już pustej.
+            // From the list it opens the chat; from a chat it returns to it, now empty.
             router.dismissTo('/chat')
           }}
         />

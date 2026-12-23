@@ -1,4 +1,4 @@
-// Sejf na klucze: szyfruje je system, a otworzy tylko to samo konto użytkownika.
+// The key vault: encrypted by the system, and only the same user account can open it.
 import { safeStorage } from 'electron'
 import { ChatError } from '../core/ports.js'
 
@@ -7,7 +7,7 @@ export const systemVault = {
   kind: 'system',
   seal(text) {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new ChatError('invalid', 'System nie udostępnia bezpiecznego magazynu haseł, więc klucza nie zapisano.')
+      throw new ChatError('invalid', 'The system offers no secure password store, so the key was not saved.')
     }
     return safeStorage.encryptString(text).toString('base64')
   },

@@ -8,5 +8,5 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-/** Czy użytkownik patrzy teraz na to okno. */
+/** Whether the user is looking at this window now. */
 export const usePresent = () => useSyncExternalStore(subscribe, () => document.visibilityState === 'visible' && document.hasFocus())

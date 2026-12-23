@@ -1,11 +1,11 @@
-// Baza wspólnego serwera: jeden plik SQLite, otwarty naraz tylko przez jeden program.
+// The shared server's database: one SQLite file, open in only one program at a time.
 import { chmodSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 const VERSION = 1
 
-/** Bazę ma już otwartą inny Meldbot. */
+/** Another Meldbot already has the database open. */
 export class StoreBusy extends Error {}
 
 /** @returns {import('../core/ports.js').Store} */
@@ -14,10 +14,10 @@ export function openStore(folder) {
   const file = path.join(folder, 'meldbot.db')
   const db = new DatabaseSync(file, { timeout: 0 })
   try {
-    // Blokada zostaje do zamknięcia programu, także po awarii zwalnia ją system.
+    // The lock stays until the program closes; the system releases it even after a crash.
     db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; BEGIN IMMEDIATE')
     const { user_version: version } = db.prepare('PRAGMA user_version').get()
-    if (version > VERSION) throw new Error('Baza pochodzi z nowszej wersji Meldbota. Zaktualizuj aplikację.')
+    if (version > VERSION) throw new Error('The database comes from a newer version of Meldbot. Update the app.')
     db.exec(`
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, removed INTEGER, data TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS docs (name TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
@@ -26,7 +26,7 @@ export function openStore(folder) {
   } catch (error) {
     db.close()
     // SQLITE_BUSY
-    throw error.errcode === 5 ? new StoreBusy('Baza jest już otwarta w innym oknie albo serwerze Meldbota.') : error
+    throw error.errcode === 5 ? new StoreBusy('The database is already open in another Meldbot window or server.') : error
   }
   chmodSync(file, 0o600)
 

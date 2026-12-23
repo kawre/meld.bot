@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { t } from '../i18n'
 import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
   addGroup, editGroup, type Group, type Layout, LOOSE, looseLast, move, moveGroup, placeOf, removeGroup, type Section, sectionsOf, shift, shiftGroup, togglePin,
@@ -21,23 +22,23 @@ type Props = {
   onSearch(): void
   chats: Chat[]
   latest: ReadonlyMap<AgentId, Chat>
-  /** Agent otwartej rozmowy. */
+  /** Agent of the open chat. */
   agent: AgentId
-  /** Kolejność agentów i grupy, wspólne dla wszystkich urządzeń. */
+  /** The order of agents and the groups, shared by all devices. */
   layout: Layout
   onLayout(edit: (layout: Layout) => Layout): void
   busy: string[]
-  /** Agenci zajęci zadaniem od szefa. */
+  /** Agents busy with a task from the lead. */
   helping: AgentId[]
   onToggle(open: boolean): void
-  /** Ostatnia rozmowa agenta albo nowa, jeśli jeszcze żadnej nie było. */
+  /** The agent's last chat, or a new one if there has been none. */
   onAgent(id: AgentId): void
   onNew(id: AgentId): void
-  /** Brak, gdy agentów nie można tu tworzyć, zmieniać ani usuwać. */
+  /** Missing when agents cannot be created, changed or removed here. */
   onCreate?(): void
   onEdit?(id: AgentId): void
   onDelete?(id: AgentId): void
-  /** Serwer i ustawienia na dole paska. */
+  /** The server and settings at the bottom of the sidebar. */
   foot: ReactNode
 }
 
@@ -45,16 +46,16 @@ type Menu = {
   x: number
   y: number
   keyboard: boolean
-  /** Brak oznacza puste miejsce w panelu. */
+  /** Missing means an empty spot in the panel. */
   item: Dragged | null
   view: 'list' | 'move' | 'name'
 }
 type Tip = { agent?: AgentId; title: string; text: string; top: number; left: number }
 
-/** Przypięcia sprzed wspólnego układu były zapisane tylko na urządzeniu. */
+/** Pins from before the shared layout were saved only on the device. */
 const OLD_PINS = 'meldbot.pinnedAgents'
 const FACES = 4
-/** Tło i ramka otwartej rozmowy, a w trakcie pracy krążące po ramce światło. */
+/** Background and frame of the open chat and, while working, a light running along the frame. */
 const mark = <span className="mark"><i /></span>
 
 const groupId = () => `g-${crypto.randomUUID().slice(0, 8)}`
@@ -65,7 +66,7 @@ const itemOf = (target: Element): Dragged | null => {
   return head ? { kind: 'group', id: head } : null
 }
 
-/** Przypięci i grupy: te same sekcje, tylko przypięci mają większe pola. Rozmowy są w osobnym oknie wyszukiwania. */
+/** Pinned agents and groups: the same sections, only pinned ones have larger tiles. Chats are in a separate search window. */
 export function Sidebar(props: Props) {
   const { open, narrow, chats, latest, agent, onLayout, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
@@ -79,18 +80,18 @@ export function Sidebar(props: Props) {
       const ids = Array.isArray(old) ? old.filter((id) => id !== LEAD) : []
       if (ids.length > 0) change((now) => ids.reduce<Layout>((all, id) => (all.pinned.includes(id) ? all : move(all, id, 'pinned')), now))
     } catch {
-      // Uszkodzony albo niedostępny zapis: agentów można przypiąć od nowa.
+      // A damaged or unavailable record: agents can be pinned again.
     }
   }, [])
 
   const [tip, setTip] = useState<Tip | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const root = useRef<HTMLElement>(null)
-  /** Po zamknięciu menu fokus wraca do tego elementu, nawet gdy trafił w inne miejsce listy. */
+  /** After the menu closes, focus returns to this element, even if it ended up elsewhere in the list. */
   const back = useRef<{ item: Dragged | null; opener: Element | null }>(null)
   const wide = open || narrow
 
-  /** Grupa, która właśnie powstała z dwóch agentów i czeka na nazwę. */
+  /** A group that was just made of two agents and is waiting for a name. */
   const fresh = useRef<string>(null)
 
   const { drag, start } = useDrag(
@@ -100,13 +101,13 @@ export function Sidebar(props: Props) {
       if (!onto) return change((now) => move(now, id, place, before))
       const group = groupId()
       fresh.current = group
-      change((now) => move(addGroup(now, group, 'Nowa grupa', onto), id, group))
+      change((now) => move(addGroup(now, group, t('New group'), onto), id, group))
     },
     (target, x, y) => openMenu(target, x, y, false),
   )
   const spot = drag?.spot
   const held = drag?.kind === 'agent' ? drag.id : undefined
-  /** W trakcie przeciągania lista od razu pokazuje, jak będzie wyglądać. */
+  /** While dragging, the list shows right away how it will look. */
   const shown =
     !drag || !spot || spot.into ? layout : held ? move(layout, held, spot.place, spot.before) : moveGroup(layout, drag.id, spot.before)
   useFlow(root, drag, wide)
@@ -122,7 +123,7 @@ export function Sidebar(props: Props) {
     back.current = { item: { kind: 'group', id }, opener: null }
     setMenu({ x: right + 6, y, keyboard: true, item: { kind: 'group', id }, view: 'name' })
   })
-  /** Czyje menu jest otwarte. */
+  /** Whose menu is open. */
   const marked = (id: string) => menu?.item?.id === id || undefined
 
   function openMenu(target: Element, x: number, y: number, keyboard: boolean) {
@@ -157,21 +158,21 @@ export function Sidebar(props: Props) {
     onPointerLeave: () => setTip(null),
   })
 
-  /** Stan agenta zebrany ze wszystkich jego rozmów. */
+  /** The agent's state gathered from all its chats. */
   const stateOf = (id: AgentId) => {
     const own = chats.filter((chat) => (agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD) === id)
     return { unread: own.some((chat) => chat.unread), working: helping.includes(id) || own.some((chat) => busy.includes(chat.id)) }
   }
-  /** Kolor światła i to, czy krąży. */
+  /** The color of the light and whether it runs. */
   const workStyle = (id: AgentId | undefined, working: boolean) => ({
     'data-working': working || undefined,
     style: id ? ({ '--agent-color': agents[id].color } as CSSProperties) : undefined,
   })
-  const topic = (id: AgentId) => latest.get(id)?.title || 'Nowa rozmowa'
+  const topic = (id: AgentId) => latest.get(id)?.title || t('New chat')
   const member = (id: AgentId, size: number) => {
     const { unread, working } = stateOf(id)
     return {
-      label: [agents[id].name, wide && agents[id].role, wide && topic(id), working && 'Pracuje', unread && 'Nowa odpowiedź'].filter(Boolean).join(', '),
+      label: [agents[id].name, wide && agents[id].role, wide && topic(id), working && t('Working'), unread && t('New reply')].filter(Boolean).join(', '),
       face: (
         <span className="member-face">
           <LiveAvatar size={size} agent={id} />
@@ -222,7 +223,7 @@ export function Sidebar(props: Props) {
       </span>
   )
 
-  /** Kilka twarzy z grupy, a wśród nich zawsze ktoś, kto pracuje. */
+  /** A few faces from the group, always including someone who is working. */
   const facesOf = (group: Group, size: number) => {
     const states = group.agents.map((id) => ({ id, ...stateOf(id) }))
     const rest = states.slice(FACES - 1)
@@ -240,14 +241,14 @@ export function Sidebar(props: Props) {
     const states = group.agents.map(stateOf)
     const unread = collapsed && states.some((one) => one.unread)
     const working = collapsed ? group.agents.find((_, index) => states[index].working) : undefined
-    const names = group.agents.map((one) => agents[one].name).join(', ') || 'Pusta grupa'
+    const names = group.agents.map((one) => agents[one].name).join(', ') || t('Empty group')
     const common = {
       ...workStyle(working ?? group.agents.at(0), Boolean(working)),
       'data-head': id,
       'data-menu': marked(id),
-      // Zwinięta grupa pokazuje, że w środku jest otwarta rozmowa.
+      // A folded group shows that the open chat is inside.
       'data-current': (collapsed && group.agents.includes(agent)) || undefined,
-      label: [`Grupa ${name}`, working && 'ktoś pracuje', unread && 'nowa odpowiedź'].filter(Boolean).join(', '),
+      label: [t('Group {name}', { name }), working && t('someone is working'), unread && t('new reply')].filter(Boolean).join(', '),
       'aria-expanded': !collapsed,
       onPress: () => {
         setTip(null)
@@ -266,7 +267,7 @@ export function Sidebar(props: Props) {
 
   const section = (one: Section) => {
     const { id, agents: members, group } = one
-    // Pustych przypiętych i pustą domyślną grupę widać tylko podczas przeciągania (styles.css).
+    // The empty pinned section and the empty default group show only while dragging (styles.css).
     const empty = members.length === 0 && (id === 'pinned' || !(held && placeOf(layout, held) === id))
     return (
       <section
@@ -284,7 +285,7 @@ export function Sidebar(props: Props) {
         {group && headOf(group)}
         {!group?.collapsed && members.length > 0 && <ul className="crew-list">{crew(one)}</ul>}
         {!group?.collapsed && empty && (group || (wide && id === 'pinned')) && (
-          <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? 'Przeciągnij tu agenta' : 'Upuść tu, aby przypiąć'}</p>
+          <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? t('Drag an agent here') : t('Drop here to pin')}</p>
         )}
       </section>
     )
@@ -300,7 +301,7 @@ export function Sidebar(props: Props) {
 
   const lift = ({ id, kind, x, y }: Drag) => {
     const group = kind === 'group' ? layout.groups.find((one) => one.id === id) : undefined
-    const target = spot?.onto ? 'Nowa grupa' : spot?.into ? (layout.groups.find((one) => one.id === spot.place)?.name ?? 'Przypięci') : undefined
+    const target = spot?.onto ? t('New group') : spot?.into ? (layout.groups.find((one) => one.id === spot.place)?.name ?? t('Pinned')) : undefined
     const position = { '--drag-x': `${x + 8}px`, '--drag-y': `${y}px` } as CSSProperties
     if (held && !spot?.into && (spot ? spot.place : placeOf(layout, held)) === 'pinned') {
       return <div className="lift home pin-lift" style={position} aria-hidden="true">{tileContent(id)}</div>
@@ -318,37 +319,37 @@ export function Sidebar(props: Props) {
   }
 
   const show = (view: Menu['view']) => () => setMenu((now) => now && { ...now, view, keyboard: true })
-  const create = (icon: IconName, apart?: boolean): MenuItem => ({ label: 'Nowa grupa', icon, stay: true, apart, run: show('name') })
+  const create = (icon: IconName, apart?: boolean): MenuItem => ({ label: t('New group'), icon, stay: true, apart, run: show('name') })
 
   function agentItems(id: AgentId): MenuItem[] {
     const place = placeOf(layout, id)
     const saved = place === 'pinned'
     return [
-      { label: 'Otwórz', icon: 'chat', run: () => choose(id) },
-      { label: 'Nowa rozmowa', icon: 'newChat', run: () => onNew(id) },
-      // Zwinięty pasek tylko pokazuje kolejność.
+      { label: t('Open'), icon: 'chat', run: () => choose(id) },
+      { label: t('New chat'), icon: 'newChat', run: () => onNew(id) },
+      // A collapsed sidebar only shows the order.
       ...(wide
         ? [
             {
-              label: saved ? 'Odepnij' : 'Przypnij',
+              label: saved ? t('Unpin') : t('Pin'),
               icon: saved ? ('unpin' as const) : ('pin' as const),
               run: () => change((now) => togglePin(now, id)),
             },
-            { label: 'Przenieś do grupy', icon: 'moveToGroup' as const, stay: true, more: true, apart: true, run: show('move') },
+            { label: t('Move to group'), icon: 'moveToGroup' as const, stay: true, more: true, apart: true, run: show('move') },
             ...steps((step) => shift(layout, id, step), (step) => change((now) => shift(now, id, step))),
           ]
         : []),
-      ...(onEdit ? [{ label: 'Ustawienia agenta', icon: 'settings' as const, apart: true, run: () => onEdit(id) }] : []),
+      ...(onEdit ? [{ label: t('Agent settings'), icon: 'settings' as const, apart: true, run: () => onEdit(id) }] : []),
       ...(onDelete && agents[id].custom
-        ? [{ label: 'Usuń agenta', icon: 'remove' as const, danger: true, sure: 'Na pewno? Jego rozmowy przejmie Meld Bot', run: () => onDelete(id) }]
+        ? [{ label: t('Remove agent'), icon: 'remove' as const, danger: true, sure: t('Are you sure? Its chats will go to Meld Bot'), run: () => onDelete(id) }]
         : []),
     ]
   }
-  /** Zostawiają menu otwarte, żeby dało się przejść o kilka miejsc. */
+  /** They leave the menu open, so you can move by several places. */
   function steps(preview: (step: 1 | -1) => Layout, run: (step: 1 | -1) => void): MenuItem[] {
     return [
-      { label: 'Przesuń wyżej', icon: 'up', stay: true, off: preview(-1) === layout, run: () => run(-1) },
-      { label: 'Przesuń niżej', icon: 'down', stay: true, off: preview(1) === layout, run: () => run(1) },
+      { label: t('Move up'), icon: 'up', stay: true, off: preview(-1) === layout, run: () => run(-1) },
+      { label: t('Move down'), icon: 'down', stay: true, off: preview(1) === layout, run: () => run(1) },
     ]
   }
   function moveItems(id: AgentId): MenuItem[] {
@@ -362,54 +363,54 @@ export function Sidebar(props: Props) {
   }
   function groupItems({ id, collapsed }: Group): MenuItem[] {
     return [
-      ...(id === LOOSE ? [] : [{ label: 'Zmień nazwę', icon: 'rename' as const, stay: true, run: show('name') }]),
+      ...(id === LOOSE ? [] : [{ label: t('Rename'), icon: 'rename' as const, stay: true, run: show('name') }]),
       {
-        label: collapsed ? 'Rozwiń' : 'Zwiń',
+        label: collapsed ? t('Unfold') : t('Fold'),
         icon: collapsed ? 'chevronDown' : 'chevronUp',
         run: () => change((now) => editGroup(now, id, { collapsed: !collapsed })),
       },
       ...(wide ? steps((step) => shiftGroup(layout, id, step), (step) => change((now) => shiftGroup(now, id, step))) : []),
-      ...(id === LOOSE ? [] : [{ label: 'Usuń grupę', icon: 'remove' as const, apart: true, run: () => change((now) => removeGroup(now, id)) }]),
+      ...(id === LOOSE ? [] : [{ label: t('Remove group'), icon: 'remove' as const, apart: true, run: () => change((now) => removeGroup(now, id)) }]),
     ]
   }
 
   function renderMenu({ x, y, keyboard, item, view }: Menu) {
     const group = item?.kind === 'group' ? layout.groups.find(({ id }) => id === item.id) : undefined
     const id = item?.kind === 'agent' && agents[item.id] ? item.id : undefined
-    // Cel menu mógł w międzyczasie zniknąć.
+    // The menu's target may have disappeared in the meantime.
     if (item && !group && !id) return null
     const common = { x, y, keyboard, onClose: closeMenu }
     if (view === 'name') {
       const naming = {
         value: group?.name ?? '',
-        action: group ? 'Zapisz' : 'Utwórz grupę',
+        action: group ? t('Save') : t('Create group'),
         save: (name: string) => {
           const added = groupId()
           if (!item) back.current = { item: { kind: 'group', id: added }, opener: null }
           change((now) => (group ? editGroup(now, group.id, { name }) : addGroup(now, added, name, id)))
         },
       }
-      return <ContextMenu key="name" {...common} label={group ? 'Zmień nazwę grupy' : 'Nowa grupa'} items={[]} naming={naming} />
+      return <ContextMenu key="name" {...common} label={group ? t('Rename group') : t('New group')} items={[]} naming={naming} />
     }
     if (view === 'move' && id) {
-      return <ContextMenu key="move" {...common} label="Przenieś do grupy" items={moveItems(id)} onBack={show('list')} />
+      return <ContextMenu key="move" {...common} label={t('Move to group')} items={moveItems(id)} onBack={show('list')} />
     }
     const items = group
       ? groupItems(group)
       : id
         ? agentItems(id)
-        : [...(onCreate ? [{ label: 'Nowy agent', icon: 'newAgent' as const, run: onCreate }] : []), create('addGroup')]
-    const label = group ? `Grupa ${group.name}` : id ? agents[id].name : 'Panel agentów'
+        : [...(onCreate ? [{ label: t('New agent'), icon: 'newAgent' as const, run: onCreate }] : []), create('addGroup')]
+    const label = group ? t('Group {name}', { name: group.name }) : id ? agents[id].name : t('Agents panel')
     return <ContextMenu key={`${x} ${y} ${item?.id}`} {...common} label={label} items={items} />
   }
 
-  /** Plus otwiera to samo menu, co prawy przycisk na pustym miejscu. */
+  /** The plus opens the same menu as the right button on an empty spot. */
   const adding = {
-    label: 'Dodaj agenta albo grupę',
-    hint: 'Dodaj',
+    label: t('Add an agent or a group'),
+    hint: t('Add'),
     'aria-haspopup': 'menu' as const,
     'aria-expanded': menu !== null && !menu.item,
-    // Drugie kliknięcie ma zamknąć to menu, a nie zamknąć i otworzyć od nowa.
+    // A second click should close this menu, not close and reopen it.
     onPointerDown: (event: PointerEvent) => menu && !menu.item && event.stopPropagation(),
     onPress: ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
       if (menu) return closeMenu(true)
@@ -423,13 +424,13 @@ export function Sidebar(props: Props) {
       kind="floating"
       size="large"
       icon="panel"
-      label="Panel agentów"
-      hint="Panel agentów (Ctrl+B)"
+      label={t('Agents panel')}
+      hint={t('Agents panel (Ctrl+B)')}
       aria-expanded={open}
       onPress={() => onToggle(!open)}
     />
   )
-  const searchButton = <Round kind="floating" size="large" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
+  const searchButton = <Round kind="floating" size="large" icon="search" label={t('Search')} hint={t('Search chats')} onPress={onSearch} />
   const sections = sectionsOf(shown).map(section)
 
   return (
@@ -438,7 +439,7 @@ export function Sidebar(props: Props) {
       data-rail={!wide || undefined}
       data-joining={(spot?.onto || spot?.into) ? '' : undefined}
       id="history"
-      aria-label="Agenci i rozmowy"
+      aria-label={t('Agents and chats')}
       inert={narrow && !open}
       ref={root}
       onPointerDown={(event) => {
@@ -461,7 +462,7 @@ export function Sidebar(props: Props) {
               {searchButton}
             </div>
           )}
-          <nav aria-label="Agenci" onScroll={() => setTip(null)}>
+          <nav aria-label={t('Agents')} onScroll={() => setTip(null)}>
             {sections}
           </nav>
           <div className="sidebar-foot">
@@ -470,7 +471,7 @@ export function Sidebar(props: Props) {
         </>
       ) : (
         <>
-          <nav className="tiles" aria-label="Agenci" onScroll={() => setTip(null)}>
+          <nav className="tiles" aria-label={t('Agents')} onScroll={() => setTip(null)}>
             {sections}
             <Round kind="floating" size="large" icon="add" data-flow="add" {...adding} />
           </nav>

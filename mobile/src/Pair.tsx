@@ -1,5 +1,6 @@
 import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { t } from '../../src/i18n'
 import { Button } from './ui/Button'
 import { openServers } from './connect/open'
 import { Face } from './Face'
@@ -8,14 +9,14 @@ import type { Server } from './servers'
 import { colors } from './theme'
 
 type Props = {
-  /** Serwer, z którym się łączymy. Null, dopóki czytamy pamięć telefonu. */
+  /** The server we are connecting to. Null while the phone's storage is being read. */
   server: Server | null
-  /** Czego brakuje: kodu albo połączenia z serwerem. Null, gdy jeszcze sprawdzamy. */
+  /** What is missing: the code or a connection to the server. Null while still checking. */
   problem: 'code' | 'network' | null
   onRetry(): void
 }
 
-/** Zamiast rozmów, dopóki nie ma połączenia ani zapisanej kopii. */
+/** Shown instead of chats while there is neither a connection nor a saved copy. */
 export function Pair({ server, problem, onRetry }: Props) {
   const { top, bottom } = useSafeAreaInsets()
   return (
@@ -27,19 +28,19 @@ export function Pair({ server, problem, onRetry }: Props) {
       {problem === null && <ActivityIndicator color={colors.muted} />}
       {problem === 'network' && (
         <>
-          <Label kind="title1" style={styles.center}>Serwer nie odpowiada</Label>
-          <Label muted style={styles.text}>Sprawdź, czy {server?.name} działa i czy telefon jest z nim w tej samej sieci: Wi-Fi albo Tailscale.</Label>
-          <Button label="Spróbuj ponownie" onPress={onRetry} />
+          <Label kind="title1" style={styles.center}>{t('The server is not responding')}</Label>
+          <Label muted style={styles.text}>{t('Check that {name} is running and that the phone is on the same network: Wi-Fi or Tailscale.', { name: server?.name ?? '' })}</Label>
+          <Button label={t('Try again')} onPress={onRetry} />
         </>
       )}
       {problem === 'code' && (
         <>
-          <Label kind="title1" style={styles.center}>Podaj kod dostępu</Label>
-          <Label muted style={styles.text}>{server?.name} nie zna tego telefonu albo ma już inny kod.</Label>
-          <Button label="Połącz" onPress={() => openServers({ renew: server?.url })} />
+          <Label kind="title1" style={styles.center}>{t('Enter the access code')}</Label>
+          <Label muted style={styles.text}>{t('{name} does not know this phone or has a different code now.', { name: server?.name ?? '' })}</Label>
+          <Button label={t('Connect')} onPress={() => openServers({ renew: server?.url })} />
         </>
       )}
-      {server && <Button kind="quiet" label="Zmień serwer" onPress={() => openServers()} />}
+      {server && <Button kind="quiet" label={t('Change server')} onPress={() => openServers()} />}
     </ScrollView>
   )
 }

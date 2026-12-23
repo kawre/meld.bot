@@ -1,4 +1,4 @@
-// Adres i kod serwera: wpisane ręcznie, wklejone i z kodu QR.
+// Server address and code: typed by hand, pasted and from a QR code.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import encodeQR from 'qr'
@@ -6,7 +6,7 @@ import encodeQR from 'qr'
 import decodeQR from 'qr/decode.js'
 import { makeLink, readCode, readLink } from '../core/link.js'
 
-/** Kod QR jako obraz, 4 piksele na pole. */
+/** A QR code as an image, 4 pixels per module. */
 function draw(text) {
   const rows = encodeQR(text, 'raw')
   const side = rows.length * 4
@@ -17,31 +17,31 @@ function draw(text) {
   return { width: side, height: side, data }
 }
 
-test('kod QR przenosi adres i kod bez zmian, też ze znakami specjalnymi', () => {
+test('the QR code carries the address and code unchanged, special characters included', () => {
   const code = 'zażółć +&#%=/ gęślą'
-  const link = makeLink('https://czat.example.pl', code)
-  assert.deepEqual(readLink(decodeQR(draw(link))), { origins: ['https://czat.example.pl'], code })
+  const link = makeLink('https://chat.example.pl', code)
+  assert.deepEqual(readLink(decodeQR(draw(link))), { origins: ['https://chat.example.pl'], code })
 })
 
-test('zwykły adres nie ma kodu', () => {
+test('a plain address has no code', () => {
   assert.equal(readCode(''), '')
-  assert.equal(readCode('#inne=1'), '')
-  assert.deepEqual(readLink('  czat.example.pl/sciezka '), { origins: ['https://czat.example.pl'], code: '' })
+  assert.equal(readCode('#other=1'), '')
+  assert.deepEqual(readLink('  chat.example.pl/path '), { origins: ['https://chat.example.pl'], code: '' })
 })
 
-test('bez podanego protokołu sieć Tailscale sprawdzamy też po HTTP', () => {
+test('without a given protocol the Tailscale network is tried over HTTP too', () => {
   assert.deepEqual(readLink('100.64.0.1:5173').origins, ['https://100.64.0.1:5173', 'http://100.64.0.1:5173'])
-  assert.deepEqual(readLink('dom.siec.ts.net').origins, ['https://dom.siec.ts.net', 'http://dom.siec.ts.net'])
+  assert.deepEqual(readLink('home.net.ts.net').origins, ['https://home.net.ts.net', 'http://home.net.ts.net'])
   assert.deepEqual(readLink('http://100.64.0.1:5173').origins, ['http://100.64.0.1:5173'])
 })
 
-test('kod nigdy nie pójdzie jawnie przez zwykłą sieć', () => {
-  for (const address of ['http://192.168.1.9', 'http://czat.example.pl', 'http://100.128.0.1', 'http://ts.net.example.pl']) {
+test('the code never crosses an ordinary network in the clear', () => {
+  for (const address of ['http://192.168.1.9', 'http://chat.example.pl', 'http://100.128.0.1', 'http://ts.net.example.pl']) {
     assert.throws(() => readLink(address), /HTTPS/)
   }
   assert.deepEqual(readLink('192.168.1.9').origins, ['https://192.168.1.9'])
 })
 
-test('nieprawidłowy adres to zrozumiały błąd', () => {
-  for (const address of ['', '   ', null, 'a b', 'https://ja:haslo@czat.example.pl']) assert.throws(() => readLink(address), /adres serwera/)
+test('an invalid address is a clear error', () => {
+  for (const address of ['', '   ', null, 'a b', 'https://me:pass@chat.example.pl']) assert.throws(() => readLink(address), /server address/)
 })

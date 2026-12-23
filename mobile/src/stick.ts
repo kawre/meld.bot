@@ -1,18 +1,18 @@
 export type Place = {
-  /** Obecne przewinięcie, wysokość treści i widoku. */
+  /** Current scroll position, content height and view height. */
   scroll: number
   content: number
   view: number
-  /** Ile dołu ekranu zasłaniają pole i klawiatura: przedtem i teraz. */
+  /** How much of the bottom of the screen the field and keyboard cover: before and now. */
   before: number
   now: number
-  /** Czytelnik stoi na końcu rozmowy. */
+  /** The reader is at the end of the chat. */
   pinned: boolean
-  /** Palec właśnie ściąga klawiaturę, więc to on przewija. */
+  /** A finger is pulling the keyboard down, so the finger does the scrolling. */
   touching: boolean
 }
 
-/** Gdzie ma stać rozmowa po zmianie zasłoniętego miejsca; `null`, gdy zostaje tam, gdzie jest. */
+/** Where the chat should be after the covered space changes; `null` when it stays where it is. */
 export function stick({ scroll, content, view, before, now, pinned, touching }: Place) {
   'worklet'
   const end = Math.max(content + now - view, 0)

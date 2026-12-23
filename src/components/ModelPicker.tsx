@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { t } from '../i18n'
 import { modelsOf } from '../lib/models'
 import type { Account } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
@@ -13,11 +14,11 @@ type Props = {
   onChange(value: Assignment): void
 }
 
-/** Modele ze wszystkich działających kont na jednej liście. */
+/** Models from all working accounts in one list. */
 export function ModelPicker({ status, accounts, value, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const list = useRef<HTMLDivElement>(null)
-  // Otwarta lista zaczyna od wybranego modelu.
+  // An open list starts at the selected model.
   useLayoutEffect(() => {
     const chosen = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (open && chosen) list.current!.scrollTop = chosen.offsetTop - 84
@@ -61,7 +62,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               })}
             </div>
           ))}
-          {groups.length === 0 && <p>Najpierw podłącz konto w ustawieniach serwera.</p>}
+          {groups.length === 0 && <p>{t('Connect an account in the server settings first.')}</p>}
         </div>
       )}
     </div>

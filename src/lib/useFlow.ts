@@ -5,8 +5,8 @@ const EASE = 'cubic-bezier(0.25, 0.9, 0.3, 1)'
 const TIME = 260
 
 /**
- * Lista płynnie przechodzi do nowego układu: każdy element zjeżdża ze starego miejsca, a upuszczony osiada w podglądanym miejscu.
- * Ruchy się sumują (`composite: 'add'`), więc kolejna zmiana w trakcie poprzedniej nie szarpie.
+ * The list moves smoothly to a new layout: each item glides from its old place, and the dropped one settles in the previewed spot.
+ * Movements add up (`composite: 'add'`), so another change during the previous one does not jerk.
  */
 export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown) {
   const last = useRef({ mode, places: new Map<string, { left: number; top: number; height: number }>(), drag })
@@ -21,7 +21,7 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
 
     const none = { left: 0, top: 0 }
     const glide = (element: Element, frames: Keyframe[]) => element.animate(frames, { duration: TIME, easing: EASE, composite: 'add' })
-    /** Zwraca, o ile element zjechał względem listy; `carried` to przesunięcie sekcji, w której leży. */
+    /** Returns how far the item has moved within the list; `carried` is the offset of the section it lies in. */
     const settle = (element: HTMLElement, id: string, left: number, top: number, carried = none) => {
       const height = element.offsetHeight
       const was = old.get(id)
@@ -45,7 +45,7 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
     }
 
     for (const block of nav.querySelectorAll<HTMLElement>(':scope > [data-flow]')) {
-      // Ukryta sekcja nie ma skąd przyjechać, więc pojawia się na miejscu.
+      // A hidden section has nowhere to come from, so it appears in place.
       if (block.offsetHeight === 0) continue
       const carried = settle(block, block.dataset.flow!, block.offsetLeft, block.offsetTop)
       for (const row of block.querySelectorAll<HTMLElement>('[data-flow]')) {

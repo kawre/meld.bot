@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
+import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
 import type { Attachment } from '../../src/types'
 import { attach } from './attach'
@@ -17,10 +18,10 @@ import { isIOS } from './theme'
 
 export type Draft = { text: string; files: Attachment[] }
 
-/** Pas miniatur nad tekstem. */
+/** The strip of thumbnails above the text. */
 const THUMB = 72
 const FILES = THUMB + 10
-/** Karta rośnie o wiersz od razu, a rozmowa dojeżdża za nią. */
+/** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 90 }
 
 type Props = {
@@ -28,13 +29,13 @@ type Props = {
   busy: boolean
   draft: Draft
   inputId: string
-  /** Odstęp od dolnej krawędzi ekranu. */
+  /** Distance from the bottom edge of the screen. */
   bottom: number
-  /** Dwa rzędy; bez tego jednorzędowa kapsuła. */
+  /** Two rows; without it, a single-row capsule. */
   open: boolean
-  /** To samo jako przejście od 0 do 1. */
+  /** The same as a transition from 0 to 1. */
   spread: SharedValue<number>
-  /** Tu trafia wysokość samej treści: tekstu i miniatur. */
+  /** The height of the content alone goes here: the text and thumbnails. */
   content: SharedValue<number>
   onFocus(focused: boolean): void
   onText(text: string): void
@@ -45,8 +46,8 @@ type Props = {
 }
 
 /**
- * Pływająca karta: tekst na całą szerokość, a pod nim przyciski. Pusta zwija się do kapsuły, w której tekst stoi
- * między przyciskami. Pole jest cały czas to samo, a przyciski trzymają się dołu, więc karta rośnie tylko w górę.
+ * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
+ * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
 export function Composer({ agent, busy, draft: { text, files }, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
@@ -61,7 +62,7 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
   useEffect(measured, [strip])
   useEffect(() => {
     if (isIOS) return
-    // Gest cofania na Androidzie chowa klawiaturę, ale zostawia pole zaznaczone.
+    // The back gesture on Android hides the keyboard but leaves the field focused.
     const listener = KeyboardEvents.addListener('keyboardDidHide', () => input.current?.blur())
     return () => listener.remove()
   }, [])
@@ -75,11 +76,11 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
       marginBottom: interpolate(spread.value, [0, 1], [below, row]),
     }
   }, [above, below, row])
-  // Nazwa agenta pojawia się dopiero, gdy tekst zwolni jej miejsce.
+  // The agent's name appears only once the text has made room for it.
   const reveal = useAnimatedStyle(() => ({ opacity: interpolate(spread.value, [0.5, 1], [0, 1], 'clamp') }))
   return (
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
-      {/* Tekst rozmowy gaśnie pod kartą, ale zostaje pod szkłem widoczny. */}
+      {/* The chat text fades under the card but stays visible beneath the glass. */}
       <Shade at="bottom" />
       <Glass style={{ ...styles.box, borderRadius: row / 2 }}>
         {files.length > 0 && (
@@ -98,20 +99,20 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
             onFocus={() => onFocus(true)}
             onBlur={() => onFocus(false)}
             onLayout={({ nativeEvent }) => {
-              // Zwijanie zmienia samą szerokość pola.
+              // Folding changes only the width of the field.
               const height = Math.round(nativeEvent.layout.height)
               if (height === typed.current) return
               typed.current = height
               measured()
             }}
-            placeholder={busy ? 'Dopisz…' : `Zapytaj ${name}`}
+            placeholder={busy ? t('Add something…') : t('Ask {name}', { name })}
             selectionColor={color}
-            label={`Wiadomość do ${name}`}
+            label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
           />
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
-          <Round kind="soft" icon="add" label="Dodaj zdjęcie albo plik" onPress={() => attach((added) => onFiles((all) => [...all, ...added]))} />
+          <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach((added) => onFiles((all) => [...all, ...added]))} />
           <Animated.View
             style={[styles.agent, reveal]}
             pointerEvents={open ? 'auto' : 'none'}
@@ -123,13 +124,13 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
               size="small"
               lead={<Face agent={agent} size={28} />}
               label={name}
-              accessibilityHint="Zaczyna rozmowę z innym agentem"
+              accessibilityHint={t('Starts a chat with another agent')}
               hitSlop={4}
               onPress={onAgent}
             />
           </Animated.View>
-          {busy && <Round kind="soft" icon="stop" label="Zatrzymaj" onPress={onStop} />}
-          {(!busy || ready) && <Round kind="strong" icon="send" label={busy ? 'Dopisz' : 'Wyślij'} disabled={!ready} onPress={onSend} />}
+          {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
+          {(!busy || ready) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
     </View>

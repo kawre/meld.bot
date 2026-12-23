@@ -1,17 +1,18 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { t } from '../i18n'
 
 type Props = {
-  /** Treść kodu, raz na każdy nowy kod przed kamerą. */
+  /** The content of the code, once for each new code in front of the camera. */
   onText(text: string): void
-  /** Kamery nie ma albo nie wolno jej użyć. */
+  /** There is no camera or it may not be used. */
   onProblem(message: string): void
 }
 
 const PAUSE = 150
-/** Większy obraz nie pomaga w czytaniu, a trwa dłużej. */
+/** A larger image does not help reading and takes longer. */
 const SIDE = 640
 
-/** Czyta kod QR z kamery. Obraz nie opuszcza tego okna. */
+/** Reads a QR code from the camera. The image never leaves this window. */
 export function Scanner({ onText, onProblem }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const [ready, setReady] = useState(false)
@@ -39,14 +40,14 @@ export function Scanner({ onText, onProblem }: Props) {
       if (gone) return
       setReady(true)
       const look = () => {
-        // Tylko widoczny, środkowy kwadrat.
+        // Only the visible, central square.
         const side = Math.min(element.videoWidth, element.videoHeight)
         context.drawImage(element, (element.videoWidth - side) / 2, (element.videoHeight - side) / 2, side, side, 0, 0, SIDE, SIDE)
         let text = ''
         try {
           text = decode(context.getImageData(0, 0, SIDE, SIDE))
         } catch {
-          // W tej klatce nie ma czytelnego kodu.
+          // There is no readable code in this frame.
         }
         if (text && text !== last) {
           last = text
@@ -66,10 +67,10 @@ export function Scanner({ onText, onProblem }: Props) {
       if (gone) return
       failed(
         name === 'NotFoundError'
-          ? 'Ten komputer nie ma kamery. Wpisz dane ręcznie.'
+          ? t('This computer has no camera. Enter the details by hand.')
           : name === 'NotAllowedError'
-            ? 'System nie pozwala Meldbotowi użyć kamery. Zmień to w ustawieniach prywatności albo wpisz dane ręcznie.'
-            : 'Nie udało się włączyć kamery. Może używa jej inny program. Wpisz dane ręcznie.',
+            ? t('The system does not let Meldbot use the camera. Change that in the privacy settings or enter the details by hand.')
+            : t('Could not turn on the camera. Another program may be using it. Enter the details by hand.'),
       )
     })
     return () => {
@@ -80,7 +81,7 @@ export function Scanner({ onText, onProblem }: Props) {
 
   return (
     <div className="scanner" data-ready={ready}>
-      <video ref={video} muted playsInline aria-label="Podgląd z kamery" />
+      <video ref={video} muted playsInline aria-label={t('Camera preview')} />
     </div>
   )
 }

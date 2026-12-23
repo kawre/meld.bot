@@ -4,15 +4,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 const Top = createContext<number | null>(null)
 
 /**
- * Odstęp od zegara wspólny dla zakładek. Na iPhonie każda mierzy go osobno, a dopóki jej nie widać, wychodzi zero,
- * więc po przełączeniu ekran rysował się pod samą krawędź i dopiero potem zjeżdżał niżej.
+ * Distance from the clock shared by the tabs. On iPhone each measures it separately and gets zero until it is visible,
+ * so after switching, the screen was drawn right up to the edge and only then slid lower.
  */
 export function SteadyTop({ children }: { children: ReactNode }) {
   const { top } = useSafeAreaInsets()
   return <Top value={top}>{children}</Top>
 }
 
-/** Jak `useSafeAreaInsets`, ale góra w zakładkach się nie zmienia. */
+/** Like `useSafeAreaInsets`, but the top does not change in tabs. */
 export function useInsets() {
   const own = useSafeAreaInsets()
   return { ...own, top: use(Top) ?? own.top }

@@ -4,8 +4,8 @@ import { colors } from '../theme'
 
 const paper = (alpha: number) => fade(colors.paper, alpha)
 
-/** Treść gaśnie ku krawędzi ekranu, więc nie miesza się z zegarem ani przyciskami. Bez wysokości zajmuje całe miejsce. */
-export function Shade({ height, at = 'top' }: { height?: number; /** `title` gaśnie mocniej, bo na nim leży nazwa ekranu. */ at?: 'top' | 'title' | 'bottom' }) {
+/** Content fades towards the edge of the screen, so it does not mix with the clock or buttons. Without a height it takes all the space. */
+export function Shade({ height, at = 'top' }: { height?: number; /** `title` fades more strongly, because the screen name lies on it. */ at?: 'top' | 'title' | 'bottom' }) {
   return <View style={[styles.root, height === undefined ? styles.fill : { height }, styles[at]]} pointerEvents="none" />
 }
 

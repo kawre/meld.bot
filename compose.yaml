@@ -1,0 +1,86 @@
+# Meldbot on a server, together with a small computer for its agents. Start it with: bash docker/install.sh
+#
+#   you -> server -> gateway -> computer
+#                       |
+#                       +-----> public internet
+#
+# The agents may do anything on the computer. It sees only the gateway: not the chats, the accounts,
+# the password, this host or your home network.
+name: meldbot
+
+services:
+  server:
+    image: meldbot/server
+    build: { context: ., dockerfile: docker/server.Dockerfile }
+    restart: unless-stopped
+    init: true
+    environment:
+      HOST: 0.0.0.0
+      MELDBOT_PASSWORD: ${MELDBOT_PASSWORD:?Run docker/install.sh first}
+      MELDBOT_URL: ${MELDBOT_URL:-}
+      MELDBOT_ACCOUNTS: "1"
+      MELDBOT_DATA: /data
+      MELDBOT_COMPUTER: http://gateway:8931/mcp
+      # Subscription programs run as the owner of this folder, who cannot read /data or the password.
+      MELDBOT_AGENT_HOME: /home/agents
+      MELDBOT_AGENT_WORK: /work
+      # Programs the user picks, downloads and signs in to in Meldbot.
+      MELDBOT_PROGRAMS: /opt/programs
+    ports: ["${MELDBOT_BIND:-127.0.0.1}:${MELDBOT_PORT:-5173}:5173"]
+    volumes: ["data:/data", "accounts:/home/agents", "programs:/opt/programs"]
+    networks: [front, tools]
+    depends_on: [gateway]
+    cap_drop: [ALL]
+    # Only what it takes to start and stop programs as another user.
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 1024
+    mem_limit: 3g
+
+  gateway:
+    image: meldbot/server
+    command: [node, docker/gateway.js]
+    restart: unless-stopped
+    init: true
+    user: "61003:61003"
+    environment:
+      BLOCK: ${MELDBOT_HOST_ADDRESSES:-}
+    networks: [tools, inside, out]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+
+  computer:
+    image: meldbot/computer
+    build: { context: docker/computer }
+    restart: unless-stopped
+    init: true
+    hostname: computer
+    environment:
+      PROXY: http://gateway:3128
+    volumes: ["computer:/home/agent"]
+    networks: [inside]
+    depends_on: [gateway]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 1g
+    pids_limit: 1024
+    mem_limit: 3g
+    cpus: 2
+
+networks:
+  front:
+  out:
+  tools: { internal: true }
+  # "isolated" leaves the host without an address here, so the computer cannot reach services on it.
+  inside:
+    internal: true
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+
+volumes:
+  data:
+  accounts:
+  programs:
+  computer:

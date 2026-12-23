@@ -2,10 +2,10 @@ import { useCallback } from 'react'
 import { KeyboardChatScrollView } from 'react-native-keyboard-controller'
 import type { ScrollerProps } from './scroller-types'
 
-/** Android: biblioteka sama dokłada miejsce na klawiaturę, a my na kartę. iPhone ma Scroller.ios.tsx. */
+/** Android: the library adds space for the keyboard, and we add it for the card. iPhone has Scroller.ios.tsx. */
 export function Scroller({ ref, scroller, rise, pinned: _pinned, onInset, ...props }: ScrollerProps) {
   const attach = useCallback((node: (ScrollerProps['scroller']['current'] & object) | null) => {
-    // FlatList podaje własny ref, a przewijanie na koniec z odstępem umie tylko sam widok.
+    // FlatList passes its own ref, and only the view itself can scroll to the end with an inset.
     scroller.current = node
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node

@@ -1,11 +1,11 @@
-// Subskrypcja Claude przez oficjalne, niezmodyfikowane Claude Code (`claude -p`).
-// Loguje się samo `claude`; regulamin Anthropic zabrania aplikacjom oferowania logowania Claude.ai
-// i pośredniczenia w danych logowania, więc Meldbot tylko podaje polecenie.
+// A Claude subscription through the official, unmodified Claude Code (`claude -p`).
+// `claude` signs in by itself; Anthropic's terms forbid apps to offer Claude.ai sign-in
+// or to handle the credentials, so Meldbot only shows the command.
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { findCommand, killTree, output, run, shared, signedOut } from './process.js'
+import { COMPUTER, findCommand, killTree, output, run, shared, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
@@ -16,20 +16,26 @@ const models = [
 ]
 
 const SHELL = process.platform === 'win32' ? 'PowerShell' : 'Bash'
-// Wyszukiwarka i polecenia, każde za zgodą. Bez wtyczek i ustawień użytkownika.
+// Without the user's plugins and settings.
 const OPTIONS = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
-  // Potwierdza, od którego miejsca odpowiedź uwzględnia dopisaną wiadomość.
+  // Confirms from which point the reply takes the added message into account.
   '--replay-user-messages',
-  '--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch', '--permission-mode', 'default',
-  // Pytania o zgodę przychodzą na stdout. Reguła `ask` obejmuje też polecenia, które Claude uznaje za bezpieczne.
-  // Proces kończy się z odpowiedzią, więc polecenia w tle nie miałyby kiedy się skończyć.
+  '--permission-mode', 'default',
+  // Permission requests arrive on stdout. The `ask` rule also covers commands Claude considers safe.
+  // The process ends with the reply, so background commands would have no time to finish.
   '--permission-prompt-tool', 'stdio',
   '--settings', JSON.stringify({ permissions: { ask: [SHELL] }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } }),
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
 
-// Na `/usage` odpowiada sam program, bez pytania modelu, więc niczego to nie zużywa.
+/** Search and commands on this computer, each with permission, or free work on the agents' separate computer. */
+const toolsFor = (computer) =>
+  computer
+    ? ['--tools', 'WebSearch', '--allowedTools', `WebSearch,mcp__${COMPUTER}`, '--mcp-config', JSON.stringify({ mcpServers: { [COMPUTER]: { type: 'http', url: computer } } })]
+    : ['--tools', `WebSearch,${SHELL}`, '--allowedTools', 'WebSearch']
+
+// `/usage` is answered by the program itself, without asking the model, so it uses nothing up.
 const USAGE = [
   '-p', '/usage', '--output-format', 'stream-json', '--verbose', '--tools', '',
   '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence',
@@ -37,10 +43,10 @@ const USAGE = [
 const WINDOWS = { session: 'fiveHour', weekly_all: 'weekly' }
 
 /** @returns {import('../core/ports.js').Provider} */
-export function createClaude({ folder, ask, command = () => findCommand('claude'), before = [] }) {
+export function createClaude({ folder, ask, computer, login = LOGIN, command = () => findCommand('claude'), before = [] }) {
   const program = (args) => ({ label: 'Claude', command, args: [...before, ...args], folder })
   const start = (args) => run(program(args))
-  // Limity z raportu `/usage`, a gdy starszy program go nie zna, z ostatnich odpowiedzi.
+  // Limits from the `/usage` report or, when an older program does not know it, from recent replies.
   const windows = new Map()
   let blockedUntil = 0
   function record(info) {
@@ -52,7 +58,7 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
     }
     if (rejected) {
       blockedUntil = resetsAt ?? Date.now() / 1000 + 300
-      throw new ChatError('limit', 'Claude: wyczerpano limit. Sprawdź subskrypcję na górnym pasku.')
+      throw new ChatError('limit', 'Claude: the limit is used up. Check the subscription in the top bar.')
     }
     if (info.status === 'allowed' || info.status === 'allowed_warning') blockedUntil = 0
   }
@@ -70,9 +76,11 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
     id: 'claude',
     label: 'Claude',
     via: 'Claude Code',
-    login: LOGIN,
+    login,
     install: 'https://code.claude.com/docs/en/setup',
-    note: 'Odpowiedzi zużywają limity Twojego konta. Przed każdym poleceniem na komputerze agent pyta o zgodę.',
+    note: computer
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
+      : "Replies use up your account's limits. The agent asks for permission before every command on the computer.",
     fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
 
     async limits() {
@@ -91,30 +99,30 @@ export function createClaude({ folder, ask, command = () => findCommand('claude'
       try {
         account = JSON.parse(output)
       } catch {
-        // Bez czytelnej odpowiedzi traktujemy konto jak niezalogowane.
+        // Without a readable answer the account is treated as signed out.
       }
-      if (!account.loggedIn) throw signedOut('Claude', LOGIN)
-      const plan = account.subscriptionType ?? 'klucz API'
+      if (!account.loggedIn) throw signedOut('Claude', login)
+      const plan = account.subscriptionType ?? 'API key'
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
     async reply({ messages, think, instructions, onContext }, { model }, signal) {
-      const child = start([...OPTIONS, '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
-      return answer(child, messages, createConsent(ask), signal, onContext, record)
+      const child = start([...OPTIONS, ...toolsFor(computer), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+      return answer(child, messages, createConsent(ask), signal, onContext, record, login)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, record) {
+function answer(child, messages, consent, signal, onContext, record, login) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
 
-  // Dopiski wysłane, ale jeszcze nieprzeczytane przez Claude; `now` przerywa pisanie.
+  // Follow-ups sent but not yet read by Claude; `now` interrupts the writing.
   const waiting = new Map()
-  // Rozpoczęte wyszukiwania. Gdy trwają, dopisek czeka na ich wynik, żeby nie przepadł.
+  // Searches in progress. While they last, a follow-up waits for their result so that it is not lost.
   const tools = new Set()
-  // Otwarte pytania o zgodę; dopisek może je unieważnić.
+  // Open permission requests; a follow-up can invalidate them.
   const questions = new Map()
   const interrupted = () => [...waiting.values()].some(({ now }) => now)
   let open = true
@@ -129,7 +137,7 @@ function answer(child, messages, consent, signal, onContext, record) {
     const allowed = request.subtype === 'can_use_tool' && (await consent({ title: `Claude: ${tool}`, detail }, stop).catch(() => false))
     questions.delete(id)
     if (stop.aborted) return
-    const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'Użytkownik nie wyraził zgody.' }
+    const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not give permission.' }
     send({ type: 'control_response', response: { subtype: 'success', request_id: id, response } })
   }
   const say = (messages, extra) => {
@@ -161,7 +169,7 @@ function answer(child, messages, consent, signal, onContext, record) {
           if (event.message?.usage) lastMessage = event.message
           problem = event.error ?? problem
           for (const block of content) {
-            // Przerwana odpowiedź przychodzi urwana w pół zdania, więc ją pomijamy.
+            // An interrupted reply arrives cut off mid-sentence, so we skip it.
             if (block.type === 'text' && !interrupted()) text += block.text
             if (block.type !== 'tool_use') continue
             tools.add(block.id)
@@ -183,7 +191,7 @@ function answer(child, messages, consent, signal, onContext, record) {
         }
         if (event?.type === 'result') {
           tools.clear()
-          // Nieprzeczytany dopisek zaczyna następną turę w tym samym procesie.
+          // An unread follow-up starts the next turn in the same process.
           if (waiting.size > 0 && !event.is_error && event.subtype === 'success') continue
           result = event
           break
@@ -196,12 +204,12 @@ function answer(child, messages, consent, signal, onContext, record) {
       kill()
     }
     if (signal.aborted) return
-    if (!result) throw new ChatError('model', 'Claude zakończył pracę bez odpowiedzi. Ponów.')
+    if (!result) throw new ChatError('model', 'Claude finished without a reply. Try again.')
     if (result.is_error || result.subtype !== 'success') {
-      if (problem === 'authentication_failed') throw signedOut('Claude', LOGIN)
-      throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'nieznany błąd'}`)
+      if (problem === 'authentication_failed') throw signedOut('Claude', login)
+      throw new ChatError(problem === 'rate_limit' ? 'limit' : 'model', `Claude: ${result.result || 'unknown error'}`)
     }
-    // result.usage sumuje też wcześniejsze wywołania narzędzi.
+    // result.usage also adds up earlier tool calls.
     const usage = lastMessage?.usage
     const limit = result.modelUsage?.[lastMessage?.model]?.contextWindow
     if (usage && limit) {

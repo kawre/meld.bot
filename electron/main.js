@@ -1,29 +1,38 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { userFile } from './files.js'
 import { connect, REMOTE_URL } from './remote.js'
 
 const DEV_URL = 'http://localhost:5173'
 const isDev = process.argv.includes('--dev')
-// Nakładka: okno lokalnie, aplikacja serwowana z VPS-a (patrz remote.js).
+// The shell: a local window for an app served from a VPS (see remote.js).
 const isRemote = process.argv.includes('--remote')
-/** Jeden stały adres; bez niego serwer wybiera się z listy. */
-const fixed = isRemote ? { id: 'tunel', url: REMOTE_URL } : isDev ? { id: 'dev', url: DEV_URL } : null
+/** A single fixed address; without it the server is picked from the list. */
+const fixed = isRemote ? { id: 'tunnel', url: REMOTE_URL } : isDev ? { id: 'dev', url: DEV_URL } : null
 
-// Własny protokół zamiast file://, żeby localStorage i ścieżki działały jak w przeglądarce.
+// Our own protocol instead of file://, so that localStorage and paths work as in a browser.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ])
 
-/** Ustawienia użytkownika: wspólne dla wszystkich serwerów, bo każdy ma w aplikacji osobną pamięć. */
-const userFile = path.join(app.getPath('userData'), 'uzytkownik.json')
+/** User settings: shared by all servers, because each has separate storage in the app. */
+const settingsFile = userFile('user.json')
 const THEMES = ['system', 'light', 'dark']
 let theme
+let language
 try {
-  theme = THEMES.find((one) => one === JSON.parse(readFileSync(userFile, 'utf8')).theme)
+  const saved = JSON.parse(readFileSync(settingsFile, 'utf8'))
+  theme = THEMES.find((one) => one === saved.theme)
+  language = isLanguage(saved.language) ? saved.language : undefined
 } catch {
-  // Pierwsze uruchomienie: motyw poda interfejs.
+  // First run: the interface will provide the theme.
 }
+/** `system` or a language code. Interfaces of other versions may know other languages than this app. */
+function isLanguage(value) {
+  return typeof value === 'string' && /^(system|[a-z]{2})$/.test(value)
+}
+const saveUser = () => writeFileSync(settingsFile, JSON.stringify({ theme, language }))
 nativeTheme.themeSource = theme ?? 'dark'
 
 const colors = () =>
@@ -31,10 +40,10 @@ const colors = () =>
     ? { color: '#0e0e0e', symbolColor: '#ffffff' }
     : { color: '#fafafa', symbolColor: '#000000' }
 
-// Przyciski okna leżą na górnym pasku obok kart (ta sama wysokość co --titlebar w styles.css).
+// The window buttons sit on the top bar next to the tabs (same height as --titlebar in styles.css).
 const overlay = () => ({ ...colors(), height: 40 })
 
-/** Wygląd wspólny dla okna aplikacji i listy serwerów. */
+/** The look shared by the app window and the server list. */
 const look = () => ({
   backgroundColor: colors().color,
   icon: path.join(import.meta.dirname, 'icon.png'),
@@ -43,11 +52,11 @@ const look = () => ({
   ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
 })
 
-/** Okno aplikacji, tylko jedno naraz. */
+/** The app window, only one at a time. */
 let main = null
 let servers = null
 
-/** @param {string} [code] kod dostępu; interfejs serwera zapamięta go sam */
+/** @param {string} [code] the access code; the server's interface remembers it by itself */
 function openWindow(server, code) {
   const previous = main
   const win = new BrowserWindow({
@@ -59,7 +68,7 @@ function openWindow(server, code) {
     show: false,
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
-      // Każdy serwer ma osobne logowanie i pamięć, więc jeden nie zobaczy danych drugiego.
+      // Each server has its own sign-in and storage, so one cannot see another's data.
       ...(!fixed && !server.url.startsWith('app:') && { partition: `persist:${server.id}` }),
       ...(!fixed && { additionalArguments: ['--meldbot-servers'] }),
     },
@@ -83,13 +92,13 @@ function openWindow(server, code) {
     servers?.open()
   })
   win.webContents.on('did-fail-load', (_event, code, _text, _url, isMain) => {
-    // -3 to przerwane wczytywanie, np. po szybkim odświeżeniu.
+    // -3 is an interrupted load, e.g. after a quick refresh.
     if (!isMain || code === -3 || !servers) return
-    servers.open({ problem: `Nie udało się połączyć z serwerem „${server.name}”.` })
+    servers.open({ problem: `Could not connect to "${server.name}".` })
     win.destroy()
   })
 
-  // Linki otwierają się w przeglądarce, a okno nigdy nie opuszcza aplikacji.
+  // Links open in the browser, and the window never leaves the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -103,7 +112,7 @@ function openWindow(server, code) {
   previous?.close()
 }
 
-/** Aplikacja potrzebuje tylko kopiowania do schowka, a okno serwerów kamery do kodów QR. */
+/** The app only needs copying to the clipboard, and the servers window needs the camera for QR codes. */
 const protect = (session) =>
   session.setPermissionRequestHandler((_contents, permission, allow, { requestingUrl, mediaTypes }) =>
     allow(
@@ -117,13 +126,21 @@ ipcMain.on('theme', (event, next) => {
   if (event.sender !== main?.webContents || next === theme || !THEMES.includes(next)) return
   theme = next
   nativeTheme.themeSource = theme
-  writeFileSync(userFile, JSON.stringify({ theme }))
+  saveUser()
+})
+ipcMain.on('get-language', (event) => {
+  event.returnValue = language ?? null
+})
+ipcMain.on('language', (event, next) => {
+  if (event.sender !== main?.webContents || next === language || !isLanguage(next)) return
+  language = next
+  saveUser()
 })
 
 ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
-// Strona serwera zna nazwy pozostałych i może przełączyć okno, ale nie widzi adresów ani kodów i niczego nie doda.
+// A server's page knows the names of the others and can switch the window, but it cannot see addresses or codes and cannot add anything.
 ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && !servers.current().url.startsWith('app:') }))
 ipcMain.handle('list-servers', () => servers?.names() ?? [])
 ipcMain.handle('measure-server', (_event, id) => servers?.measure(id) ?? null)
@@ -134,13 +151,17 @@ const isFirst = app.requestSingleInstanceLock()
 if (!isFirst) app.quit()
 
 app.on('second-instance', () => {
-  // Zamknięte okno mogło zostawić pracujących agentów; wracamy do nich.
+  // A closed window may have left agents working; we go back to them.
   if (!main) return reopen()
   if (main.isMinimized()) main.restore()
   main.focus()
 })
 
-const reopen = () => app.isReady() && openWindow(fixed ?? servers.current())
+function reopen() {
+  if (!app.isReady()) return
+  if (servers?.isNew()) return servers.open()
+  openWindow(fixed ?? servers.current())
+}
 let local = null
 let makeLink
 
@@ -148,10 +169,12 @@ app.whenReady().then(async () => {
   if (!isFirst) return
   protect(session.defaultSession)
   if (!fixed) {
-    // Import warunkowy, bo tryb zdalny używa samego folderu electron/.
-    local = (await import('./local.js')).serveLocal()
+    // Conditional import, because remote mode uses the electron/ folder alone.
+    const { hasData, serveLocal } = await import('./local.js')
+    const fresh = !hasData()
+    local = serveLocal()
     ;({ makeLink } = await import('../core/link.js'))
-    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look })
+    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look, fresh })
     protocol.handle('app', (request) => {
       const { host } = new URL(request.url)
       if (host === servers.host) return servers.serve(request)
@@ -167,7 +190,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', async () => {
   if (process.platform === 'darwin') return
-  // Agenci kończą to, co zaczęli; dopiero potem program się zamyka.
+  // Agents finish what they started; only then does the program quit.
   await local?.idle()
   if (BrowserWindow.getAllWindows().length === 0) app.quit()
 })

@@ -1,6 +1,6 @@
 import { defineConfig } from '@vite-pwa/assets-generator/config'
 
-// Ikona ma pełne tło, więc żaden wariant nie potrzebuje marginesu.
+// The icon has a full background, so no variant needs padding.
 export default defineConfig({
   preset: {
     transparent: { sizes: [64, 192, 512], favicons: [[48, 'favicon.ico']], padding: 0 },

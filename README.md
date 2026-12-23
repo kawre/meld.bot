@@ -1,160 +1,203 @@
 # Meldbot
 
-Minimalistyczny czat z modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA, a do tego jest aplikacja na telefon.
+A minimalist chat with the models from your ChatGPT, Claude and Google Antigravity subscriptions. One React codebase runs as a desktop app (Electron) and a PWA, and there is a phone app too.
 
-Wszystko trzyma jeden serwer Meldbota: rozmowy, agentów, ustawienia i pracę w toku. Komputer, przeglądarka i telefon pokazują jego stan na żywo, więc na każdym ekranie widać to samo.
+One Meldbot server holds everything: chats, agents, settings and work in progress. The computer, the browser and the phone show its state live, so every screen shows the same.
 
-Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli między agentów i składa z ich wyników jedną odpowiedź. W zespole ma Byte'a (programowanie), Lunę (teksty), Atlasa (planowanie) i agentów, których sam dodasz. Z każdym możesz też porozmawiać bezpośrednio: są w pasku po lewej, pod szefem. Agentów ułożysz i połączysz w grupy przeciąganiem (upuszczenie jednego na drugiego tworzy grupę) albo z menu pod prawym przyciskiem myszy (Shift+F10, a na dotyku przytrzymanie palcem). Układ jest wspólny dla wszystkich urządzeń.
+Meld Bot is the lead. It answers simple questions itself, and splits bigger tasks between agents and combines their results into one reply. Its team is Byte (programming), Luna (writing), Atlas (planning) and the agents you add yourself. You can also talk to each of them directly: they are in the sidebar on the left, below the lead. Arrange agents and put them in groups by dragging (dropping one on another makes a group) or from the right-click menu (Shift+F10, or a long press on a touch screen). The layout is shared by all devices.
 
-Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz plusem w pasku („Nowy agent”); Meld Bot też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Meld Bota zużywa limity kont wszystkich, którzy nad nim pracują.
+On the desktop every agent has its own account and model, so subscriptions work at the same time. You pick the model when creating an agent or in its edit window. Add your own agents, with a name, a look and instructions, with the plus in the sidebar ("New agent"); Meld Bot can hand work to them too. Hover over the agent's name above the chat to see its account and model, and add your own instructions under "Agent settings". A task handed out by Meld Bot uses up the limits of the accounts of everyone working on it.
 
-Podczas pracy agenci piszą, co właśnie robią, np. czego szukają. Możesz im wtedy coś dopisać: agent uwzględni to od razu, bez zaczynania od nowa. Dopisek do Meld Bota dostaje cały pracujący zespół. Jeśli odpowiedź zdążyła się skończyć, dopisek staje się następnym pytaniem.
+While working, agents write what they are doing, e.g. what they are looking for. You can add something then: the agent takes it into account right away, without starting over. A follow-up to Meld Bot reaches the whole working team. If the reply has already ended, the follow-up becomes the next question.
 
-## Wspólny serwer
+The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 
-- **Na komputerze** serwer działa w samej aplikacji. Bazę ma w `~/.meldbot/meldbot.db` i używają jej razem okno oraz `npm run phone`. Prowadzi ją ten program, który wystartował pierwszy; gdy się zamknie, przejmuje ją drugi.
-- **Gdzie indziej**, np. na VPS-ie, uruchamia go `npm start` (niżej: „Serwer”). Bazę ma wtedy w `data/`.
+## The shared server
 
-Agent pracuje dalej, gdy rozłączysz telefon albo zamkniesz kartę. Po zamknięciu okna na komputerze aplikacja najpierw dokańcza odpowiedzi w toku i dopiero wtedy się wyłącza. Dopisać coś, zatrzymać odpowiedź albo zgodzić się na polecenie możesz z dowolnego ekranu.
+- **On a computer** the server runs inside the app. Its database is `~/.meldbot/meldbot.db`, used by both the window and `npm run phone`. Whichever program started first runs it; when that one closes, the other takes over.
+- **Elsewhere**, e.g. on a VPS, `npm start` runs it (see "Server" below). Its database is then in `data/`.
 
-Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyczasie zmienił to samo na innym urządzeniu, zapis zostanie odrzucony z wyjaśnieniem, zamiast skasować tamtą zmianę.
+An agent keeps working when you disconnect the phone or close the tab. When you close the window on the computer, the app first finishes the replies in progress and only then quits. You can add something, stop a reply or allow a command from any screen.
 
-Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
+Only the server saves, and agents and accounts have a version number. If someone has changed the same thing on another device in the meantime, the save is rejected with an explanation instead of erasing that change.
 
-Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): skanujesz kod QR, w którym jest adres i kod dostępu, albo wpisujesz jedno i drugie ręcznie. Po zeskanowaniu kamera od razu się wyłącza, dane trafiają do pól, a Meldbot sprawdza połączenie. Serwer trafia na listę dopiero, gdy kod pasuje. Otwarty panel na dole paska co 5 sekund mierzy, jak szybko odpowiadają serwery: trzy kreski to mniej niż 100 ms, dwie mniej niż 300 ms, jedna więcej.
+Every device has a copy of the chats, so you can read the history offline too. A message that did not get through can be sent later with "Retry".
 
-Kod QR pokaże urządzenie, które już jest połączone (Ustawienia serwera → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
+You connect to another server in the "Servers" window (Ctrl/Cmd+Shift+S, or "Add server" in the panel at the bottom of the sidebar). It also shows the command that installs Meldbot on a new server. To connect, scan a QR code, which holds the address and the access code, or type both in. After a scan the camera turns off right away, the data goes into the fields and Meldbot checks the connection. A server gets on the list only once the code matches. While open, the panel at the bottom of the sidebar measures every 5 seconds how fast the servers respond: three bars mean less than 100 ms, two less than 300 ms, one more than that.
 
-Ikona na dole paska pokazuje, gdzie działa otwarty serwer: komputer albo chmura. Po najechaniu rozwija się w panel, w którym przełączysz serwer i otworzysz ustawienia. **Ustawienia serwera** (agenci, konta, łączenie urządzeń) są wspólne dla wszystkich urządzeń, a **ustawienia użytkownika** (motyw, blokada) dotyczą tylko tego, przy którym siedzisz.
+The QR code is shown by a device that is already connected (Server settings → "Connect a device") or by the server, with `npm run code`. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
 
-Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest).
+The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (agents, accounts, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
+
+Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one).
 
 ## Desktop
 
 ```bash
 npm install
-npm run package             # aplikacja w release/ (Windows: ZIP i win-unpacked/, Linux: AppImage, macOS: DMG)
-npm run package:installer   # instalator Windows
+npm run package             # the app in release/ (Windows: ZIP and win-unpacked/, Linux: AppImage, macOS: DMG)
+npm run package:installer   # the Windows installer
 ```
 
-Na ekranie powitalnym podłącz subskrypcje.
+The installer (`Meldbot-Setup-….exe`) installs the app without questions and opens it right away. On the first start you choose where Meldbot should run: on this computer or on a VPS, where one command installs it. Then you connect your subscriptions.
 
-### Subskrypcje
+### Subscriptions
 
-Meldbot uruchamia oficjalny program dostawcy, zalogowany na Twoje konto. Działa to tylko na desktopie i zużywa limity konta. Meldbot nie oferuje logowania i nie czyta tokenów.
+Meldbot runs the provider's official program, signed in to your account. This works only on the desktop and uses the account's limits. Meldbot offers no sign-in of its own there and does not read tokens.
 
-| Konto | Program | Logowanie | Co może |
+| Account | Program | Sign-in | What it can do |
 | --- | --- | --- | --- |
-| ChatGPT | [Codex CLI](https://learn.chatgpt.com/codex/cli) | `codex login` | wyszukiwarka i polecenia, pyta o zgodę |
-| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | wyszukiwarka i polecenia, pyta o zgodę |
-| Google | [Antigravity CLI](https://antigravity.google) | `agy login` | wyszukiwarka i polecenia, pyta o zgodę |
+| ChatGPT | [Codex CLI](https://learn.chatgpt.com/codex/cli) | `codex login` | search and commands, asks for permission |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | search and commands, asks for permission |
+| Google | [Antigravity CLI](https://antigravity.google) | `agy login` | search and commands, asks for permission |
 
-Do ekranu wyboru wrócisz w ustawieniach serwera: „Zobacz wszystkie konta”.
+To return to the selection screen, choose "See all accounts" in the server settings.
 
-### Polecenia
+### Commands
 
-Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę na wszystkich otwartych ekranach, chyba że pozwolisz agentowi na wszystko do końca tej odpowiedzi; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
+Agents can run commands on your computer. Before each one Meldbot shows it in full and asks for permission on all open screens, unless you allow the agent everything until the end of that reply; Codex and `agy` ask about file changes in the same way. When you stop a reply, its commands end too.
 
-Zgodzić się można tylko przez połączenie, którego nikt nie podejrzy ani nie podmieni: w oknie na komputerze, przez HTTPS albo Tailscale. Na telefonie w domowym Wi-Fi zobaczysz prośbę i możesz odmówić, a zgodę dasz na komputerze.
+You can give permission only over a connection nobody can read or tamper with: in the window on the computer, over HTTPS or over Tailscale. On a phone on home Wi-Fi you will see the request and can refuse it, but you allow it on the computer.
 
-Bez pytania działa to, na co pozwalają Twoje własne reguły w `~/.codex/rules`. `agy` bez pytania zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
+Whatever your own rules in `~/.codex/rules` allow runs without asking. `agy` writes to the temporary folder without asking and does what the rules in `~/.gemini/antigravity-cli/settings.json` allow.
 
-Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
+The packages are not signed with a certificate. Smart App Control in Windows 11 blocks the installer and may also block `Meldbot.exe`. In that case run the app with `npm run desktop`, install the PWA or sign the package.
 
-## Serwer (PWA)
+## A server in containers, with a computer for the agents
 
-1. Skopiuj `.env.example` do `.env`, ustaw `MELDBOT_PASSWORD` i `MELDBOT_ACCOUNTS=1`.
-2. `npm install`, `npm run build`, `npm start`. Serwer działa na `http://localhost:5173`.
-3. Aby otworzyć aplikację na telefonie, wystaw ten port przez HTTPS, np. za Caddy:
+On a Linux server with Tailscale connected, paste this in the terminal:
+
+```bash
+curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo bash
+```
+
+The desktop app shows the same command after you choose **Add server**. It installs Docker if needed, and at the end shows a QR code and a link that connect the app or the phone. Run again, it updates Meldbot. `npm run package:server` makes the files for it; they have to be attached to the release on GitHub. From a copy of the project, install with `bash docker/install.sh`.
+
+The installer sets the access code itself, builds the images, starts everything and shows the QR code. After opening Meldbot you choose which programs to download (Codex, Claude Code, Antigravity), and then sign in to each once with the "Sign in" button: the provider's page opens, and Meldbot does not see your password. If the server has Tailscale, Meldbot is available only in that network; without it, only on the server itself, so put it behind HTTPS (below). A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
+
+Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
+
+```
+You → server → gateway → computer
+                  └────→ public internet
+```
+
+- `computer` sees only the gateway: it has no access to the chats, accounts, access code, the server itself, the home network or Tailscale. The agent has no root on it.
+- `gateway` lets out only traffic to pages on the public internet (`docker/gateway.js`).
+- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database.
+
+This is a container, not a virtual machine, so it shares its kernel with the server. An agent deceived by the content of a page can do everything its computer allows, so do not sign it in to important accounts in the browser.
+
+To get agents starting from scratch, delete the files of their computer: `docker compose rm -sf computer && docker volume rm meldbot_computer`, and then `bash docker/install.sh` again.
+
+## Server (PWA)
+
+1. Copy `.env.example` to `.env`, set `MELDBOT_PASSWORD` and `MELDBOT_ACCOUNTS=1`.
+2. `npm install`, `npm run build`, `npm start`. The server runs at `http://localhost:5173`.
+3. To open the app on a phone, put this port behind HTTPS, e.g. with Caddy:
 
    ```
-   czat.twojadomena.pl {
+   chat.yourdomain.com {
      reverse_proxy 127.0.0.1:5173
    }
    ```
 
-4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj kod dostępu. Aby `npm run code` pokazywał też kod QR, wpisz ten adres w `.env` jako `MELDBOT_URL`.
+4. Open the address, choose "Install" or "Add to Home Screen" and enter the access code. For `npm run code` to show a QR code too, put this address in `.env` as `MELDBOT_URL`.
 
-Opcja `MELDBOT_ACCOUNTS=1` udostępnia użytkownikom serwera konta zalogowane na jego komputerze. Włącz ją tylko dla zaufanych urządzeń. Bez niej serwer udostępnia historię bez modeli.
+`MELDBOT_ACCOUNTS=1` gives the server's users the accounts signed in on its computer. Turn it on only for trusted devices. Without it the server offers the history without models.
 
-Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
+The files from `dist/` alone on ordinary hosting are not enough, because `server/` is what talks to the model.
 
-## Telefon (Expo Go)
+## Phone (Expo Go)
 
-1. Zainstaluj na telefonie [Expo Go](https://expo.dev/go) i połącz go z tą samą siecią Wi-Fi co komputer.
-2. Raz: `npm install` oraz `npm install --prefix mobile`.
-3. `npm run phone`, a potem zeskanuj kod QR (iPhone: aparatem, Android: w Expo Go).
+1. Install [Expo Go](https://expo.dev/go) on the phone and connect it to the same Wi-Fi as the computer.
+2. Once: `npm install` and `npm install --prefix mobile`.
+3. `npm run phone`, then scan the QR code (iPhone: with the camera, Android: in Expo Go).
 
-Kod QR od razu łączy telefon z serwerem, który `npm run phone` uruchamia na komputerze.
+The QR code connects the phone right away to the server `npm run phone` starts on the computer.
 
-Dla telefonu każdy serwer jest taki sam, obojętnie czy działa na komputerze, czy na VPS-ie. Aby dodać następny, otwórz zakładkę „Serwery” (albo „Zmień serwer”, gdy nie ma połączenia) i zeskanuj kod QR (przycisk po lewej u góry) albo wybierz „+” i wpisz adres, a po sprawdzeniu połączenia kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
+To the phone every server is the same, whether it runs on a computer or a VPS. To add another one, open the "Servers" tab (or "Change server" when there is no connection) and scan the QR code (the button at the top left), or choose "+" and type the address, and after the connection check the access code. A server in a Tailscale network needs Tailscale turned on on the phone too.
 
-Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic nie przechodzi między nimi. Usunięcie z listy kasuje je tylko z telefonu. Aplikacja otwiera się na ostatnio wybranym serwerze, a nowy kod parowania z `npm run phone` wybiera serwer, który go wydał. Samą aplikację Expo Go nadal pobiera z komputera, więc `npm run phone` musi działać przy jej uruchamianiu.
+Each server has its own code and its own copy of chats on the phone, so nothing passes between them. Removing one from the list deletes them only from the phone. The app opens on the last chosen server, and a new pairing code from `npm run phone` picks the server that issued it. Expo Go still downloads the app itself from the computer, so `npm run phone` must be running when you start it.
 
-Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
+The connection on a home network is not encrypted, so do not use it on public Wi-Fi. The pairing code is in `~/.meldbot-phone/code.txt`; delete that file to disconnect the phones. If the computer is on several networks, give the address in the `MELDBOT_HOST` variable.
 
-W zakładce „Agenci” przycisk „+” dodaje agenta, a ołówek włącza edycję grup: agentów i całe grupy przeciąga się za uchwyt albo po przytrzymaniu, a na miejscu można dodać grupę, zmienić jej nazwę i ją usunąć. Dotknięcie nazwy agenta w rozmowie otwiera jego okno z ustawieniami i poleceniami tej rozmowy.
+In the "Agents" tab "+" adds an agent and the pencil turns on editing groups: agents and whole groups are dragged by the handle or after a long press, and you can add, rename and remove a group in place. Tapping the agent's name in a chat opens its window with settings and the commands of that chat.
 
-Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/` i `core/`, wspólnych z wersją na komputer. Listę serwerów trzyma `mobile/src/servers.ts`, otwarty serwer `session.ts`, a kopię rozmów `cache.ts`; żaden z nich nie zna Expo, które podłącza dopiero `connection.ts`. Listę agentów i przeciąganie rysuje `mobile/src/crew/`: `lines.ts` liczy, gdzie co wyląduje, a układ zmienia wspólny `src/lib/layout.ts`.
+The app is in `mobile/`, and takes the chat logic from `src/lib/` and `core/`, shared with the computer version. `mobile/src/servers.ts` keeps the list of servers, `session.ts` the open server and `cache.ts` the copy of chats; none of them knows Expo, which only `connection.ts` plugs in. `mobile/src/crew/` draws the list of agents and the dragging: `lines.ts` works out where things land, and the shared `src/lib/layout.ts` changes the layout.
 
-## Okno u siebie, aplikacja na VPS-ie
+## The window at home, the app on a VPS
 
-Potrzebny jest tylko folder `electron/`, Node.js i działający klucz SSH.
+A simpler way without HTTPS: just the window, connected through an SSH tunnel. You need only the `electron/` folder, Node.js and a working SSH key.
 
-To prostszy sposób bez HTTPS: samo okno, które łączy się tunelem SSH.
+1. On the VPS: steps 1 and 2 from "Server (PWA)"
+2. At home: `scp -r kawre@VPS-ADDRESS:meldbot/electron meldbot-window`
+3. In `meldbot-window/remote.json` enter the same address (or an alias from `~/.ssh/config`, e.g. when SSH uses another port)
+4. In `meldbot-window`: `npm install`, then `npm start`
 
-1. Na VPS-ie: kroki 1 i 2 z sekcji „Serwer (PWA)”
-2. U siebie: `scp -r kawre@ADRES-VPS:meldbot/electron meldbot-okno`
-3. W `meldbot-okno/remote.json` wpisz ten sam adres (albo alias z `~/.ssh/config`, np. gdy SSH ma inny port)
-4. W `meldbot-okno`: `npm install`, potem `npm start`
+The window sets up the SSH tunnel itself and restores it after the network drops.
 
-Nakładka sama zestawia tunel SSH i wznawia go po zerwaniu sieci.
-
-## Praca nad kodem
+## Working on the code
 
 ```bash
-npm run dev           # wersja webowa, konta przez MELDBOT_ACCOUNTS=1 w .env, osobna baza w node_modules/.meldbot
-npm run dev:desktop   # okno Electrona z podglądem zmian
-npm run desktop       # Electron na zbudowanych plikach
+npm run dev           # the web version, accounts through MELDBOT_ACCOUNTS=1 in .env, a separate database in node_modules/.meldbot
+npm run dev:desktop   # the Electron window with live changes
+npm run desktop       # Electron on built files
 npm test
 ```
 
-Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
+The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: wspólny stan wszystkich urządzeń (`hub.js`), jedna odpowiedź od początku do końca (`run.js`, `timeline.js`), prośby o zgodę (`asks.js`), rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy, bazy, ustawień i sejfu na klucze (`ports.js`)
-- `providers/`: dostawcy modeli: `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
-- `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
-- `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
-- `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
-- `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`, a sprawdza go `core/entrance.js`, wspólny z telefonem
-- `src/design/`: kolory, rozmiary i nazwy ikon, wspólne dla komputera i telefonu
-- `src/ui/`, `mobile/src/ui/`: podstawowe komponenty komputera i telefonu
-- `src/components/`, `src/styles.css`: ekrany i ich układ
-- `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs; `accounts.js` collects the ones with an account on the computer
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `docker/`: the server's containers: the installer, the agents' computer (`computer/`) and the gateway that isolates it (`gateway.js`)
+- `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
+- `src/i18n/`: interface texts and their translations
+- `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, the panel layout (`layout.ts`), the copy in IndexedDB, attachments, dictation, PWA updates
+- `src/connect/`: the "Servers" window; `core/link.js` describes an address with a code and `core/entrance.js`, shared with the phone, checks it
+- `src/design/`: colors, sizes and icon names shared by the computer and the phone
+- `src/ui/`, `mobile/src/ui/`: basic components of the computer and the phone
+- `src/components/`, `src/styles.css`: screens and their layout
+- `src/skin/`: the look and animations of agents: the port (`contract.ts`), the adapter of the character library (`bloub/`) and the choice of skin (`index.ts`)
 
-### Wspólny wygląd ekranów
+### Interface texts and languages
 
-Kolory, rozmiary i czasy animacji są w `src/design/tokens.ts`: komputer dostaje je jako zmienne CSS (`css.ts`), a telefon przez `mobile/src/theme.ts`. Ekrany składają się z komponentów o tych samych nazwach (`Round`, `Button`, `Field`, `Row`, `Sheet`…) z `src/ui/` i `mobile/src/ui/`; właściwości, które na obu znaczą to samo, opisuje `src/design/contract.ts`. Zmiana w jednym z tych miejsc zmienia wszystkie ekrany.
+The code, comments and messages are in English, and the English text is also the key of its translation:
 
-Nowa ikona to nazwa w `src/design/icons.ts` i jej rysunek w `Icon.tsx` każdej platformy, która jej używa. Nowy komponent dodaj dopiero wtedy, gdy potrzebują go dwa ekrany: plik w `ui/`, a wspólne właściwości w `contract.ts`. `test/design.test.js` nie przepuści ekranu z własnym kolorem, przyciskiem albo polem.
+```ts
+t('Remove file {name}', { name })
+```
 
-### Inny wygląd agentów
+- **A new text**: write it in English inside `t()` and add its translation to `ui` in `src/i18n/pl.ts`. TypeScript reports a text without one.
+- **A message from the server** (an error, a note): the server always sends English, and the screen translates it with `fromServer()`. Its translation goes into `server` in the same file, with values as `{name}`; `test/i18n.test.js` finds a missing one. A text the app does not know, e.g. from a model, is shown as it is.
+- **A new language**: a file like `pl.ts` with the same keys, added to `Language`, `catalogs` and `languages` in `src/i18n/index.ts`.
 
-Napisz skórkę zgodną z typem `Skin` z `src/skin/contract.ts` i wskaż ją w `src/skin/index.ts`; reszta aplikacji się nie zmienia. Najmniejszy przykład to `test/letters.tsx`, na którym `test/skin.test.js` sprawdza, że podmiana działa.
+Constants outside components keep the English key and are translated only when drawn, because the language can change while the app is running.
 
-### Problematyczne sesje
+### A shared look of screens
 
-`test/sessions/` odtwarza rozmowy, które kiedyś się zepsuły: atrapa zastępuje tylko program z kontem, reszta (adapter, rdzeń, baza, API, stan na urządzeniu) jest prawdziwa. Nowy przypadek to nowy plik z polami `seen` (co się stało), `accounts` (jak zachował się program) i `play` (co robi użytkownik i co ma zobaczyć). Po każdej sesji test sprawdza też wspólne zasady: nic nie wisi, żadna wiadomość nie ginie, a plan szefa nie trafia na ekran.
+Colors, sizes and animation times are in `src/design/tokens.ts`: the computer gets them as CSS variables (`css.ts`), the phone through `mobile/src/theme.ts`. Screens are made of components with the same names (`Round`, `Button`, `Field`, `Row`, `Sheet`…) from `src/ui/` and `mobile/src/ui/`; `src/design/contract.ts` describes the properties that mean the same on both. A change in one of these places changes all screens.
 
-### Nowa subskrypcja
+A new icon is a name in `src/design/icons.ts` and its drawing in the `Icon.tsx` of each platform that uses it. Add a new component only when two screens need it: a file in `ui/`, and the shared properties in `contract.ts`. `test/design.test.js` rejects a screen with its own color, button or field.
 
-1. Dodaj plik w `providers/`. Agent z ACP to sama konfiguracja, jak `antigravity.js`; inne API implementuje `reply()`.
-2. Dopisz go do listy w `providers/accounts.js`.
+### Another look of agents
 
-Formularz w ustawieniach, walidacja i szyfrowanie powstają z opisu pól (`fields`). Przed podłączeniem subskrypcji sprawdź, czy jej regulamin pozwala na użycie w innych aplikacjach.
+Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to it in `src/skin/index.ts`; the rest of the app does not change. The smallest example is `test/letters.tsx`, which `test/skin.test.js` uses to check that the swap works.
 
-Kliknięcie agenta otwiera ostatnią rozmowę z nim; starsze znajdziesz, otworzysz i usuniesz w oknie wyszukiwania (lupa). Załączniki: obrazy i pliki tekstowe do 400 kB.
+### Problematic sessions
 
-Dyktowanie działa tylko w przeglądarce i PWA; mowę rozpoznaje dostawca przeglądarki (np. Google lub Apple).
+`test/sessions/` replays chats that once went wrong: only the program with the account is fake, the rest (adapter, core, database, API, state on the device) is real. A new case is a new file with the fields `seen` (what happened), `accounts` (how the program behaved) and `play` (what the user does and should see). After every session the test also checks the common rules: nothing hangs, no message is lost, and the lead's plan does not reach the screen.
 
-Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B panel agentów, Ctrl/Cmd+Shift+S zmiana serwera, Shift+Enter nowa linia.
+### A new subscription
+
+1. Add a file in `providers/`. An agent with ACP is configuration only, like `antigravity.js`; other APIs implement `reply()`.
+2. Add it to the list in `providers/accounts.js`.
+
+The settings form, validation and encryption come from the description of the fields (`fields`). Before connecting a subscription, check that its terms allow use in other apps.
+
+Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). Attachments: images and text files up to 400 kB.
+
+Dictation works only in the browser and the PWA; the browser's vendor (e.g. Google or Apple) recognizes the speech.
+
+Shortcuts: Ctrl/Cmd+K new chat, Ctrl/Cmd+B agents panel, Ctrl/Cmd+Shift+S change server, Shift+Enter new line.

@@ -5,11 +5,11 @@ import { colors } from '../theme'
 import { accessOf, type HeldAction, type HeldProps } from './held-types'
 import { symbolOf } from './Icon'
 
-/** Expo Router rozpoznaje pozycje menu po typie elementu, więc to zwykła funkcja, a nie komponent. */
+/** Expo Router recognizes menu items by element type, so this is a plain function, not a component. */
 function item(action: HeldAction, index: number) {
   const { title } = action
   const icon = action.icon && symbolOf(action.icon)
-  // Dwie grupy mogą nazywać się tak samo.
+  // Two groups can have the same name.
   const key = `${index}-${title}`
   if (action.items) return <Link.Menu key={key} title={title} icon={icon}>{action.items.map(item)}</Link.Menu>
   return (
@@ -18,8 +18,8 @@ function item(action: HeldAction, index: number) {
 }
 
 /**
- * Systemowe menu kontekstowe. Expo Router podpina je tylko pod link, więc wiadomość i nagłówek grupy też nim są,
- * ale ich widok nie prowadzi donikąd.
+ * The system context menu. Expo Router attaches it only to a link, so a message and a group header are links too,
+ * but their view leads nowhere.
  */
 export function Held({ actions, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
   const access: ViewProps = {
@@ -45,12 +45,12 @@ function Row({ look, ...props }: PressableProps & Look) {
   return <Pressable {...props} role="button" style={({ pressed }) => [look, pressed && { backgroundColor: colors.active }]} />
 }
 
-/** Bierze z linku tylko opis dla czytnika, a pomija jego przejście do ekranu. */
+/** Takes only the screen reader label from the link and skips its navigation to a screen. */
 function Still({ look, onTap, children, accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }: ViewProps & Look & { onTap?(): void }) {
   const access = { accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }
   if (!onTap) return <View {...access} collapsable={false} style={StyleSheet.flatten(look)}>{children}</View>
   return (
-    // Puste przytrzymanie sprawia, że puszczenie palca po otwarciu menu nie liczy się jako dotknięcie.
+    // An empty long press makes lifting the finger after the menu opens not count as a tap.
     <Pressable {...access} role="button" onPress={onTap} onLongPress={() => {}} delayLongPress={350} style={({ pressed }) => [look, pressed && styles.pressed]}>
       {children}
     </Pressable>

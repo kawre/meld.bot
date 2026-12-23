@@ -1,4 +1,4 @@
-// Wspólny serwer: baza, kilka urządzeń naraz, zerwane połączenia i dwa programy na jednej bazie.
+// The shared server: the database, several devices at once, broken connections and two programs on one database.
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -17,12 +17,12 @@ import { openMirror } from '../src/lib/mirror.ts'
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(ready, what = String(ready)) {
   for (let left = 1000; !ready(); left--) {
-    assert.ok(left > 0, `nie doczekano: ${what}`)
+    assert.ok(left > 0, `timed out waiting for: ${what}`)
     await pause()
   }
 }
 
-/** Folder z bazą. Sprząta dopiero po zamknięciu wszystkiego, co podano w `use`. */
+/** The database folder. Cleans up only after closing everything passed in `use`. */
 function temp(t) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-baza-'))
   const open = []
@@ -33,7 +33,7 @@ function temp(t) {
   return { folder, use: (one) => (open.push(one), one) }
 }
 
-/** Dostawca, któremu odpowiedź dyktuje test. */
+/** A provider whose reply the test dictates. */
 function dictated() {
   const talks = []
   return {
@@ -69,7 +69,7 @@ function serve({ folder, use }, { provider } = dictated()) {
   return { hub, api: createApi({ hub, chat }) }
 }
 
-/** Urządzenie z własną pamięcią; `net.api` to serwer, a null brak sieci. */
+/** A device with its own storage; `net.api` is the server, and null means no network. */
 async function device(use, cache = {}) {
   const memory = { cache }
   const mirror = use(await openMirror({ load: async () => memory.cache, save: (next) => void (memory.cache = next) }))
@@ -79,14 +79,14 @@ async function device(use, cache = {}) {
 function network(t, api) {
   const net = { api }
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    if (!net.api) throw new TypeError('brak sieci')
+    if (!net.api) throw new TypeError('no network')
     return net.api(new Request(new URL(url, 'http://localhost'), init))
   })
   return net
 }
 const say = (mirror, text, { chat = 'c', id = text.replaceAll(' ', '-') } = {}) => mirror.send({ chat, think: false, message: { id, role: 'user', text, at: 1 } })
 
-test('dwa urządzenia widzą to samo, a dopisać i zatrzymać można z każdego', async (t) => {
+test('two devices see the same, and either can add to the reply or stop it', async (t) => {
   const space = temp(t)
   const model = dictated()
   const { hub, api } = serve(space, model)
@@ -95,24 +95,24 @@ test('dwa urządzenia widzą to samo, a dopisać i zatrzymać można z każdego'
   const pc = await device(space.use)
   await until(() => phone.see().online && pc.see().online)
 
-  say(phone.mirror, 'Pytanie')
+  say(phone.mirror, 'Question')
   await until(() => model.talks.length === 1 && pc.see().turns.c?.accepted)
-  model.talks[0].say('Raz ')
-  model.talks[0].say('dwa')
-  await until(() => pc.see().turns.c.tail[0]?.text === 'Raz dwa')
-  say(pc.mirror, 'Dopisek')
-  await until(() => phone.see().turns.c.tail.at(-1).text === 'Dopisek')
+  model.talks[0].say('One ')
+  model.talks[0].say('two')
+  await until(() => pc.see().turns.c.tail[0]?.text === 'One two')
+  say(pc.mirror, 'Follow-up')
+  await until(() => phone.see().turns.c.tail.at(-1).text === 'Follow-up')
   assert.deepEqual(phone.see().turns.c.tail, pc.see().turns.c.tail)
 
   await pc.mirror.stop('c')
   await until(() => !phone.see().turns.c)
   assert.deepEqual(phone.see().chats, pc.see().chats)
-  // Pola bez wartości nie przechodzą przez sieć.
+  // Fields without a value do not cross the network.
   assert.deepEqual(phone.see().chats, JSON.parse(JSON.stringify(hub.snapshot().chats)))
   assert.ok(model.talks.at(-1).signal.aborted)
 })
 
-test('układ zmieniony naraz na dwóch urządzeniach zachowuje obie zmiany', async (t) => {
+test('a layout changed on two devices at once keeps both changes', async (t) => {
   const space = temp(t)
   network(t, serve(space).api)
   const a = await device(space.use)
@@ -125,47 +125,47 @@ test('układ zmieniony naraz na dwóch urządzeniach zachowuje obie zmiany', asy
   assert.deepEqual([...a.see().layout.list].sort(), ['a1', 'a2', 'b1', 'b2'])
 })
 
-test('bez sieci historia jest widoczna, a niewysłana wiadomość czeka na „Ponów” i nie dubluje się', async (t) => {
+test('offline the history is visible, and an unsent message waits for "Retry" and is not duplicated', async (t) => {
   const space = temp(t)
   const model = dictated()
   const { api } = serve(space, model)
   const net = network(t, api)
   const first = await device(space.use)
   await until(() => first.see().online)
-  say(first.mirror, 'Pytanie')
+  say(first.mirror, 'Question')
   await until(() => model.talks.length === 1)
-  model.talks[0].say('Odpowiedź')
+  model.talks[0].say('Reply')
   model.talks[0].end()
-  await until(() => first.texts().includes('Odpowiedź') && !first.see().turns.c)
+  await until(() => first.texts().includes('Reply') && !first.see().turns.c)
 
   net.api = null
-  say(first.mirror, 'Bez sieci')
-  assert.deepEqual(first.see().turns.c, { accepted: false, tail: [] }, 'agent reaguje od razu po wysłaniu')
-  await until(() => first.texts().some((text) => /połączyć/.test(text)))
+  say(first.mirror, 'Offline')
+  assert.deepEqual(first.see().turns.c, { accepted: false, tail: [] }, 'the agent reacts right after sending')
+  await until(() => first.texts().some((text) => /connect/.test(text)))
   assert.equal(first.see().chats[0].messages.at(-2).delivery, 'failed')
   first.mirror.close()
 
-  // Aplikacja uruchomiona ponownie, nadal bez sieci.
+  // The app restarted, still offline.
   const second = await device(space.use, structuredClone(first.memory.cache))
-  assert.deepEqual(second.texts().slice(0, 3), ['Pytanie', 'Odpowiedź', 'Bez sieci'])
-  // Wiadomość dotarła, ale potwierdzenie już nie wróciło.
+  assert.deepEqual(second.texts().slice(0, 3), ['Question', 'Reply', 'Offline'])
+  // The message arrived, but the confirmation never came back.
   net.api = async (request) => {
     const response = await api(request)
-    if (request.url.endsWith('/send')) throw new TypeError('zerwane')
+    if (request.url.endsWith('/send')) throw new TypeError('dropped')
     return response
   }
-  await until(() => second.see().online, 'połączenie')
+  await until(() => second.see().online, 'connection')
   assert.ok(second.mirror.resend('c'))
   await until(() => model.talks.length === 2 && second.see().turns.c?.accepted)
   net.api = api
   second.mirror.resend('c')
-  say(second.mirror, 'Bez sieci')
+  say(second.mirror, 'Offline')
   await pause(50)
-  assert.equal(second.texts().filter((text) => text === 'Bez sieci').length, 1)
+  assert.equal(second.texts().filter((text) => text === 'Offline').length, 1)
   assert.equal(model.talks.length, 2)
 })
 
-test('urządzenie po przerwie dostaje tylko to, czego nie ma, także usunięcia', async (t) => {
+test('after a break a device gets only what it lacks, deletions included', async (t) => {
   const space = temp(t)
   const { hub, api } = serve(space)
   const net = network(t, api)
@@ -174,7 +174,7 @@ test('urządzenie po przerwie dostaje tylko to, czego nie ma, także usunięcia'
   await until(() => one.see().chats.length === 3)
   one.mirror.close()
   hub.remove({ chat: 'a' })
-  hub.rename({ chat: 'b', title: 'Nowy' })
+  hub.rename({ chat: 'b', title: 'New' })
 
   let first
   net.api = async (request) => {
@@ -188,43 +188,43 @@ test('urządzenie po przerwie dostaje tylko to, czego nie ma, także usunięcia'
   await until(() => back.see().online)
   const { full, chats, removed } = await first
   assert.deepEqual([full, chats.map(({ id }) => id), removed], [false, ['b'], ['a']])
-  assert.deepEqual(back.see().chats.map(({ title }) => title), ['Nowy', 'c'])
+  assert.deepEqual(back.see().chats.map(({ title }) => title), ['New', 'c'])
 
   hub.restore({ chat: 'a' })
   await until(() => back.see().chats.length === 3)
 })
 
-test('stare rozmowy z urządzenia trafiają na serwer raz, a nowa baza odzyskuje je z kopii', async (t) => {
+test('old chats from a device reach the server once, and a new database recovers them from the copy', async (t) => {
   const space = temp(t)
   const before = serve(space)
   const net = network(t, before.api)
-  const old = { chats: [{ id: 'stara', title: 'Stara', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hej' }] }], layout: { main: ['luna'] } }
+  const old = { chats: [{ id: 'old', title: 'Old', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hey' }] }], layout: { main: ['luna'] } }
   const pc = await device(space.use, old)
   await until(() => pc.see().online && pc.see().chats.length === 1)
-  assert.match(pc.see().chats[0].messages.at(-1).error, /Ponów/, 'urwane pytanie da się ponowić')
+  assert.match(pc.see().chats[0].messages.at(-1).error, /[Tt]ry again/, 'an interrupted question can be retried')
   assert.deepEqual(before.hub.snapshot().layout, { rev: 1, data: old.layout })
-  // Drugie urządzenie z własnym układem niczego nie nadpisuje.
+  // Another device with its own layout overwrites nothing.
   const phone = await device(space.use, { ...old, layout: { main: ['atlas'] } })
   await until(() => phone.see().online)
   assert.deepEqual(phone.see().layout, old.layout)
   assert.equal(phone.see().chats.length, 1)
-  before.hub.remove({ chat: 'stara' })
+  before.hub.remove({ chat: 'old' })
   await until(() => pc.see().chats.length === 0)
-  before.hub.restore({ chat: 'stara' })
+  before.hub.restore({ chat: 'old' })
   await until(() => pc.see().chats.length === 1 && phone.see().chats.length === 1)
 
-  // Baza przepadła, a pod tym samym adresem działa już pusta.
+  // The database is gone, and an empty one already runs at the same address.
   const fresh = serve(temp(t))
   net.api = fresh.api
   before.hub.close()
   await until(() => fresh.hub.snapshot().chats.length === 1 && pc.see().online && phone.see().online)
-  assert.equal(pc.see().chats[0].title, 'Stara')
+  assert.equal(pc.see().chats[0].title, 'Old')
 })
 
-test('po awarii w trakcie odpowiedzi rozmowa mówi, co się stało, i da się ją ponowić raz', async (t) => {
+test('after a crash during a reply the chat says what happened and can be retried once', async (t) => {
   const space = temp(t)
   const store = openStore(space.folder)
-  store.writeChat({ id: 'c', rev: 7, removed: null, chat: { id: 'c', title: 'C', updatedAt: 1, messages: [{ id: 'p', role: 'user', text: 'Pytanie' }] } })
+  store.writeChat({ id: 'c', rev: 7, removed: null, chat: { id: 'c', title: 'C', updatedAt: 1, messages: [{ id: 'p', role: 'user', text: 'Question' }] } })
   store.close()
   const model = dictated()
   const { hub } = serve(space, model)
@@ -232,22 +232,22 @@ test('po awarii w trakcie odpowiedzi rozmowa mówi, co się stało, i da się j�
   assert.equal(seq, 8)
   const [asked, broken] = chats[0].messages
   assert.equal(asked.delivery, 'failed')
-  assert.match(broken.error, /zamknięty/)
+  assert.match(broken.error, /closed/)
   hub.retry({ chat: 'c', after: broken.id })
   assert.throws(() => hub.retry({ chat: 'c', after: broken.id }), { code: 'conflict' })
   await until(() => model.talks.length === 1)
-  // Zamknięcie w trakcie zapisuje to, co już powstało.
-  model.talks[0].say('Połowa')
+  // Closing midway saves what has been produced so far.
+  model.talks[0].say('Half')
   await until(() => hub.snapshot().turns.c.tail.length === 1)
   hub.close()
   const again = openStore(space.folder)
   const { chat } = again.readChats()[0]
   again.close()
-  assert.equal(chat.messages.at(-1).text, 'Połowa')
-  assert.match(chat.messages.at(-1).error, /przerwana/)
+  assert.equal(chat.messages.at(-1).text, 'Half')
+  assert.match(chat.messages.at(-1).error, /interrupted/)
 })
 
-test('usunięta rozmowa znika z bazy dopiero po czasie na cofnięcie', (t) => {
+test('a deleted chat leaves the database only once the time to undo has passed', (t) => {
   const space = temp(t)
   let now = 0
   const chat = createChat({ providers: [dictated().provider], settings: { load: () => ({ values: {} }) } })
@@ -265,7 +265,7 @@ test('usunięta rozmowa znika z bazy dopiero po czasie na cofnięcie', (t) => {
   assert.throws(() => hub.send({ chat: 'a', message: { id: 'x', text: 'x' } }), { code: 'not-found' })
 })
 
-test('bazę otwiera naraz tylko jeden program', (t) => {
+test('only one program at a time opens the database', (t) => {
   const { folder, use } = temp(t)
   const store = openStore(folder)
   assert.throws(() => openStore(folder), StoreBusy)
@@ -273,7 +273,7 @@ test('bazę otwiera naraz tylko jeden program', (t) => {
   use(openStore(folder))
 })
 
-test('drugi program przekazuje żądania pierwszemu, a po jego zamknięciu przejmuje serwer', { timeout: 20_000 }, async (t) => {
+test('the second program forwards requests to the first and takes over the server once it closes', { timeout: 20_000 }, async (t) => {
   const { folder, use } = temp(t)
   const window = use(createHost({ folder }))
   const phone = use(createHost({ folder }))
@@ -284,7 +284,7 @@ test('drugi program przekazuje żądania pierwszemu, a po jego zamknięciu przej
   const chats = [{ id: 'a', title: 'A', updatedAt: 1, messages: [] }]
   assert.equal((await ask(phone, 'adopt', { chats }, { safe: false })).status, 200)
   const { safe, protected: guarded } = await (await ask(phone, 'status', undefined, { safe: false, locked: true })).json()
-  assert.deepEqual([safe, guarded], [false, true], 'bezpieczeństwo ocenia program, do którego przyszło żądanie')
+  assert.deepEqual([safe, guarded], [false, true], 'safety is judged by the program the request came to')
 
   const events = (await ask(phone, 'events')).body.getReader()
   const read = async () => JSON.parse(new TextDecoder().decode((await events.read()).value).slice(5))
@@ -300,7 +300,7 @@ test('drugi program przekazuje żądania pierwszemu, a po jego zamknięciu przej
   assert.match(new TextDecoder().decode(first.value), /"title":"C"/)
 })
 
-test('polecenie bez połączenia kończy się zrozumiałym błędem', async (t) => {
+test('a command without a connection ends with a clear error', async (t) => {
   network(t, null)
-  await assert.rejects(command('rename', { chat: 'a', title: 'b' }), { code: 'network', message: /połączyć/ })
+  await assert.rejects(command('rename', { chat: 'a', title: 'b' }), { code: 'network', message: /connect/ })
 })

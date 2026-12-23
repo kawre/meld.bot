@@ -1,11 +1,12 @@
 import { Image, StyleSheet, View } from 'react-native'
+import { t } from '../../src/i18n'
 import type { Attachment } from '../../src/types'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Round } from './ui/Round'
 import { colors } from './theme'
 
-/** Załączniki: miniatury zdjęć i nazwy plików. `onRemove` tylko przed wysłaniem. */
+/** Attachments: photo thumbnails and file names. `onRemove` only before sending. */
 export function Files({ files, size, onRemove }: { files: Attachment[]; size: number; onRemove?(index: number): void }) {
   return files.map(({ name, kind, data }, index) => (
     <View key={index}>
@@ -18,7 +19,7 @@ export function Files({ files, size, onRemove }: { files: Attachment[]; size: nu
         </View>
       )}
       {onRemove && (
-        <Round kind="strong" size="tiny" icon="close" label={`Usuń plik ${name}`} style={styles.remove} onPress={() => onRemove(index)} />
+        <Round kind="strong" size="tiny" icon="close" label={t('Remove file {name}', { name })} style={styles.remove} onPress={() => onRemove(index)} />
       )}
     </View>
   ))

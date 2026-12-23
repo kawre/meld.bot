@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../i18n/index.ts'
 import type { Provider, ProviderDetails, Status } from '../types'
 import { type ApiError, type Connection, getProviderDetails, here } from './api'
 
 export type Account = { provider: Provider; details: ProviderDetails | null; error: ApiError | null }
 
-/** Krótki powód, dla którego konto nie działa. */
+/** A short reason why the account does not work. */
 export const problemOf = ({ code }: ApiError, { via }: Provider) =>
-  code === 'missing' ? `Brak programu ${via}` : code === 'setup' ? 'Trzeba się zalogować' : 'Nie udało się połączyć'
+  code === 'missing' ? t('{name} is missing', { name: via ?? '' }) : code === 'setup' ? t('Sign-in needed') : t('Could not connect')
 
 const cache = new Map<string, ProviderDetails>()
-/** To samo konto na dwóch serwerach może mieć inne modele. */
+/** The same account can have different models on two servers. */
 const keyOf = (id: string, { origin }: Connection = here) => `${origin} ${id}`
 
-/** Dane jednego konta, pobierane dopiero wtedy, gdy są potrzebne. Udane zostają w pamięci. */
+/** Data of one account, fetched only when needed. Successful results stay in memory. */
 export function useDetails(id: string | null) {
   const [found, setFound] = useState<{ id: string; value: ProviderDetails | ApiError } | null>(null)
   useEffect(() => {
@@ -32,7 +33,7 @@ export function useDetails(id: string | null) {
 }
 export const cachedDetails = (id: string) => cache.get(keyOf(id))
 
-/** Łączy się ze wszystkimi kontami naraz i oddaje ich modele albo powód, dla którego nie działają. */
+/** Connects to all accounts at once and returns their models, or the reason they do not work. */
 export function useAccounts(status: Status | null, to?: Connection, editorOpen = false) {
   const [found, setFound] = useState<Record<string, ProviderDetails | ApiError | null>>({})
   const providers = status?.editable ? status.providers.filter(({ login }) => login) : []
@@ -48,7 +49,7 @@ export function useAccounts(status: Status | null, to?: Connection, editorOpen =
   }
   const previous = useRef('')
   useEffect(() => {
-    // Odśwież wspólną listę przy otwarciu edytora, ale nie przy jego zamknięciu.
+    // Refresh the shared list when the editor opens, but not when it closes.
     if (ids && (ids !== previous.current || editorOpen)) ids.split(' ').forEach(check)
     previous.current = ids
   }, [ids, editorOpen])

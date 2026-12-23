@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import { locale, t } from '../i18n'
 import type { Chat } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -19,13 +20,13 @@ type Props = {
   onClose(): void
 }
 
-/** Dzisiaj godzina, wcześniej data. */
+/** The hour for today, the date before that. */
 function shortTime(time: number) {
   const today = time >= new Date().setHours(0, 0, 0, 0)
-  return new Date(time).toLocaleString('pl', today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
+  return new Date(time).toLocaleString(locale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' })
 }
 
-/** Ostatnia wiadomość jako zwykły tekst, bez znaczników Markdowna. */
+/** The last message as plain text, without Markdown marks. */
 function preview(chat: Chat) {
   const last = chat.messages.at(-1)
   const text = last?.text || last?.error || last?.files?.map(({ name }) => name).join(', ') || ''
@@ -38,17 +39,17 @@ function preview(chat: Chat) {
     .trim()
 }
 
-/** Wszystkie rozmowy w jednym miejscu: szukanie, otwieranie i usuwanie. */
+/** All chats in one place: searching, opening and deleting. */
 export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore, onClose }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
-  // Usunięta rozmowa zostaje na liście z „Cofnij”, bo powiadomienie pod oknem byłoby nieklikalne.
+  // A deleted chat stays on the list with "Undo", because a notification below the window could not be clicked.
   const [removed, setRemoved] = useState<Chat[]>([])
   const gone = removed.filter(({ id }) => !chats.some((chat) => chat.id === id))
-  const needle = query.trim().toLocaleLowerCase('pl')
+  const needle = query.trim().toLocaleLowerCase()
   const found = [...chats, ...gone]
-    .filter((chat) => chat.title.toLocaleLowerCase('pl').includes(needle))
+    .filter((chat) => chat.title.toLocaleLowerCase().includes(needle))
     .sort((a, b) => b.updatedAt - a.updatedAt)
 
   function pick(chat?: Chat) {
@@ -68,13 +69,13 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
   }
 
   return (
-    <Sheet title="Szukaj rozmów" onClose={onClose}>
+    <Sheet title={t('Search chats')} onClose={onClose}>
       <div className="search">
         <Field
           ref={input}
           data-autofocus
-          placeholder="Wpisz fragment tytułu"
-          label="Szukaj rozmów"
+          placeholder={t('Type part of the title')}
+          label={t('Search chats')}
           autoComplete="off"
           value={query}
           onChange={(event) => {
@@ -88,10 +89,10 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
         {found.map((chat, index) =>
           gone.includes(chat) ? (
             <li key={chat.id} id={`found-${chat.id}`} className="gone">
-              <span>Usunięto rozmowę</span>
+              <span>{t('Chat deleted')}</span>
               <Button
                 kind="link"
-                label="Cofnij"
+                label={t('Undo')}
                 onPress={() => {
                   onRestore(chat)
                   input.current?.focus()
@@ -101,7 +102,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
           ) : (
             <li key={chat.id} id={`found-${chat.id}`}>
               <Row
-                label={chat.unread ? `${chat.title}, nowa odpowiedź` : chat.title}
+                label={chat.unread ? t('{title}, new reply', { title: chat.title }) : chat.title}
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 selected={index === at || chat.id === activeId}
                 onPress={() => pick(chat)}
@@ -113,7 +114,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                     <time>{shortTime(chat.updatedAt)}</time>
                   </span>
                   <span className="line">
-                    <small>{busy.includes(chat.id) ? 'Pisze…' : preview(chat)}</small>
+                    <small>{busy.includes(chat.id) ? t('Writing…') : preview(chat)}</small>
                     {chat.unread && <Dot />}
                   </span>
                 </span>
@@ -122,7 +123,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                 className="remove"
                 kind="floating"
                 icon="remove"
-                label={`Usuń: ${chat.title}`}
+                label={t('Delete: {title}', { title: chat.title })}
                 onPress={() => {
                   setRemoved((all) => [...all.filter(({ id }) => id !== chat.id), chat])
                   onRemove(chat)
@@ -132,7 +133,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
             </li>
           ),
         )}
-        {found.length === 0 && <li>{needle ? <Empty icon="search" text="Brak wyników" /> : <Empty icon="chats" text="Brak rozmów" />}</li>}
+        {found.length === 0 && <li>{needle ? <Empty icon="search" text={t('No results')} /> : <Empty icon="chats" text={t('No chats')} />}</li>}
       </ul>
     </Sheet>
   )

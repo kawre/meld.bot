@@ -4,19 +4,19 @@ import { type AgentId, agentColors, LEAD, type Look, useAgents } from './agents'
 import { type Connection, saveTeam } from './api'
 
 type Options = {
-  /** Brak oznacza nowego agenta. */
+  /** Missing means a new agent. */
   agent?: AgentId
   status: Status
-  /** Kształt nowego agenta. */
+  /** Shape of a new agent. */
   shape: string
-  /** Telefon podaje otwarty serwer. */
+  /** The phone passes the open server. */
   to?: Connection
 }
 
-/** Edycja agenta, wspólna dla komputera i telefonu. Wbudowani mają stałą nazwę i wygląd. */
+/** Agent editing, shared by the computer and the phone. Built-in ones have a fixed name and look. */
 export function useAgentDraft({ agent, status, shape, to }: Options) {
   const agents = useAgents()
-  // Stan z chwili otwarcia okna. Gdy ktoś zmieni agenta na innym urządzeniu, serwer odrzuci zapis, zamiast zgubić tamtą zmianę.
+  // The state from when the window was opened. If someone changes the agent on another device, the server rejects the save instead of losing that change.
   const [saved] = useState(() => (agent ? status.agents[agent] : undefined))
   const [job, setJob] = useState<Assignment>(() => {
     const { provider, model } = saved ?? status.agents[LEAD]
@@ -31,11 +31,11 @@ export function useAgentDraft({ agent, status, shape, to }: Options) {
     setJob,
     look,
     change: (part: Partial<Look>) => setLook((now) => ({ ...now, ...part })),
-    /** Własny agent: można zmienić mu nazwę i wygląd. */
+    /** A custom agent: its name and look can be changed. */
     own,
     note: status.providers.find(({ id }) => id === job.provider)?.note,
     async save({ think, notes }: { think: boolean; notes: string }) {
-      // Telefon i przeglądarka bez HTTPS nie mają `crypto.randomUUID`.
+      // The phone and a browser without HTTPS have no `crypto.randomUUID`.
       const id = agent ?? `agent-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
       const { name, role, shape, color } = look
       const custom = own ? { custom: { name, role, shape, color } } : {}

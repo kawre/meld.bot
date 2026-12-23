@@ -4,12 +4,12 @@ import { names } from './names'
 import { Press, type PressExtras } from './Press'
 
 type Props = RowProps<IconName> & Pick<PressProps, 'label' | 'disabled'> & Omit<PressExtras, 'title'> & {
-  /** `small` w menu i listach do wyboru, `medium` z twarzą albo dopiskiem. */
+  /** `small` in menus and pick lists, `medium` with a face or a note. */
   size?: 'small' | 'medium'
   danger?: boolean
 }
 
-/** Klikalny wiersz listy albo menu. */
+/** A clickable row of a list or menu. */
 export function Row({ title, note, icon, lead, trail, selected, size = 'medium', danger, children, className, ...rest }: Props) {
   return (
     <Press className={names('ui-row', className)} data-size={size} data-selected={selected || undefined} data-danger={danger} {...rest}>

@@ -3,14 +3,14 @@ import type { FieldProps } from '../design/contract'
 import { names } from './names'
 
 type Own = FieldProps & {
-  /** Nazwę widać nad polem. */
+  /** The name shows above the field. */
   above?: boolean
   size?: 'small' | 'medium'
 }
 type Line = Own & { multiline?: false } & Omit<ComponentProps<'input'>, 'size' | 'aria-label'>
 type Area = Own & { multiline: true } & Omit<ComponentProps<'textarea'>, 'aria-label'>
 
-/** Pole tekstowe; `multiline` rośnie razem z tekstem. */
+/** A text field; `multiline` grows with the text. */
 export function Field({ label, bare, above, size = 'medium', multiline, className, ...rest }: Line | Area) {
   const common = {
     ...rest,

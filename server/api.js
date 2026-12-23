@@ -1,4 +1,4 @@
-// Adapter HTTP: tłumaczy żądania interfejsu na polecenia wspólnego serwera, a jego zmiany na strumień zdarzeń.
+// The HTTP adapter: turns interface requests into commands for the shared server, and its changes into an event stream.
 import { createHash, timingSafeEqual } from 'node:crypto'
 import os from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -6,12 +6,12 @@ import { isLocal } from '../core/chat.js'
 import { ChatError } from '../core/ports.js'
 import app from '../package.json' with { type: 'json' }
 
-/** Rośnie, gdy starszy interfejs przestaje pasować do serwera. */
+/** Grows when an older interface no longer fits the server. */
 const API = 1
 const MAX_BODY = 60 * 1024 * 1024
-/** Cisza dłuższa niż ta znaczy, że połączenie padło (interfejs czeka trochę dłużej). */
+/** Silence longer than this means the connection is dead (the interface waits slightly longer). */
 const BEAT = 15_000
-/** Tyle zdarzeń może czekać na powolne urządzenie. Potem łączy się od nowa i dostaje sam wynik. */
+/** This many events can wait for a slow device. After that it reconnects and gets just the result. */
 const MAX_WAITING = 500
 const STATUS = { invalid: 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
 
@@ -19,10 +19,10 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { 'c
 const fail = (status, code, error) => json({ code, error }, status)
 
 /**
- * Drzwi, przez które przyszło żądanie; tożsamość sprawdza już `guard`.
+ * The door a request came through; identity is checked by `guard`.
  * @typedef {object} Door
- * @property {boolean} [safe] nikt po drodze nie podejrzy ani nie podmieni danych, więc można stąd zgodzić się na polecenie
- * @property {boolean} [locked] do wejścia potrzebne jest hasło
+ * @property {boolean} [safe] nobody on the way can read or alter the data, so a command can be allowed from here
+ * @property {boolean} [locked] a password is needed to enter
  * @typedef {(req: Request, door?: Door) => Promise<Response>} Handle
  */
 
@@ -40,9 +40,13 @@ export function createApi({ hub, chat }) {
     remove: hub.remove,
     restore: hub.restore,
     layout: hub.arrange,
+    download: ({ provider }) => chat.download(provider),
+    'sign-in': ({ provider }) => chat.signIn(provider).start(),
+    'sign-in-state': ({ provider }) => ({ state: chat.signIn(provider).state() }),
+    'sign-in-code': ({ provider, code }) => chat.signIn(provider).enter(code),
     adopt: (body) => hub.adopt(body),
     answer(body, { safe = true }) {
-      if (body.answer && !safe) throw new ChatError('forbidden', 'Ta sieć nie jest szyfrowana, więc zgodę dasz w aplikacji na komputerze.')
+      if (body.answer && !safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       hub.approve(body)
     },
     settings(body, door) {
@@ -64,22 +68,22 @@ export function createApi({ hub, chat }) {
         if (name === 'events') return watch(hub, url.searchParams)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
-        return fail(404, 'not-found', 'Nie ma takiego adresu.')
+        return fail(404, 'not-found', 'There is no such address.')
       }
-      // Wymóg JSON-a blokuje żądania z obcych stron (przeglądarka musiałaby najpierw zapytać o CORS).
-      if (!req.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid', 'Oczekiwano danych JSON.')
+      // Requiring JSON blocks requests from foreign pages (the browser would have to ask for CORS first).
+      if (!req.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid', 'Expected JSON data.')
       const body = await req.json().catch(() => null)
-      if (typeof body !== 'object' || !body) return fail(400, 'invalid', 'Nieprawidłowe dane.')
-      return json(commands[name](body, door) ?? {})
+      if (typeof body !== 'object' || !body) return fail(400, 'invalid', 'Invalid data.')
+      return json((await commands[name](body, door)) ?? {})
     } catch (error) {
       if (error instanceof ChatError) return fail(STATUS[error.code] ?? 502, error.code, error.message)
       console.error(error)
-      return fail(500, 'server', 'Błąd aplikacji. Ponów.')
+      return fail(500, 'server', 'Application error. Try again.')
     }
   }
 }
 
-/** Najpierw wszystko, czego urządzenie nie ma, a potem zmiany na żywo. */
+/** First everything the device does not have, then live changes. */
 function watch(hub, query) {
   const encoder = new TextEncoder()
   let leave
@@ -115,7 +119,7 @@ const same = (a, b) => {
 }
 
 /**
- * Sprawdza hasło. Bez hasła wpuszcza tylko z tego samego komputera. Wersję serwera zna każdy.
+ * Checks the password. Without one, only the same computer is let in. Anyone may know the server version.
  * @param {Handle} handle
  * @returns {Handle}
  */
@@ -126,15 +130,15 @@ export const guard = (handle, { password } = {}) => async (req, door) => {
     const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
     if (!same(encodeURIComponent(password), given)) {
       if (given) await wait(1000)
-      return fail(401, 'password', 'Podaj kod dostępu.')
+      return fail(401, 'password', 'Enter the access code.')
     }
   } else if (!isLocal(url)) {
-    return fail(403, 'forbidden', 'Dostęp spoza tego komputera wymaga hasła na serwerze.')
+    return fail(403, 'forbidden', 'Access from another computer requires a password on the server.')
   }
   return handle(req, { ...door, locked: Boolean(password) })
 }
 
-/** Połączenie z tego samego komputera albo przez Tailscale, który sam szyfruje. HTTPS kończy się na tym samym komputerze. */
+/** A connection from the same computer or over Tailscale, which encrypts by itself. HTTPS ends on this same computer. */
 export const isPrivate = (address = '') => {
   const ip = address.replace(/^::ffff:/, '')
   const [a, b] = ip.split('.').map(Number)
@@ -142,7 +146,7 @@ export const isPrivate = (address = '') => {
 }
 
 /**
- * Podpina API pod serwer HTTP Node.js (`next` dostaje wszystko spoza /api/).
+ * Attaches the API to a Node.js HTTP server (`next` gets everything outside /api/).
  * @param {Handle} handle
  * @param {(req: import('node:http').IncomingMessage) => Door} [doorOf]
  */
@@ -173,7 +177,7 @@ export const toMiddleware = (handle, doorOf = ({ socket }) => ({ safe: isPrivate
     if (!response.body) return res.end()
     const reader = response.body.getReader()
     const leave = () => void reader.cancel().catch(() => {})
-    // Strumień zdarzeń sam się nie kończy, więc rozłączone urządzenie trzeba wypisać.
+    // The event stream never ends by itself, so a disconnected device has to be unsubscribed.
     if (gone.signal.aborted) return leave()
     gone.signal.addEventListener('abort', leave, { once: true })
     for (;;) {
@@ -187,11 +191,11 @@ export const toMiddleware = (handle, doorOf = ({ socket }) => ({ safe: isPrivate
     res.end()
   } catch {
     if (res.headersSent) res.destroy()
-    else res.writeHead(500, { 'content-type': 'application/json' }).end('{"error":"Błąd serwera."}')
+    else res.writeHead(500, { 'content-type': 'application/json' }).end('{"error":"Server error."}')
   }
 }
 
 function tooLarge(res) {
   res.writeHead(413, { 'content-type': 'application/json', connection: 'close' })
-  res.end(JSON.stringify({ code: 'invalid', error: 'Wiadomość z załącznikami jest za duża.' }))
+  res.end(JSON.stringify({ code: 'invalid', error: 'The message with its attachments is too large.' }))
 }

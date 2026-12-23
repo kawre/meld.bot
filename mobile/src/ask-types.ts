@@ -1,6 +1,6 @@
 export type Question = {
   title: string
-  /** Nazwa przycisku, który zapisuje. */
+  /** Name of the button that saves. */
   action: string
   value?: string
   onAnswer(text: string): void

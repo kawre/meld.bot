@@ -1,14 +1,17 @@
 import type { Cache, Storage } from '../../src/lib/mirror.ts'
 import type { Attachment, Chat, Message } from '../../src/types.ts'
 
-/** Serwer, z którego przyszła aplikacja. Poza nazwami w pamięci telefonu jest taki sam jak inne. */
+/**
+ * The server the app came from. Apart from its names in the phone's storage, it is like any other.
+ * Names in storage stay Polish here and below: under new ones, phones would lose what they have saved.
+ */
 export const HERE = 'tu'
 
 const DELAY = 400
-/** Układ listy sprzed wspólnego serwera; jest tylko w pamięci pierwszego serwera. */
+/** The list layout from before the shared server; it exists only in the first server's storage. */
 const LAYOUT = 'meldbot.layout'
 
-/** Mała baza klucz → tekst. */
+/** A small key → text database. */
 export type Docs = {
   getAllKeys(): Promise<readonly string[]>
   getItem(key: string): Promise<string | null>
@@ -17,24 +20,24 @@ export type Docs = {
   multiSet(entries: [string, string][]): Promise<void>
   multiRemove(keys: string[]): Promise<void>
 }
-/** Zdjęcia i załączniki; folder to kolejne części ścieżki. */
+/** Photos and attachments; a folder is a list of path segments. */
 export type Files = {
-  /** Nie nadpisuje pliku, który już jest. */
+  /** Does not overwrite a file that already exists. */
   save(folder: string[], name: string, data: string): void
   read(folder: string[], name: string): Promise<string>
   remove(folder: string[]): void
 }
 
 export type ServerCache = Storage & {
-  /** Zapisuje od razu to, co czeka. */
+  /** Saves whatever is pending right away. */
   flush(): Promise<void>
-  /** Usuwa kopię tego jednego serwera. */
+  /** Deletes the copy of this one server. */
   erase(): Promise<void>
 }
 
 /**
- * Kopia rozmów jednego serwera: widać je od razu i bez połączenia. Każdy serwer ma własne klucze i własny folder,
- * bo lustro oddaje swojemu serwerowi to, czego on jeszcze nie zna. Pamięć pierwszego zostaje pod nazwami sprzed listy serwerów.
+ * A copy of one server's chats: visible right away and offline. Each server has its own keys and its own folder,
+ * because the mirror gives its server whatever that server does not know yet. The first one's storage keeps its names from before the server list.
  */
 export function createCache(id: string, { docs, files }: { docs: Docs; files: Files }): ServerCache {
   const prefix = id === HERE ? '' : `serwer.${id}.`
@@ -43,7 +46,7 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
   const META = `${prefix}meta`
   const chatKeys = async () => (await docs.getAllKeys()).filter((key) => key.startsWith(CHAT))
 
-  /** Zdjęcia zapisuje w plikach, a w bazie same nazwy: baza na Androidzie nie mieści dużych rekordów. */
+  /** Photos are saved in files and only their names in the database: on Android it cannot hold large records. */
   function pack(chatId: string, messages: Message[]) {
     const keep = (file: Attachment, name: string) => {
       try {
@@ -62,7 +65,7 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
       if (!message.files) return message
       const found = await Promise.all(message.files.map(async (file, index) => {
         if (file.data !== undefined) return [file]
-        // Bez pliku zostaje sama wiadomość.
+        // Without the file, just the message remains.
         return files.read([...root, chatId], `${message.id}-${index}`).then((data) => [{ ...file, data }], () => [])
       }))
       return { ...message, files: found.flat() }
@@ -72,14 +75,14 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
     try {
       files.remove(folder)
     } catch {
-      // Zostanie tylko nieużywany plik.
+      // Only an unused file will be left behind.
     }
   }
 
   let saved: Chat[] = []
   let waiting: Cache | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
-  /** Zapisy idą po kolei: numer ostatniej zmiany nigdy nie wyprzedza rozmów. */
+  /** Writes go one after another: the number of the last change never gets ahead of the chats. */
   let writing = Promise.resolve()
 
   function flush() {
@@ -126,7 +129,7 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
         return {}
       }
     },
-    /** Zapisuje z małym opóźnieniem, a przy chowaniu aplikacji i zmianie serwera od razu. */
+    /** Saves with a small delay, but right away when the app is hidden or the server is switched. */
     save(cache) {
       waiting = cache
       timer ??= setTimeout(flush, DELAY)

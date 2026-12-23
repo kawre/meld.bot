@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Attachment } from '../types'
 import { Round } from '../ui/Round'
 
@@ -12,7 +13,7 @@ export function Files({ files, onRemove }: { files: Attachment[]; onRemove?(inde
               kind={file.kind === 'image' ? 'strong' : 'plain'}
               size={file.kind === 'image' ? 'tiny' : 'small'}
               icon="close"
-              label={`Usuń plik ${file.name}`}
+              label={t('Remove file {name}', { name: file.name })}
               onPress={() => onRemove(index)}
             />
           )}

@@ -13,46 +13,46 @@ import { useInsets } from '../ui/insets'
 import { barHeight, listTop } from '../ui/Page'
 import { drop, groupSpan, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
 
-/** Szerokość uchwytu przy prawym brzegu. */
+/** Width of the grip at the right edge. */
 export const GRIP = 60
-/** Resztę wiersza trzeba przytrzymać, żeby lista dalej dała się przewijać. */
+/** The rest of the row must be held, so the list can still be scrolled. */
 const HOLD = 260
-/** Lista sama się przewija dopiero, gdy palec dotrze tak blisko górnego rzędu albo dolnego paska. */
+/** The list scrolls by itself only when the finger gets this close to the top row or the bottom bar. */
 const NEAR = 20
-/** Tyle dalej przewija się najszybciej, z prędkością SPEED punktów na sekundę. */
+/** This much further it scrolls the fastest, at SPEED points per second. */
 const EDGE = 80
-/** Dopiero taki ruch w stronę krawędzi przewija listę, gdy wiersz złapano już przy niej. */
+/** When the row was picked up at an edge, only this much movement towards it scrolls the list. */
 const TOWARDS = 16
 const SPEED = 720
 const SETTLE = { duration: 180 }
-/** Tyle samo co wiersze w `Crew.tsx`, które rozsuwają się w tym czasie. */
+/** The same as the rows in `Crew.tsx`, which move apart in this time. */
 export const FLOW = 200
 
 type Drag = {
   held: Held
-  /** Skąd i dokąd: miejsca w liście bez podniesionego elementu. */
+  /** From where and to where: places in the list without the lifted item. */
   from: number
   index: number
-  /** Odstęp nad listą: grupy zwijają się wokół palca, a podniesiony nagłówek zostaje tam, gdzie był. */
+  /** Space above the list: groups fold around the finger, and the lifted header stays where it was. */
   pad: number
-  /** Wysokość listy sprzed podniesienia. Bez niej krótsza lista sama by się przewinęła. */
+  /** Height of the list before lifting. Without it a shorter list would scroll by itself. */
   tall: number
-  /** Karta dojeżdża już na miejsce. */
+  /** The card is already gliding into place. */
   landing?: boolean
   /**
-   * Grupy znów się rozwijają, a puszczona zostaje na ekranie tam, gdzie była: lista przewija się dokładnie o tyle,
-   * o ile urosło to, co jest nad nią. `shift` to reszta, gdy lista nie da się tak daleko przewinąć.
+   * Groups unfold again and the released one stays where it was on the screen: the list scrolls by exactly as much
+   * as the content above it has grown. `shift` is the remainder when the list cannot scroll that far.
    */
   opening?: { from: number; to: number; shift: number }
 }
 
 /**
- * Przeciąganie agentów i grup. Gest należy do całej listy, a nie do wierszy, bo te w trakcie zmieniają miejsce.
- * Karta jedzie za palcem poza Reactem; React rysuje tylko nowe miejsce w liście.
+ * Dragging agents and groups. The gesture belongs to the whole list, not to rows, because those change place meanwhile.
+ * The card follows the finger outside React; React only draws the new place in the list.
  */
 export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => Layout) => void, editing: boolean) {
   const { top: safeTop, bottom: safeBottom } = useInsets()
-  // Liczba, a nie funkcja: kod na wątku interfejsu nie może wołać zwykłych funkcji, bo aplikacja się zamyka.
+  // A number, not a function: code on the UI thread cannot call ordinary functions, or the app closes.
   const head = listTop(safeTop)
   const root = useAnimatedRef<View>()
   const scroller = useAnimatedRef<Animated.ScrollView>()
@@ -68,34 +68,34 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   useLayoutEffect(() => {
     latest.current = { layout, change, lines, drag, lift, release, settle }
   })
-  // Stałe funkcje, więc gest nie powstaje od nowa w trakcie przeciągania.
+  // Stable functions, so the gesture is not recreated while dragging.
   const onLift = useCallback((y: number, at: number, screen: number) => latest.current.lift(y, at, screen), [])
   const onRelease = useCallback((canceled: boolean) => latest.current.release(canceled), [])
   const onSettle = useCallback((canceled: boolean, reach: number, base: number) => latest.current.settle(canceled, reach, base), [])
 
-  /** Podniesiony jest już tam, gdzie wyląduje. */
+  /** The lifted item is already where it will land. */
   const shown = held && rest && !drag.opening ? withHeld(rest, drag.index, held) : lines
-  /** Grupa, do której trafi agent. */
+  /** The group the agent will go to. */
   const aim = drag?.held.kind === 'agent' && target ? groupSpan(shown, target.place, heightOf) : null
 
-  /** Przy przesuwaniu grup z każdej zostaje sama nazwa. */
+  /** While moving groups, only the name of each remains. */
   const folded = drag?.held.kind === 'group' && !drag.opening
 
   const active = useSharedValue(false)
-  /** Palec na ekranie, a `offset` to odległość od niego do góry karty. */
+  /** The finger on the screen; `offset` is the distance from it to the top of the card. */
   const finger = useSharedValue(0)
   const offset = useSharedValue(0)
-  /** O ile góra listy jest wyżej niż góra ekranu; zmienia ją przewijanie przy krawędzi, a czasem system. */
+  /** How far the top of the list is above the top of the screen; edge scrolling changes it, and sometimes the system. */
   const scrolled = useSharedValue(0)
-  /** Lista właśnie przewija się sama. */
+  /** The list is scrolling by itself right now. */
   const pulled = useSharedValue(false)
   const origin = useSharedValue(0)
   const start = useSharedValue({ y: 0, finger: 0 })
   const slots = useSharedValue<Slot[]>([])
   const size = useSharedValue({ view: 0, list: 0 })
   /**
-   * To samo po stronie Reacta. Zapis do `size` telefon wykonuje później, a odczyt od razu, więc dopisanie
-   * jednego pomiaru do `size.value` gubiło drugi i lista myślała, że ekran ma zerową wysokość.
+   * The same on the React side. The phone writes to `size` later but reads it right away, so adding
+   * one measurement to `size.value` lost the other and the list thought the screen had zero height.
    */
   const sizes = useRef({ view: 0, list: 0 })
   const measured = (next: Partial<typeof sizes.current>) => {
@@ -103,14 +103,14 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     size.value = sizes.current
   }
   const blank = useSharedValue(0)
-  /** Przewinięcie, gdy grupy się rozwijają. */
+  /** Scroll position while groups unfold. */
   const glide = useSharedValue<number | null>(null)
   const lowest = isIOS ? -safeTop : 0
-  // Na iPhonie lista sięga pod dolny pasek, a ten odstęp już go zawiera. Android odsuwa ją sam.
+  // On iPhone the list reaches under the bottom bar, and this inset already includes it. Android moves it away by itself.
   const under = isIOS ? safeBottom : 0
 
   function lift(y: number, at: number, screen: number) {
-    // Kto łapie następny wiersz, nie musi czekać, aż poprzedni dojedzie.
+    // Whoever grabs the next row need not wait for the previous one to arrive.
     if (latest.current.drag && (!latest.current.drag.landing || latest.current.drag.opening)) return
     let top = 0
     const line = latest.current.lines.find((one) => {
@@ -127,7 +127,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     Keyboard.dismiss()
     haptics.lifted()
     slots.value = slotsOf(without, held, heightOf, pad)
-    // Góra listy na ekranie wynika z tego, gdzie palec jest w obu układach, więc nie zależy od zmierzonego przewinięcia.
+    // The top of the list on the screen follows from where the finger is in both coordinate systems, so it does not depend on the measured scroll.
     scrolled.value = screen + head - (at - y)
     offset.value = top - y - screen
     blank.value = pad
@@ -142,7 +142,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     latest.current.drag = { ...now, index }
     setDrag(latest.current.drag)
   }
-  /** Pyta wątek interfejsu, gdzie jest karta. Tak przy szybkim ruchu odpowiedź przychodzi już po zapisach z `lift`. */
+  /** Asks the UI thread where the card is. That way, with a quick movement, the answer comes after the writes from `lift`. */
   function release(canceled: boolean) {
     scheduleOnUI(() => {
       'worklet'
@@ -150,12 +150,12 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
       scheduleOnRN(onSettle, canceled, offset.value, finger.value + scrolled.value - head)
     })
   }
-  /** `base` to palec na liście, a `reach` odległość od niego do góry karty. */
+  /** `base` is the finger on the list, and `reach` the distance from it to the top of the card. */
   function settle(canceled: boolean, reach: number, base: number) {
     const { drag: now, change, layout, lines } = latest.current
     if (!now || now.landing) return
     const without = restOf(lines, now.held)
-    // Liczone od nowa, bo ostatni ruch palca mógł jeszcze nie dotrzeć do Reacta.
+    // Recalculated, because the finger's last movement may not have reached React yet.
     const spots = slotsOf(without, now.held, heightOf, now.pad)
     const { index, top } = nearest(spots, canceled ? now.pad + heightAbove(without, now.from) : base + reach)
     const landed = { ...now, index, landing: true }
@@ -163,7 +163,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     setDrag(landed)
     if (!canceled) {
       const to = placeAt(without, index, now.held)
-      // Upuszczenie w tym samym miejscu niczego nie zapisuje.
+      // Dropping in the same place saves nothing.
       if (JSON.stringify(drop(layout, now.held, to)) !== JSON.stringify(layout)) change((fresh) => drop(fresh, now.held, to))
     }
     haptics.dropped()
@@ -186,7 +186,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     setDrag(next)
   }
   const opening = drag?.opening
-  // Rusza razem z wierszami, dopiero gdy lista jest już rozwinięta.
+  // Starts together with the rows, only once the list has unfolded.
   useLayoutEffect(() => {
     if (!opening) return
     const { from, to, shift } = opening
@@ -208,7 +208,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     setDrag(null)
   }
 
-  // Układ mógł się zmienić na innym urządzeniu: miejsca liczą się od nowa, a usunięty element przestaje być trzymany.
+  // The layout may have changed on another device: places are recalculated, and a removed item is no longer held.
   const known = Boolean(held)
   useLayoutEffect(() => {
     if (drag && !known) finish()
@@ -237,7 +237,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const below = at - Math.max(view - under - NEAR, from + TOWARDS)
     const pull = above > 0 ? -above : below > 0 ? below : 0
     if (pull === 0) return
-    // Do ostatniego miejsca, a nie do końca listy: pod zwiniętymi grupami jest pusto, a nad nimi czasem też.
+    // To the last spot, not to the end of the list: below folded groups there is empty space, and sometimes above them too.
     const last = slots.value.length > 0 ? slots.value[slots.value.length - 1].top : 0
     const most = Math.max(scrolled.value, head + Math.min(list, last + EDGE) + 8 + under - view)
     const least = Math.min(scrolled.value, lowest + blank.value)
@@ -249,7 +249,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     scrollTo(scroller, 0, next, false)
   }, false)
   useEffect(() => setActive(drag !== null), [drag !== null])
-  // System też potrafi przesunąć listę, np. gdy chowa się klawiatura albo lista się skróci.
+  // The system can move the list as well, e.g. when the keyboard hides or the list gets shorter.
   const onScroll = useAnimatedScrollHandler(({ contentOffset }) => {
     if (!pulled.value) scrolled.value = contentOffset.y
   })
@@ -281,7 +281,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
 
   return {
     root, scroller, onScroll, gesture, finger, offset, drag, folded, target, aim,
-    /** Wiersze do narysowania. */
+    /** Rows to draw. */
     lines: shown,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),
     onLine: (key: string, height: number) => void heights.current.set(key, height),

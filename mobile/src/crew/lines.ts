@@ -1,31 +1,31 @@
 import { type Group, type Layout, LOOSE, move, moveGroup } from '../../../src/lib/layout.ts'
 
-/** Lista agentów rozłożona na wiersze, jeden pod drugim. */
+/** The agent list laid out as rows, one below another. */
 export type Line = { key: string } & (
-  /** Przypięty, zawsze na górze listy. */
+  /** Pinned, always at the top of the list. */
   | { kind: 'pinned'; id: string }
-  /** Przycisk nowej grupy. */
+  /** The new group button. */
   | { kind: 'add' }
   | { kind: 'agent'; id: string; place: string }
   | { kind: 'group'; group: Group }
-  /** Pusta grupa. */
+  /** An empty group. */
   | { kind: 'hole'; place: string }
 )
 
-/** Co jest pod palcem. */
+/** What is under the finger. */
 export type Held = { kind: 'agent' | 'group'; id: string }
 
 export const keyOf = ({ kind, id }: Held) => `${kind}:${id}`
 
 const holeOf = (place: string): Line => ({ key: `hole:${place}`, kind: 'hole', place })
 
-/** Pustą domyślną grupę widać tylko podczas edycji, a na końcu można wtedy dodać grupę. */
+/** The empty default group shows only while editing, and a group can then be added at the end. */
 export function linesOf({ pinned, groups }: Layout, editing: boolean): Line[] {
   const crew = ({ id: place, agents }: Group): Line[] => agents.map((id) => ({ key: keyOf({ kind: 'agent', id }), kind: 'agent', id, place }))
   const seen = groups.filter(({ id, agents }) => editing || id !== LOOSE || agents.length > 0)
   return [
     ...pinned.map((id): Line => ({ key: keyOf({ kind: 'agent', id }), kind: 'pinned', id })),
-    // Gdy grupa jest jedna, nie potrzebuje nagłówka.
+    // A single group needs no header.
     ...(groups.length > 1 ? seen.flatMap((group): Line[] => [
       { key: keyOf({ kind: 'group', id: group.id }), kind: 'group', group },
       ...(group.collapsed ? [] : group.agents.length > 0 ? crew(group) : [holeOf(group.id)]),
@@ -35,9 +35,9 @@ export function linesOf({ pinned, groups }: Layout, editing: boolean): Line[] {
 }
 
 /**
- * Lista bez podniesionego elementu. Po ostatnim agencie zostaje pusta grupa, a gdy przesuwa się grupę,
- * z pozostałych są same nazwy, więc długiej grupy nie trzeba omijać agent po agencie.
- * Dzięki temu lista jest taka sama przed upuszczeniem i po nim, więc nic nie przeskakuje.
+ * The list without the lifted item. The last agent leaves an empty group behind, and while a group is moved
+ * only the names of the others remain, so a long group need not be passed agent by agent.
+ * This keeps the list the same before and after the drop, so nothing jumps.
  */
 export function restOf(lines: Line[], { kind, id }: Held) {
   if (kind === 'agent') {
@@ -51,13 +51,13 @@ export function restOf(lines: Line[], { kind, id }: Held) {
   return lines.filter((line) => (line.kind === 'group' ? line.group.id !== id : line.kind !== 'agent' && line.kind !== 'hole'))
 }
 
-/** Lista z podniesionym elementem tam, gdzie wyląduje. Agent zajmuje miejsce napisu o pustej grupie. */
+/** The list with the lifted item where it will land. An agent takes the place of the empty group text. */
 export function withHeld(rest: Line[], index: number, held: Line): Line[] {
   const at = Math.min(index, rest.length)
   return rest.toSpliced(at, held.kind === 'agent' && rest[at]?.kind === 'hole' ? 1 : 0, held)
 }
 
-/** Od nazwy grupy do jej ostatniego wiersza. */
+/** From the group's name to its last row. */
 export function groupSpan(lines: Line[], id: string, heightOf: (line: Line) => number) {
   const at = lines.findIndex((line) => line.kind === 'group' && line.group.id === id)
   if (at < 0) return null
@@ -66,13 +66,13 @@ export function groupSpan(lines: Line[], id: string, heightOf: (line: Line) => n
   return { top: sum(lines.slice(0, at)), height: sum(lines.slice(at, next < 0 ? undefined : next)) }
 }
 
-/** Miejsce do upuszczenia: przed którym wierszem listy i na jakiej wysokości. */
+/** A drop spot: before which list row and at what height. */
 export type Slot = { index: number; top: number }
 
-/** `pad` to odstęp nad listą. */
+/** `pad` is the space above the list. */
 export function slotsOf(rest: Line[], held: Held, heightOf: (line: Line) => number, pad = 0): Slot[] {
   const end = rest.findIndex(({ kind }) => kind === 'add')
-  // Przypięci są zawsze na górze, a zaraz pod nimi nazwa pierwszej grupy.
+  // Pinned agents are always at the top, with the first group's name right below them.
   const under = rest.filter(({ kind }) => kind === 'pinned').length
   const first = under + (rest[under]?.kind === 'group' ? 1 : 0)
   const slots: Slot[] = []
@@ -80,7 +80,7 @@ export function slotsOf(rest: Line[], held: Held, heightOf: (line: Line) => numb
   rest.forEach((line, index) => {
     const fits = held.kind === 'group'
       ? line.kind === 'group' || index === end
-      // W pustej grupie jest jedno miejsce, zaraz pod jej nazwą.
+      // An empty group has one spot, right below its name.
       : index >= first && index <= end && rest[index - 1]?.kind !== 'hole'
     if (fits) slots.push({ index, top })
     top += heightOf(line)
@@ -88,7 +88,7 @@ export function slotsOf(rest: Line[], held: Held, heightOf: (line: Line) => numb
   return slots
 }
 
-/** Najbliższe miejsce. Zależy tylko od położenia karty, więc lista nie skacze tam i z powrotem. */
+/** The nearest spot. It depends only on the card's position, so the list does not jump back and forth. */
 export function nearest(slots: Slot[], top: number) {
   'worklet'
   let best = slots[0]
@@ -96,7 +96,7 @@ export function nearest(slots: Slot[], top: number) {
   return best
 }
 
-/** Miejsce w układzie przed wierszem `index`. */
+/** The place in the layout before row `index`. */
 export function placeAt(rest: Line[], index: number, { kind }: Held): { place: string; before?: string } {
   const next = rest[index]
   if (kind === 'group') return { place: '', before: next?.kind === 'group' ? next.group.id : undefined }

@@ -3,7 +3,7 @@
   "productName": "Meldbot",
   "version": "1.0.0",
   "private": true,
-  "description": "Minimalistyczny czat AI na desktop i telefon",
+  "description": "A minimalist AI chat for desktop and phone",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -16,6 +16,7 @@
     "coverage": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage.lcov \"test/*.test.js\"",
     "desktop": "npm run build && electron .",
     "package": "npm run build && electron-builder",
+    "package:server": "npm run build && node docker/pack.js",
     "package:installer": "npm run build && electron-builder --win nsis",
     "icons": "pwa-assets-generator",
     "phone": "node --env-file-if-exists=.env server/phone.js"
@@ -42,11 +43,18 @@
     "mac": {
       "target": "dmg",
       "extendInfo": {
-        "NSCameraUsageDescription": "Kamera czyta kod QR przy łączeniu z serwerem."
+        "NSCameraUsageDescription": "The camera reads the QR code when connecting to a server."
       }
     },
     "win": {
       "target": "zip"
+    },
+    "nsis": {
+      "artifactName": "Meldbot-Setup-${version}.${ext}",
+      "installerLanguages": [
+        "en_US",
+        "pl_PL"
+      ]
     }
   },
   "devDependencies": {

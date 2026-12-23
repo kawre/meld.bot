@@ -13,7 +13,7 @@ export function useStored<T>(key: string, initial: T) {
     try {
       localStorage.setItem(key, JSON.stringify(value))
     } catch {
-      // Brak miejsca lub zablokowany zapis: aplikacja działa dalej, tylko bez pamięci.
+      // No space or blocked storage: the app keeps working, just without memory.
     }
   }, [key, value])
   return [value, setValue] as const

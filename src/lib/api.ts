@@ -1,16 +1,17 @@
+import { fromServer, t } from '../i18n/index.ts'
 import type { Assignment, HubEvent, ProviderDetails, Quota, Status } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
-/** Serwer, z którym rozmawia urządzenie. Adres i kod są razem, więc kod jednego serwera nie trafi do drugiego. */
+/** The server the device talks to. The address and code go together, so one server's code cannot reach another. */
 export type Connection = { readonly origin: string; password: string; readonly fetch: typeof fetch }
 
-/** W przeglądarce API jest pod tym samym adresem. Telefon ma wiele serwerów, więc zawsze podaje własne połączenie. */
+/** In a browser the API is at the same address. A phone has many servers, so it always passes its own connection. */
 export const here: Connection = { origin: '', password: '', fetch: (...args) => fetch(...args) }
 try {
   here.password = localStorage.getItem(PASSWORD) ?? ''
 } catch {
-  // Zablokowany zapis: hasło trzeba podać po każdym uruchomieniu.
+  // Storage is blocked: the password must be entered on every start.
 }
 
 export function setPassword(value: string) {
@@ -19,11 +20,11 @@ export function setPassword(value: string) {
     if (value) localStorage.setItem(PASSWORD, value)
     else localStorage.removeItem(PASSWORD)
   } catch {
-    // jw.
+    // As above.
   }
 }
 
-/** Kod dostępu zapisany na tym urządzeniu. */
+/** The access code saved on this device. */
 export const getPassword = () => here.password
 
 export class ApiError extends Error {
@@ -49,13 +50,13 @@ async function call(path: string, body?: unknown, signal?: AbortSignal, { origin
   } catch {
     throw new ApiError(
       navigator.onLine === false
-        ? 'Brak internetu. Ponów po odzyskaniu połączenia.'
-        : 'Nie udało się połączyć z serwerem. Ponów za chwilę.',
+        ? t('No internet. Try again once you are back online.')
+        : t('Could not connect to the server. Try again in a moment.'),
     )
   }
   if (!response.ok) {
     const { error, code } = await response.json().catch(() => ({}))
-    throw new ApiError(error ?? `Serwer zwrócił błąd ${response.status}.`, code ?? 'server')
+    throw new ApiError(fromServer(error ?? `The server returned error ${response.status}.`), code ?? 'server')
   }
   return response
 }
@@ -79,20 +80,30 @@ export async function getProviderDetails(id: string, to?: Connection): Promise<P
   return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
 
-/** `rev` to wersja ustawień, na której pracował użytkownik; nowsza na serwerze odrzuca zapis. */
+/** The server downloads the account's program; this can take a few minutes, so there is no time limit. */
+export async function downloadProgram(provider: string): Promise<void> {
+  await call('/api/download', { provider })
+}
+
+/** Starts signing in to an account on the server. `code` is typed on the page; without it, the page gives a code. */
+export const startSignIn = (provider: string) => command<{ url: string; code: string | null }>('sign-in', { provider })
+export const signInState = (provider: string) => command<{ state: 'none' | 'waiting' | 'done' | 'failed' }>('sign-in-state', { provider })
+export const enterSignInCode = (provider: string, code: string) => command('sign-in-code', { provider, code })
+
+/** `rev` is the version of the settings the user worked on; a newer one on the server rejects the save. */
 export async function saveSettings(provider: string, values: Record<string, string>, rev: number): Promise<Status> {
   return (await call('/api/settings', { provider, values, rev })).json()
 }
 
-/** Zapisuje podanych agentów; `null` usuwa własnego. */
+/** Saves the given agents; `null` removes a custom one. */
 export async function saveTeam(agents: Record<string, Assignment | null>, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { agents }, undefined, to)).json()
 }
 
-/** Polecenie dla wspólnego serwera, np. `send` albo `rename`. */
+/** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection): Promise<T> {
   const controller = new AbortController()
-  // Bez limitu wiadomość wysłana tuż przed utratą zasięgu czekałaby bez końca.
+  // Without a limit, a message sent just before losing signal would wait forever.
   const timer = setTimeout(() => controller.abort(), PATIENCE)
   try {
     return await (await call(`/api/${name}`, body, controller.signal, to)).json()
@@ -101,14 +112,14 @@ export async function command<T = object>(name: string, body: object, to?: Conne
   }
 }
 
-/** Zmiany ze wspólnego serwera, zaczynając od wszystkiego, co nowsze niż `since`. Kończy się razem z połączeniem. */
+/** Changes from the shared server, starting with everything newer than `since`. Ends together with the connection. */
 export async function* watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection): AsyncGenerator<HubEvent> {
   const from = store ? `?store=${encodeURIComponent(store)}&since=${since}` : ''
   const response = await call(`/api/events${from}`, undefined, signal, to)
-  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError('Serwer nie jest Meldbotem.')
+  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError(t('The server is not Meldbot.'))
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  // Zdarzenie może mieć wiele megabajtów, więc kawałki łączymy dopiero, gdy przyjdzie koniec linii.
+  // An event can be many megabytes, so pieces are joined only once the end of the line arrives.
   let pieces: string[] = []
   try {
     for (;;) {

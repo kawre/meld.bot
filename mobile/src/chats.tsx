@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, AppState, Share } from 'react-native'
+import { t } from '../../src/i18n'
 import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import type { Connection } from '../../src/lib/api'
 import type { Mirror } from '../../src/lib/mirror'
@@ -10,31 +11,31 @@ import type { Command } from './ui/held-types'
 import type { Server } from './servers'
 import { useConsent } from './useConsent'
 
-/** Co pokazuje zakładka „Rozmowy”. */
-export type Filter = { /** Tylko z tym agentem. */ agent?: string; unread: boolean }
+/** What the "Chats" tab shows. */
+export type Filter = { /** Only with this agent. */ agent?: string; unread: boolean }
 
 type Value = ReturnType<typeof useChats> & {
   setStatus: Mirror['setStatus']
-  /** Otwarty serwer. */
+  /** The open server. */
   server: Server
-  /** Adres i kod otwartego serwera, dla zapytań spoza lustra. */
+  /** Address and code of the open server, for requests outside the mirror. */
   connection: Connection
-  /** Kolejność agentów i grupy, te same co na komputerze. */
+  /** The order of agents and the groups, the same as on the computer. */
   arranged: ReturnType<typeof useLayout>
-  /** Agent, z którym zacznie się nowa rozmowa. */
+  /** The agent a new chat will start with. */
   picked: string
   filter: Filter
   setFilter(filter: Filter): void
-  /** Agenci, którzy teraz coś robią. */
+  /** Agents that are doing something right now. */
   working: string[]
   start(agent: string): void
-  /** Pyta o zgodę i usuwa rozmowę. */
+  /** Asks for confirmation and deletes the chat. */
   askRemove(chat: Chat, onRemoved?: () => void): void
-  /** Polecenia rozmowy, te same w oknie agenta i na liście. */
+  /** Chat actions, the same in the agent sheet and on the list. */
   actionsOf(chat: Chat, onRemoved?: () => void): Command[]
 }
 
-/** Rozmowy agenta od najnowszej; te po usuniętych agentach przejmuje szef, jak na komputerze. */
+/** The agent's chats, newest first; those of removed agents go to the lead, as on the computer. */
 export const chatsOf = (chats: Chat[], agents: Record<string, Agent>, id: string) =>
   chats
     .filter(({ agent }) => (agent && agents[agent] ? agent : LEAD) === id)
@@ -42,16 +43,16 @@ export const chatsOf = (chats: Chat[], agents: Record<string, Agent>, id: string
 
 const Context = createContext<Value | null>(null)
 
-const onProblem = (message: string) => Alert.alert('Nie udało się', message)
+const onProblem = (message: string) => Alert.alert(t('Something went wrong'), message)
 const subscribe = (listener: () => void) => {
   const change = AppState.addEventListener('change', listener)
   return () => change.remove()
 }
 const isPresent = () => AppState.currentState === 'active'
 
-/** Rozmowy wspólne dla listy, czatu i wyboru agenta. */
+/** Chats shared by the list, the chat screen and the agent picker. */
 export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
-  // Brak konta albo limit opisuje sama odpowiedź, więc nie przerywamy rozmowy innym ekranem.
+  // A missing account or a limit is described by the reply itself, so we do not interrupt the chat with another screen.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
   const { chats, inFlight, helping, asks, status, open, rename, remove, answer } = state
   const arranged = useLayout(mirror, onProblem)
@@ -69,19 +70,19 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
     open(null)
   }
 
-  // Stałe funkcje: wiersze listy nie rysują się od nowa z każdym słowem odpowiedzi.
+  // Stable functions: list rows are not redrawn with every word of a reply.
   const agents = useAgents()
-  // Agenta można tymczasem usunąć.
+  // The agent may have been removed in the meantime.
   const picked = agents[choice] ? choice : LEAD
   const latest = useRef({ remove, rename, agents })
   useEffect(() => {
     latest.current = { remove, rename, agents }
   })
   const askRemove = useCallback((chat: Chat, onRemoved?: () => void) => {
-    Alert.alert('Usunąć rozmowę?', chat.title, [
-      { text: 'Anuluj', style: 'cancel' },
+    Alert.alert(t('Delete the chat?'), chat.title, [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Usuń',
+        text: t('Delete'),
         style: 'destructive',
         onPress: () => {
           latest.current.remove(chat)
@@ -91,9 +92,9 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
     ])
   }, [])
   const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): Command[] => [
-    { title: 'Zmień nazwę rozmowy', icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
-    { title: 'Udostępnij rozmowę', icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
-    { title: 'Usuń rozmowę', icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
+    { title: t('Rename chat'), icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
+    { title: t('Share chat'), icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
+    { title: t('Delete chat'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
   return <Context value={{ ...state, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
@@ -101,8 +102,8 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {
   ask({
-    title: 'Zmień nazwę',
-    action: 'Zapisz',
+    title: t('Rename'),
+    action: t('Save'),
     value: title,
     onAnswer: (text) => {
       const name = text.slice(0, 80)
@@ -111,17 +112,17 @@ function askName({ id, title }: Chat, rename: (id: string, title: string) => voi
   })
 }
 
-/** Systemowe udostępnianie całej rozmowy jako tekstu, bez komunikatów z pracy. */
+/** The system share sheet for the whole chat as text, without progress notes. */
 function share({ title, messages }: Chat, agent: string) {
   const message = messages
     .filter(({ text, step }) => text && !step)
-    .map(({ role, text }) => `${role === 'user' ? 'Ty' : agent}: ${text}`)
+    .map(({ role, text }) => `${role === 'user' ? t('You') : agent}: ${text}`)
     .join('\n\n')
   void Share.share({ title, message }).catch(() => {})
 }
 
 export function useConversations() {
   const value = use(Context)
-  if (!value) throw new Error('Brak ChatsProvider')
+  if (!value) throw new Error('ChatsProvider is missing')
   return value
 }

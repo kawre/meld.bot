@@ -7,6 +7,7 @@ import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { round } from '../../../src/design/tokens'
+import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { Aside } from '../Aside'
 import { useConversations } from '../chats'
@@ -24,10 +25,10 @@ import { colors, isIOS } from '../theme'
 import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
 
-/** Wiąże gest chowania klawiatury z polem wiadomości. */
+/** Ties the keyboard-dismiss gesture to the message field. */
 const INPUT = 'composer'
-/** Wspólny szkic nowych rozmów na serwerze, więc zmiana agenta nie gubi tekstu. */
-const NEW = 'nowa'
+/** A shared draft for new chats on the server, so switching agents does not lose the text. */
+const NEW = 'new'
 
 function pickAgent() {
   Keyboard.dismiss()
@@ -38,7 +39,7 @@ export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const { server, chats, active, picked, turn, open, start, send, stop, retry } = useConversations()
   const isPreview = useIsPreview()
-  // Lista podaje w adresie rozmowę albo agenta do nowej; po otwarciu ekran pokazuje już tę, która jest aktywna.
+  // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
   const current = chat === active ? turn : undefined
   const agent = chat ? chat.agent ?? LEAD : fresh ?? picked
@@ -92,8 +93,8 @@ export default function ChatScreen() {
   return (
     <>
       {/*
-        Android zaczyna chować klawiaturę, gdy palec dojedzie do karty. Na iPhonie `offset` dokleja do klawiatury
-        niewidoczny pas, przez który pole samo przeskakiwało, więc gest zaczyna się tam przy klawiaturze.
+        Android starts hiding the keyboard when the finger reaches the card. On iPhone `offset` attaches to the keyboard
+        an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
@@ -104,9 +105,9 @@ export default function ChatScreen() {
         {isIOS && <Fade />}
         {chat && away && (
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
-            {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
+            {/* Glass cannot stand transparency, so the button grows instead of fading in. */}
             <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
-              <Round size="large" icon="chevronDown" label="Przewiń na koniec" onPress={() => thread.current?.toEnd()} />
+              <Round size="large" icon="chevronDown" label={t('Scroll to the end')} onPress={() => thread.current?.toEnd()} />
             </Animated.View>
           </Animated.View>
         )}
@@ -135,7 +136,7 @@ export default function ChatScreen() {
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           icon={isIOS ? symbolOf('aside') : asideIcon}
-          accessibilityLabel="Panel rozmowy"
+          accessibilityLabel={t('Chat panel')}
           onPress={() => {
             Keyboard.dismiss()
             setAside(true)
@@ -147,13 +148,13 @@ export default function ChatScreen() {
   )
 }
 
-/** Pasek nie ma tła, więc rozmowa gaśnie pod nim ku górze; na iOS 26 system jeszcze ją rozmywa. */
+/** The bar has no background, so the chat fades out beneath it towards the top; on iOS 26 the system also blurs it. */
 function Fade() {
   const height = use(HeaderHeightContext) ?? 0
   return <Shade height={height + 20} />
 }
 
-/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera okno z poleceniami rozmowy i edycją agenta. */
+/** A capsule with the agent in the navigation bar; tapping it opens a sheet with the chat's actions and agent editing. */
 function Title({ agent, chat }: { agent: string; chat: string | null }) {
   const { name } = useAgent(agent)
   const { width } = useWindowDimensions()
@@ -162,10 +163,10 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
     router.push({ pathname: '/agent', params: { id: agent, ...(chat && { chat }) } })
   }
   return (
-    <Press label={`${name}, ${chat ? 'rozmowa i ' : ''}ustawienia agenta`} hitSlop={8} feedback="glass" onPress={edit}>
+    <Press label={t(chat ? '{name}, chat and agent settings' : '{name}, agent settings', { name })} hitSlop={8} feedback="glass" onPress={edit}>
       <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
         <Face agent={agent} size={26} variant="flat" />
-        {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
+        {/* The navigation bar does not grow, so, like the system, it limits text enlargement. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>
     </Press>

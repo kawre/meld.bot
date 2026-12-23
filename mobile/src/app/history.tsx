@@ -1,19 +1,20 @@
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback } from 'react'
 import { FlatList, StyleSheet } from 'react-native'
+import { t } from '../../../src/i18n'
 import { LEAD, useAgents } from '../../../src/lib/agents'
 import { chatsOf, useConversations } from '../chats'
 import { Empty } from '../ui/Empty'
 import { ChatRow } from '../Rows'
 import { colors } from '../theme'
 
-/** Wszystkie rozmowy z jednym agentem, od najnowszej. */
+/** All chats with one agent, newest first. */
 export default function History() {
   const { agent: wanted = LEAD } = useLocalSearchParams<{ agent?: string }>()
   const agents = useAgents()
   const agent = agents[wanted] ? wanted : LEAD
   const { chats, inFlight, open, askRemove, actionsOf } = useConversations()
-  // Tak jak na głównej liście: żadna rozmowa nie jest teraz otwarta.
+  // As on the main list: no chat is open now.
   useFocusEffect(useCallback(() => open(null), []))
   return (
     <>
@@ -23,7 +24,7 @@ export default function History() {
         contentInsetAdjustmentBehavior="automatic"
         style={styles.list}
         contentContainerStyle={styles.content}
-        ListEmptyComponent={<Empty icon="chats" text="Brak rozmów" />}
+        ListEmptyComponent={<Empty icon="chats" text={t('No chats')} />}
         renderItem={({ item }) => <ChatRow chat={item} working={inFlight.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
       <Stack.Screen options={{ title: agents[agent].name }} />

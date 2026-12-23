@@ -3,15 +3,15 @@ import { createEntrance } from '../../core/entrance.js'
 
 const EVERY = 5000
 const PATIENCE = 8000
-/** Klucz serwera, z którego pochodzi ten interfejs. */
+/** Key of the server this interface comes from. */
 export const OWN = ''
 
 const { measure } = createEntrance((path, headers) => fetch(path, { headers, cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }))
 
 /**
- * Czasy odpowiedzi serwerów w milisekundach; null znaczy, że serwer milczy. Mierzy tylko, gdy `on`, a potem pamięta ostatni wynik.
- * @param ids serwery z listy aplikacji na komputer; strona nie zna ich adresów, więc pyta sama aplikacja
- * @param own czy mierzyć też serwer, z którego pochodzi interfejs
+ * Server response times in milliseconds; null means the server is silent. Measures only when `on`, then remembers the last result.
+ * @param ids servers from the desktop app's list; the page does not know their addresses, so the app itself asks
+ * @param own whether to also measure the server the interface comes from
  */
 export function useDelays(on: boolean, ids: string[], own: boolean) {
   const [delays, setDelays] = useState<Record<string, number | null>>({})

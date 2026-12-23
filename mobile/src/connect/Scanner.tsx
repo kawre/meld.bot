@@ -1,26 +1,27 @@
 import { Camera, CameraView } from 'expo-camera'
 import { useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { t } from '../../../src/i18n'
 import { colors } from '../theme'
 
-/** Pyta o zgodę na aparat, zanim pokażemy podgląd. `blocked` znaczy, że system już o nią nie zapyta. */
+/** Asks for camera permission before we show the preview. `blocked` means the system will not ask again. */
 export async function askCamera() {
   const { granted, canAskAgain } = await Camera.requestCameraPermissionsAsync().catch(() => ({ granted: false, canAskAgain: true }))
   return { granted, blocked: !granted && !canAskAgain }
 }
 
 type Props = {
-  /** Treść kodu, raz na każdy nowy kod przed aparatem. */
+  /** The content of the code, once for each new code in front of the camera. */
   onText(text: string): void
-  /** Aparatu nie ma albo nie działa. */
+  /** There is no camera or it does not work. */
   onProblem(): void
 }
 
-/** Czyta kod QR z aparatu. Obraz nie opuszcza telefonu. */
+/** Reads a QR code from the camera. The image never leaves the phone. */
 export function Scanner({ onText, onProblem }: Props) {
   const last = useRef('')
   return (
-    <View style={styles.frame} accessible accessibilityLabel="Podgląd z aparatu">
+    <View style={styles.frame} accessible accessibilityLabel={t('Camera preview')}>
       <CameraView
         style={StyleSheet.absoluteFill}
         facing="back"

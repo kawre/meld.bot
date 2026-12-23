@@ -5,42 +5,42 @@ import { scheduleOnUI } from 'react-native-worklets'
 import { useCard } from './card'
 import { isIOS } from './theme'
 
-/** Miejsce nad kartą, w którym gaśnie rozmowa. */
+/** The space above the card in which the chat fades. */
 export const TOP = 8
-/** Odstęp karty od otwartej klawiatury. */
+/** Distance of the card from the open keyboard. */
 const GAP = 8
-/** Karta jest rozwinięta, zanim klawiatura skończy ruch, i zwija się dopiero w drugiej połowie drogi w dół. */
+/** The card is unfolded before the keyboard finishes moving, and folds only in the second half of the way down. */
 const DONE = 0.55
-/** Po tylu milisekundach bez klawiatury ekranowej pole ma pewnie fizyczną. */
+/** After this many milliseconds without an on-screen keyboard, the field probably has a physical one. */
 const WAIT = 250
-/** Po puszczeniu listy klawiatura jeszcze chwilę wraca albo zjeżdża. */
+/** After the list is released, the keyboard still returns or slides down for a moment. */
 const RELEASE = 500
 const QUICK = { duration: 110 }
 
-/** Ruch dołu ekranu; wszystkie wartości żyją poza Reactem, więc nie czekają na rysowanie. */
+/** Movement of the bottom of the screen; all values live outside React, so they do not wait for drawing. */
 export type Rise = {
-  /** Przesunięcie karty razem z klawiaturą. */
+  /** Offset of the card together with the keyboard. */
   y: SharedValue<number>
-  /** Od kapsuły (0) do karty (1). */
+  /** From the capsule (0) to the card (1). */
   spread: SharedValue<number>
-  /** Wysokość tekstu i miniatur. */
+  /** Height of the text and thumbnails. */
   content: SharedValue<number>
-  /** Ile dołu zasłania sama karta, a ile karta z klawiaturą. */
+  /** How much of the bottom the card alone covers, and how much the card with the keyboard. */
   card: SharedValue<number>
   floor: SharedValue<number>
-  /** Palec na liście, więc klawiatura może jechać za nim. */
+  /** A finger is on the list, so the keyboard can follow it. */
   touching: SharedValue<boolean>
-  /** O ile mniej niż klawiatura podnosi się karta. */
+  /** How much less than the keyboard the card rises. */
   lift: number
-  /** Karta z jednym wierszem tekstu. */
+  /** The card with a single line of text. */
   full: number
   hold(filled: boolean): void
   touch(down: boolean): void
 }
 
 /**
- * Położenie i rozwinięcie karty wynikają w każdej klatce z tego, gdzie jest klawiatura, także ciągnięta palcem.
- * Z tych samych wartości korzysta rozmowa, więc oba ruchy są jednym.
+ * In every frame the card's position and unfolding follow from where the keyboard is, even when dragged by a finger.
+ * The chat uses the same values, so both movements are one.
  */
 export function useRise(filled: boolean, rest: number): Rise & { ours: SharedValue<boolean> } {
   const { field, row } = useCard()
@@ -50,9 +50,9 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
   const held = useSharedValue(filled)
   const content = useSharedValue(field)
   const touching = useSharedValue(false)
-  /** Dokąd zmierza klawiatura. */
+  /** Where the keyboard is heading. */
   const goal = useSharedValue(0)
-  /** Czy klawiatura należy do pola na tym ekranie, a nie np. do systemowego okienka. */
+  /** Whether the keyboard belongs to the field on this screen and not, say, to a system dialog. */
   const ours = useSharedValue(false)
   const done = useReducedMotion() ? 0.01 : DONE
   const card = useDerivedValue(() => TOP + content.value + row + rest - field * (1 - spread.value))
@@ -66,10 +66,10 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
   useKeyboardHandler({
     onStart: ({ height, target }) => {
       'worklet'
-      // Otwarta klawiatura ogłasza się czasem ponownie, już bez nazwy pola.
+      // An open keyboard sometimes announces itself again, this time without the field's name.
       if (height > 0 && goal.value === 0) {
         ours.value = target !== -1
-        // Klawiatura otwiera się od dotknięcia pola, nawet jeśli lista przed chwilą się przewijała.
+        // The keyboard opens from tapping the field, even if the list was scrolling a moment ago.
         touching.value = false
       }
       goal.value = height
@@ -80,12 +80,12 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
     },
     onInteractive: ({ height, progress }) => {
       'worklet'
-      // Bez palca na liście to tylko niedokładny pomiar stojącej klawiatury.
+      // Without a finger on the list this is just an inaccurate measurement of a still keyboard.
       if (!isIOS || touching.value) follow(height, progress)
     },
     onEnd: ({ height }) => {
       'worklet'
-      // Ogłoszona wysokość bywa o kilka punktów inna niż zmierzona w ruchu, więc karta dojeżdża zamiast skakać.
+      // The announced height can differ by a few points from the one measured in motion, so the card glides instead of jumping.
       y.value = withTiming(height > 0 ? lift - height : 0, QUICK)
       if (ours.value && !held.value) spread.value = withTiming(height > 0 ? 1 : 0, QUICK)
       goal.value = height
@@ -103,7 +103,7 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
       scheduleOnUI(() => {
         'worklet'
         held.value = next
-        // Przy otwartej klawiaturze karta i tak jest rozwinięta.
+        // With the keyboard open the card is unfolded anyway.
         if (!ours.value) spread.value = withTiming(next ? 1 : 0, QUICK)
       })
     },
@@ -124,10 +124,10 @@ export function useRise(filled: boolean, rest: number): Rise & { ours: SharedVal
   return { y, spread, content, card, floor, touching, lift, full: TOP + field + row + rest, hold, touch, ours }
 }
 
-/** Czy karta ma stać rozwinięta: pole jest zaznaczone albo coś w nim jest. */
+/** Whether the card should stay unfolded: the field is focused or has something in it. */
 export function useOpen({ hold, ours }: ReturnType<typeof useRise>, filled: boolean) {
   const [focused, setFocused] = useState(false)
-  /** Pole z fizyczną klawiaturą, więc nie ma za czym jechać. */
+  /** A field with a physical keyboard, so there is nothing to follow. */
   const [alone, setAlone] = useState(false)
   useEffect(() => hold(filled || alone), [filled, alone, hold])
   useEffect(() => {

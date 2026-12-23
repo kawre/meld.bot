@@ -1,8 +1,8 @@
-/* Układ ekranów. Kolory, rozmiary pisma i reszta wartości są w src/design/tokens.ts, a przyciski, pola i wiersze w src/ui. */
+/* Screen layout. Colors, type sizes and other values are in src/design/tokens.ts; buttons, fields and rows in src/ui. */
 :root {
   --bar: 56px;
   --side: 72px;
-  /* Sprężyna z lekkim odbiciem; gęste punkty, żeby prędkość zmieniała się płynnie. */
+  /* A spring with a slight bounce; dense points, so that the speed changes smoothly. */
   --spring: 0.46s linear(0, 0.026, 0.094, 0.187, 0.295, 0.408, 0.519, 0.622, 0.716, 0.797, 0.866, 0.922, 0.966, 1, 1.024, 1.04, 1.05, 1.054, 1.055, 1.053, 1.048, 1.043, 1.037, 1.03, 1.024, 1.019, 1.014, 1.01, 1.006, 1.003, 1.001, 0.999, 0.998, 0.998, 0.997, 0.997, 1);
   font: 400 var(--text-body)/1.5 'Onest Variable', system-ui, sans-serif;
   color: var(--ink);
@@ -15,7 +15,7 @@ h1, h2, p, ul { margin: 0; padding: 0; font: inherit; }
 ul { list-style: none; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-/* Układ */
+/* Layout */
 .app {
   position: relative;
   display: flex;
@@ -25,7 +25,7 @@ ul { list-style: none; }
   overflow: hidden;
 }
 .body { position: relative; flex: 1; display: flex; min-height: 0; }
-/* Rozmowa jest zaokrąglonym panelem osadzonym w ciemniejszej ramie. */
+/* The chat is a rounded panel set in a darker frame. */
 .main {
   --composer-radius: calc(var(--round-medium) / 2 + 7px);
   --thread-overlap: var(--composer-radius);
@@ -64,7 +64,7 @@ ul { list-style: none; }
 .topbar > * { pointer-events: auto; }
 .topbar-end { display: flex; gap: 8px; margin-left: auto; }
 
-/* Panel po prawej: taki sam jak rozmowa, a zamknięty nie zajmuje miejsca. */
+/* The panel on the right: the same as the chat, and it takes no space when closed. */
 .aside {
   flex: none;
   width: 0;
@@ -81,7 +81,7 @@ ul { list-style: none; }
   [data-aside='true'] .aside { border-left: 0; border-radius: 0 16px 16px 0; }
 }
 
-/* Karta agenta */
+/* Agent card */
 .island {
   --island-width: min(296px, 100cqw - 16px);
   --island-space: calc(var(--bar) + env(safe-area-inset-top) + 60px);
@@ -91,7 +91,7 @@ ul { list-style: none; }
   transform: translateX(-50%);
 }
 .island .island-trigger { transition: translate var(--spring); }
-/* Po rozwinięciu nazwa robi miejsce etykiecie z rolą, a razem stoją na środku karty. */
+/* When expanded, the name makes room for the role label, and together they are centered on the card. */
 .island[data-open='true'] .island-trigger { max-width: calc(100% - var(--extra-width) - 8px); translate: calc(var(--extra-width) / -2) 8px; }
 .island .island-extra { top: 9px; left: calc(50% + (var(--compact-width) - var(--extra-width)) / 2 - 8px); display: flex; align-items: center; max-width: 45%; height: 34px; }
 .island .agent-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -106,7 +106,7 @@ ul { list-style: none; }
 .island .ui-button { width: calc(100% - 20px); margin: 0 10px 10px; }
 .island dd[data-error='true'] { color: var(--error); }
 
-/* Górny pasek: nawigacja, tytuł rozmowy, przyciski okna */
+/* Top bar: navigation, chat title, window buttons */
 .titlebar { position: relative; z-index: 2; flex: none; display: flex; height: var(--titlebar); }
 .titlebar-left { flex: none; display: flex; align-items: center; gap: 2px; min-width: var(--side); padding: 0 12px; transition: min-width 0.24s var(--ease); }
 .titlebar-right { flex: none; position: relative; margin-left: auto; }
@@ -150,11 +150,11 @@ ul { list-style: none; }
 .chat-title-edit { flex: 0 1 380px; margin: auto 12px auto 0; font-size: var(--text-footnote); font-weight: 500; }
 .titlebar :focus-visible { outline-offset: -2px; }
 
-/* Okno Electrona: przeciąga się je za pasek i nagłówek, po prawej są przyciski systemu */
+/* Electron window: dragged by the bar and header, with the system buttons on the right */
 [data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
-/* Strefa przeciągania przejmuje kliknięcia także pod warstwami, które na nią nachodzą, więc każdą trzeba wyłączyć. */
+/* The drag region takes clicks even beneath layers that overlap it, so each has to be excluded. */
 [data-desktop] :is(.titlebar :is(.ui-press, .ui-input), .topbar .ui-press, .ui-menu, .ui-sheet, .toast) { -webkit-app-region: no-drag; }
-/* Kliknięcie w strefę przeciągania nie dociera do strony, więc nie zamknęłoby otwartego menu. */
+/* A click in the drag region does not reach the page, so it would not close an open menu. */
 [data-desktop]:has(.ui-menu, .dynamic-island[data-open='true']) :is(.titlebar, .topbar) { -webkit-app-region: no-drag; }
 [data-desktop]:not([data-desktop='darwin']) .titlebar { padding-right: 142px; }
 [data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
@@ -179,7 +179,7 @@ ul { list-style: none; }
   .hero p { margin-bottom: 14px; }
 }
 
-/* Ekran powitalny: podłączanie kont */
+/* Welcome screen: connecting accounts */
 .onboarding { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px 20px 32px; }
 .onboarding-column { display: grid; justify-items: center; width: min(100%, 440px); margin: auto; text-align: center; }
 .onboarding .agent-face { width: 208px; height: 208px; margin-block: -24px -14px; background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 20%, transparent), transparent); }
@@ -195,13 +195,15 @@ ul { list-style: none; }
 .account small { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-footnote); }
 .account-help { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; color: var(--muted); font-size: var(--text-footnote); }
 .account-help a { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); text-underline-offset: 3px; }
+.sign-in { display: contents; }
+.sign-in .ui-input { flex: 1 1 160px; width: auto; background: var(--soft); }
 .command { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
-/* Agenci w ustawieniach serwera */
+/* Agents in the server settings */
 .roster { display: grid; margin-inline: -10px; }
 .roster-new { display: grid; place-items: center; width: 34px; color: var(--muted); }
 .model-icon { flex: none; }
 
-/* Wybór modelu */
+/* Model picker */
 .picker { border-radius: 22px; color: var(--ink); background: var(--raised); overflow: hidden; }
 .picker-current { padding-inline: 16px; border-radius: 22px; }
 .picker-current:focus-visible { outline-offset: -3px; }
@@ -211,7 +213,7 @@ ul { list-style: none; }
 .picker-list > div > small { display: block; padding: 9px 10px 3px; color: var(--muted); font-size: var(--text-caption1); }
 .picker-list p { padding: 10px; }
 
-/* Wygląd własnego agenta */
+/* Look of a custom agent */
 .look { display: grid; justify-items: center; gap: 12px; }
 .look > .agent-face { width: 128px; height: 128px; margin-block: -14px -8px; }
 .swatches { display: flex; gap: 9px; }
@@ -228,7 +230,7 @@ ul { list-style: none; }
   .accounts { margin-block: 16px 10px; }
 }
 
-/* Praca zespołu w odpowiedzi szefa */
+/* The team's work in the lead's reply */
 .from-bot .crew { display: grid; gap: 2px; width: min(420px, 100%); min-width: min(300px, 62vw); margin-inline: -4px; padding: 0; list-style: none; }
 .from-bot .crew li { margin: 0; }
 .crew summary { display: flex; align-items: center; gap: 9px; min-height: 36px; padding-right: 2px; list-style: none; cursor: pointer; }
@@ -243,7 +245,7 @@ ul { list-style: none; }
 .crew-work > * { margin: 0 0 10px; }
 .crew-work > :is(p:first-child, .crew-notes) { color: var(--muted); }
 
-/* Pole wiadomości */
+/* Message field */
 .dock { position: relative; z-index: 1; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
@@ -282,7 +284,7 @@ ul { list-style: none; }
 }
 .menu-area { position: relative; }
 .composer .ui-menu { bottom: 44px; left: -6px; }
-/* To samo menu przy kursorze, w panelu agentów */
+/* The same menu at the cursor, in the agents panel */
 .context-menu { position: fixed; z-index: 6; inset: 0 auto auto 0; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
 .context-menu:focus { outline: 0; }
 .context-menu .ui-row-title { overflow-wrap: anywhere; white-space: normal; }
@@ -300,11 +302,11 @@ ul { list-style: none; }
 .from-user .files .image { max-width: 100%; }
 .from-user .files img { width: auto; max-width: 100%; height: auto; max-height: 260px; }
 
-/* Rozmowa */
-/* Dymki przewijają się pod zaokrągleniem pola. Na końcu rozmowy zostaje pełny odstęp. */
+/* Chat */
+/* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
 .main:has(.dock .consent) { --thread-overlap: 0px; }
 .thread {
-  /* Warstwy animowanego awatara zostają pod gradientem i polem wiadomości. */
+  /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;
   z-index: 0;
   flex: 1;
@@ -333,7 +335,7 @@ ul { list-style: none; }
   box-shadow: var(--shadow-low);
 }
 .thread-end:has(.ui-round) + .dock .elsewhere { max-width: min(340px, 50% - 48px); }
-/* Dymki są lekko wcięte względem pola, niezależnie od paska przewijania. */
+/* Bubbles are slightly inset from the field, regardless of the scrollbar. */
 .messages {
   display: flex;
   flex-direction: column;
@@ -367,7 +369,7 @@ ul { list-style: none; }
 .from-bot :is(code, pre) { background: var(--pressed); }
 .from-bot pre code { background: none; }
 .actions { display: flex; flex: none; }
-/* Sąsiednie części odpowiedzi łączą się po lewej. Pytanie lub znacznik czasu kończy grupę. */
+/* Adjacent parts of a reply join on the left. A question or timestamp ends the group. */
 .row[data-step='true'] + .row.assistant { margin-top: -12px; }
 .row[data-step='true']:has(+ .row.assistant) > .from-bot { border-bottom-left-radius: 6px; }
 .row[data-step='true'] + .row.assistant > .from-bot { border-top-left-radius: 6px; }
@@ -422,14 +424,14 @@ ul { list-style: none; }
 .elsewhere > span:nth-child(2) { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .elsewhere small { flex: none; color: var(--muted); font-size: inherit; }
 
-/* Znak */
+/* Logo */
 .mark { flex: none; overflow: visible; }
 .is-thinking .mark-a { animation: meld-a 1.5s ease-in-out infinite alternate; }
 .is-thinking .mark-b { animation: meld-b 1.5s ease-in-out infinite alternate; }
 @keyframes meld-a { to { transform: translate(3px, -3px); } }
 @keyframes meld-b { from { transform: translate(3px, -3px); } to { transform: translate(-13px, 11px); } }
 
-/* Pasek i historia */
+/* Sidebar and history */
 .sidebar {
   z-index: 3;
   flex: none;
@@ -477,11 +479,11 @@ ul { list-style: none; }
 .app:has(.sidebar-resize:active) { cursor: col-resize; user-select: none; }
 [data-sidebar='true'] .sidebar { align-items: stretch; }
 .sidebar nav { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-/* Karta szefa zaczyna się równo z ramką rozmowy i ma to samo zaokrąglenie. */
+/* The lead's card starts level with the chat's frame and has the same rounding. */
 @media (min-width: 761px) {
   .sidebar:not([data-rail]) { padding-top: env(safe-area-inset-top); }
 }
-/* Wąski pasek: same postacie. */
+/* Narrow sidebar: characters only. */
 .sidebar[data-rail] { padding-inline: env(safe-area-inset-left) 0; }
 .tiles { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 .tiles > .ui-round { color: var(--muted); }
@@ -490,12 +492,12 @@ ul { list-style: none; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
 .group-head { color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
-/* Pustych przypiętych i pustej domyślnej grupy nie widać. Pojawiają się dopiero razem z podniesionym agentem. */
+/* The empty pinned section and empty default group are hidden. They appear only together with a lifted agent. */
 [data-grid] { min-height: var(--pinned-height, 0); }
 .crew-section[data-empty]:is([data-place='pinned'], [data-place='main']) { display: none; }
 [data-dragging='agent'] .sidebar:not([data-rail]) .crew-section[data-empty] { display: grid; }
 [data-grid] > .hole { height: auto; min-height: 46px; border-radius: 18px; box-shadow: var(--aim); }
-/* Przypięci: ta sama lista, tylko jako siatka większych pól. */
+/* Pinned: the same list, only as a grid of larger tiles. */
 [data-grid] > .crew-list {
   grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
   justify-content: center;
@@ -535,22 +537,22 @@ ul { list-style: none; }
 .working-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 14px; border: 2px solid var(--under, var(--rail)); border-radius: 7px; background: var(--pressed); }
 .working-badge > * { width: 19px; height: 12px; }
 .member-face { position: relative; isolation: isolate; display: grid; flex: none; }
-/* Szef ma gwiazdkę, a od zespołu oddziela go kreska. */
+/* The lead has a star, and a line separates it from the team. */
 .star { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border: 2px solid var(--under, var(--rail)); border-radius: 50%; color: var(--white); background: var(--accent); }
 .member-face .ui-dot { position: absolute; top: -2px; right: -2px; }
-/* W wąskim pasku przypiętych oddziela kreska, chyba że zaraz pod nimi jest kreska otwartej grupy. */
+/* In the narrow sidebar a line separates the pinned ones, unless an open group's line is right below them. */
 .tiles [data-place='pinned'] { margin-bottom: 9px; }
 .tiles [data-place='pinned']::after { content: ''; position: absolute; bottom: -8px; left: calc(50% - 14px); width: 28px; border-bottom: 1px solid var(--edge); }
 .tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true']) { margin-bottom: 0; }
 .tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true'])::after { display: none; }
-/* Na samej górze kreska niczego nie oddziela, więc widać ją dopiero pod kursorem. */
+/* At the very top the line separates nothing, so it shows only under the cursor. */
 .tiles [data-place='pinned'][data-empty] + [data-group] > .group-tile:not(:hover, :focus-visible) > .grip { opacity: 0; }
 .crew-list { display: grid; gap: 2px; }
 .crew-list > li { position: relative; }
 .group-head[data-menu] { background: var(--soft); }
 /*
- * Otwarta rozmowa ma lekkie tło i cienką ramkę. Gdy agent pracuje, po ramce krąży światło w jego kolorze.
- * Warstwy są zawsze na miejscu, więc światło gaśnie tam, gdzie akurat było, zamiast znikać.
+ * The open chat has a light background and a thin frame. When the agent works, a light in its color runs along the frame.
+ * The layers are always in place, so the light fades out where it happened to be instead of vanishing.
  */
 .sidebar :is([data-agent], [data-head]) { position: relative; isolation: isolate; }
 .sidebar :is([data-agent], [data-head]):is([aria-current], [data-current]) { --under: color-mix(in srgb, var(--ink) 6%, var(--rail)); --mark: var(--under); --mark-edge: color-mix(in srgb, var(--ink) 13%, transparent); }
@@ -568,7 +570,7 @@ ul { list-style: none; }
 .tile > .mark { inset-inline: 11px; }
 .mark::after, .mark > i { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .mark::after { box-shadow: inset 0 0 0 1px var(--mark-edge, transparent); transition: box-shadow 0.4s; }
-/* Widać tylko to, co wypada na samej krawędzi. */
+/* Only what falls on the very edge is visible. */
 .mark > i {
   z-index: 1;
   padding: 1.5px;
@@ -603,9 +605,9 @@ ul { list-style: none; }
   .mark > i::before { inset: 0; width: auto; aspect-ratio: auto; offset-path: none; background: var(--agent-color, var(--ink)); }
 }
 
-/* Grupy */
+/* Groups */
 .crew-section { position: relative; margin-bottom: 10px; }
-/* Agenci są odsunięci od ramki grupy, więc nic, co ich zaznacza, jej nie dotyka. Twarze zostają w jednej linii z resztą. */
+/* Agents are inset from the group's frame, so nothing that highlights them touches it. Faces stay in line with the rest. */
 .sidebar:not([data-rail]) [data-group] {
   &:has(> .crew-list) { margin-bottom: 4px; }
   > .crew-list { padding: 0 6px 6px; }
@@ -625,22 +627,22 @@ ul { list-style: none; }
 .tiles .crew-section { width: 100%; }
 .tiles .crew-section:not([data-place='pinned']) { margin: 0; }
 .tiles .crew-list { gap: 6px; }
-/* Grupa w wąskim pasku: otwarte oddziela sam separator, zwinięte mają tło pod miniaturami. */
+/* A group in the narrow sidebar: open ones are separated by a line alone, folded ones have a background under the thumbnails. */
 .tiles [data-group]:has(> .group-tile[aria-expanded='true']) { margin-top: -6px; }
 .group-tile[aria-expanded='false'] { --under: color-mix(in srgb, var(--ink) 5%, var(--rail)); --mark: var(--under); height: 46px; }
 .group-tile > .mark { inset-inline: 13px; }
-/* Sąsiednie zwinięte grupy tworzą jeden zwarty słupek. */
+/* Adjacent folded groups form one compact column. */
 .tiles [data-group]:has(> .group-tile[aria-expanded='false']) + [data-group]:has(> .group-tile[aria-expanded='false']) { margin-top: -3px; }
 .tiles [data-group] > .group-back { inset-inline: 13px; border-radius: 14px; }
 .group-tile[aria-expanded='true'] { height: 21px; }
-/* Separator otwartej grupy: kliknięcie zwija grupę. */
+/* Separator of an open group: a click folds the group. */
 .grip { width: 28px; height: 1px; border-radius: 1px; background: var(--edge); transition: background 0.15s, width 0.2s var(--ease), height 0.15s; }
 .tiles .faces { display: grid; grid-template-columns: repeat(2, 20px); place-content: center; place-items: center; margin: 0; }
 .tiles .faces > * { margin: 0; }
 .faces > :only-child { grid-column: span 2; color: var(--muted); }
 .group-tile > .ui-dot { position: absolute; top: 2px; right: 10px; }
 .sidebar nav { user-select: none; -webkit-touch-callout: none; }
-/* Przeciąganie: puste miejsce w liście, podniesiony element pod kursorem i cel, na którym powstanie grupa. */
+/* Dragging: an empty spot in the list, the lifted item under the cursor, and the target that will become a group. */
 .crew-list > li::before { content: ''; position: absolute; inset: 2px 0; border-radius: 14px; background: var(--active); opacity: 0; transition: opacity 0.18s; }
 .tiles .crew-list > li::before { inset: 3px calc(50% - 22px); }
 [data-group] .crew-list > li::before { background: var(--pressed); }
@@ -650,8 +652,8 @@ ul { list-style: none; }
 .crew-section[data-held] > :not(.group-back) { opacity: 0.38; }
 .crew-list > li[data-onto]::before { z-index: 1; pointer-events: none; }
 /*
- * Wszystko, co zaznacza przeciąganie, ma tę samą cienką ramkę: grupa, do której trafi agent, grupa w ruchu,
- * agent, z którym powstanie nowa grupa, i pole do przypięcia. Poza grupą widać samo miejsce agenta.
+ * Everything dragging highlights has the same thin frame: the group the agent will go to, a group in motion,
+ * the agent a new group will be made with, and the pinning area. Outside a group only the agent's spot shows.
  */
 .sidebar { --aim: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
 :is([data-into], .crew-section[data-held]) > .group-back {
@@ -724,7 +726,7 @@ ul { list-style: none; }
 .tile:focus-visible > :first-child { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
 .remove { position: absolute; inset-block: 0; right: 8px; margin-block: auto; }
 .sidebar-foot { display: flex; align-items: center; justify-content: space-between; }
-/* Karta serwera */
+/* Server card */
 .server-spot { position: relative; flex: none; width: 36px; height: 36px; }
 .sidebar-foot .server-spot { flex: 1; }
 .server-island {
@@ -737,7 +739,7 @@ ul { list-style: none; }
 .server-island .island-trigger .ui-press { line-height: 1.3; }
 .server-island .island-trigger :is(.server-face, strong) { transition: translate var(--spring); }
 .server-face { position: relative; flex: none; display: grid; place-items: center; width: 34px; }
-/* Połączenie widać także przy zwiniętym panelu. */
+/* The connection shows even with the panel folded. */
 .server-face > .ui-dot { position: absolute; right: 5px; bottom: -4px; --dot: 6px; --under: var(--raised); }
 .server-island strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .server-island .island-trigger strong { max-width: 166px; padding: 0 14px 0 4px; }
@@ -773,7 +775,7 @@ ul { list-style: none; }
 .server-status strong { visibility: hidden; color: var(--ink); font-size: var(--text-subheadline); }
 .server-status > span { display: flex; gap: 8px; }
 .signal { flex: none; display: flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
-/* Mniejsze pismo na wspólnej linii z nazwą serwera. */
+/* Smaller type on a shared baseline with the server name. */
 .ui-row .signal { translate: 0 1.5px; }
 .signal-bars { display: flex; align-items: flex-end; gap: 2px; height: 10px; }
 .signal-bars i { width: 3px; height: 4px; border-radius: 1px; background: currentcolor; }
@@ -782,7 +784,7 @@ ul { list-style: none; }
 .signal-bars[data-level='1'] i:nth-child(n + 2), .signal-bars[data-level='2'] i:nth-child(3) { opacity: 0.3; }
 .sidebar[data-rail] .server-island .island-trigger strong { display: none; }
 .sidebar[data-rail] .server-status strong { visibility: inherit; }
-/* Ikony stoją dokładnie nad ikoną otwartego serwera. */
+/* The icons stand exactly above the open server's icon. */
 .server-card { --row-hover: var(--soft); padding: 7px 7px 2px; margin-bottom: 21px; }
 .server-card .ui-row { gap: 5px; min-height: 40px; padding: 0 12px 0 0; border-radius: 17px; }
 .server-card .ui-row > svg { width: 34px; color: var(--muted); transition: color 0.15s; }
@@ -817,12 +819,12 @@ ul { list-style: none; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
 }
 @media (hover: none) {
-  /* Kosz widać tu zawsze, więc data i kropka muszą się zmieścić obok niego. */
+  /* The bin is always visible here, so the date and dot must fit next to it. */
   .found .ui-row { padding-right: 58px; }
   .row:not(.is-last) .actions { display: none; }
 }
 
-/* Szukanie rozmów: stała wysokość, żeby okno nie skakało przy pisaniu. */
+/* Chat search: a fixed height, so the window does not jump while typing. */
 .ui-sheet:has(.found) { width: min(520px, calc(100vw - 28px)); }
 .search { flex: none; padding: 2px 22px 12px; }
 .found { flex: 0 1 440px; min-height: 0; margin: 0; padding: 0 12px 14px; overflow-y: auto; overscroll-behavior: contain; list-style: none; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
@@ -830,11 +832,11 @@ ul { list-style: none; }
 .found :focus-visible { outline-offset: -2px; }
 .gone { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 60px; color: var(--muted); font-size: var(--text-subheadline); }
 
-/* Ustawienia */
+/* Settings */
 :is(.ui-sheet, .picker-list, .welcome, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .error { color: var(--error); }
 .themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 19px; background: var(--raised); }
-/* Okno mieści się pod przyciskami systemu. */
+/* The window fits below the system buttons. */
 [data-desktop] .ui-sheet { inset-block: var(--titlebar) 0; max-height: calc(100dvh - var(--titlebar) - 14px); }
 .inline-actions, .ui-sheet details form { display: grid; gap: 16px; }
 .ui-sheet details form { padding-top: 12px; }
@@ -843,12 +845,12 @@ ul { list-style: none; }
 .ui-sheet p:not(.error) { color: var(--muted); }
 .ui-sheet a { color: var(--ink); text-underline-offset: 3px; }
 
-/* Powiadomienie */
+/* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }
 .toast { display: flex; gap: 16px; padding: 9px 18px; border-radius: 20px; color: var(--paper); background: var(--ink); width: max-content; max-width: calc(100vw - 28px); font-size: var(--text-subheadline); }
 .toast :focus-visible { outline-color: var(--paper); }
 
-/* Telefon i wąskie okno: historia jako wysuwany panel */
+/* Phone and narrow window: the history as a slide-out panel */
 @media (max-width: 760px) {
   .app { --side: min(84vw, 320px); }
   .sidebar {
@@ -860,7 +862,7 @@ ul { list-style: none; }
     transition: transform 0.28s var(--ease), visibility 0.28s;
   }
   [data-sidebar='true'] .sidebar { transform: none; visibility: visible; }
-  /* Wysunięty panel leży nad nagłówkiem, który inaczej przejmowałby kliknięcia. */
+  /* The open panel lies above the header, which would otherwise take the clicks. */
   [data-desktop] :is([data-sidebar='true'], [data-aside='true']) .topbar { -webkit-app-region: no-drag; }
   .aside {
     position: absolute;
@@ -904,10 +906,10 @@ ul { list-style: none; }
 }
 @media (width < 560px) { .consent-actions .ui-button { flex: 1 1 auto; } }
 
-/* Łączenie urządzeń */
+/* Connecting devices */
 .unlock, .onboarding-column > .unlock { width: min(100%, 320px); margin-top: 22px; }
 form.unlock { display: grid; gap: 12px; }
-/* Jedyne pole na ekranie: z ramką i tekstem na środku, tak samo jak w oknie „Serwery”. */
+/* The only field on the screen: framed and with centered text, just like in the "Servers" window. */
 :is(.unlock, .connect) .ui-input { --field-line: var(--line); text-align: center; }
 .pairing { justify-items: center; text-align: center; }
 .pairing img { width: min(100%, 240px); border-radius: 20px; background: var(--white); }

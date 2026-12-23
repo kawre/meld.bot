@@ -1,5 +1,5 @@
-// Subskrypcja Google przez oficjalne, niezmodyfikowane `agy acp`. Loguje się samo `agy`;
-// Meldbot nigdy nie czyta ani nie przechowuje jego tokenów (tego zabrania regulamin Google).
+// A Google subscription through the official, unmodified `agy acp`. `agy` signs in by itself;
+// Meldbot never reads or stores its tokens (Google's terms forbid that).
 import { ChatError } from '../core/ports.js'
 import { createAcpProvider } from './acp.js'
 import { findCommand, localApps, output, shared } from './process.js'
@@ -11,6 +11,8 @@ const WINDOWS = { '5h': 'fiveHour', weekly: 'weekly' }
 export function createAntigravity({
   folder,
   ask,
+  computer,
+  login = 'agy login',
   command = () => findCommand('agy', [localApps('agy', 'bin')]),
   args = ['acp'],
   usage = ['usage', '--json'],
@@ -19,17 +21,20 @@ export function createAntigravity({
     id: 'antigravity',
     label: LABEL,
     via: 'agy',
-    login: 'agy login',
+    login,
     install: 'https://antigravity.google/docs/getting-started/',
-    note: 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zapisem pliku agent pyta o zgodę, chyba że reguły agy na to pozwalają (domyślnie: folder tymczasowy).',
+    note: computer
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
+      : "Replies use up your account's limits. The agent asks for permission before running a command or writing a file, unless agy's rules allow it (by default: the temporary folder).",
     command,
     args,
     folder,
     ask,
+    computer,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
   })
 
-  /** Modele Gemini i pozostałe mają osobne limity, więc pokazujemy te, które są bliżej końca. */
+  /** Gemini models and the others have separate limits, so we show whichever is closer to running out. */
   const limits = shared(async () => {
     const text = await output({ label: LABEL, command, args: usage, folder })
     try {
@@ -40,7 +45,7 @@ export function createAntigravity({
       const most = (quota) => Math.max(0, ...Object.values(quota).map(({ used }) => used))
       return quotas.sort((a, b) => most(b) - most(a))[0] ?? {}
     } catch {
-      throw new ChatError('model', 'Antigravity nie podało limitów. Zaktualizuj agy.')
+      throw new ChatError('model', 'Antigravity reported no limits. Update agy.')
     }
   })
   return { ...provider, limits }

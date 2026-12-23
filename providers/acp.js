@@ -1,14 +1,14 @@
-// Dostawca oparty na Agent Client Protocol: uruchamia agenta zalogowanego na konto użytkownika
-// i rozmawia z nim przez stdin/stdout. Kolejna subskrypcja z agentem ACP to tylko nowa konfiguracja.
+// A provider based on the Agent Client Protocol: runs an agent signed in to the user's account
+// and talks to it over stdin/stdout. Another subscription with an ACP agent is just new configuration.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
-import { createConnection, signedOut } from './process.js'
+import { COMPUTER, createConnection, signedOut } from './process.js'
 import { toParts } from './transcript.js'
 
-const RULES = 'To okno czatu, nie edytor: na zwykłe pytania odpowiadaj od razu, bez planów i bez tworzenia plików.'
+const RULES = 'This is a chat window, not an editor: answer ordinary questions right away, without plans and without creating files.'
 const AUTH_REQUIRED = -32000
 
 /**
@@ -16,21 +16,27 @@ const AUTH_REQUIRED = -32000
  * @param {string} options.id
  * @param {string} options.label
  * @param {string} [options.note]
- * @param {string} options.via nazwa programu agenta
- * @param {string} options.login polecenie logowania
- * @param {string} options.install strona z instalacją
- * @param {() => string | null} options.command ścieżka do agenta, null gdy go nie ma
+ * @param {string} options.via name of the agent's program
+ * @param {string} options.login sign-in command
+ * @param {string} options.install installation page
+ * @param {() => string | null} options.command path to the agent, null when there is none
  * @param {string[]} options.args
- * @param {string} options.folder osobny folder roboczy agenta
- * @param {import('./consent.js').Ask} options.ask pytanie o zgodę
- * @param {(session: object) => string | undefined} [options.planOf] nazwa planu konta
+ * @param {string} options.folder the agent's separate working folder
+ * @param {import('./consent.js').Ask} options.ask permission request
+ * @param {string} [options.computer] address of the tools of the agents' separate computer
+ * @param {(session: object) => string | undefined} [options.planOf] name of the account's plan
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, planOf }) {
-  // Agent sam pamięta rozmowę; `seen` mówi, czy zgadza się z tym, co widać w oknie.
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf }) {
+  // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
   const listeners = new Map()
+
+  const mcpServers = computer ? [{ type: 'http', name: COMPUTER, url: computer, headers: [] }] : []
+  /** On a separate computer the agent does what it wants; on the one Meldbot runs on, nothing. */
+  const isComputer = (toolCall) =>
+    toolCall?.name === 'call_mcp_tool' && toolCall.rawInput?.ServerName === COMPUTER
 
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
@@ -38,7 +44,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     if (!turn || turn.signal.aborted) return cancelled
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
-    const allowed = await turn.consent({ title: `${label}: ${toolCall?.title ?? 'nieznane działanie'}`, detail }, signal)
+    const allowed = computer
+      ? isComputer(toolCall)
+      : await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
@@ -57,18 +65,21 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' },
       }),
     onNotify: (method, params) => method === 'session/update' && listeners.get(params.sessionId)?.(params.update),
-    // Nie udostępniamy agentowi plików ani terminala przez Meldbota.
+    // We do not give the agent files or a terminal through Meldbot.
     onRequest: async (method, params) => (method === 'session/request_permission' ? askUser(params) : undefined),
   })
 
   const open = (link, cwd = folder) =>
-    link.call('session/new', { cwd, mcpServers: [] }).catch((error) => {
-      throw error.rpc === AUTH_REQUIRED ? signedOut(label, login) : error
+    link.call('session/new', { cwd, mcpServers }).catch((error) => {
+      if (error.rpc !== AUTH_REQUIRED) throw error
+      // The next attempt starts the agent afresh, with the new sign-in.
+      connection.stop()
+      throw signedOut(label, login)
     })
   const close = (link, sessionId) => void link.call('session/close', { sessionId }).catch(() => {})
   const optionOf = (options, category) => options?.find((option) => option.category === category)
 
-  /** Ustawia model i głębokość myślenia, o ile agent je udostępnia. */
+  /** Sets the model and thinking depth, if the agent offers them. */
   async function configure(link, session, model, think) {
     const set = async (category, value) => {
       const option = optionOf(session.options, category)
@@ -77,15 +88,15 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       const result = await link.call('session/set_config_option', { sessionId: session.id, configId: option.id, value })
       session.options = result?.configOptions ?? session.options
     }
-    // Tryb z pytaniem o zgodę, niezależnie od tego, co ustawiono w samym agencie.
+    // A mode that asks for permission, whatever is set in the agent itself.
     await set('mode', 'default')
     await set('model', model)
     await set('thought_level', think ? 'high' : 'low')
   }
 
   /**
-   * ACP nie ma dopisywania w trakcie, a drugi prompt obok pierwszego potrafi zawiesić agenta.
-   * Przerywamy więc pracę i w tej samej sesji, z całym kontekstem, wysyłamy dopisek.
+   * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
+   * So we interrupt the work and send the follow-up in the same session, with the whole context.
    */
   function prompt(link, session, messages, fresh, signal, onContext) {
     const out = createChannel()
@@ -124,10 +135,10 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         }
         open = false
         session.seen = trace(log)
-        if (stopReason === 'refusal') throw new ChatError('model', 'Model odmówił odpowiedzi.')
-        if (stopReason !== 'end_turn') throw new ChatError('model', 'Odpowiedź została ucięta, bo osiągnęła limit.')
-        // Po odmowie agent potrafi skończyć bez słowa.
-        if (!answered && turn.denied) out.push('Nie zrobiłem tego, bo nie dostałem zgody.')
+        if (stopReason === 'refusal') throw new ChatError('model', 'The model refused to answer.')
+        if (stopReason !== 'end_turn') throw new ChatError('model', 'The reply was cut off because it reached the limit.')
+        // After a refusal the agent may finish without a word.
+        if (!answered && turn.denied) out.push('I did not do it, because I was not given permission.')
         return
       }
     }
@@ -138,7 +149,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     }
     turns.set(session.id, turn)
     listeners.set(session.id, (update) => {
-      // Tekst sprzed użycia narzędzia i każda wcześniejsza wiadomość to komunikaty z pracy.
+      // Text from before a tool call, and every earlier message, are progress notes.
       if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
       if (update.sessionUpdate === 'tool_call') settle(true)
       if (update.sessionUpdate !== 'agent_message_chunk' || update.content?.type !== 'text') return
@@ -150,7 +161,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       out.push(added)
     })
     signal.addEventListener('abort', cancel, { once: true })
-    // Sprzątanie zależy od agenta, nie od czytającego: po przerwaniu nikt już nie czyta.
+    // Cleanup depends on the agent, not on the reader: after an abort nobody reads any more.
     run()
       .then(() => out.close(), out.close)
       .finally(() => {
@@ -196,7 +207,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       const fresh = !session || busy || session.profile !== profile || session.instructions !== instructions || session.link !== link || session.seen !== trace(messages.slice(0, -1))
       if (fresh) {
         if (session?.link === link && !busy) close(link, session.id)
-        // Każda rola ma własne instrukcje, także przy równoległym otwieraniu kart.
+        // Each role has its own instructions, even when tabs are opened in parallel.
         const cwd = path.join(folder, 'profile-' + profile)
         mkdirSync(cwd, { recursive: true })
         writeFileSync(path.join(cwd, 'AGENTS.md'), `${instructions}\n${RULES}\n`)
@@ -215,7 +226,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   }
 }
 
-/** Kto co powiedział; podział na wiadomości i odstępy nie mają znaczenia. */
+/** Who said what; the split into messages and the whitespace do not matter. */
 const trace = (messages) => {
   const turns = []
   for (const { role, text } of messages) {

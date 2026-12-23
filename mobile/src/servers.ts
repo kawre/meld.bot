@@ -1,37 +1,39 @@
 import type { createEntrance } from '../../core/entrance.js'
+import { t } from '../../src/i18n/index.ts'
 import { type Docs, HERE } from './cache.ts'
 
 export type Server = { id: string; name: string; url: string }
-/** Serwer, z którym jest połączenie. */
+/** The server we are connected to. */
 export type Found = Awaited<ReturnType<ReturnType<typeof createEntrance>['check']>>
 
+/** The stored name stays Polish: under a new one, phones would lose their servers. */
 const LIST = 'serwery'
-/** Kod pierwszego serwera zostaje pod nazwą sprzed listy serwerów. */
+/** The first server's code keeps its name from before the server list. */
 const secretOf = (id: string) => (id === HERE ? 'meldbot.code' : `meldbot.code.${id}`)
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
 type Options = {
   docs: Pick<Docs, 'getItem' | 'setItem'>
-  /** Systemowy sejf na kody. */
+  /** The system vault for codes. */
   secrets: { get(key: string): Promise<string | null>; set(key: string, value: string): Promise<void>; remove(key: string): Promise<void> }
   entrance: ReturnType<typeof createEntrance>
-  /** Adres serwera, z którego przyszła aplikacja. */
+  /** Address of the server the app came from. */
   origin: string
-  /** Usuwa z telefonu kopię rozmów serwera. */
+  /** Deletes the server's copy of chats from the phone. */
   erase(id: string): Promise<void>
 }
 
-/** Lista serwerów na telefonie. Każdy ma własny kod, a trafia tu dopiero wtedy, gdy kod pasuje. */
+/** The server list on the phone. Each has its own code and gets here only once the code matches. */
 export function createServers({ docs, secrets, entrance, origin: first, erase }: Options) {
   const here: Server = { id: HERE, name: new URL(first).host, url: first }
-  /** `gone`: pierwszy serwer usunięto z listy. */
+  /** `gone`: the first server was removed from the list. */
   let saved: { current: string; list: Server[]; gone?: boolean } = { current: HERE, list: [here] }
   const listeners = new Set<() => void>()
-  /** Bez działającego sejfu kod trzeba podać po następnym uruchomieniu. */
+  /** Without a working vault the code must be entered again after the next start. */
   const codes = new Map<string, string>()
 
   const all = () => saved.list
-  // Otwartego serwera nie da się usunąć, więc lista nigdy nie jest pusta.
+  // The open server cannot be removed, so the list is never empty.
   const current = () => saved.list.find(({ id }) => id === saved.current) ?? saved.list[0]
   async function save(next: typeof saved) {
     saved = next
@@ -50,26 +52,26 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    /** @param scanned kod z linku, którym otwarto aplikację; zawsze jest od pierwszego serwera */
+    /** @param scanned the code from the link that opened the app; it is always from the first server */
     async load(scanned?: string) {
       try {
         saved = { ...saved, ...JSON.parse((await docs.getItem(LIST)) ?? '{}') }
       } catch {
-        // Zostaje sam pierwszy serwer.
+        // Only the first server remains.
       }
-      // Jego adres zmienia się razem z siecią, więc liczy się ten, spod którego teraz przyszła aplikacja.
+      // Its address changes with the network, so the one the app has just come from is what counts.
       const known = saved.list.find(({ id }) => id === HERE)
       if (known) saved = { ...saved, list: saved.list.map((server) => (server === known ? { ...known, url: first } : server)) }
       else if (!saved.gone) saved = { ...saved, list: [here, ...saved.list] }
       if (!scanned) return
-      // Expo Go podaje ten sam link przy każdym otwarciu, więc tylko nowy kod wybiera ten serwer.
+      // Expo Go passes the same link on every opening, so only a new code selects this server.
       if (scanned === (await codeOf(HERE))) return
       await setCode(HERE, scanned)
       if (saved.gone || saved.current !== HERE) await save({ current: HERE, list: saved.gone ? [here, ...saved.list] : saved.list })
     },
     check: entrance.check,
     scan: entrance.scan,
-    /** Zapisuje i wybiera serwer dopiero wtedy, gdy kod pasuje. */
+    /** Saves and selects the server only once the code matches. */
     async connect(url: string, code: string) {
       const origin = await entrance.enter(url, code)
       const known = saved.list.find((server) => server.url === origin)
@@ -78,18 +80,18 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       await save({ current: server.id, list: known ? saved.list : [...saved.list, server], gone: saved.gone && server !== here })
     },
     pick: (id: string) => save({ ...saved, current: id }),
-    /** Serwer sam mówi, jak się nazywa. */
+    /** The server says itself what it is called. */
     async rename(id: string, name: string) {
       if (saved.list.some((server) => server.id === id && server.name !== name)) {
         await save({ ...saved, list: saved.list.map((server) => (server.id === id ? { ...server, name } : server)) })
       }
     },
-    /** Znika z listy razem z kodem i kopią rozmów. Rozmowy zostają na serwerze. */
+    /** Disappears from the list along with its code and copy of chats. The chats stay on the server. */
     async remove(id: string) {
-      if (id === current().id) throw new Error('To jest otwarty serwer. Najpierw wybierz inny.')
+      if (id === current().id) throw new Error(t('This server is open. Pick another one first.'))
       await save({ ...saved, list: saved.list.filter((server) => server.id !== id), gone: saved.gone || id === HERE })
       await erase(id).catch(() => {})
-      // Expo Go i tak poda kod pierwszego serwera przy następnym otwarciu; po nim poznamy, że to stary link.
+      // Expo Go will pass the first server's code again on the next opening anyway; that is how we know it is an old link.
       if (id === HERE) return
       codes.delete(id)
       await secrets.remove(secretOf(id)).catch(() => {})

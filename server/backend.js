@@ -1,6 +1,6 @@
-// Składa wspólny serwer z rdzenia, bazy i dostawców. Drzwi do niego (hasło, okno, telefon) dodaje ten, kto go uruchamia.
+// Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
 import { createAsks } from '../core/asks.js'
-import { createChat } from '../core/chat.js'
+import { createChat, OWN_COMPUTER } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
@@ -9,7 +9,7 @@ import { openStore } from './store.js'
 
 /**
  * @param {object} options
- * @param {string} options.folder folder z bazą
+ * @param {string} options.folder the database folder
  * @param {(ask: import('../providers/consent.js').Ask) => import('../core/ports.js').Provider[]} [options.accounts]
  * @param {import('../core/ports.js').Vault} [options.vault]
  * @param {Record<string, string | undefined>} [options.env]
@@ -18,8 +18,13 @@ import { openStore } from './store.js'
 export function createBackend({ folder, accounts, vault, env, legacy }) {
   const store = openStore(folder)
   const asks = createAsks()
-  const providers = accounts ? accounts(asks.ask) : env?.MELDBOT_ACCOUNTS === '1' ? createAccounts({ folder, ask: asks.ask }) : []
-  const chat = createChat({ providers, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const computer = env?.MELDBOT_COMPUTER
+  const providers = accounts
+    ? accounts(asks.ask)
+    : env?.MELDBOT_ACCOUNTS === '1' ? createAccounts({
+        folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
+      }) : []
+  const chat = createChat({ providers, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const hub = createHub({ chat, store, asks })
   return {
     hub,

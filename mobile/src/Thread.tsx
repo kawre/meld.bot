@@ -3,6 +3,7 @@ import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { fromServer, t } from '../../src/i18n'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { useReplyView } from '../../src/lib/useReplyView'
@@ -26,7 +27,7 @@ import { stamp } from './summary'
 import { colors, isIOS } from './theme'
 import type { Rise } from './useRise'
 
-/** Po tak długiej przerwie rozmowa dostaje nową godzinę. */
+/** After a break this long the chat gets a new timestamp. */
 const PAUSE = 3_600_000
 
 export type ThreadHandle = { toEnd(): void }
@@ -34,20 +35,20 @@ export type ThreadHandle = { toEnd(): void }
 type Props = {
   chat: Chat
   turn?: Turn
-  /** Ruch pola i klawiatury; brak w podglądzie na liście. */
+  /** Movement of the field and keyboard; missing in the list preview. */
   rise?: Rise
   ref?: Ref<ThreadHandle>
-  /** Czy koniec rozmowy uciekł poza ekran. */
+  /** Whether the end of the chat has moved off the screen. */
   onAway?(away: boolean): void
-  /** Brak w podglądzie na liście. */
+  /** Missing in the list preview. */
   onRetry?(): void
 }
 
 export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
   const scroller = useRef<ScrollHandle>(null)
-  // Nowa treść przewija na dół, chyba że czytelnik cofnął się w historii.
+  // New content scrolls to the bottom unless the reader has gone back in the history.
   const pinned = useRef(true)
-  /** To samo dla ruchu poza Reactem. */
+  /** The same for movement outside React. */
   const held = useSharedValue(true)
   const pin = (on: boolean) => {
     if (pinned.current === on) return
@@ -55,14 +56,14 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
     held.value = on
   }
   const inset = useRef(0)
-  /** Ile treści jest jeszcze poniżej ekranu. */
+  /** How much content is still below the screen. */
   const left = useRef(0)
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
-  // Dłuższa rozmowa pokazuje się dopiero, gdy stoi na końcu, bez mignięcia początkiem.
+  // A longer chat appears only once it is at its end, without flashing its beginning.
   const [settled, setSettled] = useState(rows.length < 3)
 
   const follow = useCallback((animated = false) => {
@@ -123,13 +124,13 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={32}
-      // Odpina tylko palec; rosnąca odpowiedź też wywołuje przewijanie.
+      // Only a finger detaches it; a growing reply triggers scrolling too.
       onScrollBeginDrag={() => {
         pin(false)
         rise?.touch(true)
       }}
       onScrollEndDrag={() => rise?.touch(false)}
-      // Dotknięcie paska stanu przewija na początek bez przeciągania.
+      // Tapping the status bar scrolls to the top without dragging.
       onScrollToTop={() => {
         pin(left.current < 24)
         onAway?.(left.current > 160)
@@ -147,7 +148,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
           pending={item.role === 'user' && deliveryOf(item) === 'pending'}
           animate={item === tail && Boolean(turn || beat) && !still}
           time={startsAt(index)}
-          // Wiadomości tej samej osoby stoją blisko siebie i zwracają ku sobie mniejsze rogi.
+          // Messages from the same person sit close together and turn their smaller corners towards each other.
           above={joined(index)}
           below={joined(index + 1)}
           onRetry={item === tail ? retry : undefined}
@@ -155,11 +156,11 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
       )}
       ListFooterComponent={
         <View style={styles.seat}>
-          <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : undefined}>
+          <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
             <Companion agent={chat.agent} working={working} />
           </View>
           {failed && retry && (
-            <Button kind="raised" size="small" icon="retry" label="Ponów" about="Ponów odpowiedź" hitSlop={6} onPress={retry} />
+            <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
           )}
           {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
         </View>
@@ -168,7 +169,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
   )
 }
 
-/** Rogi dymka: zwykłe i te przy sąsiedniej wiadomości tej samej osoby. */
+/** Bubble corners: the regular ones and those next to another message from the same person. */
 const ROUND = 21
 const TIGHT = 7
 
@@ -177,11 +178,11 @@ type BubbleProps = { message: Message; pending: boolean; animate: boolean; time?
 const Bubble = memo(function Bubble({ message, pending, animate, time, above, below, onRetry }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
-  // Wiersz, który już był w historii przy otwarciu, nie potrzebuje zegara ani pomiarów.
+  // A row that was already in the history on opening needs no clock and no measuring.
   const [enter] = useState(animate)
   const actions: HeldAction[] = []
-  if (text) actions.push({ title: 'Kopiuj', icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
-  if (onRetry) actions.push({ title: 'Ponów', icon: 'retry', onPress: onRetry })
+  if (text) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
   const [top, bottom] = [above ? TIGHT : ROUND, below ? TIGHT : ROUND]
   const corners = mine
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
@@ -204,13 +205,13 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
     <>
       {team && <Crew team={team} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Label style={styles.error} accessibilityRole="alert">{error}</Label> : null}
+      {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
     </>
   )
   const row = (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
       {files && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
-      {/* Sama karta zespołu nie ma czego kopiować, więc jej wiersze reagują tylko na dotknięcie. */}
+      {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
     </View>
   )
@@ -223,8 +224,8 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
 })
 
 /**
- * Mierzymy treść bez przycinania. Przy kolejnych fragmentach rośnie tylko jej okno.
- * Treść leży poza układem okna, bo telefon w oknie o wysokości 0 w ogóle by jej nie zmierzył.
+ * The content is measured without clipping. As pieces arrive, only its window grows.
+ * The content lies outside the window's layout, because the phone would not measure it at all in a window of height 0.
  */
 function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
   const measured = useRef(0)
@@ -255,9 +256,9 @@ function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
   )
 }
 
-const states = { working: 'pracuje', done: 'gotowe', failed: 'nie udało się' }
+const states = { working: 'working', done: 'done', failed: 'failed' } as const
 
-/** Kto i co robi dla szefa; wynik każdej osoby da się rozwinąć. */
+/** Who does what for the lead; each person's result can be expanded. */
 function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   const [open, setOpen] = useState<string | null>(null)
@@ -278,14 +279,14 @@ function Crew({ team }: { team: Member[] }) {
               </View>
               <Label kind="headline">{name}</Label>
               <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>
-                {(state === 'working' && notes.at(-1)) || states[state]}
+                {(state === 'working' && notes.at(-1)) || t(states[state])}
               </Label>
               <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
             </Press>
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
-                {text ? <Markdown text={text} /> : null}
+                {text ? <Markdown text={state === 'failed' ? fromServer(text) : text} /> : null}
               </View>
             )}
           </View>

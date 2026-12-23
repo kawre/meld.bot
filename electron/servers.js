@@ -1,46 +1,51 @@
-// Lista serwerów Meldbota i okno, w którym się z nimi łączy. Każdy serwer ma własne, oddzielone dane: logowanie i pamięć.
+// The list of Meldbot servers and the window for connecting to them. Each server has its own separate data: sign-in and storage.
 import { app, BrowserWindow, ipcMain, net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createEntrance } from '../core/entrance.js'
+import { userFile } from './files.js'
 import { servePage } from './pages.js'
 
-const HOST = 'serwery'
+const HOST = 'servers'
 const PATIENCE = 8000
 
-/** Serwer wbudowany w aplikację. */
-export const HERE = { id: 'tu', name: 'Ten komputer', url: 'app://meldbot' }
+/** The server built into the app. */
+export const HERE = { id: 'here', name: 'This computer', url: 'app://meldbot' }
 
 const { check, enter, measure } = createEntrance((url, headers) =>
   net.fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }))
 
 /**
  * @param {object} options
- * @param {(server: typeof HERE, code?: string) => void} options.onPick otwiera okno wybranego serwera
- * @param {() => Electron.BrowserWindowConstructorOptions} options.look wygląd wspólny z oknem aplikacji
+ * @param {(server: typeof HERE, code?: string) => void} options.onPick opens the window of the picked server
+ * @param {() => Electron.BrowserWindowConstructorOptions} options.look the look shared with the app window
+ * @param {boolean} [options.fresh] there is no Meldbot data on this computer yet
  */
-export function createServers({ onPick, look }) {
-  const file = path.join(app.getPath('userData'), 'serwery.json')
+export function createServers({ onPick, look, fresh = false }) {
+  const file = userFile('servers.json')
   let saved = { current: HERE.id, list: [] }
   try {
     saved = { ...saved, ...JSON.parse(readFileSync(file, 'utf8')) }
   } catch {
-    // Pierwsze uruchomienie: jest tylko ten komputer.
+    // First run: there is only this computer.
+    saved.setup = fresh
   }
   const save = (next) => {
     writeFileSync(`${file}.tmp`, JSON.stringify(next), { mode: 0o600 })
     renameSync(`${file}.tmp`, file)
     saved = next
   }
+  // The question of where Meldbot should run comes back on every start until someone chooses.
+  if (saved.setup) save(saved)
   const all = () => [HERE, ...saved.list]
   const current = () => all().find(({ id }) => id === saved.current) ?? HERE
 
   let win = null
-  /** Dlaczego okno otworzyło się samo: komunikat albo prośba o nowy kod do otwartego serwera. */
+  /** Why the window opened by itself: a message, or a request for a new code to the open server. */
   let reason = {}
 
-  /** Zapisuje serwer dopiero wtedy, gdy kod pasuje. */
+  /** Saves the server only once the code matches. */
   async function connect({ url, code }) {
     const origin = await enter(url, code)
     const known = saved.list.find((server) => server.url === origin)
@@ -51,23 +56,23 @@ export function createServers({ onPick, look }) {
   function pick(id) {
     const server = all().find((one) => one.id === id)
     if (!server) return
-    save({ ...saved, current: id })
+    save({ current: id, list: saved.list })
     show(server)
   }
   function show(server, code) {
     onPick(server, code)
     win?.close()
   }
-  /** Znika z listy. Rozmowy zostają na serwerze. */
+  /** Disappears from the list. The chats stay on the server. */
   function remove(id) {
-    if (id === saved.current) throw new Error('To jest otwarty serwer. Najpierw wybierz inny.')
+    if (id === saved.current) throw new Error('This server is open. Pick another one first.')
     save({ ...saved, list: saved.list.filter((server) => server.id !== id) })
   }
 
-  const actions = { list: () => ({ servers: all(), current: current().id, ...reason }), check, connect, pick, remove }
+  const actions = { list: () => ({ servers: all(), current: current().id, setup: Boolean(saved.setup), ...reason }), check, connect, pick, remove }
   ipcMain.handle('servers', async (event, name, value) => {
-    // Strony z serwerów mają dostęp tylko do otwarcia tego okna, nie do listy.
-    if (URL.parse(event.senderFrame?.url ?? '')?.host !== HOST || !Object.hasOwn(actions, name)) return { error: 'Brak dostępu.' }
+    // Pages from servers can only open this window; they have no access to the list.
+    if (URL.parse(event.senderFrame?.url ?? '')?.host !== HOST || !Object.hasOwn(actions, name)) return { error: 'Access denied.' }
     try {
       return { value: await actions[name](value) }
     } catch (error) {
@@ -79,14 +84,16 @@ export function createServers({ onPick, look }) {
     host: HOST,
     current,
     pick,
-    /** Lista dla panelu w aplikacji, bez adresów. */
+    /** It has yet to be chosen where Meldbot should run. */
+    isNew: () => Boolean(saved.setup),
+    /** The list for the panel in the app, without addresses. */
     names: () => all().map(({ id, name }) => ({ id, name, here: id === HERE.id, current: id === current().id })),
-    /** Czas odpowiedzi serwera z listy. */
+    /** Response time of a server from the list. */
     async measure(id) {
       const server = saved.list.find((one) => one.id === id)
       return server ? measure(server.url) : null
     },
-    /** Otwarty serwer przedstawia się sam. */
+    /** The open server introduces itself. */
     rename(name) {
       const server = current()
       if (typeof name !== 'string' || !name.trim() || server === HERE || server.name === name.trim().slice(0, 60)) return
@@ -118,6 +125,6 @@ export function createServers({ onPick, look }) {
       opened.webContents.on('will-navigate', (event) => event.preventDefault())
       opened.loadURL(`app://${HOST}/`)
     },
-    serve: (request) => servePage(request, 'serwery.html'),
+    serve: (request) => servePage(request, 'servers.html'),
   }
 }

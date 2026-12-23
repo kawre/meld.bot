@@ -5,7 +5,7 @@ import { useGlance } from './Agents'
 
 type Props = { agent: AgentId; working: boolean }
 
-/** Jedna postać na wątek. Podczas pracy zastępuje ją znak pracy. */
+/** One character per thread. While working, a work indicator replaces it. */
 export const Companion = memo(function Companion({ agent, working }: Props) {
   const seat = useRef<HTMLDivElement>(null)
   const figure = useGlance(seat, useAgent(agent), working)

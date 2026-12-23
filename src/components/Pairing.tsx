@@ -1,17 +1,18 @@
 import encodeQR from 'qr'
+import { t } from '../i18n'
 import { Sheet } from '../ui/Sheet'
 
-/** Kod QR i kod do przepisania dla kolejnego urządzenia. */
+/** A QR code and a code to copy for another device. */
 export function Pairing({ link, code, onClose }: { link: string; code: string; onClose(): void }) {
   return (
-    <Sheet title="Połącz urządzenie" onClose={onClose}>
+    <Sheet title={t('Connect a device')} onClose={onClose}>
       <div className="ui-sheet-content pairing">
-        <img alt="Kod QR do połączenia" src={`data:image/svg+xml,${encodeURIComponent(encodeQR(link, 'svg'))}`} />
-        <p>Zeskanuj go aparatem telefonu albo w Meldbocie na innym komputerze. Jest w nim adres i kod dostępu, więc nic nie trzeba wpisywać. Kto ma ten kod, ma dostęp do wszystkich rozmów.</p>
+        <img alt={t('QR code for connecting')} src={`data:image/svg+xml,${encodeURIComponent(encodeQR(link, 'svg'))}`} />
+        <p>{t("Scan it with your phone's camera or in Meldbot on another computer. It holds the address and access code, so there is nothing to type. Anyone with this code has access to all chats.")}</p>
         <dl>
-          <dt>Adres</dt>
+          <dt>{t('Address')}</dt>
           <dd>{location.host}</dd>
-          <dt>Kod dostępu</dt>
+          <dt>{t('Access code')}</dt>
           <dd>{code}</dd>
         </dl>
       </div>

@@ -5,7 +5,7 @@ import { Label } from '../ui/Label'
 
 const appear = FadeIn.duration(180)
 
-/** Małe twarze agentów obok nazwy grupy, której wierszy nie widać; resztę mówi liczba. */
+/** Small agent faces next to the name of a group whose rows are hidden; a number covers the rest. */
 export function Faces({ agents, most = 5 }: { agents: string[]; most?: number }) {
   if (agents.length === 0) return null
   return (

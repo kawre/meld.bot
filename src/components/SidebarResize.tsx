@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { t } from '../i18n'
 import { useStored } from '../lib/useStored'
 
 const initial = 280
@@ -6,7 +7,7 @@ const min = 224
 const max = 480
 const clamp = (width: number) => Math.round(Math.max(min, Math.min(max, width)))
 
-/** Podczas przeciągania zmieniamy tylko CSS. Szerokość zapisujemy po puszczeniu uchwytu. */
+/** While dragging we change only CSS. The width is saved once the handle is released. */
 export function SidebarResize() {
   const [width, save] = useStored('meldbot.sidebarWidth', initial)
   const handle = useRef<HTMLDivElement>(null)
@@ -23,13 +24,13 @@ export function SidebarResize() {
       ref={handle}
       className="sidebar-resize"
       role="separator"
-      aria-label="Szerokość panelu agentów"
+      aria-label={t('Width of the agents panel')}
       aria-controls="history"
       aria-orientation="vertical"
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={clamp(width)}
-      title="Przeciągnij, aby zmienić szerokość. Kliknij dwukrotnie, aby przywrócić domyślną."
+      title={t('Drag to change the width. Double-click to restore the default.')}
       tabIndex={0}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) return

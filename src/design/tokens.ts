@@ -1,5 +1,5 @@
-// Jedyne miejsce z wartościami wyglądu. Komputer dostaje je jako zmienne CSS (css.ts), telefon przez mobile/src/theme.ts.
-// Bez importów, żeby czytały je też vite.config.ts i testy.
+// The only place with visual values. The computer gets them as CSS variables (css.ts), the phone through mobile/src/theme.ts.
+// No imports, so that vite.config.ts and tests can read them too.
 
 const light = {
   paper: '#ffffff',
@@ -16,15 +16,15 @@ const light = {
 }
 
 const dark: typeof light = {
-  /** Tło rozmowy i ekranów telefonu. */
+  /** Background of the chat and of phone screens. */
   paper: '#121212',
-  /** Rama wokół rozmowy na komputerze. */
+  /** The frame around the chat on the computer. */
   rail: '#0e0e0e',
   ink: '#f5f5f5',
   muted: '#9a9a9a',
-  /** Powierzchnie nad tłem: dymki, pola, menu, karty. */
+  /** Surfaces above the background: bubbles, fields, menus, cards. */
   raised: '#1f1f1f',
-  /** Dymek użytkownika. */
+  /** The user's bubble. */
   mine: '#3c3c3c',
   pressed: '#303030',
   active: '#202020',
@@ -35,63 +35,63 @@ const dark: typeof light = {
 
 export const palette = { light, dark }
 
-/** Te same w jasnym i ciemnym motywie. */
+/** The same in the light and dark theme. */
 export const signal = {
-  /** Gwiazdka szefa, nieprzeczytane i włączony filtr. */
+  /** The lead's star, unread and an active filter. */
   accent: '#f69412',
-  /** Znak na kolorze agenta albo akcentu. */
+  /** A mark on an agent's color or the accent. */
   onAccent: '#181620',
-  /** Połączono. */
+  /** Connected. */
   good: '#58dfbd',
-  /** Wypełnienie liczników kontekstu i subskrypcji. */
+  /** The fill of context and subscription meters. */
   meter: '#2483e5',
-  /** Systemowa czerwień usuwania na telefonie. */
+  /** The system's delete red on the phone. */
   danger: '#ff453a',
   white: '#ffffff',
 }
 
-/** Ile atramentu nakłada się na dowolne tło. Najechanie jest słabsze od zaznaczenia. */
+/** How much ink is laid over any background. Hover is weaker than selection. */
 export const veil = { hover: 0.045, soft: 0.08, firm: 0.12 }
-/** Przygaszenie ekranu pod oknem albo menu. */
+/** Dimming of the screen under a window or menu. */
 export const scrim = 'rgba(0, 0, 0, 0.5)'
 export const shadow = { low: '0 8px 28px rgb(0 0 0 / 0.2)', high: '0 14px 40px rgb(0 0 0 / 0.26)' }
 
-/** Kolor #rrggbb z przezroczystością. */
+/** A #rrggbb color with transparency. */
 export function fade(color: string, alpha: number) {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-/** Okrągłe przyciski: średnica i ikona w środku. */
+/** Round buttons: the diameter and the icon inside. */
 export const round = {
-  /** Usuwanie załącznika. */
+  /** Removing an attachment. */
   tiny: { box: 22, icon: 12 },
-  /** Górny pasek na komputerze. */
+  /** The top bar on the computer. */
   small: { box: 28, icon: 15 },
   medium: { box: 32, icon: 16 },
-  /** Pole wiadomości na telefonie, „na dół” i przyciski w ramce na komputerze. */
+  /** The message field on the phone, "to bottom" and framed buttons on the computer. */
   large: { box: 36, icon: 17 },
-  /** Pływający przycisk na telefonie, taki sam jak te, które w górnym pasku rysuje system. */
+  /** A floating button on the phone, the same as those the system draws in the top bar. */
   float: { box: 44, icon: 24 },
 }
-/** Pismo, którym iOS rysuje ikony w górnym pasku; zawsze w dużej skali symbolu. */
+/** The type iOS draws top bar icons with; always at the large symbol scale. */
 export const barIcon = 17
 
-/** Wysokość przycisków z napisem i pól. Telefon domyślnie bierze `large`, komputer `medium`. */
+/** Height of labelled buttons and fields. The phone takes `large` by default, the computer `medium`. */
 export const control = { tiny: 32, small: 36, medium: 44, large: 50 }
-/** Najmniejszy okrągły przycisk w przeglądarce sterowanej palcem. */
+/** The smallest round button in a browser controlled by a finger. */
 export const touch = 40
-/** Najniższy wiersz: jedna linia i dwie linie. */
+/** The lowest row: one line and two lines. */
 export const row = { desktop: { small: 36, medium: 48 }, phone: { medium: 48, large: 60 } }
-/** Kropka: nieprzeczytane, stan konta, włączony filtr. */
+/** A dot: unread, account state, an active filter. */
 export const dot = 8
 export const radius = { small: 12, medium: 14, large: 18, card: 26 }
-/** Odstęp treści i pływających przycisków od boku ekranu telefonu. */
+/** Distance of content and floating buttons from the side of the phone screen. */
 export const side = 16
-/** Górny pasek okna; electron/main.js daje tyle samo przyciskom systemu. */
+/** The window's top bar; electron/main.js gives the system buttons the same height. */
 export const titlebar = 40
 
-/** Rozmiary pisma. Nazwy z iOS, więc na telefonie każdy skaluje się po swojemu (Dynamic Type). */
+/** Type sizes. Names from iOS, so on the phone each scales in its own way (Dynamic Type). */
 export const type = {
   desktop: { title1: 28, title2: 24, title3: 18, field: 16, body: 15, subheadline: 14, footnote: 13, caption1: 12, caption2: 11 },
   phone: {
@@ -105,15 +105,15 @@ export const type = {
   },
 } as const
 
-/** Naciśnięte i wyłączone. */
+/** Pressed and disabled. */
 export const opacity = { pressed: 0.6, disabled: 0.4 }
 
 type Curve = readonly [number, number, number, number]
 export const motion = {
   ease: [0.3, 0.8, 0.3, 1] as Curve,
-  /** Nowy dymek w rozmowie. */
+  /** A new bubble in the chat. */
   open: { duration: 255, curve: [0.36, 0.05, 0.22, 1] as Curve },
-  /** Dymek rośnie razem z odpowiedzią. */
+  /** The bubble grows along with the reply. */
   grow: { duration: 180 },
 }
 export const bezier = (curve: Curve) => `cubic-bezier(${curve.join(', ')})`

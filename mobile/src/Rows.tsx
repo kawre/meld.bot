@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { t } from '../../src/i18n'
 import { LEAD, useAgent } from '../../src/lib/agents'
 import type { Chat } from '../../src/types'
 import { Face } from './Face'
@@ -17,7 +18,7 @@ const WORKING = 'pracuje…'
 type RowProps = {
   agent?: string
   title: string
-  /** Mówi czytnikowi ekranu to, czego nie ma w tytule. */
+  /** Tells the screen reader what the title does not say. */
   about: string
   chat?: Chat
   text: string
@@ -29,9 +30,9 @@ type RowProps = {
   actions: HeldAction[]
 }
 
-type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'> & { /** Zamiast godziny i kropki, np. uchwyt. */ trail?: ReactNode }
+type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'> & { /** In place of the time and dot, e.g. a grip. */ trail?: ReactNode }
 
-/** Wspólny wygląd wierszy: twarz, nazwa z godziną i ostatnia wiadomość. */
+/** The shared look of rows: face, name with the time, and last message. */
 function Look({ agent, title, chat, text, lines = 1, unread, working, star, trail }: LookProps): ReactNode {
   const { color } = useAgent(agent)
   const time = !trail && chat && when(chat.updatedAt)
@@ -56,20 +57,20 @@ function Look({ agent, title, chat, text, lines = 1, unread, working, star, trai
 
 function Row({ about, href, actions, ...look }: RowProps) {
   const { title, chat, text, unread, working } = look
-  const label = [unread && 'Nieprzeczytane', title, about, chat && when(chat.updatedAt), working ? WORKING : text].filter(Boolean).join(', ')
+  const label = [unread && t('Unread'), title, about, chat && when(chat.updatedAt), working ? WORKING : text].filter(Boolean).join(', ')
   return <Held href={href} style={styles.row} label={label} actions={actions}><Look {...look} /></Held>
 }
 
 type AgentRowProps = {
   id: string
-  /** Ostatnia rozmowa; bez niej wiersz zaczyna nową. */
+  /** The last chat; without one the row starts a new chat. */
   chat?: Chat
   unread: boolean
   working: boolean
   actionsOf(id: string, any: boolean): HeldAction[]
 }
 
-/** Agent z ostatnią rozmową, jak osoba w Wiadomościach. */
+/** An agent with its last chat, like a person in Messages. */
 export const AgentRow = memo(function AgentRow({ id, chat, unread, working, actionsOf }: AgentRowProps) {
   const { name, role } = useAgent(id)
   return (
@@ -88,8 +89,8 @@ export const AgentRow = memo(function AgentRow({ id, chat, unread, working, acti
   )
 })
 
-/** Ten sam wiersz podczas edycji grup: niczego nie otwiera, a czytnik ekranu przesuwa go poleceniami. */
-export const MovableRow = memo(function MovableRow({ id, chat, unread, working, trail, place, actions }: Omit<AgentRowProps, 'actionsOf'> & { trail?: ReactNode; /** Gdzie teraz jest. */ place?: string; actions: HeldAction[] }) {
+/** The same row while editing groups: it opens nothing, and the screen reader moves it with actions. */
+export const MovableRow = memo(function MovableRow({ id, chat, unread, working, trail, place, actions }: Omit<AgentRowProps, 'actionsOf'> & { trail?: ReactNode; /** Where it is now. */ place?: string; actions: HeldAction[] }) {
   const { name, role } = useAgent(id)
   return (
     <View style={[styles.row, trail !== undefined && styles.movable]} accessible accessibilityLabel={[name, role, place].filter(Boolean).join(', ')} {...accessOf(actions)}>
@@ -100,7 +101,7 @@ export const MovableRow = memo(function MovableRow({ id, chat, unread, working, 
 
 type ChatRowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
 
-/** Jedna rozmowa: w wynikach szukania i w poprzednich rozmowach agenta. */
+/** One chat: in search results and among an agent's previous chats. */
 export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsOf }: ChatRowProps) {
   const { name } = useAgent(chat.agent)
   return (
@@ -123,7 +124,7 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 4, backgroundColor: colors.paper },
-  // Uchwyt sam ma odstęp od brzegu, taki sam jak w nagłówku grupy.
+  // The grip has its own distance from the edge, the same as in a group header.
   movable: { paddingRight: 0, backgroundColor: 'transparent' },
   dot: { position: 'absolute', left: 6 },
   star: {

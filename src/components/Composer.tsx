@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
+import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
@@ -18,7 +19,7 @@ type Props = {
   insertRef: React.Ref<(text: string) => void>
   think: boolean
   onThink(value: boolean): void
-  /** Zwraca false, gdy wiadomości nie można teraz wysłać; szkic zostaje w polu. */
+  /** Returns false when the message cannot be sent now; the draft stays in the field. */
   onSend(text: string, files: Attachment[]): boolean
   onStop(): void
   onNotice(text: string): void
@@ -44,7 +45,7 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
   const canSend = text.trim() !== '' || files.length > 0
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
-  // Na telefonie autofokus od razu wysuwałby klawiaturę.
+  // On a phone autofocus would slide the keyboard up right away.
   useEffect(() => {
     if (!isTouch) input.current?.focus()
   }, [])
@@ -69,7 +70,7 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
     }
   }
 
-  // Pliki można upuścić w dowolnym miejscu okna.
+  // Files can be dropped anywhere in the window.
   const onDrag = useEffectEvent((event: DragEvent) => {
     if (!event.dataTransfer?.types.includes('Files')) return
     event.preventDefault()
@@ -105,14 +106,14 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
       )}
       <div className="composer-row">
         <div className="menu-area" ref={menuArea}>
-          <Round kind="soft" icon="add" label="Dodaj" aria-expanded={menu} onPress={() => setMenu(!menu)} />
+          <Round kind="soft" icon="add" label={t('Add')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
           {menu && (
             <div className="ui-menu">
-              <Row size="small" icon="attach" title="Dodaj pliki" onPress={() => pick(() => picker.current?.click())} />
+              <Row size="small" icon="attach" title={t('Add files')} onPress={() => pick(() => picker.current?.click())} />
               <Row
                 size="small"
                 icon="think"
-                title={think ? 'Wyłącz przemyślenie' : 'Przemyśl'}
+                title={think ? t('Turn off longer thinking') : t('Think longer')}
                 pressed={think}
                 onPress={() => pick(() => onThink(!think))}
               />
@@ -133,8 +134,8 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
           <Button
             kind="soft"
             size="tiny"
-            label="Przemyśl"
-            about="Wyłącz przemyślenie"
+            label={t('Think longer')}
+            about={t('Turn off longer thinking')}
             trail={<Icon name="close" size={12} />}
             onPress={() => onThink(false)}
           />
@@ -145,8 +146,8 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? 'Słucham…' : busy ? `${name} pracuje · Dopisz…` : `${name} · Napisz…`}
-          label="Wiadomość"
+          placeholder={dictation.listening ? t('Listening…') : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })}
+          label={t('Message')}
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
           onPaste={(event) => {
@@ -164,16 +165,16 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
           <Round
             kind={dictation.listening ? 'strong' : 'soft'}
             icon="mic"
-            label={dictation.listening ? 'Zakończ dyktowanie' : 'Dyktuj'}
+            label={dictation.listening ? t('Stop dictating') : t('Dictate')}
             pressed={dictation.listening}
             onPress={dictation.toggle}
           />
         )}
         {busy && (
-          <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label="Zatrzymaj" onPress={onStop} />
+          <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
         )}
         {(!busy || canSend) && (
-          <Round key="send" submit kind="accent" icon="send" label={busy ? 'Dopisz' : 'Wyślij'} disabled={!canSend} />
+          <Round key="send" submit kind="accent" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
         )}
       </div>
     </form>

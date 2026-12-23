@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { t } from '../i18n'
 import { useDismiss } from '../lib/useDismiss'
 import { Field } from '../ui/Field'
 import { Round } from '../ui/Round'
@@ -6,7 +7,7 @@ import { Row } from '../ui/Row'
 
 type Props = { title: string; onRename(title: string): void; onShare(): void; onRemove(): void }
 
-/** Tytuł otwartej rozmowy i menu jej akcji. */
+/** Title of the open chat and its action menu. */
 export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
   const [menu, setMenu] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
@@ -24,7 +25,7 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
       <Field
         className="chat-title-edit"
         size="small"
-        label="Nazwa rozmowy"
+        label={t('Chat name')}
         autoFocus
         maxLength={80}
         value={draft}
@@ -42,13 +43,13 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
     <div className="chat-title">
       <h1>{title}</h1>
       <div className="menu-area" ref={area}>
-        <Round size="small" icon="more" label="Akcje rozmowy" aria-expanded={menu} onPress={() => setMenu(!menu)} />
+        <Round size="small" icon="more" label={t('Chat actions')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
         {menu && (
           <div className="ui-menu">
             <Row
               size="small"
               icon="rename"
-              title="Zmień nazwę"
+              title={t('Rename')}
               onPress={() => {
                 setMenu(false)
                 setDraft(title)
@@ -57,13 +58,13 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
             <Row
               size="small"
               icon="share"
-              title="Udostępnij"
+              title={t('Share')}
               onPress={() => {
                 setMenu(false)
                 onShare()
               }}
             />
-            <Row size="small" danger icon="remove" title="Usuń rozmowę" onPress={onRemove} />
+            <Row size="small" danger icon="remove" title={t('Delete chat')} onPress={onRemove} />
           </div>
         )}
       </div>

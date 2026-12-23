@@ -1,8 +1,8 @@
-// Jedna odpowiedź agenta, do której użytkownik może coś dopisać w trakcie.
+// One agent reply that the user can add to while it is in progress.
 
 /**
- * Dopisek trafia prosto do dostawcy, a gdy ten nie umie go przyjąć, przerywamy odpowiedź
- * i pytamy ponownie, z tym, co już padło, i z dopiskiem na końcu.
+ * A follow-up goes straight to the provider; if it cannot take it, we interrupt the reply
+ * and ask again, with what was already said and the follow-up at the end.
  * @param {(messages: object[], signal: AbortSignal) => Promise<import('./ports.js').Reply>} ask
  * @param {object[]} messages
  * @param {AbortSignal} signal
@@ -11,7 +11,7 @@ export function createTalk(ask, messages, signal) {
   let history = messages
   let reply = null
   let cut
-  // Dopiski, które czekają na połączenie albo na ponowne pytanie.
+  // Follow-ups waiting for the connection or for asking again.
   const waiting = []
 
   async function connect() {
@@ -37,7 +37,7 @@ export function createTalk(ask, messages, signal) {
           yield part
         }
       } catch (error) {
-        // Błąd po naszym własnym przerwaniu nic nie znaczy.
+        // An error after our own abort means nothing.
         if (signal.aborted || waiting.length === 0) throw error
       }
       if (signal.aborted || waiting.length === 0) return
@@ -50,7 +50,7 @@ export function createTalk(ask, messages, signal) {
   }
 
   return {
-    /** Błąd połączenia zgłaszamy, zanim zacznie się odpowiedź. */
+    /** A connection error is reported before the reply starts. */
     async open() {
       await connect()
       return this

@@ -1,14 +1,15 @@
+import { t } from '../i18n/index.ts'
 import type { Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 
-/** Wiadomość, której serwer jeszcze nie potwierdził. Bez `error` właśnie się wysyła. */
+/** A message the server has not confirmed yet. Without `error` it is being sent. */
 export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; error?: string }
 
-/** Co urządzenie pamięta między uruchomieniami. Bez `store` to dane sprzed wspólnego serwera: jeszcze tylko tutaj. */
+/** What the device remembers between runs. Without `store` this is data from before the shared server: so far only here. */
 export type Cache = {
   chats: Chat[]
   layout?: unknown
-  /** Ostatni znany stan, żeby agenci byli widoczni także bez połączenia. */
+  /** The last known state, so agents are visible offline too. */
   status?: Status
   store?: string
   seq: number
@@ -16,7 +17,7 @@ export type Cache = {
   unsent: Unsent[]
 }
 
-/** Pamięć urządzenia. `save` dostaje całość, a zapisuje tylko różnice. */
+/** The device's storage. `save` gets everything and writes only the differences. */
 export type Storage = { load(): Promise<Partial<Cache>>; save(cache: Cache): void }
 
 type State = {
@@ -26,13 +27,13 @@ type State = {
   asks: Ask[]
   unsent: Unsent[]
   status: Status | null
-  /** Null, zanim skończy się pierwsza próba połączenia. */
+  /** Null until the first connection attempt ends. */
   online: boolean | null
 }
 
 type Edit = (layout: unknown) => unknown
 
-/** Serwer odzywa się co 15 s; dłuższa cisza to zerwane połączenie. */
+/** The server speaks up every 15 s; a longer silence is a broken connection. */
 const SILENCE = 25_000
 const FIRST_PAUSE = 500
 const LAST_PAUSE = 10_000
@@ -40,9 +41,9 @@ const LAST_PAUSE = 10_000
 export type Mirror = Awaited<ReturnType<typeof openMirror>>
 
 /**
- * Lustro wspólnego serwera na jednym urządzeniu: pokazuje jego stan na żywo, a bez połączenia ostatni znany.
- * Samo niczego nie rozstrzyga, tylko wysyła polecenia. Wyjątkiem są wiadomości, które jeszcze nie doszły.
- * Do końca trzyma się swojego połączenia, więc po przejściu na inny serwer nic do niego nie wyśle.
+ * A mirror of the shared server on one device: shows its state live, or the last known one when offline.
+ * It decides nothing by itself, only sends commands. The exception is messages that have not arrived yet.
+ * It keeps to its own connection until the end, so after switching to another server it sends nothing there.
  */
 export async function openMirror(storage: Storage, to = api.here) {
   const { origin } = to
@@ -57,14 +58,14 @@ export async function openMirror(storage: Storage, to = api.here) {
     turns: {},
     layout: { rev: 0, data: cached.layout },
     asks: [],
-    unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? 'Wiadomość nie została wysłana. Ponów.' })),
+    unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
     status: cached.status ?? null,
     online: null,
   }
   const listeners = new Set<() => void>()
-  /** Rozmowy zmienione tutaj, zanim potwierdzi to serwer; null to usunięta. Nie zapisujemy ich na urządzeniu. */
+  /** Chats changed here before the server confirms it; null is a deleted one. We do not save them on the device. */
   const drafts = new Map<string, Chat | null>()
-  /** Zmiany układu, których serwer jeszcze nie przyjął. */
+  /** Layout changes the server has not accepted yet. */
   let edits: Edit[] = []
   let shown = view()
 
@@ -72,7 +73,7 @@ export async function openMirror(storage: Storage, to = api.here) {
   function set(change: Partial<State>) {
     state = { ...state, ...change }
     shown = view()
-    // Pamięć mogło już przejąć następne lustro, a to tylko kończy to, co zaczęło.
+    // The next mirror may have taken over the storage already, while this one only finishes what it started.
     if (closed) return
     if (change.chats || change.layout || change.unsent || change.status) {
       const { chats, unsent, layout: { data: layout }, status } = state
@@ -86,7 +87,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, status, online }
   }
 
-  // ── Połączenie ──
+  // ── Connection ──
 
   let link: AbortController | null = null
   let lastSign = 0
@@ -106,13 +107,13 @@ export async function openMirror(storage: Storage, to = api.here) {
     return status
   }
 
-  /** Oddaje serwerowi to, co było zapisane tylko tutaj. Kopia zostaje na urządzeniu. */
+  /** Gives the server what was saved only here. The copy stays on the device. */
   async function adopt() {
     for (const chat of state.chats) {
       await command('adopt', { chats: [chat] }).catch((error: api.ApiError) => {
-        // Uszkodzona rozmowa nie może zatrzymać pozostałych.
+        // A damaged chat must not hold up the others.
         if (error.code !== 'invalid') throw error
-        console.error('Nie przeniesiono rozmowy', chat.title)
+        console.error('Chat not migrated', chat.title)
       })
     }
     if (state.layout.data) await command('adopt', { layout: state.layout.data })
@@ -123,9 +124,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const { from = 0, ...chat } of event.chats ?? []) {
       const before = chats.get(chat.id)?.messages ?? []
       if (before.length < from) {
-        // Zgubiona zmiana: następnym razem bierzemy wszystko od początku.
+        // A lost change: next time we take everything from the start.
         seq = -1
-        throw new Error('Brakuje wcześniejszych wiadomości')
+        throw new Error('Earlier messages are missing')
       }
       chats.set(chat.id, { ...chat, messages: [...before.slice(0, from), ...chat.messages] })
     }
@@ -147,7 +148,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     if (event.store) drafts.clear()
 
     const { layout } = event
-    // W trakcie własnej zmiany nowy układ przyniesie dopiero odpowiedź na nią.
+    // During our own change, only the answer to it will bring the new layout.
     if (layout && edits.length > 0) later = layout
     const unsent = state.unsent.filter((item) => !arrived(item, chats.get(item.chat), turns[item.chat]))
     seq = event.seq
@@ -173,7 +174,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     try {
       for await (const event of api.watch({ store, since: seq }, controller.signal, () => (lastSign = Date.now()), to)) {
         if (event.store && store && event.store !== store) {
-          // Pod tym samym adresem jest inna baza, czyli poprzednia przepadła. Oddajemy kopię, zamiast ją kasować.
+          // There is a different database at the same address, so the previous one is gone. We hand over the copy instead of deleting it.
           store = undefined
           return
         }
@@ -199,7 +200,7 @@ export async function openMirror(storage: Storage, to = api.here) {
           if (running) await follow()
         } else wait = LAST_PAUSE
       } catch {
-        // Spróbujemy ponownie; do tego czasu widać ostatni znany stan.
+        // We will try again; until then the last known state shows.
       }
       if (!running) break
       if (state.online !== false) set({ online: false })
@@ -209,19 +210,19 @@ export async function openMirror(storage: Storage, to = api.here) {
     }
   }
 
-  // ── Wiadomości w drodze ──
+  // ── Messages on their way ──
 
   const queues = new Map<string, Promise<unknown>>()
   const patch = (id: string, change: Partial<Unsent>) =>
     set({ unsent: state.unsent.map((item) => (item.message.id === id ? { ...item, ...change } : item)) })
 
-  /** Wysyła po kolei w obrębie rozmowy, żeby dopisek nie wyprzedził pytania. */
+  /** Sends in order within a chat, so that a follow-up does not overtake the question. */
   function post({ chat, agent, message, think }: Unsent) {
     const { id, text, files } = message
     const sent = (queues.get(chat) ?? Promise.resolve()).then(async () => {
       try {
         await command('send', { chat, agent, message: { id, text, files }, think })
-        // Zwykle robi to już zdarzenie z serwera; tu zostają wiadomości, które doszły dwa razy.
+        // Usually an event from the server has done this already; what remains here are messages that arrived twice.
         const unsent = state.unsent.filter((item) => !arrived(item, state.chats.find((one) => one.id === item.chat), state.turns[item.chat]))
         if (unsent.length < state.unsent.length) set({ unsent })
       } catch (error) {
@@ -232,7 +233,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     queues.set(chat, sent)
   }
 
-  /** Pokazuje zmianę od razu, a gdy serwer jej nie przyjmie, cofa ją. */
+  /** Shows the change right away and reverts it if the server does not accept it. */
   async function change(id: string, next: Chat | null, name: string, body = {}) {
     drafts.set(id, next)
     set({})
@@ -246,11 +247,11 @@ export async function openMirror(storage: Storage, to = api.here) {
   }
   const known = (id: string) => state.chats.find((chat) => chat.id === id)
 
-  // ── Układ panelu ──
+  // ── Panel layout ──
 
   let arranging: Promise<void> | null = null
   let later: Versioned<unknown> | null = null
-  /** Nanosi zmiany po jednej. Gdy ktoś był szybszy, powtarza ją na nowszym układzie. */
+  /** Applies changes one at a time. When someone was faster, it repeats the change on the newer layout. */
   async function saveEdits() {
     try {
       while (edits.length > 0) {
@@ -276,20 +277,20 @@ export async function openMirror(storage: Storage, to = api.here) {
       return () => void listeners.delete(listener)
     },
     start: () => void connect(),
-    /** Na zawsze: nic już nie pokazuje ani nie zapisuje. */
+    /** For good: no longer shows or saves anything. */
     close() {
       closed = true
       running = false
       link?.abort()
       wakeUp()
     },
-    /** Powrót do aplikacji albo sieci: nie czeka na następną próbę ani na wykrycie ciszy. */
+    /** Back to the app or network: does not wait for the next attempt or for silence to be detected. */
     wake() {
       if (Date.now() - lastSign > SILENCE - 5000) link?.abort()
       if (state.online === false) set({ online: null })
       wakeUp()
     },
-    /** Stan z odpowiedzi na zapis ustawień. */
+    /** The state from the answer to saving settings. */
     setStatus(status: Status) {
       set({ status })
       if (status.locked) link?.abort()
@@ -297,21 +298,21 @@ export async function openMirror(storage: Storage, to = api.here) {
     },
     refresh: () => refresh().then(() => wakeUp(), () => {}),
     send(item: Unsent) {
-      // Wcześniejsze nieudane idą razem z nową, w tej samej kolejności.
+      // Earlier failed ones go together with the new one, in the same order.
       const failed = state.unsent.filter(({ chat, error }) => chat === item.chat && error)
       set({ unsent: [...state.unsent.map((one) => (failed.includes(one) ? { ...one, error: undefined } : one)), item] })
       for (const one of [...failed, item]) post(one)
     },
-    /** Wysyła ponownie to, co nie doszło. Oddaje false, gdy nie było czego. */
+    /** Resends what did not arrive. Returns false when there was nothing. */
     resend(chat: string) {
       const failed = state.unsent.filter((item) => item.chat === chat && item.error)
       set({ unsent: state.unsent.map((one) => (failed.includes(one) ? { ...one, error: undefined } : one)) })
       failed.forEach(post)
       return failed.length > 0
     },
-    /** Czeka na wiadomości w drodze, żeby dopisek wysłany tuż przed zatrzymaniem nie zaczął nowej odpowiedzi. */
+    /** Waits for messages on their way, so that a follow-up sent right before stopping does not start a new reply. */
     stop: (chat: string) => (queues.get(chat) ?? Promise.resolve()).then(() => command('stop', { chat })),
-    /** Usuwa rozmowę także wtedy, gdy nigdy nie dotarła na serwer. */
+    /** Deletes a chat even if it never reached the server. */
     async remove(id: string) {
       if (known(id)) await change(id, null, 'remove')
       if (state.unsent.some(({ chat }) => chat === id)) set({ unsent: state.unsent.filter(({ chat }) => chat !== id) })
@@ -341,7 +342,7 @@ function withDrafts(chats: Chat[], drafts: Map<string, Chat | null>) {
 
 const arrived = ({ message }: Unsent, chat?: Chat, turn?: Turn) => [chat?.messages, turn?.tail].some((all) => all?.some(({ id }) => id === message.id))
 
-/** Dokłada do stanu serwera wiadomości, które jeszcze nie doszły, w takim kształcie, jaki miałyby na serwerze. */
+/** Adds messages that have not arrived yet to the server's state, in the shape they would have on the server. */
 function withUnsent({ chats, turns, unsent }: State) {
   if (unsent.length === 0) return { chats, turns }
   const all = new Map(chats.map((chat) => [chat.id, chat]))
@@ -358,9 +359,9 @@ function withUnsent({ chats, turns, unsent }: State) {
       if (!all.has(id)) all.set(id, chat)
       continue
     }
-    const problem: Message[] = error ? [{ id: `${message.id}-blad`, role: 'assistant', text: '', error }] : []
-    // Kolejna nieudana wiadomość nie powtarza komunikatu.
-    const before = error ? chat.messages.filter((one) => !one.id.endsWith('-blad')) : chat.messages
+    const problem: Message[] = error ? [{ id: `${message.id}-error`, role: 'assistant', text: '', error }] : []
+    // Another failed message does not repeat the notice.
+    const before = error ? chat.messages.filter((one) => !one.id.endsWith('-error')) : chat.messages
     all.set(id, { ...chat, updatedAt: Math.max(chat.updatedAt, message.at ?? 0), messages: [...before, shown, ...problem] })
     if (!error) busy[id] = { accepted: false, tail: [] }
   }

@@ -1,4 +1,4 @@
-// `npm run phone`: drzwi do wspólnego serwera dla telefonu w tej samej sieci i serwer Expo, a na koniec kod QR.
+// `npm run phone`: a door to the shared server for a phone on the same network, plus the Expo server and, at the end, a QR code.
 import { spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ const root = path.join(import.meta.dirname, '..')
 const home = path.join(os.homedir(), '.meldbot-phone')
 mkdirSync(home, { recursive: true })
 
-/** Losowy kod parowania. Zostaje między uruchomieniami, żeby telefon nie pytał za każdym razem. */
+/** A random pairing code. It stays between runs, so the phone does not ask every time. */
 function readCode() {
   const file = path.join(home, 'code.txt')
   if (existsSync(file)) return readFileSync(file, 'utf8').trim()
@@ -27,7 +27,7 @@ function readCode() {
   return code
 }
 
-/** Adres komputera w domowej sieci; VPN i maszyny wirtualne telefon zwykle nie widzi. */
+/** The computer's address on the home network; a phone usually cannot see VPNs and virtual machines. */
 function findHost() {
   const all = Object.entries(os.networkInterfaces()).flatMap(([name, list]) =>
     list.filter(({ family, internal }) => family === 'IPv4' && !internal).map(({ address }) => ({ name, address })))
@@ -37,17 +37,17 @@ function findHost() {
 
 const host = findHost()
 if (!host) {
-  console.error('Ten komputer nie jest w żadnej sieci. Połącz go z tym samym Wi-Fi co telefon.')
+  console.error('This computer is not on any network. Connect it to the same Wi-Fi as the phone.')
   process.exit(1)
 }
 const code = readCode()
 const folder = homeFolder()
-// Gdy okno Meldbota jest otwarte, serwer działa w nim, a tu tylko przekazujemy żądania.
+// When the Meldbot window is open, the server runs in it and here we only forward requests.
 const meldbot = createHost({ folder, env: process.env, accounts: (ask) => createAccounts({ folder, ask }), legacy: readLegacy })
 const api = toMiddleware(guard(meldbot.handle, { password: code }))
 const server = createServer((req, res) => void api(req, res, () => res.writeHead(404).end()))
 server.on('error', ({ message }) => {
-  console.error(`Nie udało się uruchomić serwera dla telefonu: ${message}`)
+  console.error(`Could not start the server for the phone: ${message}`)
   stop(1)
 })
 
@@ -64,15 +64,15 @@ server.listen(API_PORT, host, () => {
   const link = `exp://${host}:${EXPO_PORT}/--/?code=${code}`
   const cli = path.join(root, 'mobile/node_modules/expo/bin/cli')
   if (!existsSync(cli)) {
-    console.error('Najpierw zainstaluj aplikację mobilną: npm install --prefix mobile')
+    console.error('Install the mobile app first: npm install --prefix mobile')
     return stop(1)
   }
   expo = spawn(process.execPath, [cli, 'start', '--port', String(EXPO_PORT)], {
     cwd: path.join(root, 'mobile'),
     env: { ...process.env, REACT_NATIVE_PACKAGER_HOSTNAME: host },
-    // Expo pokazałoby własny kod QR, bez parowania.
+    // Expo would show its own QR code, without pairing.
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   expo.on('exit', (status) => stop(status ?? 0))
-  console.log(`\nZeskanuj telefonem w tej samej sieci Wi-Fi (iPhone: Aparat, Android: Expo Go):\n\n${encodeQR(link, 'ascii')}\n${link}\nKod do wpisania ręcznie: ${code}\n`)
+  console.log(`\nScan with a phone on the same Wi-Fi (iPhone: Camera, Android: Expo Go):\n\n${encodeQR(link, 'ascii')}\n${link}\nCode to enter by hand: ${code}\n`)
 })

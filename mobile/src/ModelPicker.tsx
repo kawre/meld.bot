@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { side } from '../../src/design/tokens'
+import { t } from '../../src/i18n'
 import { modelsOf } from '../../src/lib/models'
 import type { Account } from '../../src/lib/useAccounts'
 import type { Assignment, Status } from '../../src/types'
@@ -12,7 +13,7 @@ import { Row } from './ui/Row'
 
 type Props = { status: Status; accounts: Account[]; value: Assignment; onChange(value: Assignment): void }
 
-/** Modele ze wszystkich działających kont na jednej liście, jak na komputerze. */
+/** Models from all working accounts in one list, as on the computer. */
 export function ModelPicker({ status, accounts, value, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
@@ -45,7 +46,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
           ))}
         </View>
       ))}
-      {open && groups.length === 0 && <Label kind="subheadline" muted style={styles.provider}>Najpierw podłącz konto w ustawieniach serwera na komputerze.</Label>}
+      {open && groups.length === 0 && <Label kind="subheadline" muted style={styles.provider}>{t('Connect an account in the server settings on your computer first.')}</Label>}
     </Card>
   )
 }

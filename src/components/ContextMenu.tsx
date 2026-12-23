@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { t } from '../i18n'
 import { useDismiss } from '../lib/useDismiss'
 import { Field } from '../ui/Field'
 import { Icon, type IconName } from '../ui/Icon'
@@ -9,16 +10,16 @@ export type MenuItem = {
   label: string
   icon: IconName
   run(): void
-  /** Menu zostaje otwarte: pokazuje dalszy ciąg albo pozwala powtórzyć ruch. */
+  /** The menu stays open: it shows what comes next or lets you repeat the move. */
   stay?: boolean
-  /** Ma dalszy ciąg, więc otwiera go też strzałka w prawo. */
+  /** It leads further, so the right arrow opens it too. */
   more?: boolean
   off?: boolean
   checked?: boolean
   danger?: boolean
-  /** Pytanie, na które trzeba odpowiedzieć drugim kliknięciem. */
+  /** A question that needs a second click as the answer. */
   sure?: string
-  /** Kreska nad pozycją. */
+  /** A line above the item. */
   apart?: boolean
 }
 
@@ -27,23 +28,23 @@ type Props = {
   y: number
   label: string
   items: MenuItem[]
-  /** Pole na nazwę zamiast listy. */
+  /** A name field instead of the list. */
   naming?: { value: string; action: string; save(name: string): void }
-  /** Otwarte z klawiatury: od razu wybrana jest pierwsza pozycja. */
+  /** Opened from the keyboard: the first item is selected right away. */
   keyboard: boolean
   onBack?(): void
-  /** `refocus`: fokus ma wrócić tam, skąd otwarto menu. */
+  /** `refocus`: focus should return to where the menu was opened from. */
   onClose(refocus: boolean): void
 }
 
 const GAP = 8
 
-/** Menu przy kursorze. Zmianę widoku (lista, dalszy ciąg, nazwa) robi rodzic przez `key`. */
+/** A menu at the cursor. The parent switches the view (list, next step, name) through `key`. */
 export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onClose }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [asked, setAsked] = useState<string | null>(null)
 
-  // Treść zmienia rozmiar w trakcie, więc po każdej zmianie menu na nowo mieści się w oknie.
+  // The content changes size along the way, so after each change the menu fits itself into the window again.
   useLayoutEffect(() => {
     const { style, offsetWidth: width, offsetHeight: height } = box.current!
     style.left = `${Math.max(GAP, Math.min(x, innerWidth - width - GAP))}px`
@@ -59,7 +60,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
   useDismiss(true, box, () => onClose(false))
   const close = useEffectEvent(onClose)
   useEffect(() => {
-    // Lista pod spodem odjechałaby od menu.
+    // The list underneath would drift away from the menu.
     const scrolled = ({ target }: Event) => !box.current?.contains(target as Node) && close(false)
     const leave = () => close(false)
     addEventListener('wheel', scrolled, { passive: true })
@@ -93,7 +94,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
     else if (key === 'ArrowRight' && document.activeElement?.hasAttribute('data-more')) buttons[at].click()
     else return
     event.preventDefault()
-    // Esc oddaje fokus i zamyka samo menu, a nie panel pod nim.
+    // Esc gives focus back and closes the menu alone, not the panel beneath it.
     event.stopPropagation()
   }
 
@@ -106,7 +107,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
       tabIndex={-1}
       onKeyDown={onKeyDown}
       onContextMenu={(event) => !naming && event.preventDefault()}
-      // Kursor i strzałki wskazują tę samą pozycję.
+      // The cursor and the arrows point at the same item.
       onPointerMove={({ target }) => !naming && (target as Element).closest('button')?.focus({ preventScroll: true })}
       onPointerLeave={() => !naming && box.current?.focus({ preventScroll: true })}
     >
@@ -120,7 +121,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
             naming.save(name)
           }}
         >
-          <Field size="small" name="name" label="Nazwa grupy" placeholder="Nazwa grupy" defaultValue={naming.value} maxLength={32} autoComplete="off" />
+          <Field size="small" name="name" label={t('Group name')} placeholder={t('Group name')} defaultValue={naming.value} maxLength={32} autoComplete="off" />
           <Round submit icon="check" label={naming.action} />
         </form>
       ) : (

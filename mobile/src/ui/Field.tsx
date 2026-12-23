@@ -8,9 +8,9 @@ import { Label } from './Label'
 export type FieldHandle = ComponentRef<typeof TextInput>
 type Props = FieldProps & Omit<TextInputProps, 'accessibilityLabel'> & {
   ref?: Ref<FieldHandle>
-  /** Adres albo kod: system niczego w nim nie poprawia. */
+  /** An address or a code: the system corrects nothing in it. */
   code?: boolean
-  /** Nazwę widać nad polem. */
+  /** The name shows above the field. */
   above?: boolean
 }
 

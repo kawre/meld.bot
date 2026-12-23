@@ -5,9 +5,9 @@ import { ChatError } from '../core/ports.js'
 
 const memory = (state = { values: {} }) => ({ load: () => state, save: (next) => void (state = next) })
 const signal = new AbortController().signal
-const messages = [{ role: 'user', text: 'Zrób stronę' }]
+const messages = [{ role: 'user', text: 'Make a page' }]
 
-/** Dostawca, którego odpowiedź wylicza test. */
+/** A provider whose reply the test computes. */
 const fake = (id, answer, calls = []) => ({
   id,
   label: id.toUpperCase(),
@@ -27,7 +27,7 @@ async function run(chat, agent, stop = signal) {
   return parts
 }
 
-test('każdy agent korzysta ze swojego konta i modelu, reszta z domyślnego', async () => {
+test('each agent uses its own account and model, the rest use the default', async () => {
   const a = fake('a', () => 'z a')
   const b = fake('b', () => 'z b')
   const settings = memory({ provider: 'a', values: { a: { model: 'a1' }, b: { model: 'b1' } } })
@@ -47,42 +47,42 @@ test('każdy agent korzysta ze swojego konta i modelu, reszta z domyślnego', as
   assert.equal(chat.status().provider, 'a')
 })
 
-test('wskazówki i dłuższe myślenie trafiają do agenta i przetrwają zmianę modelu', async () => {
+test('instructions and longer thinking reach the agent and survive a model change', async () => {
   const seen = []
   const a = { ...fake('a'), reply: async ({ think, instructions }) => (seen.push([think, instructions]), (async function* () { yield 'ok' })()) }
   const chat = createChat({ providers: [a], settings: memory() })
-  chat.assign({ luna: { provider: 'a', model: 'm', think: true, notes: '  Pisz na Ty.  ' } })
+  chat.assign({ luna: { provider: 'a', model: 'm', think: true, notes: '  Be informal.  ' } })
   chat.assign({ luna: { provider: 'a', model: 'm2' } })
   await run(chat, 'luna')
   await run(chat, 'byte')
   assert.deepEqual(seen.map(([think]) => think), [true, false])
-  assert.match(seen[0][1], /Wskazówki użytkownika: Pisz na Ty\.$/)
-  assert.doesNotMatch(seen[1][1], /Wskazówki użytkownika/)
+  assert.match(seen[0][1], /The user's instructions: Be informal\.$/)
+  assert.doesNotMatch(seen[1][1], /The user's instructions/)
 })
 
 const iskra = {
-  provider: 'a', model: '', notes: 'Ucz hiszpańskiego.',
-  custom: { name: 'Iskra', role: 'Nauka języków', shape: 'droplet', color: '#73B7FF' },
+  provider: 'a', model: '', notes: 'Teach Spanish.',
+  custom: { name: 'Spark', role: 'Learning languages', shape: 'droplet', color: '#73B7FF' },
 }
 
-test('własny agent odpowiada, pracuje dla szefa i daje się usunąć', async () => {
+test('a custom agent replies, works for the lead and can be removed', async () => {
   const a = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('agent-abc12345') : 'ok'))
   const chat = createChat({ providers: [a], settings: memory() })
   chat.assign({ 'agent-abc12345': iskra })
-  assert.equal(chat.status().agents['agent-abc12345'].custom.name, 'Iskra')
+  assert.equal(chat.status().agents['agent-abc12345'].custom.name, 'Spark')
   await run(chat, 'agent-abc12345')
-  assert.match(a.calls[0].instructions, /Iskra[\s\S]*Nauka języków[\s\S]*Ucz hiszpańskiego/)
+  assert.match(a.calls[0].instructions, /Spark[\s\S]*Learning languages[\s\S]*Teach Spanish/)
   const parts = await run(chat, 'meldbot')
-  assert.match(a.calls[1].instructions, /agent-abc12345 \(Iskra\): Nauka języków/)
+  assert.match(a.calls[1].instructions, /agent-abc12345 \(Spark\): Learning languages/)
   assert.equal(parts[0].team[0].agent, 'agent-abc12345')
 
   chat.assign({ 'agent-abc12345': null })
   assert.equal(chat.status().agents['agent-abc12345'], undefined)
   await run(chat, 'agent-abc12345')
-  assert.match(a.calls.at(-1).instructions, /Meld Botem/)
+  assert.match(a.calls.at(-1).instructions, /Meld Bot/)
 })
 
-test('własny agent musi mieć bezpieczny identyfikator, imię i wygląd', () => {
+test('a custom agent must have a safe id, a name and a look', () => {
   const chat = createChat({ providers: [fake('a')], settings: memory() })
   const { custom } = iskra
   for (const [id, look] of [
@@ -93,73 +93,73 @@ test('własny agent musi mieć bezpieczny identyfikator, imię i wygląd', () =>
   }
 })
 
-test('nie zapisuje nieznanego agenta ani konta', () => {
+test('does not save an unknown agent or account', () => {
   const chat = createChat({ providers: [fake('a')], settings: memory() })
-  for (const team of [{ obcy: { provider: 'a', model: '' } }, { byte: { provider: 'x', model: '' } }, { byte: { provider: 'a' } }, { byte: null }, 'x']) {
+  for (const team of [{ foreign: { provider: 'a', model: '' } }, { byte: { provider: 'x', model: '' } }, { byte: { provider: 'a' } }, { byte: null }, 'x']) {
     assert.throws(() => chat.assign(team), { code: 'invalid' })
   }
   assert.equal(chat.status().agents.byte.assigned, false)
 })
 
-const tasks = (...ids) => `\`\`\`json\n${JSON.stringify({ zadania: ids.map((agent) => ({ agent, zadanie: `część ${agent}` })) })}\n\`\`\``
+const tasks = (...ids) => `\`\`\`json\n${JSON.stringify({ tasks: ids.map((agent) => ({ agent, task: `part ${agent}` })) })}\n\`\`\``
 
-test('Szef na proste pytanie odpowiada sam', async () => {
-  const chat = createChat({ providers: [fake('a', () => 'Cześć! Użyj {klamr}.')], settings: memory() })
-  assert.deepEqual(await run(chat, 'meldbot'), ['Cześć! Użyj {klamr}.'])
+test('The lead answers a simple question alone', async () => {
+  const chat = createChat({ providers: [fake('a', () => 'Hi! Use {braces}.')], settings: memory() })
+  assert.deepEqual(await run(chat, 'meldbot'), ['Hi! Use {braces}.'])
 })
 
-test('zwykła odpowiedź szefa płynie fragmentami, a plan nie trafia do użytkownika', async () => {
+test('an ordinary reply from the lead streams in pieces, and a plan does not reach the user', async () => {
   const say = (...parts) => {
     const boss = { ...fake('a'), reply: async () => (async function* () { yield* parts })() }
     return run(createChat({ providers: [boss], settings: memory() }), 'meldbot')
   }
-  assert.deepEqual(await say(' ', 'Cześć', ', co słychać?'), [' Cześć', ', co słychać?'])
+  assert.deepEqual(await say(' ', 'Hello', ', how are you?'), [' Hello', ', how are you?'])
   assert.deepEqual(await say('{"a"', ':1}'), ['{"a":1}'])
-  const [first] = await say('{"zadania":[{"agent":"byte",', '"zadanie":"x"}]}')
+  const [first] = await say('{"tasks":[{"agent":"byte",', '"task":"x"}]}')
   assert.equal(first.team[0].agent, 'byte')
 })
 
-test('Szef zleca pracę równolegle na różnych kontach i składa wynik', async () => {
+test('The lead hands out work in parallel on different accounts and combines the result', async () => {
   const both = Promise.withResolvers()
   let started = 0
-  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna', 'meldbot', 'obcy') : 'Całość'))
+  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna', 'meldbot', 'foreign') : 'The whole thing'))
   const crew = fake('b', async ({ profile }) => {
     if (++started === 2) both.resolve()
     await both.promise
-    return `wynik ${profile}`
+    return `result ${profile}`
   })
   const chat = createChat({ providers: [boss, crew], settings: memory() })
   chat.assign({ byte: { provider: 'b', model: '' }, luna: { provider: 'b', model: '' } })
 
   const parts = await run(chat, 'meldbot')
-  assert.equal(parts.at(-1), 'Całość')
+  assert.equal(parts.at(-1), 'The whole thing')
   assert.deepEqual(parts[0].team.map(({ agent, label, state }) => [agent, label, state]), [['byte', 'B', 'working'], ['luna', 'B', 'working']])
-  assert.deepEqual(parts.at(-2).team.map(({ state, text }) => [state, text]), [['done', 'wynik byte'], ['done', 'wynik luna']])
-  assert.match(crew.calls[0].text, /Zrób stronę[\s\S]*część byte/)
+  assert.deepEqual(parts.at(-2).team.map(({ state, text }) => [state, text]), [['done', 'result byte'], ['done', 'result luna']])
+  assert.match(crew.calls[0].text, /Make a page[\s\S]*part byte/)
   assert.match(crew.calls[0].instructions, /Byte/)
-  assert.match(boss.calls[1].text, /wynik byte[\s\S]*wynik luna/)
+  assert.match(boss.calls[1].text, /result byte[\s\S]*result luna/)
 })
 
-test('szef radzi sobie bez jednej osoby, a bez całego zespołu zgłasza błąd', async () => {
-  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna') : 'Część'))
+test('the lead copes without one member, and reports an error without the whole team', async () => {
+  const boss = fake('a', ({ profile }) => (profile === 'meldbot' ? tasks('byte', 'luna') : 'Part'))
   const crew = fake('b', ({ profile }) => {
-    if (profile === 'byte' || boss.broken) throw new ChatError('limit', 'koniec limitu')
+    if (profile === 'byte' || boss.broken) throw new ChatError('limit', 'out of limit')
     return 'ok'
   })
   const chat = createChat({ providers: [boss, crew], settings: memory() })
   chat.assign({ byte: { provider: 'b', model: '' }, luna: { provider: 'b', model: '' } })
   const parts = await run(chat, 'meldbot')
   assert.deepEqual(parts.at(-2).team.map(({ state }) => state), ['failed', 'done'])
-  assert.match(boss.calls[1].text, /Nie udało się: koniec limitu/)
+  assert.match(boss.calls[1].text, /Failed: out of limit/)
   boss.broken = true
   await assert.rejects(run(chat, 'meldbot'), { code: 'limit' })
 })
 
-test('przerwanie kończy pracę szefa bez podsumowania', async () => {
+test("an abort ends the lead's work without a summary", async () => {
   const stop = new AbortController()
   const boss = fake('a', ({ profile }) => {
     if (profile === 'byte') stop.abort()
-    return profile === 'meldbot' ? tasks('byte') : 'nie powinno się pojawić'
+    return profile === 'meldbot' ? tasks('byte') : 'should not appear'
   })
   const chat = createChat({ providers: [boss], settings: memory() })
   assert.equal((await run(chat, 'meldbot', stop.signal)).filter((part) => typeof part === 'string').length, 0)

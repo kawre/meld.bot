@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
 import type { Assignment, Message } from '../types'
 import { Icon } from '../ui/Icon'
@@ -15,8 +16,8 @@ export function ModelInfo({ job, accounts, messages }: Props) {
   const context = last?.context
   const usage = context?.provider === job.provider && context.model === job.model ? context : null
   const hint = usage
-    ? `Okno kontekstu po ostatniej odpowiedzi: ${usage.used.toLocaleString('pl')} z ${usage.limit.toLocaleString('pl')} tokenów`
-    : 'Brak danych o oknie kontekstu dla tego modelu w tej rozmowie'
+    ? t('Context window after the last reply: {used} of {limit} tokens', { used: usage.used.toLocaleString(locale()), limit: usage.limit.toLocaleString(locale()) })
+    : t('No context window data for this model in this chat')
 
   return (
     <div className="model-info">
@@ -26,14 +27,14 @@ export function ModelInfo({ job, accounts, messages }: Props) {
         className="context-info"
         title={hint}
         role={usage ? 'meter' : 'img'}
-        aria-label={usage ? 'Zużycie okna kontekstu' : hint}
+        aria-label={usage ? t('Context window usage') : hint}
         aria-valuemin={usage ? 0 : undefined}
         aria-valuemax={usage?.limit}
         aria-valuenow={usage ? Math.min(usage.used, usage.limit) : undefined}
         aria-valuetext={usage ? hint : undefined}
       >
         <Icon name="context" size={12} />
-        Context
+        {t('Context')}
         <div className="context-meter">
           {usage && <i style={{ width: `${Math.min(100, 100 * usage.used / usage.limit)}%` }} />}
         </div>

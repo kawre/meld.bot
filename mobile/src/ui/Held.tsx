@@ -9,7 +9,7 @@ import { Icon } from './Icon'
 import { Overlay } from './Overlay'
 import { Row } from './Row'
 
-/** Android: przytrzymanie wysuwa z dołu te same polecenia. iPhone ma Held.ios.tsx. */
+/** Android: a long press slides the same actions up from the bottom. iPhone has Held.ios.tsx. */
 export function Held({ actions, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
   const [open, setOpen] = useState(false)
   const tap = href ? () => router.push(href) : onPress

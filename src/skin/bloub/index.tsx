@@ -11,8 +11,8 @@ const styles = new Map([...fits].map(([shape, { x, y, scale }]) => [
   { '--avatar-fit': `translate(${100 * x}%, ${100 * y}%) scale(${scale})` } as CSSProperties,
 ]))
 
-// Maska Bloub zostawia na jasnym tle cienki brzeg w kolorze oczu.
-// Tak jak na telefonie rysujemy oczy Bloub bezpośrednio na sylwetce.
+// On a light background the Bloub mask leaves a thin edge in the color of the eyes.
+// As on the phone, we draw the Bloub eyes directly on the silhouette.
 function flatLayer({ frame, ink }: BotLayerContext) {
   const { bodyPath, bodyAlpha, eyes } = frame()
   return (
@@ -36,7 +36,7 @@ function Figure({ look, variant, activity, size }: FigureProps) {
     if (working) return <Drops color={look.color} inFace />
     return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={flatLayer} gaze={lookAhead} />
   }
-  // Postać i krople są tu razem, bo płynnie przechodzą w siebie.
+  // The character and drops are together here, because they flow into each other.
   return (
     <div className="bloub-companion" data-working={working} style={{ '--agent': look.color } as CSSProperties}>
       <div className="bloub-body" style={styles.get(face.shape)}>
