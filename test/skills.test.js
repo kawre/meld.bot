@@ -8,6 +8,7 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { calledSkill, parseSkill, readSkills, slugOf } from '../core/skills.js'
+import { titleOf } from '../core/title.js'
 import { createSettings } from '../server/settings.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
@@ -329,6 +330,7 @@ test('an agent shows a feeling and names the chat, but only the one the user tal
     const said = [
       await use(request.tools, 'express', { feeling: 'happy' }),
       await use(request.tools, 'express', { feeling: 'hungry' }),
+      await use(request.tools, 'rename_chat', { title: 'Planning a weekend trip to Oslo in May' }),
       await use(request.tools, 'rename_chat', { title: '  Trip   to Oslo ' }),
       await use(request.tools, 'rename_chat', { title: 'Again' }),
       await use(request.tools, 'message_agent', { agent: 'luna', message: 'Hi' }),
@@ -340,7 +342,7 @@ test('an agent shows a feeling and names the chat, but only the one the user tal
   assert.deepEqual(titles, ['Trip to Oslo'])
   assert.deepEqual(actions.filter(({ kind }) => kind === 'title').map(({ agent, detail }) => [agent, detail]), [['byte', 'Trip to Oslo']])
   // The last one is Luna's own refusal, passed on as her reply.
-  assert.equal(said, 'false,true,false,true,true')
+  assert.equal(said, 'false,true,true,false,true,true')
 })
 
 test('the lead can name the chat too, and a title the user gave stays', async (t) => {
@@ -409,4 +411,11 @@ test('an agent shows which step it is on, and what it says next replaces it', as
   finish('Done')
   await settled()
   assert.equal(hub.snapshot().turns.c, undefined)
+})
+
+test('a new chat is named after the beginning of the question, in whole words', () => {
+  assert.equal(titleOf({ text: ' Trip  to Oslo ' }), 'Trip to Oslo')
+  assert.equal(titleOf({ text: 'Search the web: which is taller, the Eiffel Tower or the Chrysler Building?' }), 'Search the web: which is taller, the…')
+  assert.equal(titleOf({ text: 'x'.repeat(60) }), `${'x'.repeat(40)}…`)
+  assert.equal(titleOf({ text: '', files: [{ name: 'photo.jpg' }] }), 'photo.jpg')
 })

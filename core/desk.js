@@ -8,7 +8,8 @@ import { findSkill } from './skills.js'
 const MAX_MESSAGES = 8
 /** An agent asked for help can ask one more; that one answers alone. */
 const MAX_ASKING = 2
-const MAX_TITLE = 60
+/** Longer ones do not fit in the sidebar. */
+const MAX_TITLE = 32
 const MAX_STATUS = 80
 
 const READ_SKILL = {
@@ -51,10 +52,10 @@ const SHOW_STATUS = {
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
-    'Changes the title of this chat in the user\'s list. Until someone changes it, the title is the beginning of the user\'s first message. Use it when the chat has moved on to another topic or the title says little about it, not for a passing question. Call it at the same time as another tool when you can.',
+    'Gives this chat a short title in the user\'s list. Use it in a new chat as soon as the topic is clear, and later only when the chat has moved on to another topic, not for a passing question. Call it at the same time as another tool when you can.',
   inputSchema: {
     type: 'object',
-    properties: { title: { type: 'string', description: 'Two to six words in the language of the user, without quotation marks or a full stop.' } },
+    properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. No verbs such as "help with", no quotation marks, no full stop. Good: "Trip to Oslo", "Login bug". Bad: "Planning a weekend trip to Oslo in May".` } },
     required: ['title'],
   },
 }
@@ -169,7 +170,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   function renameChat(chain, { title }) {
     const next = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
     if (!names(chain)) throw refuse('Only the agent the user talks to can rename the chat.')
-    if (!next || next.length > MAX_TITLE) throw refuse('The title must be short and not empty.')
+    if (!next) throw refuse('The title is empty.')
+    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the topic, in two to four words.`)
     if (named) throw refuse('You have already renamed the chat in this reply.')
     if (!onTitle(next)) throw refuse('The user named this chat, so the title stays.')
     named = true

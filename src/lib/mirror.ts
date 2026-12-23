@@ -1,3 +1,4 @@
+import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
 import type { Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
@@ -359,7 +360,7 @@ function withUnsent({ chats, turns, unsent }: State) {
   for (const { chat: id, agent, message, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
-      title: (message.text || message.files![0].name).replace(/\s+/g, ' ').slice(0, 80),
+      title: titleOf(message),
     }
     const turn = busy[id]
     const shown: Message = error ? { ...message, delivery: 'failed' } : message

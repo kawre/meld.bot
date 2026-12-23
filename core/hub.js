@@ -3,14 +3,13 @@
 import { readMessages } from './chat.js'
 import { ChatError } from './ports.js'
 import { startRun } from './run.js'
+import { titleOf } from './title.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
 const invalid = () => new ChatError('invalid', 'Invalid data.')
 const moved = () => new ChatError('conflict', 'This chat has already moved on, on another device.')
-/** @param {{text: string, files?: {name: string}[]}} question */
 const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, ' ').trim().slice(0, 80)
-const titleOf = ({ text, files }) => (text || files[0].name).replace(/\s+/g, ' ').trim().slice(0, 80)
 
 /**
  * @param {object} ports
