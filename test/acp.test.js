@@ -21,7 +21,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   if (method === 'initialize') send({ id, result: {} })
   else if (method === 'session/new') {
     if (process.argv.includes('signed-out')) send({ id, error: { code: -32000, message: 'Authentication required' } })
-    else send({ id, result: { sessionId: 's' + ++count, configOptions: options, plan: 'Pro' } })
+    else send({ id, result: { sessionId: 's' + ++count + (process.argv.includes('where') ? params.cwd : ''), configOptions: options, plan: 'Pro' } })
   } else if (method === 'session/set_config_option') {
     options.find((o) => o.id === params.configId).currentValue = params.value
     send({ id, result: { configOptions: options } })
@@ -38,14 +38,14 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   else if (id !== undefined) send({ id, result: {} })
 })`
 
-function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath } = {}) {
+function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath, from = (folder) => folder } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-'))
   const provider = createAcpProvider({
     id: 'x',
     label: 'Agent',
     command,
     args: ['-e', AGENT, '--', ...extra],
-    folder,
+    folder: from(folder),
     ask,
     via: 'agent',
     login: 'agent login',
@@ -115,6 +115,12 @@ test('ACP: model list, not signed in and no program', async (t) => {
   })
   await assert.rejects(start(t, { extra: ['signed-out'] }).provider.describe(), { code: 'setup', message: /agent login/ })
   await assert.rejects(start(t, { command: () => null }).provider.describe(), { code: 'missing' })
+})
+
+test('ACP: the agent gets the full path to its instructions', async (t) => {
+  const { reply, folder } = start(t, { extra: ['where'], from: (folder) => path.relative(process.cwd(), folder) })
+  const { session } = JSON.parse(await reply([user('one')], { profile: 'byte' }))
+  assert.equal(session, 's1' + path.join(folder, 'profile-byte'))
 })
 
 test("ACP: changing the profile separates sessions and keeps both agents' instructions", async (t) => {

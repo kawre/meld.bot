@@ -29,7 +29,9 @@ const AUTH_REQUIRED = -32000
  * @param {(session: object) => string | undefined} [options.planOf] name of the account's plan
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf }) {
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder: given, ask, computer, planOf }) {
+  // The program runs in this folder and would look for a relative one inside it, and so miss its instructions.
+  const folder = path.resolve(given)
   // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
