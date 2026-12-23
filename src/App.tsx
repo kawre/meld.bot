@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Activity } from './components/Activity'
-import { Aside, AsideButton, AsideTabs } from './components/Aside'
+import { Aside, AsideButton } from './components/Aside'
 import { SidebarResize } from './components/SidebarResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
@@ -8,7 +8,6 @@ import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
-import { AgentFiles } from './components/AgentFiles'
 import { Browser } from './components/Browser'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
@@ -59,8 +58,6 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [aside, setAside] = useStored('meldbot.aside', false)
-  const [panel, setPanel] = useStored<'browser' | 'files'>('meldbot.panel', 'browser')
-  const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
@@ -316,10 +313,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => {
-              setPanel('browser')
-              setAside(true)
-            } : undefined} />}
+            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => setAside(true) : undefined} />}
             <Composer
               busy={Boolean(turn)}
               input={input}
@@ -344,10 +338,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           </div>
         </main>
         <Aside open={aside} narrow={narrow} onClose={closePanels}>
-          {status?.browser && status.files && <AsideTabs shown={panel} onPick={setPanel} />}
-          {showFiles
-            ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
-            : <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />}
+          <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
         </Aside>
       </div>
 
