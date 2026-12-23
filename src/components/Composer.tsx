@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
+import { useWriting } from '../lib/attention'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
@@ -38,6 +39,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, thin
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
   const { name, color } = useAgent(agent)
+  useWriting(input, text)
   const starter = useRef('')
   useImperativeHandle(insertRef, () => (prefix) => {
     const previous = starter.current
