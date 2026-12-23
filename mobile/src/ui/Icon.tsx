@@ -12,7 +12,6 @@ const both = <Ios extends Platforms['ios'], Android extends NonNullable<Platform
 const glyphs = {
   back: both('chevron.left', 'arrow_back'),
   close: both('xmark', 'close'),
-  more: both('ellipsis', 'more_vert'),
   aside: both('sidebar.right', 'dock_to_left'),
   chevronDown: both('chevron.down', 'keyboard_arrow_down'),
   chevronRight: both('chevron.right', 'chevron_right'),
@@ -35,6 +34,8 @@ const glyphs = {
   add: both('plus', 'add'),
   search: both('magnifyingglass', 'search'),
   filter: both('line.3.horizontal.decrease', 'filter_list'),
+  edit: both('pencil', 'edit'),
+  grip: both('line.3.horizontal', 'drag_handle'),
   rename: both('pencil', 'edit'),
   remove: both('trash', 'delete'),
 } satisfies Partial<Record<AnyIcon, Platforms>>

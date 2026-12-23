@@ -1,0 +1,84 @@
+// Edycja grup na telefonie: wiersze listy, miejsca do upuszczenia i to, co z nich wynika w układzie.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { drop, linesOf, nearest, placeAt, restOf, slotsOf } from '../mobile/src/crew/lines.ts'
+import { arrange } from '../src/lib/layout.ts'
+
+const team = ['byte', 'luna', 'atlas', 'iskra']
+const layout = arrange({
+  main: ['byte', 'luna'],
+  groups: [
+    { id: 'g1', name: 'Praca', agents: ['atlas'] },
+    { id: 'g2', name: 'Pusta', agents: [] },
+    { id: 'g3', name: 'Zwinięta', agents: ['iskra'], collapsed: true },
+  ],
+}, team)
+const HEIGHT = { lead: 78, agent: 78, title: 48, group: 48, hole: 36, add: 56 }
+const heightOf = ({ kind }) => HEIGHT[kind]
+const agent = (id) => ({ kind: 'agent', id })
+const group = (id) => ({ kind: 'group', id })
+const keys = (lines) => lines.map(({ key }) => key)
+
+/** Układ po upuszczeniu karty, której góra jest na wysokości `top`. */
+function dropped(held, top, from = layout) {
+  const rest = restOf(linesOf(from, true), held)
+  return drop(from, held, placeAt(rest, nearest(slotsOf(rest, held, heightOf), top).index, held))
+}
+/** Góra wiersza na liście bez podniesionego elementu. */
+function topOf(key, held) {
+  const rest = restOf(linesOf(layout, true), held)
+  const at = keys(rest).indexOf(key)
+  assert.ok(at >= 0, key)
+  return rest.slice(0, at).reduce((sum, line) => sum + heightOf(line), 0)
+}
+
+test('wiersze są w kolejności układu, a zwinięta grupa chowa agentów', () => {
+  assert.deepEqual(keys(linesOf(layout, true)), [
+    'lead', 'title', 'agent:byte', 'agent:luna', 'group:g1', 'agent:atlas', 'group:g2', 'hole:g2', 'group:g3', 'add',
+  ])
+  assert.deepEqual(keys(linesOf(arrange(null, ['byte']), false)), ['lead', 'agent:byte'])
+})
+
+test('nagłówek zespołu zostaje w edycji, gdy wszyscy są w grupach, bo trzeba mieć dokąd wrócić', () => {
+  const empty = arrange({ main: [], groups: [{ id: 'g1', name: 'A', agents: ['byte'] }] }, ['byte'])
+  assert.ok(keys(linesOf(empty, true)).includes('title'))
+  assert.ok(!keys(linesOf(empty, false)).includes('title'))
+  assert.deepEqual(dropped(agent('byte'), 126, empty).main, ['byte'])
+})
+
+test('agent trafia do grupy, także pustej i zwiniętej, i z powrotem do zespołu', () => {
+  const luna = agent('luna')
+  assert.deepEqual(dropped(luna, topOf('agent:atlas', luna)).groups[0].agents, ['luna', 'atlas'])
+  assert.deepEqual(dropped(luna, topOf('group:g2', luna)).groups[0].agents, ['atlas', 'luna'])
+  assert.deepEqual(dropped(luna, topOf('hole:g2', luna)).groups[1].agents, ['luna'])
+  assert.deepEqual(dropped(luna, topOf('add', luna)).groups[2].agents, ['iskra', 'luna'])
+  assert.deepEqual(dropped(agent('atlas'), topOf('agent:luna', agent('atlas'))).main, ['byte', 'atlas', 'luna'])
+})
+
+test('nikt nie wejdzie przed szefa ani za przycisk nowej grupy', () => {
+  assert.deepEqual(dropped(agent('luna'), -500).main, ['luna', 'byte'])
+  assert.deepEqual(dropped(agent('byte'), 9999).groups[2].agents, ['iskra', 'byte'])
+})
+
+test('grupa staje między innymi grupami razem ze swoimi agentami', () => {
+  assert.deepEqual(restOf(linesOf(layout, true), group('g1')).some(({ key }) => key === 'agent:atlas'), false)
+  assert.deepEqual(dropped(group('g3'), 0).groups.map(({ id }) => id), ['g3', 'g1', 'g2'])
+  assert.deepEqual(dropped(group('g1'), 9999).groups.map(({ id }) => id), ['g2', 'g3', 'g1'])
+  assert.deepEqual(dropped(group('g1'), 9999).groups[2].agents, ['atlas'])
+})
+
+test('upuszczenie tam, skąd element podniesiono, niczego nie zmienia', () => {
+  for (const held of [agent('byte'), agent('luna'), agent('atlas'), group('g1'), group('g2'), group('g3')]) {
+    const lines = linesOf(layout, true)
+    const at = lines.findIndex(({ key }) => key === `${held.kind}:${held.id}`)
+    assert.deepEqual(dropped(held, lines.slice(0, at).reduce((sum, line) => sum + heightOf(line), 0)), layout)
+  }
+})
+
+test('cel, który zniknął na innym urządzeniu, nie gubi agenta', () => {
+  const luna = agent('luna')
+  const rest = restOf(linesOf(layout, true), luna)
+  const target = placeAt(rest, keys(rest).indexOf('agent:atlas'), luna)
+  const changed = arrange({ main: ['luna', 'byte', 'atlas'], groups: [] }, team)
+  assert.deepEqual(drop(changed, luna, target), changed)
+})

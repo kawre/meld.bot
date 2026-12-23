@@ -15,7 +15,7 @@ export const icons = [
   // Serwery i urządzenie
   'server', 'serverOff', 'computer', 'serverSettings', 'user', 'qr', 'light', 'dark',
   // Listy
-  'add', 'search', 'filter', 'rename', 'remove',
+  'add', 'search', 'filter', 'edit', 'grip', 'rename', 'remove',
 ] as const
 
 export type IconName = (typeof icons)[number]

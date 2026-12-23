@@ -1,0 +1,219 @@
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { AccessibilityInfo, StyleSheet, View } from 'react-native'
+import { GestureDetector } from 'react-native-gesture-handler'
+import { useKeyboardState } from 'react-native-keyboard-controller'
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
+import { fade, radius, row, shadow, veil } from '../../../src/design/tokens'
+import { type Agent, LEAD, useAgents } from '../../../src/lib/agents'
+import { addGroup, editGroup, type Group, type Layout, move, placeOf, removeGroup, shift, shiftGroup } from '../../../src/lib/layout'
+import type { Chat } from '../../../src/types'
+import { haptics } from '../haptics'
+import { AgentRow, MovableRow } from '../Rows'
+import { colors, isIOS } from '../theme'
+import { Dot } from '../ui/Dot'
+import { Held } from '../ui/Held'
+import type { HeldAction } from '../ui/held-types'
+import { Icon } from '../ui/Icon'
+import { Label } from '../ui/Label'
+import { usePageList } from '../ui/Page'
+import { Row } from '../ui/Row'
+import { Grip } from './Grip'
+import { GroupHead } from './GroupHead'
+import { keyOf, type Line } from './lines'
+import { useCrewDrag } from './useCrewDrag'
+
+export const newGroupId = () => `g-${Date.now().toString(36)}`
+
+/** Uchwytów dotyka cała lista, bo wiersz pod palcem w trakcie przeciągania zmienia miejsce i system mógłby zgubić dotyk. */
+const touchOf = ({ kind }: Line) => (kind === 'add' ? 'auto' : kind === 'group' ? 'box-none' : 'none')
+
+/** Wiersze zamieniają się miejscami spokojnie, a przy ograniczonym ruchu od razu. */
+const flow = LinearTransition.duration(200)
+const appear = FadeIn.duration(180)
+const vanish = FadeOut.duration(120)
+
+type Props = {
+  layout: Layout
+  change(edit: (layout: Layout) => Layout): void
+  editing: boolean
+  stateOf(id: string): { chat?: Chat; unread: boolean }
+  working: string[]
+  /** Polecenia pod przytrzymaniem, gdy lista nie jest edytowana. */
+  agentActions(id: string, any: boolean): HeldAction[]
+  groupActions(group: Group): HeldAction[]
+}
+
+/** Szef, zespół i grupy. W trakcie edycji ta sama lista dostaje uchwyty i daje się przestawiać. */
+export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
+  const agents = useAgents()
+  const list = usePageList()
+  const { root, scroller, gesture, card, drag, target, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
+  const [naming, setNaming] = useState<string | null>(null)
+  if (!editing && naming) setNaming(null)
+
+  // iPhone sam odsłania pole nad klawiaturą, a Androidowi trzeba dodać miejsca i przewinąć.
+  const keyboard = useKeyboardState(({ height }) => (isIOS ? 0 : height))
+  const room = naming ? keyboard : 0
+  useEffect(() => {
+    if (room > 0) scroller.current?.scrollTo({ y: topOf(keyOf({ kind: 'group', id: naming! })) })
+  }, [room > 0])
+
+  const fold = useCallback(({ id, collapsed }: Group) => {
+    haptics.chosen()
+    change((now) => editGroup(now, id, { collapsed: !collapsed }))
+  }, [change])
+
+  const nameOf = (place: string) => layout.groups.find(({ id }) => id === place)?.name
+  const { moves, groupMoves } = movesOf(layout, change, agents)
+
+  function draw(line: Line): ReactNode {
+    switch (line.kind) {
+      case 'lead':
+      case 'agent': {
+        const id = line.kind === 'lead' ? LEAD : line.id
+        const state = { id, ...stateOf(id), working: working.includes(id) }
+        if (!editing) return <AgentRow {...state} actionsOf={agentActions} />
+        if (line.kind === 'lead') return <MovableRow {...state} actions={[]} />
+        return <MovableRow {...state} place={nameOf(line.place)} trail={<Grip />} actions={moves(id)} />
+      }
+      case 'title':
+        return <Label kind="subheadline" muted accessibilityRole="header" style={styles.title}>Zespół</Label>
+      case 'hole':
+        return <Label kind="subheadline" muted style={[styles.hole, drag && target?.place === line.place && styles.covered]}>Pusta grupa</Label>
+      case 'add':
+        return (
+          <Row
+            size="medium"
+            icon="addGroup"
+            title="Nowa grupa"
+            style={styles.add}
+            onPress={() => {
+              const id = newGroupId()
+              change((now) => addGroup(now, id, 'Nowa grupa'))
+              setNaming(id)
+            }}
+          />
+        )
+      case 'group': {
+        const { group } = line
+        const { id, name, collapsed } = group
+        if (editing) {
+          return (
+            <GroupHead
+              group={group}
+              naming={naming === id}
+              aimed={drag?.held.kind === 'agent' && target?.place === id}
+              actions={groupMoves(id)}
+              onFold={() => fold(group)}
+              onName={() => setNaming(id)}
+              onNamed={(next) => {
+                setNaming((now) => (now === id ? null : now))
+                if (next && next !== name) change((now) => editGroup(now, id, { name: next }))
+              }}
+              onRemove={() => change((now) => removeGroup(now, id))}
+            />
+          )
+        }
+        const fresh = collapsed && group.agents.find((one) => stateOf(one).unread)
+        return (
+          <Held
+            style={styles.group}
+            actions={groupActions(group)}
+            onPress={() => fold(group)}
+            expanded={!collapsed}
+            label={[name, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
+          >
+            <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{name}</Label>
+            <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
+            {fresh && <Dot color={agents[fresh].color} />}
+          </Held>
+        )
+      }
+    }
+  }
+
+  const heldKey = drag && keyOf(drag.held)
+  const held = lines.find(({ key }) => key === heldKey)
+  return (
+    <View ref={root} collapsable={false} style={styles.root} onLayout={({ nativeEvent }) => onView(nativeEvent.layout.height)}>
+      <Animated.ScrollView
+        ref={scroller}
+        {...list}
+        contentContainerStyle={[list.contentContainerStyle, room > 0 && { paddingBottom: room }]}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        // W trakcie przeciągania listę przewija tylko karta przy krawędzi, także za dolny pasek.
+        scrollEnabled={!drag}
+        scrollToOverflowEnabled
+      >
+        <GestureDetector gesture={gesture}>
+          <View collapsable={false} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
+            <LayoutAnimationConfig skipEntering>
+              {lines.map((line) => (
+                <Animated.View
+                  key={line.key}
+                  pointerEvents={editing ? touchOf(line) : 'auto'}
+                  layout={flow}
+                  entering={appear}
+                  exiting={vanish}
+                  onLayout={({ nativeEvent }) => onLine(line.key, nativeEvent.layout.height)}
+                >
+                  <View style={line.key === heldKey && styles.covered} pointerEvents={editing ? touchOf(line) : 'auto'}>{draw(line)}</View>
+                  {line.key === heldKey && <View style={styles.mark} />}
+                </Animated.View>
+              ))}
+            </LayoutAnimationConfig>
+          </View>
+        </GestureDetector>
+      </Animated.ScrollView>
+      {held && (
+        <Animated.View style={[styles.card, card]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={styles.lifted} />
+          {draw(held)}
+        </Animated.View>
+      )}
+    </View>
+  )
+}
+
+/** To samo co przeciąganie, ale poleceniami czytnika ekranu. Mówi, gdzie element trafił. */
+function movesOf(layout: Layout, change: Props['change'], agents: Record<string, Agent>) {
+  const steps = (edit: (layout: Layout, step: 1 | -1) => Layout, spotOf: (layout: Layout) => string): HeldAction[] =>
+    ([['Przesuń wyżej', -1], ['Przesuń niżej', 1]] as const).flatMap(([title, step]) => {
+      const next = edit(layout, step)
+      if (next === layout) return []
+      return [{ title, onPress: () => {
+        change((now) => edit(now, step))
+        AccessibilityInfo.announceForAccessibility(spotOf(next))
+      } }]
+    })
+  const spot = (ids: string[], id: string) => `Miejsce ${ids.indexOf(id) + 1} z ${ids.length}`
+  const groupMoves = (id: string) => steps((now, step) => shiftGroup(now, id, step), ({ groups }) => spot(groups.map((group) => group.id), id))
+  function moves(id: string): HeldAction[] {
+    const place = placeOf(layout, id)
+    const to = (where: string, title: string): HeldAction => ({ title, onPress: () => {
+      change((now) => move(now, id, where))
+      AccessibilityInfo.announceForAccessibility(`${agents[id].name}: ${title}`)
+    } })
+    const others = layout.groups.filter((group) => group.id !== place)
+    return [
+      ...steps((now, step) => shift(now, id, step), ({ main, groups }) => spot(groups.find(({ agents }) => agents.includes(id))?.agents ?? main, id)),
+      ...(others.length > 0 ? [{ title: 'Przenieś do grupy', items: others.map((group) => to(group.id, group.name)) }] : []),
+      ...(place !== 'main' ? [to('main', 'Wyjmij z grupy')] : []),
+    ]
+  }
+  return { moves, groupMoves }
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  title: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6 },
+  group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: row.phone.medium, paddingHorizontal: 20, paddingTop: 16 },
+  name: { flexShrink: 1 },
+  hole: { paddingHorizontal: 20, paddingVertical: 8, opacity: 0.6 },
+  covered: { opacity: 0 },
+  add: { marginTop: 8 },
+  mark: { position: 'absolute', top: 2, bottom: 2, left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: fade(colors.ink, veil.hover) },
+  card: { position: 'absolute', top: 0, left: 0, right: 0 },
+  lifted: { position: 'absolute', top: 0, bottom: 0, left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: colors.raised, boxShadow: shadow.low },
+})

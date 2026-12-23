@@ -93,7 +93,9 @@ Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic n
 
 Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
 
-Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/` i `core/`, wspólnych z wersją na komputer. Listę serwerów trzyma `mobile/src/servers.ts`, otwarty serwer `session.ts`, a kopię rozmów `cache.ts`; żaden z nich nie zna Expo, które podłącza dopiero `connection.ts`.
+W zakładce „Agenci” przycisk „+” dodaje agenta, a ołówek włącza edycję grup: agentów i całe grupy przeciąga się za uchwyt albo po przytrzymaniu, a na miejscu można dodać grupę, zmienić jej nazwę i ją usunąć. Dotknięcie nazwy agenta w rozmowie otwiera jego okno z ustawieniami i poleceniami tej rozmowy.
+
+Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/` i `core/`, wspólnych z wersją na komputer. Listę serwerów trzyma `mobile/src/servers.ts`, otwarty serwer `session.ts`, a kopię rozmów `cache.ts`; żaden z nich nie zna Expo, które podłącza dopiero `connection.ts`. Listę agentów i przeciąganie rysuje `mobile/src/crew/`: `lines.ts` liczy, gdzie co wyląduje, a układ zmienia wspólny `src/lib/layout.ts`.
 
 ## Okno u siebie, aplikacja na VPS-ie
 

@@ -7,6 +7,10 @@ import { Shade } from './Shade'
 
 /** Odstęp górnego rzędu od zegara. */
 export const barGap = 4
+/** Górny rząd razem z odstępem. */
+export const barHeight = barGap + round.float.box
+/** Odstęp listy od góry. iPhone sam odsuwa treść od zegara, Android nie. */
+export const listTop = (safeTop: number) => barHeight + 8 + (isIOS ? 0 : safeTop)
 
 type Props = { children: ReactNode; /** Rząd z nazwą i przyciskami. Lista zaczyna się pod nim, a przewijana gaśnie. */ bar?: ReactNode }
 
@@ -16,18 +20,18 @@ export function Page({ children, bar }: Props) {
   return (
     <View style={styles.root}>
       {children}
-      {bar ? <Shade at="title" height={top + barGap + round.float.box + 16} /> : <Shade height={top + 8} />}
+      {bar ? <Shade at="title" height={top + barHeight + 16} /> : <Shade height={top + 8} />}
       {bar && <View style={[styles.bar, { top: top + barGap }]} pointerEvents="box-none">{bar}</View>}
     </View>
   )
 }
 
-/** Wspólne ustawienia list pod górnym rzędem. iPhone sam odsuwa treść od zegara i dolnego paska, Android tylko od paska. */
+/** Wspólne ustawienia list pod górnym rzędem. Od dolnego paska odsuwa treść system. */
 export function usePageList() {
   const { top } = useSafeAreaInsets()
   return {
     contentInsetAdjustmentBehavior: 'automatic',
-    contentContainerStyle: { paddingTop: barGap + round.float.box + 8 + (isIOS ? 0 : top), paddingBottom: 8 },
+    contentContainerStyle: { paddingTop: listTop(top), paddingBottom: 8 },
   } as const
 }
 
