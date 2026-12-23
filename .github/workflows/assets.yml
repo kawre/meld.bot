@@ -2,10 +2,11 @@ name: Release assets
 
 # Makes a release complete before anyone sees it. The install command downloads
 # install.sh and meldbot-server.tgz from the latest release, so a release
-# without them would break it. release-please saves each release as a draft,
-# which has no tag yet and is not the latest one; this builds both files, and
-# only then attaches them and publishes the release, which is when GitHub
-# creates the tag. A failed build leaves the draft as it is.
+# without them would break it. The Windows installer of the desktop app goes
+# there too. release-please saves each release as a draft, which has no tag yet
+# and is not the latest one; this builds all the files, and only then attaches
+# them and publishes the release, which is when GitHub creates the tag. A failed
+# build leaves the draft as it is.
 #
 # The Release workflow calls it right after release-please makes the draft:
 # GitHub starts no workflow for the events of a draft release, so it cannot
@@ -71,9 +72,41 @@ jobs:
           path: release/server
           if-no-files-found: error
 
+  # The installer is not signed, so Windows may warn about it or block it.
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      # The publish job attaches the file, not electron-builder.
+      - run: npm run package:installer -- --publish never
+      - name: Check the file
+        run: |
+          if [ ! -f "release/Meldbot-Setup-${TAG#v}.exe" ]; then
+            echo "::error::There is no installer with version ${TAG#v}"
+            ls release
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: release/Meldbot-Setup-*.exe
+          if-no-files-found: error
+
   publish:
     name: Publish
-    needs: server
+    needs: [server, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -81,12 +114,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: server
           path: out
+          merge-multiple: true
       - name: Attach and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$TAG" out/install.sh out/meldbot-server.tgz --clobber --repo "$GITHUB_REPOSITORY"
-          # Publishing makes the tag, now that both files are there.
+          gh release upload "$TAG" out/install.sh out/meldbot-server.tgz out/Meldbot-Setup-*.exe --clobber --repo "$GITHUB_REPOSITORY"
+          # Publishing makes the tag, now that all the files are there.
           gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
