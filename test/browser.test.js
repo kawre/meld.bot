@@ -14,7 +14,7 @@ import { createApi, guard, toMiddleware } from '../server/api.js'
 import { createBackend } from '../server/backend.js'
 import { createViewer } from '../server/viewer.js'
 import { controlBrowser, watchBrowser } from '../src/lib/api.ts'
-import { stepText } from '../src/lib/useBrowser.ts'
+import { isComing, stepText } from '../src/lib/useBrowser.ts'
 
 const JPEG = '/9j/4AAQ'
 
@@ -228,4 +228,12 @@ test('the tools\' address says whose work it is', () => {
 test('every step has a name, also from a tool we do not know', () => {
   assert.equal(stepText({ tool: 'browser_click' }), 'Clicks')
   assert.equal(stepText({ tool: 'constructor' }), 'Works in the browser')
+})
+
+test('the panel waits for the first picture, but not when nobody has a browser open', () => {
+  const screens = [{ agent: 'byte' }]
+  assert.equal(isComing(null), true)
+  assert.equal(isComing({ agent: 'byte', screens }), true)
+  assert.equal(isComing({ agent: 'byte', screens, image: null }), false)
+  assert.equal(isComing({ agent: null, screens: [] }), false)
 })
