@@ -34,8 +34,6 @@ async function call<T>(name: string, body?: unknown) {
 
 export const listServers = () => call<List>('list')
 export const checkServer = (address: string) => call<Found>('check', address)
-/** Kod QR ma w sobie adres i kod. */
-export const scanServer = (text: string) => call<Found>('scan', text)
 /** Sprawdza kod, zapisuje serwer i otwiera go. */
 export const connectTo = (url: string, code: string) => call('connect', { url, code })
 export const pickServer = (id: string) => call('pick', id)

@@ -12,7 +12,7 @@ const PATIENCE = 8000
 /** Serwer wbudowany w aplikację. */
 export const HERE = { id: 'tu', name: 'Ten komputer', url: 'app://meldbot' }
 
-const { check, scan, enter } = createEntrance((url, headers) =>
+const { check, enter } = createEntrance((url, headers) =>
   net.fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }))
 
 /**
@@ -64,7 +64,7 @@ export function createServers({ onPick, look }) {
     save({ ...saved, list: saved.list.filter((server) => server.id !== id) })
   }
 
-  const actions = { list: () => ({ servers: all(), current: current().id, ...reason }), check, scan, connect, pick, remove }
+  const actions = { list: () => ({ servers: all(), current: current().id, ...reason }), check, connect, pick, remove }
   ipcMain.handle('servers', async (event, name, value) => {
     // Strony z serwerów mają dostęp tylko do otwarcia tego okna, nie do listy.
     if (URL.parse(event.senderFrame?.url ?? '')?.host !== HOST || !Object.hasOwn(actions, name)) return { error: 'Brak dostępu.' }

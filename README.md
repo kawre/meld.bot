@@ -21,7 +21,7 @@ Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyc
 
 Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
 
-Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): skanujesz kod QR, w którym jest adres i kod dostępu, albo wpisujesz jedno i drugie ręcznie. Serwer trafia na listę dopiero, gdy kod pasuje.
+Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): skanujesz kod QR, w którym jest adres i kod dostępu, albo wpisujesz jedno i drugie ręcznie. Po zeskanowaniu kamera od razu się wyłącza, dane trafiają do pól, a Meldbot sprawdza połączenie. Serwer trafia na listę dopiero, gdy kod pasuje.
 
 Kod QR pokaże urządzenie, które już jest połączone (Ustawienia serwera → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
 
