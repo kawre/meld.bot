@@ -306,7 +306,7 @@ function describeSkills(skills, readable) {
   if (unique.length === 0) return ''
   const intro = "Your skills, i.e. the user's instructions for particular tasks."
   return readable
-    ? `${intro} When one fits, first read it with the read_skill tool and then follow it:\n${unique.map(({ name, about }) => `- ${name}: ${about}`).join('\n')}`
+    ? `${intro} When the request matches one, always read it with the read_skill tool before you answer, also when you could manage without it, and then follow it:\n${unique.map(({ name, about }) => `- ${name}: ${about}`).join('\n')}`
     : `${intro} Follow one only when it fits:\n${unique.map(({ name, about, text }) => `## ${name}\nWhen: ${about}\n${text}`).join('\n\n')}`
 }
 
