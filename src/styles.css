@@ -344,6 +344,10 @@ ul { list-style: none; }
 [data-sidebar='true'] { --side: 280px; }
 [data-sidebar='true'] .sidebar { align-items: stretch; }
 .sidebar nav { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+/* Karta szefa zaczyna się równo z ramką rozmowy i ma to samo zaokrąglenie. */
+@media (min-width: 761px) {
+  .sidebar:not([data-rail]) { padding-top: env(safe-area-inset-top); }
+}
 /* Wąski pasek: same postacie. Otwartą rozmowę wskazuje kreska przy krawędzi, a nie ramka. */
 .sidebar[data-rail] { padding-inline: env(safe-area-inset-left) 0; }
 .tiles { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
@@ -372,7 +376,7 @@ ul { list-style: none; }
   align-self: center;
   width: 100%;
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: 16px;
   font-size: var(--text-footnote);
   font-weight: 500;
 }
