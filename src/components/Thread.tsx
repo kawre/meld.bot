@@ -3,6 +3,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Chat, Member, Message, Turn } from '../types'
+import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
@@ -19,44 +20,16 @@ function stamp(time: number) {
   return `${date.toLocaleDateString('pl', { day: 'numeric', month: 'long' })}, ${hour}`
 }
 
-type Delivery = Message['delivery'] | 'pending'
-const receipts = {
-  pending: { icon: Clock3, text: 'Wysyłanie' },
-  received: { icon: CheckCheck, text: 'Odebrano' },
-  failed: { icon: CircleAlert, text: 'Nie potwierdzono odbioru' },
-  cancelled: { icon: Square, text: 'Wysyłanie zatrzymane' },
-}
+const receipts = { pending: Clock3, received: CheckCheck, failed: CircleAlert, cancelled: Square }
 
-function Receipt({ status }: { status: NonNullable<Delivery> }) {
-  const { icon: Icon, text } = receipts[status]
+function Receipt({ status }: { status: Delivery }) {
+  const Icon = receipts[status]
+  const text = receiptText[status]
   return (
     <span className="receipt" data-delivery={status} role="img" aria-label={text} title={text}>
       <Icon size={15} strokeWidth={2.25} />
     </span>
   )
-}
-
-// Bardzo szybka odpowiedź może przyjść w tej samej klatce co potwierdzenie.
-// Krótka sekwencja dotyczy tylko prezentacji. Nigdy nie wstrzymuje żądania ani zapisu.
-function useHandoff(receivedId: string | undefined, still: boolean) {
-  const seen = useRef(receivedId)
-  const [beat, setBeat] = useState<'nod' | 'dots' | null>(null)
-  useLayoutEffect(() => {
-    const fresh = receivedId && receivedId !== seen.current
-    seen.current = receivedId
-    if (!fresh || still) {
-      setBeat(null)
-      return
-    }
-    setBeat('nod')
-    const dots = setTimeout(() => setBeat('dots'), 410)
-    const settle = setTimeout(() => setBeat(null), 910)
-    return () => {
-      clearTimeout(dots)
-      clearTimeout(settle)
-    }
-  }, [receivedId, still])
-  return beat
 }
 
 type ThreadProps = {
@@ -73,20 +46,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color } = useAgent(agent)
-  const last = chat.messages.at(-1)
-  const all = turn ? [...chat.messages, ...turn.tail] : chat.messages
-  const deliveryOf = (message: Message): Delivery => {
-    if (turn && message === last) return turn.accepted ? 'received' : 'pending'
-    return message.delivery ?? (turn?.tail.includes(message) ? 'pending' : undefined)
-  }
-  // Ostatnie, co agent już przeczytał: pytanie albo dopisek.
-  const heard = all.findLastIndex((message) => message.role === 'user' && deliveryOf(message) === 'received')
-  const acknowledged = turn ? turn.accepted : last?.role === 'assistant' && !last.error
-  const beat = useHandoff(acknowledged ? all[heard]?.id : undefined, still)
-  const working = Boolean(turn?.accepted || beat)
-  const rows = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
-  const tail = rows.at(-1)
-  const delivery = tail?.role === 'user' ? deliveryOf(tail) : undefined
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
   // Gdy rośnie dymek, zachowaj dół w polu widzenia, chyba że czytelnik przewinął historię.
   useLayoutEffect(() => {
@@ -164,7 +124,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
             {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
           </span>
           {delivery && <Receipt status={delivery} />}
-          {!turn && tail && tail === last && (
+          {canRetry && tail && (
             <div className="actions">
               {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
               <button className="icon" aria-label="Ponów odpowiedź" title="Ponów odpowiedź" onClick={onRetry}>

@@ -1,10 +1,12 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { memo, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { FlatList, Pressable, type ScrollViewProps, StyleSheet, View } from 'react-native'
-import { useReducedMotion, useSharedValue } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
+import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, Member, Message, Turn } from '../../src/types'
+import { Companion } from './Companion'
 import { Drops } from './Drops'
 import { Face } from './Face'
 import { Files } from './Files'
@@ -13,6 +15,8 @@ import type { HeldAction } from './held-types'
 import { Icon } from './Icon'
 import { Label } from './Label'
 import { Markdown } from './Markdown'
+import { Receipt } from './Receipt'
+import { easeOut } from './replyMotion'
 import { Scroller } from './Scroller'
 import type { ScrollHandle } from './scroller-types'
 import { stamp } from './summary'
@@ -53,8 +57,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const rows = turn ? [...chat.messages, ...turn.tail] : chat.messages
-  const last = rows.at(-1)
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
   // Dłuższa rozmowa pokazuje się dopiero, gdy stoi na końcu, bez mignięcia początkiem.
   const [settled, setSettled] = useState(rows.length < 3)
@@ -97,17 +100,13 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
     />
   ), [rise?.floor, rise?.lift, held, follow])
 
-  const isPending = (message: Message) => {
-    if (!turn || message.role !== 'user') return false
-    if (message === chat.messages.at(-1)) return !turn.accepted
-    return turn.tail.includes(message) && !message.delivery
-  }
   const startsAt = (index: number) => {
     const at = rows[index]?.at
     return at && at - (rows[index - 1]?.at ?? 0) > PAUSE ? at : undefined
   }
   const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && !startsAt(index)
-  const failed = Boolean(last && (last.error || last.role === 'user'))
+  const retry = canRetry ? onRetry : undefined
+  const failed = tail && (tail.error || tail.role === 'user')
 
   return (
     <FlatList
@@ -142,37 +141,33 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
       renderItem={({ item, index }) => (
         <Bubble
           message={item}
-          pending={isPending(item)}
+          pending={item.role === 'user' && deliveryOf(item) === 'pending'}
+          animate={item === tail && Boolean(turn || beat) && !still}
           time={startsAt(index)}
           // Wiadomości tej samej osoby stoją blisko siebie i zwracają ku sobie mniejsze rogi.
           above={joined(index)}
           below={joined(index + 1)}
-          onRetry={!turn && index === rows.length - 1 ? onRetry : undefined}
+          onRetry={item === tail ? retry : undefined}
         />
       )}
       ListFooterComponent={
         <View style={styles.seat}>
-          {turn ? (
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${name} odpowiada`} style={styles.drops}>
-              <Drops color={color} />
-            </View>
-          ) : (
-            <>
-              <Face agent={chat.agent} size={48} />
-              {failed && onRetry ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ponów odpowiedź"
-                  hitSlop={6}
-                  style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-                  onPress={onRetry}
-                >
-                  <Icon name="retry" size={14} />
-                  <Label kind="subheadline" style={styles.strong}>Ponów</Label>
-                </Pressable>
-              ) : null}
-            </>
+          <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : undefined}>
+            <Companion agent={chat.agent} working={working} />
+          </View>
+          {failed && retry && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ponów odpowiedź"
+              hitSlop={6}
+              style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+              onPress={retry}
+            >
+              <Icon name="retry" size={14} />
+              <Label kind="subheadline" style={styles.strong}>Ponów</Label>
+            </Pressable>
           )}
+          {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
         </View>
       }
     />
@@ -183,14 +178,13 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
 const ROUND = 21
 const TIGHT = 7
 
-const receipts = { received: null, failed: 'Nie potwierdzono odbioru', cancelled: 'Wysyłanie zatrzymane' }
+type BubbleProps = { message: Message; pending: boolean; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void }
 
-type BubbleProps = { message: Message; pending: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void }
-
-const Bubble = memo(function Bubble({ message, pending, time, above, below, onRetry }: BubbleProps) {
-  const { role, text, files, team, error, delivery } = message
+const Bubble = memo(function Bubble({ message, pending, animate, time, above, below, onRetry }: BubbleProps) {
+  const { role, text, files, team, error } = message
   const mine = role === 'user'
-  const receipt = mine && delivery ? receipts[delivery] : null
+  // Wiersz, który już był w historii przy otwarciu, nie potrzebuje zegara ani pomiarów.
+  const [enter] = useState(animate)
   const actions: HeldAction[] = []
   if (text) actions.push({ title: 'Kopiuj', symbol: 'doc.on.doc', onPress: () => void Clipboard.setStringAsync(text) })
   if (onRetry) actions.push({ title: 'Ponów', symbol: 'arrow.clockwise', onPress: onRetry })
@@ -198,26 +192,73 @@ const Bubble = memo(function Bubble({ message, pending, time, above, below, onRe
   const corners = mine
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
     : { borderTopLeftRadius: top, borderBottomLeftRadius: bottom }
-  const look = [styles.bubble, mine ? styles.mine : styles.bot, corners, pending && styles.pending]
-  const body = mine ? <Label>{text}</Label> : (
+  const look = [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const body = mine ? (
+    <>
+      {enter ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.paper, corners, pending ? styles.sending : styles.delivered, {
+            transitionProperty: ['backgroundColor', 'borderColor'],
+            transitionDuration: 240,
+          }]}
+        />
+      ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
+      <Label>{text}</Label>
+    </>
+  ) : (
     <>
       {team && <Crew team={team} />}
       {text ? <Markdown text={text} /> : null}
       {error ? <Label style={styles.error} accessibilityRole="alert">{error}</Label> : null}
     </>
   )
+  const row = (
+    <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
+      {files && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
+      {/* Sama karta zespołu nie ma czego kopiować, więc jej wiersze reagują tylko na dotknięcie. */}
+      {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
+    </View>
+  )
   return (
     <View>
       {time && <Label kind="footnote" muted style={styles.time}>{stamp(time)}</Label>}
-      <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
-        {files && <View style={[styles.files, pending && styles.pending]}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
-        {/* Sama karta zespołu nie ma czego kopiować, więc jej wiersze reagują tylko na dotknięcie. */}
-        {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
-        {receipt && <Label kind="caption1" muted style={styles.receipt}>{receipt}</Label>}
-      </View>
+      {enter ? <Reveal mine={mine}>{row}</Reveal> : row}
     </View>
   )
 })
+
+const opening = { duration: 255, easing: Easing.bezier(0.36, 0.05, 0.22, 1) }
+
+/** Mierzymy treść bez przycinania. Przy kolejnych fragmentach rośnie tylko jej okno. */
+function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
+  const measured = useRef(0)
+  const height = useSharedValue(0)
+  const scale = useSharedValue(0.9)
+  const motion = useAnimatedStyle(() => ({
+    height: height.value,
+    transform: [{ scale: scale.value }],
+  }))
+
+  const resize = (next: number) => {
+    if (measured.current === next) return
+    if (!measured.current) {
+      height.value = withTiming(next, opening)
+      scale.value = withTiming(1, opening)
+    } else {
+      height.value = mine ? next : withTiming(next, { duration: 180, easing: easeOut })
+    }
+    measured.current = next
+  }
+
+  return (
+    <Animated.View style={[styles.clip, mine ? styles.fromRight : styles.fromLeft, motion]}>
+      <View style={styles.inner} onLayout={({ nativeEvent }) => resize(nativeEvent.layout.height)}>
+        {children}
+      </View>
+    </Animated.View>
+  )
+}
 
 const states = { working: 'pracuje', done: 'gotowe', failed: 'nie udało się' }
 
@@ -239,7 +280,7 @@ function Crew({ team }: { team: Member[] }) {
               onPress={() => setOpen(expanded ? null : agent)}
             >
               <View style={styles.memberFace}>
-                {state === 'working' ? <Drops color={color} size={6} /> : <Face agent={agent} size={32} />}
+                {state === 'working' ? <Drops color={color} width={34} /> : <Face agent={agent} size={26} variant="flat" />}
               </View>
               <Label kind="headline">{name}</Label>
               <Label kind="subheadline" muted numberOfLines={1} style={[styles.status, state === 'failed' && styles.error]}>
@@ -266,19 +307,23 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
-  near: { marginTop: 6 },
-  far: { marginTop: 14 },
+  clip: { overflow: 'hidden' },
+  inner: { flexShrink: 0 },
+  fromLeft: { transformOrigin: 'left top' },
+  fromRight: { transformOrigin: 'right top' },
+  near: { paddingTop: 6 },
+  far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
-  mine: { maxWidth: '80%', backgroundColor: colors.mine },
+  mine: { maxWidth: '80%' },
+  sending: { backgroundColor: colors.raised, borderColor: colors.edge },
+  delivered: { backgroundColor: colors.mine, borderColor: colors.mine },
+  paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
-  pending: { opacity: 0.55 },
-  receipt: { marginTop: 3, marginRight: 6 },
   error: { color: colors.error },
   strong: { fontWeight: '600' },
-  seat: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginTop: 8 },
-  drops: { paddingLeft: 12 },
+  seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
   retry: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.raised },
   pressed: { opacity: 0.6 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },

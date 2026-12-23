@@ -160,7 +160,7 @@ function Title({ agent }: { agent: string }) {
       onPress={pickAgent}
     >
       <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
-        <Face agent={agent} size={36} />
+        <Face agent={agent} size={26} variant="flat" />
         {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>

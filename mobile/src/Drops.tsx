@@ -1,47 +1,96 @@
-import { useEffect, useState } from 'react'
-import { Animated, Easing, View } from 'react-native'
-import { useReducedMotion } from 'react-native-reanimated'
+import { memo, useCallback, useEffect, useId, useRef } from 'react'
+import { PixelRatio, Platform } from 'react-native'
+import Animated, {
+  cancelAnimation, Easing, type FrameInfo, interpolateColor, type SharedValue, useAnimatedProps, useAnimatedStyle, useFrameCallback,
+  useReducedMotion, useSharedValue, withDelay, withTiming,
+} from 'react-native-reanimated'
+import Svg, { Circle, Defs, FeColorMatrix, FeGaussianBlur, Filter, G } from 'react-native-svg'
+import { easeIn, easeOut } from './replyMotion'
 
-const DELAYS = [0, 140, 280]
+const Bead = Animated.createAnimatedComponent(Circle)
+const resting = [0, 0.85, 0.4]
+const ripple = Easing.bezierFn(0.42, 0, 0.58, 1)
+const reach = Easing.bezier(0.2, 1.4, 0.36, 1)
+const gather = Easing.bezier(0.45, 0, 0.22, 1)
 
-/** Trzy krople pracującego agenta. */
-export function Drops({ color, size = 10 }: { color: string; size?: number }) {
-  // Przy ograniczonym ruchu krople tylko przygasają, bez podskoków.
+// W SVG na telefonie promień rozmycia jest w punktach iOS lub pikselach Androida.
+const density = Platform.OS === 'android' ? PixelRatio.get() : 1
+
+type Wave = { phase: SharedValue<number>; spread: SharedValue<number>; amplitude: SharedValue<number> }
+
+function Drop({ index, color, phase, spread, amplitude }: Wave & { index: number; color: string }) {
   const still = useReducedMotion()
-  const [waves] = useState(() => DELAYS.map(() => new Animated.Value(0)))
-  useEffect(() => {
-    const step = (wave: Animated.Value, toValue: number) =>
-      Animated.timing(wave, { toValue, duration: 320, easing: Easing.inOut(Easing.quad), useNativeDriver: true })
-    const all = Animated.parallel(
-      waves.map((wave, index) =>
-        Animated.sequence([
-          Animated.delay(DELAYS[index]),
-          Animated.loop(Animated.sequence([step(wave, 1), step(wave, 0), Animated.delay(420)])),
-        ]),
-      ),
-    )
-    all.start()
-    return () => all.stop()
-  }, [waves])
-
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.5, height: size * 2.4 }}>
-      {waves.map((wave, index) => (
-        <Animated.View
-          key={index}
-          style={{
-            width: size,
-            height: size,
-            borderRadius: size,
-            backgroundColor: color,
-            opacity: wave.interpolate({ inputRange: [0, 1], outputRange: [still ? 0.35 : 0.65, 1] }),
-            transform: still ? [] : [
-              { translateY: wave.interpolate({ inputRange: [0, 1], outputRange: [size * 0.25, -size * 0.55] }) },
-              { scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.75, 1.1] }) },
-            ],
-          }}
-        />
-      ))}
-    </View>
-  )
+  const low = interpolateColor(0.66, [0, 1], ['#33205e', color], 'LAB')
+  const high = interpolateColor(0.59, [0, 1], ['#fff8df', color], 'LAB')
+  const props = useAnimatedProps(() => {
+    const t = (phase.value + (3 - index) / 3) % 1
+    // Szczyt po 41% cyklu, powrót po 94%, potem chwila spoczynku.
+    const crest = still ? resting[index] : ripple(t < 0.41 ? t / 0.41 : Math.max(0, (0.94 - t) / 0.53))
+    const a = amplitude.value
+    const tone = interpolateColor(crest, [0, 1], [low, high], 'LAB')
+    return {
+      cx: 32 + (index - 1) * 16 * spread.value,
+      cy: still ? 20 : 20 + a * (2 - 8 * crest),
+      r: 5.6 + a * (3 * crest - 1.15),
+      color: a === 1 ? tone : interpolateColor(a, [0, 1], [color, tone], 'LAB'),
+    }
+  })
+  return <Bead fill="currentColor" animatedProps={props} />
 }
+
+type Props = { color: string; working?: boolean; width?: number }
+
+/** Wspólny zegar trzech kropli zatrzymuje się w chwili powrotu do postaci. */
+export const Drops = memo(function Drops({ color, working = true, width = 48 }: Props) {
+  const id = useId()
+  const still = useReducedMotion()
+  const phase = useSharedValue(0)
+  const spread = useSharedValue(working ? 1 : 0)
+  const amplitude = useSharedValue(working ? 1 : 0)
+  const size = useSharedValue(working ? 1 : 0)
+  const previous = useRef(working)
+
+  const tick = useCallback(({ timeSincePreviousFrame }: FrameInfo) => {
+    'worklet'
+    phase.value = (phase.value + (timeSincePreviousFrame ?? 0) / 1260) % 1
+  }, [phase])
+  const clock = useFrameCallback(tick, false)
+  useEffect(() => {
+    clock.setActive(working && !still)
+    if (previous.current === working) return
+    previous.current = working
+    cancelAnimation(size)
+    if (still) {
+      size.value = spread.value = amplitude.value = working ? 1 : 0
+    } else if (working) {
+      cancelAnimation(spread)
+      cancelAnimation(amplitude)
+      size.value = withDelay(265, withTiming(1, { duration: 160, easing: easeOut }))
+      spread.value = withDelay(325, withTiming(1, { duration: 360, easing: reach }))
+      amplitude.value = withDelay(355, withTiming(1, { duration: 280, easing: easeOut }))
+    } else {
+      amplitude.value = withTiming(0, { duration: 200, easing: easeOut })
+      spread.value = withTiming(0, { duration: 260, easing: gather })
+      size.value = withDelay(195, withTiming(0, { duration: 170, easing: easeIn }))
+    }
+  }, [working, still, clock, size, spread, amplitude])
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }))
+  const blur = Platform.OS === 'web' ? 2.8 : 2.8 * width / 64 * density
+  return (
+    <Animated.View pointerEvents="none" style={motion}>
+      <Svg width={width} height={width * 40 / 64} viewBox="0 0 64 40">
+        <Defs>
+          <Filter id={id} filterUnits="userSpaceOnUse" x={-8} y={-8} width={80} height={64}>
+            <FeGaussianBlur stdDeviation={blur} />
+            <FeColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -6" />
+          </Filter>
+        </Defs>
+        <G filter={`url(#${id})`}>
+          {[0, 1, 2].map((index) => (
+            <Drop key={index} index={index} color={color} phase={phase} spread={spread} amplitude={amplitude} />
+          ))}
+        </G>
+      </Svg>
+    </Animated.View>
+  )
+})
