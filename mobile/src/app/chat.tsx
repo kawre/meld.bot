@@ -11,6 +11,7 @@ import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Message } from '../../../src/types'
 import { Activity } from '../Activity'
+import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
 import { Browser } from '../Browser'
 import { useConversations } from '../chats'
@@ -155,7 +156,8 @@ export default function ChatScreen() {
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
-        <Browser key={chatId} chat={chatId ?? undefined} open={aside} />
+        {(status?.browser || !status?.files) && <Browser key={chatId} chat={chatId ?? undefined} open={aside} />}
+        {status?.files === 'on' && <AgentFiles key={agent} agent={agent} />}
       </Aside>
     </>
   )

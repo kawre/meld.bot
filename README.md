@@ -36,6 +36,18 @@ An agent usually gives a new chat a short title too, and another one when the to
 
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 
+## Agents' files
+
+Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them; the phone only shows the list and texts. An agent with files can be removed only once they are deleted, so download the ones you need first.
+
+Only the agent itself and you can read them. An agent reaches its files only through its own tools, at a secret address that says whose files they are, and an agent asked by another one works with its own. They lie in `files/` next to the database, a folder for each agent, encrypted together with their names.
+
+- **On a computer** the key is in the system's password store. Agents' programs work as you, so a command you allow could still get to it: read what you allow, and be careful with allowing everything until the end of a reply.
+- **On a server in containers** agents' programs run as another user, who can open neither the files nor the key.
+- **On a server started with `npm start`** and with `npm run phone` alone, nothing would protect the key, so agents have no files there. `MELDBOT_PLAIN_FILES=1` in `.env` turns them on for `npm start` anyway; an agent that tries hard enough can then read the others' files.
+
+This protects the files, not what is said about them: whatever an agent writes in a chat, or tells another agent, is no longer private. On a computer, programs also keep some history of their own (Antigravity in `~/.gemini`), and other agents' programs may be able to read it, like the chat database.
+
 ## The shared server
 
 - **On a computer** the server runs inside the app. Its database is `~/.meldbot/meldbot.db`, used by both the window and `npm run phone`. Whichever program started first runs it; when that one closes, the other takes over.
@@ -53,7 +65,7 @@ The QR code is shown by a device that is already connected (Server settings → 
 
 The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
 
-Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one).
+Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one). Agents' files do not move this way: from a computer their key opens only on your account there, so download them first. Between servers in containers, copy the `files/` folder too.
 
 ## Desktop
 
@@ -194,9 +206,9 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations

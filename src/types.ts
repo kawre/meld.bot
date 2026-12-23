@@ -73,6 +73,9 @@ export type Skill = { id: string; name: string; about: string; text: string }
 /** What applies to all agents. */
 export type Shared = { notes: string; skills: Skill[]; rev: number }
 
+/** A file an agent keeps. Only this agent and the user can read it. `by` is who saved it last. */
+export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
+
 /** An agent asks for permission for a command. */
 export type Ask = { id: string; title: string; detail: string }
 /** `once` allows this one, `all` every one until the reply ends. */
@@ -95,6 +98,8 @@ export type HubEvent = {
   turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing'] } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
+  /** Files of the agents for whom something has changed; null when they cannot be read. */
+  files?: Record<string, AgentFile[] | null>
   /** Agents or accounts have changed: the state must be fetched. */
   status?: true
 }
@@ -143,6 +148,8 @@ export type Status = {
   browser?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
+  /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
+  files?: 'on' | 'off' | 'sealed'
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

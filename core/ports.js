@@ -99,7 +99,21 @@
  * The port that gives agents Meldbot's own tools. `key` says whose they are; the same key always has the same address.
  * What `call` throws goes to the agent as the tool's error.
  * @typedef {object} Tools
- * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string>}) => Promise<{url: string, close(): void}>} open
+ * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}}>}) => Promise<{url: string, close(): void}>} open
+ */
+
+/** A file of an agent. `by` is who saved it last. @typedef {{id: string, name: string, size: number, kind: 'text' | 'image', type: string, at: number, by: 'agent' | 'user'}} FileEntry */
+
+/**
+ * The storage of the agents' files. Programs of agents may be able to read the whole disk, so what lies on it must be of no use to them.
+ * `state` is `off` when that cannot be ensured, and `sealed` when the files are there but cannot be opened; the rest then throws, except `holds`.
+ * @typedef {object} Shelf
+ * @property {() => 'on' | 'off' | 'sealed'} state
+ * @property {(agent: string) => FileEntry[]} list
+ * @property {(agent: string, id: string) => Uint8Array} read
+ * @property {(agent: string, entry: FileEntry, data: Uint8Array) => void} put replaces the entry with the same id
+ * @property {(agent: string, ids: string[]) => void} remove
+ * @property {(agent: string) => boolean} holds whether the agent has any files
  */
 
 /**
