@@ -1,6 +1,4 @@
-import addIcon from '@expo/material-symbols/add.xml'
-import groupIcon from '@expo/material-symbols/create_new_folder.xml'
-import { router, Stack } from 'expo-router'
+import { router } from 'expo-router'
 import { useCallback } from 'react'
 import { LayoutAnimation, SectionList, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -14,7 +12,7 @@ import type { HeldAction } from '../../../held-types'
 import { Icon } from '../../../Icon'
 import { Label } from '../../../Label'
 import { AgentRow } from '../../../Rows'
-import { colors, isIOS } from '../../../theme'
+import { colors } from '../../../theme'
 
 type Item = { id: string }
 /** Sekcja bez tytułu to zwykła lista. */
@@ -40,7 +38,7 @@ export default function List() {
     ...groups.map((group) => ({ key: group.id, title: group.name, group, data: group.collapsed ? [] : items(group.agents) })),
   ]
 
-  const create = useCallback((agent?: string) => {
+  const create = useCallback((agent: string) => {
     ask({
       title: 'Nowa grupa',
       action: 'Utwórz',
@@ -87,47 +85,35 @@ export default function List() {
   }, [layout, change, create])
 
   return (
-    <>
-      <SectionList<Item, Section>
-        sections={sections}
-        keyExtractor={({ id }) => id}
-        stickySectionHeadersEnabled={false}
-        contentInsetAdjustmentBehavior="automatic"
-        style={styles.list}
-        contentContainerStyle={styles.content}
-        renderSectionHeader={({ section: { title, group } }) => {
-          if (!title) return null
-          if (!group) return <Label kind="subheadline" muted accessibilityRole="header" style={styles.section}>{title}</Label>
-          const fresh = group.collapsed && group.agents.find((id) => mine(id).unread)
-          return (
-            <Held
-              style={[styles.section, styles.group]}
-              actions={groupActions(group)}
-              onPress={() => fold(group)}
-              expanded={!group.collapsed}
-              label={[title, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
-            >
-              <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{title}</Label>
-              <Icon name={group.collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
-              {fresh && <View style={[styles.dot, { backgroundColor: agents[fresh].color }]} />}
-            </Held>
-          )
-        }}
-        renderSectionFooter={({ section: { group } }) =>
-          group && !group.collapsed && group.agents.length === 0 ? <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label> : null}
-        renderItem={({ item: { id } }) => <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />}
-      />
-      {/* Android nie ma przycisków po lewej na pierwszym ekranie, więc oba są tam po prawej. */}
-      {isIOS && (
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button icon="folder.badge.plus" accessibilityLabel="Nowa grupa" onPress={() => create()} />
-        </Stack.Toolbar>
-      )}
-      <Stack.Toolbar placement="right">
-        {!isIOS && <Stack.Toolbar.Button icon={groupIcon} accessibilityLabel="Nowa grupa" onPress={() => create()} />}
-        <Stack.Toolbar.Button icon={isIOS ? 'plus' : addIcon} accessibilityLabel="Nowa rozmowa" onPress={() => router.push('/agents')} />
-      </Stack.Toolbar>
-    </>
+    <SectionList<Item, Section>
+      sections={sections}
+      keyExtractor={({ id }) => id}
+      stickySectionHeadersEnabled={false}
+      contentInsetAdjustmentBehavior="automatic"
+      style={styles.list}
+      contentContainerStyle={styles.content}
+      renderSectionHeader={({ section: { title, group } }) => {
+        if (!title) return null
+        if (!group) return <Label kind="subheadline" muted accessibilityRole="header" style={styles.section}>{title}</Label>
+        const fresh = group.collapsed && group.agents.find((id) => mine(id).unread)
+        return (
+          <Held
+            style={[styles.section, styles.group]}
+            actions={groupActions(group)}
+            onPress={() => fold(group)}
+            expanded={!group.collapsed}
+            label={[title, 'grupa', fresh && 'nowa odpowiedź'].filter(Boolean).join(', ')}
+          >
+            <Label kind="subheadline" muted numberOfLines={1} style={styles.name}>{title}</Label>
+            <Icon name={group.collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={colors.muted} />
+            {fresh && <View style={[styles.dot, { backgroundColor: agents[fresh].color }]} />}
+          </Held>
+        )
+      }}
+      renderSectionFooter={({ section: { group } }) =>
+        group && !group.collapsed && group.agents.length === 0 ? <Label kind="subheadline" muted style={styles.hole}>Pusta grupa</Label> : null}
+      renderItem={({ item: { id } }) => <AgentRow id={id} {...mine(id)} working={working.includes(id)} actionsOf={agentActions} />}
+    />
   )
 }
 

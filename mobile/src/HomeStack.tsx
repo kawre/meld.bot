@@ -7,11 +7,11 @@ const blur = isIOS && !hasGlass
   : {}
 export const header = { ...blur, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' } as const
 
-/** Górny pasek jednej z zakładek. Na iPhonie bez tytułu, bo nazwa jest już na dole ekranu. */
+/** Górny pasek jednej z zakładek. */
 export function HomeStack({ title }: { title: string }) {
   return (
     <Stack screenOptions={header}>
-      <Stack.Screen name="index" options={{ title, headerTitle: isIOS ? '' : undefined }} />
+      <Stack.Screen name="index" options={{ title }} />
     </Stack>
   )
 }
