@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { getLimits } from '../lib/api'
+import type { ReactNode } from 'react'
 import type { Account } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
-import type { Quota, QuotaWindow } from '../types'
+import { type LimitState, useLimits } from '../lib/useLimits'
+import type { QuotaWindow } from '../types'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Round } from '../ui/Round'
@@ -47,41 +47,12 @@ export function Titlebar({ accounts, narrow, sidebar, children, onSidebar, onSea
   )
 }
 
-type LimitState = Quota | null | undefined
 const exhausted = (quota: LimitState) =>
   quota?.rejected || [quota?.fiveHour, quota?.weekly].some((w) => w && w.used >= 100)
 
 function Subscriptions({ accounts }: { accounts: Account[] }) {
   const state = useIsland()
-  const { open } = state
-  const [limits, setLimits] = useState<Record<string, { quota: LimitState; busy: boolean }>>({})
-  const pending = useRef(new Map<string, AbortController>())
-  const ids = accounts.map(({ provider }) => provider.id).join(' ')
-
-  const refresh = useCallback(async (id: string) => {
-    if (pending.current.has(id)) return
-    const request = new AbortController()
-    pending.current.set(id, request)
-    setLimits((all) => ({ ...all, [id]: { quota: all[id]?.quota, busy: true } }))
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)])
-    const quota = await getLimits(id, signal).catch(() => null)
-    if (request.signal.aborted) return
-    pending.current.delete(id)
-    setLimits((all) => ({ ...all, [id]: { quota, busy: false } }))
-  }, [])
-
-  useEffect(() => {
-    if (!open || !ids) return
-    const requests = pending.current
-    const refreshAll = () => ids.split(' ').forEach(refresh)
-    refreshAll()
-    const timer = setInterval(refreshAll, 30000)
-    return () => {
-      clearInterval(timer)
-      requests.forEach((request) => request.abort())
-      requests.clear()
-    }
-  }, [open, ids, refresh])
+  const { limits, refresh } = useLimits(accounts.map(({ provider }) => provider.id))
 
   if (!accounts.length) return null
   const label = accounts.map(({ provider, details }) =>
