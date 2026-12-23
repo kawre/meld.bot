@@ -1,43 +1,75 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { control, side } from '../../../src/design/tokens'
-import { agentColors, LEAD, useAgent } from '../../../src/lib/agents'
+import { agentColors, useAgent, useAgents } from '../../../src/lib/agents'
 import { useAccounts } from '../../../src/lib/useAccounts'
 import { useAgentDraft } from '../../../src/lib/useAgentDraft'
 import { shapes } from '../../../src/skin/bloub/values'
 import type { Status } from '../../../src/types'
-import { useConversations } from '../chats'
+import { chatsOf, useConversations } from '../chats'
 import { Face } from '../Face'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
 import { colors, isIOS } from '../theme'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
+import { Card } from '../ui/Card'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 import { Switch } from '../ui/Switch'
+import type { Command } from '../ui/held-types'
 
 const close = () => router.back()
 
-/** Okno edycji agenta, wysuwane z dołu po dotknięciu kapsuły w rozmowie. */
+/** Okno agenta, wysuwane z dołu: po dotknięciu kapsuły w rozmowie, a bez `id` tworzy nowego. */
 export default function AgentScreen() {
-  const { id = LEAD } = useLocalSearchParams<{ id?: string }>()
+  const { id, chat } = useLocalSearchParams<{ id?: string; /** Rozmowa, z której je otwarto. */ chat?: string }>()
   const { status } = useConversations()
   const { name } = useAgent(id)
-  if (status?.editable && status.agents[id]) return <Editor id={id} status={status} />
+  const talk = id && <Talk agent={id} chat={chat} />
+  if (status?.editable && (!id || status.agents[id])) return <Editor id={id} status={status}>{talk}</Editor>
   return (
     <View style={styles.root}>
       <Top title={name} />
       <View style={styles.closed}>
+        {talk}
         <Face agent={id} size={112} />
         <Label muted style={styles.center}>Tego agenta nie można zmienić z telefonu.</Label>
       </View>
     </View>
+  )
+}
+
+/** Polecenia rozmowy, z której otwarto okno. */
+function Talk({ agent, chat }: { agent: string; chat?: string }) {
+  const agents = useAgents()
+  const { chats, start, actionsOf } = useConversations()
+  const current = chats.find(({ id }) => id === chat)
+  const actions: Command[] = [
+    ...(current ? [{ title: 'Nowa rozmowa', icon: 'newChat', onPress: () => {
+      start(agent)
+      close()
+    } } as const] : []),
+    ...(chatsOf(chats, agents, agent).length > 0 ? [{ title: 'Poprzednie rozmowy', icon: 'clock', onPress: () => {
+      close()
+      router.dismissTo({ pathname: '/history', params: { agent } })
+    } } as const] : []),
+    // Po usunięciu nie ma już czego pokazać, więc razem z oknem znika rozmowa.
+    ...(current ? actionsOf(current, () => router.dismiss(2)) : []),
+  ]
+  if (actions.length === 0) return null
+  return (
+    <Card>
+      {actions.map(({ title, icon, destructive, onPress }) => (
+        <Row key={title} size="medium" icon={icon} title={title} danger={destructive} style={styles.action} onPress={onPress} />
+      ))}
+    </Card>
   )
 }
 
@@ -54,7 +86,7 @@ function Top({ title, busy, onSave }: { title: string; busy?: boolean; onSave?: 
   )
 }
 
-function Editor({ id, status }: { id: string; status: Status }) {
+function Editor({ id, status, children }: { /** Brak oznacza nowego agenta. */ id?: string; status: Status; children?: ReactNode }) {
   const { connection, setStatus } = useConversations()
   const { accounts } = useAccounts(status, connection)
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent: id, status, shape: shapes[0], to: connection })
@@ -83,13 +115,14 @@ function Editor({ id, status }: { id: string; status: Status }) {
   const askRemove = () =>
     Alert.alert('Usunąć agenta?', `${look.name}\n\nJego rozmowy przejmie Meld Bot.`, [
       { text: 'Anuluj', style: 'cancel' },
-      { text: 'Usuń', style: 'destructive', onPress: () => void run(() => draft.remove(id)) },
+      { text: 'Usuń', style: 'destructive', onPress: () => void run(() => draft.remove(id!)) },
     ])
 
   return (
     <View style={styles.root}>
-      <Top title={look.name || 'Agent'} busy={busy} onSave={save} />
+      <Top title={id ? look.name || 'Agent' : 'Nowy agent'} busy={busy} onSave={save} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
+        {children}
         <View style={styles.look}>
           <Face look={{ ...look, expression: 'curious' }} size={112} />
           {own && (
@@ -132,7 +165,7 @@ function Editor({ id, status }: { id: string; status: Status }) {
           placeholder={own ? 'Np. Ucz mnie hiszpańskiego. Poprawiaj błędy i tłumacz je po polsku.' : 'Np. Odpowiadaj krócej i zwracaj się do mnie po imieniu.'}
           onChangeText={setNotes}
         />
-        {own && <Button kind="quiet" danger label="Usuń agenta" disabled={busy} onPress={askRemove} />}
+        {id && own && <Button kind="quiet" danger label="Usuń agenta" disabled={busy} onPress={askRemove} />}
       </KeyboardAwareScrollView>
     </View>
   )
@@ -153,4 +186,5 @@ const styles = StyleSheet.create({
   shape: { width: control.medium, height: control.medium, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderCurve: 'continuous' },
   picked: { backgroundColor: colors.active },
   group: { gap: 6 },
+  action: { paddingHorizontal: side },
 })

@@ -1,5 +1,4 @@
 import asideIcon from '@expo/material-symbols/dock_to_left.xml'
-import moreIcon from '@expo/material-symbols/more_vert.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -37,7 +36,7 @@ function pickAgent() {
 
 export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { server, chats, active, picked, turn, open, start, send, stop, retry, actionsOf } = useConversations()
+  const { server, chats, active, picked, turn, open, start, send, stop, retry } = useConversations()
   const isPreview = useIsPreview()
   // Lista podaje w adresie rozmowę albo agenta do nowej; po otwarciu ekran pokazuje już tę, która jest aktywna.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
@@ -87,8 +86,7 @@ export default function ChatScreen() {
   const above = useAnimatedStyle(() => ({ transform: [{ translateY: -floor.value - 2 }] }))
 
   const [aside, setAside] = useState(false)
-  const wide = !chat
-  const title = useMemo(() => () => <Title agent={agent} wide={wide} />, [agent, wide])
+  const title = useMemo(() => () => <Title agent={agent} chat={chatId} />, [agent, chatId])
 
   if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
@@ -135,13 +133,6 @@ export default function ChatScreen() {
       </KeyboardGestureArea>
       <Stack.Screen options={{ title: name, headerTitle: title }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu hidden={!chat} icon={isIOS ? symbolOf('more') : moreIcon} accessibilityLabel="Akcje rozmowy">
-          <Stack.Toolbar.MenuAction icon={isIOS ? symbolOf('newChat') : undefined} onPress={() => start(agent)}>Nowa rozmowa</Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon={isIOS ? symbolOf('clock') : undefined} onPress={() => router.dismissTo({ pathname: '/history', params: { agent } })}>Poprzednie rozmowy</Stack.Toolbar.MenuAction>
-          {chat && actionsOf(chat, () => router.back()).map(({ title, icon, destructive, onPress }) => (
-            <Stack.Toolbar.MenuAction key={title} icon={isIOS && icon ? symbolOf(icon) : undefined} destructive={destructive} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>
-          ))}
-        </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
           icon={isIOS ? symbolOf('aside') : asideIcon}
           accessibilityLabel="Panel rozmowy"
@@ -162,17 +153,17 @@ function Fade() {
   return <Shade height={height + 20} />
 }
 
-/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera okno jego edycji. */
-function Title({ agent, wide }: { agent: string; /** Po prawej jest tylko jeden przycisk. */ wide: boolean }) {
+/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera okno z poleceniami rozmowy i edycją agenta. */
+function Title({ agent, chat }: { agent: string; chat: string | null }) {
   const { name } = useAgent(agent)
   const { width } = useWindowDimensions()
   function edit() {
     Keyboard.dismiss()
-    router.push({ pathname: '/agent', params: { id: agent } })
+    router.push({ pathname: '/agent', params: { id: agent, ...(chat && { chat }) } })
   }
   return (
-    <Press label={`${name}, ustawienia agenta`} hitSlop={8} feedback="glass" onPress={edit}>
-      <Glass style={{ ...styles.title, maxWidth: width - (wide ? 150 : 224) }}>
+    <Press label={`${name}, ${chat ? 'rozmowa i ' : ''}ustawienia agenta`} hitSlop={8} feedback="glass" onPress={edit}>
+      <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
         <Face agent={agent} size={26} variant="flat" />
         {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>

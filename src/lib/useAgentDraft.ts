@@ -35,7 +35,8 @@ export function useAgentDraft({ agent, status, shape, to }: Options) {
     own,
     note: status.providers.find(({ id }) => id === job.provider)?.note,
     async save({ think, notes }: { think: boolean; notes: string }) {
-      const id = agent ?? `agent-${crypto.randomUUID().slice(0, 8)}`
+      // Telefon i przeglądarka bez HTTPS nie mają `crypto.randomUUID`.
+      const id = agent ?? `agent-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
       const { name, role, shape, color } = look
       const custom = own ? { custom: { name, role, shape, color } } : {}
       return { id, status: await saveTeam({ [id]: { ...job, ...custom, think, notes, rev: saved?.rev ?? 0 } }, to) }

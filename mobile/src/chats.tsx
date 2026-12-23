@@ -30,7 +30,7 @@ type Value = ReturnType<typeof useChats> & {
   start(agent: string): void
   /** Pyta o zgodę i usuwa rozmowę. */
   askRemove(chat: Chat, onRemoved?: () => void): void
-  /** Polecenia rozmowy, te same w menu czatu i na liście. */
+  /** Polecenia rozmowy, te same w oknie agenta i na liście. */
   actionsOf(chat: Chat, onRemoved?: () => void): Command[]
 }
 
@@ -91,9 +91,9 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
     ])
   }, [])
   const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): Command[] => [
-    { title: 'Zmień nazwę', icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
-    { title: 'Udostępnij', icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
-    { title: 'Usuń', icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
+    { title: 'Zmień nazwę rozmowy', icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
+    { title: 'Udostępnij rozmowę', icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
+    { title: 'Usuń rozmowę', icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
   return <Context value={{ ...state, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
