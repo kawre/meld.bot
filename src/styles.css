@@ -263,7 +263,7 @@ ul { list-style: none; }
 .swatches { display: flex; gap: 9px; }
 .swatches > * { width: 24px; height: 24px; border-radius: 50%; background: var(--tint); }
 .swatches > [aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(100%, 308px); }
 .shapes > * { display: grid; place-items: center; min-width: 0; max-width: 48px; height: 44px; border-radius: 14px; }
 .shapes > [aria-pressed='true'] { background: var(--firm); }
 .onboarding-column > .ui-button { width: 100%; margin-bottom: 8px; }
