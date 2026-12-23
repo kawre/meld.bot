@@ -9,7 +9,7 @@ import { Press } from './Press'
 
 const ROUND = round.float.box
 
-type Props = { label: string; value: string; onChange(text: string): void; /** Przycisk po lewej; rozwinięte pole go zastępuje. */ children?: ReactNode }
+type Props = { label: string; value: string; onChange(text: string): void; /** Reszta rzędu; rozwinięte pole ją zastępuje. */ children?: ReactNode }
 
 /** Szklane kółko z lupą, które po dotknięciu rozciąga się w pole szukania. */
 export function SearchField({ label, value, onChange, children }: Props) {
@@ -28,7 +28,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
   }
   return (
     <View style={styles.row} pointerEvents="box-none">
-      <View>{!open && children}</View>
+      <View style={styles.rest} pointerEvents="box-none">{!open && children}</View>
       <Animated.View style={[styles.root, shape]}>
         <Glass style={styles.glass}>
           <Press label={label} expanded={open} feedback="none" hitSlop={open ? 0 : 6} style={styles.button} onPress={() => setOpen(true)}>
@@ -65,8 +65,9 @@ export function SearchField({ label, value, onChange, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { height: ROUND, flexDirection: 'row', justifyContent: 'space-between' },
-  // Pole rozciąga się nad przyciskiem po lewej, a nie obok niego.
+  row: { height: ROUND, flexDirection: 'row' },
+  rest: { flex: 1 },
+  // Pole rozciąga się nad resztą rzędu, a nie obok niej.
   root: { position: 'absolute', top: 0, right: 0, height: ROUND },
   glass: { flex: 1, flexDirection: 'row', overflow: 'hidden', borderRadius: ROUND / 2 },
   button: { width: ROUND, alignItems: 'center', justifyContent: 'center' },

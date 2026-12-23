@@ -4,7 +4,7 @@ import { BackHandler } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { session } from '../../connection'
 import { type FlowHandle, ServersFlow } from '../../connect/Servers'
-import { Page } from '../../ui/Page'
+import { barGap, Page } from '../../ui/Page'
 
 /** Lista serwerów i łączenie z nowym. Po zmianie serwera widać od razu jego agentów. */
 export default function Servers() {
@@ -19,7 +19,7 @@ export default function Servers() {
     <Page>
       <ServersFlow
         ref={flow}
-        top={top + 8}
+        top={top + barGap}
         onOpen={() => {
           router.navigate('/')
           void session.open()

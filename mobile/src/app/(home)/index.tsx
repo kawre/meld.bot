@@ -12,7 +12,9 @@ import { Dot } from '../../ui/Dot'
 import type { HeldAction } from '../../ui/held-types'
 import { Icon } from '../../ui/Icon'
 import { Label } from '../../ui/Label'
+import { Bar } from '../../ui/Bar'
 import { Page, usePageList } from '../../ui/Page'
+import { Round } from '../../ui/Round'
 import { AgentRow } from '../../Rows'
 import { colors } from '../../theme'
 
@@ -41,7 +43,7 @@ export default function List() {
     ...groups.map((group) => ({ key: group.id, title: group.name, group, data: group.collapsed ? [] : items(group.agents) })),
   ]
 
-  const create = useCallback((agent: string) => {
+  const create = useCallback((agent?: string) => {
     ask({
       title: 'Nowa grupa',
       action: 'Utwórz',
@@ -88,7 +90,15 @@ export default function List() {
   }, [layout, change, create])
 
   return (
-    <Page>
+    <Page
+      bar={
+        <Bar
+          title="Agenci"
+          left={<Round icon="addGroup" label="Nowa grupa" onPress={() => create()} />}
+          right={<Round icon="newChat" label="Nowa rozmowa" onPress={() => router.push('/agents')} />}
+        />
+      }
+    >
       <SectionList<Item, Section>
         {...list}
         sections={sections}

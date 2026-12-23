@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { FlatList } from 'react-native'
 import { agentOf, useAgents } from '../../../../src/lib/agents'
 import { chatsOf, useConversations } from '../../chats'
+import { Bar } from '../../ui/Bar'
 import { Empty } from '../../ui/Empty'
 import { Page, usePageList } from '../../ui/Page'
 import { Round } from '../../ui/Round'
@@ -22,11 +23,11 @@ export default function Chats() {
   const narrowed = agent !== undefined || filter.unread
   return (
     <Page
-      floating={chats.length > 0 && (
+      bar={
         <SearchField label="Szukaj rozmów" value={query} onChange={setQuery}>
-          <Round icon="filter" label="Filtruj rozmowy" marked={narrowed} onPress={() => router.push('/filter')} />
+          <Bar title="Rozmowy" left={<Round icon="filter" label="Filtruj rozmowy" marked={narrowed} onPress={() => router.push('/filter')} />} />
         </SearchField>
-      )}
+      }
     >
       <FlatList
         {...list}

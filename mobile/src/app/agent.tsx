@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { control, round, side } from '../../../src/design/tokens'
+import { control, side } from '../../../src/design/tokens'
 import { agentColors, LEAD, useAgent } from '../../../src/lib/agents'
 import { useAccounts } from '../../../src/lib/useAccounts'
 import { useAgentDraft } from '../../../src/lib/useAgentDraft'
@@ -14,6 +14,7 @@ import { Face } from '../Face'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
 import { colors, isIOS } from '../theme'
+import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
@@ -31,7 +32,7 @@ export default function AgentScreen() {
   if (status?.editable && status.agents[id]) return <Editor id={id} status={status} />
   return (
     <View style={styles.root}>
-      <Bar title={name} />
+      <Top title={name} />
       <View style={styles.closed}>
         <Face agent={id} size={112} />
         <Label muted style={styles.center}>Tego agenta nie można zmienić z telefonu.</Label>
@@ -40,13 +41,15 @@ export default function AgentScreen() {
   )
 }
 
-function Bar({ title, busy, onSave }: { title: string; busy?: boolean; onSave?: () => void }) {
+function Top({ title, busy, onSave }: { title: string; busy?: boolean; onSave?: () => void }) {
   const { top } = useSafeAreaInsets()
   return (
     <View style={[styles.bar, { paddingTop: isIOS ? 16 : top + 8 }]}>
-      <Round icon="close" label="Zamknij" onPress={close} />
-      <Label kind="headline" accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.title}>{title}</Label>
-      {onSave ? <Round icon="check" label="Zapisz" disabled={busy} onPress={onSave} /> : <View style={styles.gap} />}
+      <Bar
+        title={title}
+        left={<Round icon="close" label="Zamknij" onPress={close} />}
+        right={onSave && <Round icon="check" label="Zapisz" disabled={busy} onPress={onSave} />}
+      />
     </View>
   )
 }
@@ -85,7 +88,7 @@ function Editor({ id, status }: { id: string; status: Status }) {
 
   return (
     <View style={styles.root}>
-      <Bar title={look.name || 'Agent'} busy={busy} onSave={save} />
+      <Top title={look.name || 'Agent'} busy={busy} onSave={save} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         <View style={styles.look}>
           <Face look={{ ...look, expression: 'curious' }} size={112} />
@@ -137,9 +140,7 @@ function Editor({ id, status }: { id: string; status: Status }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side, paddingBottom: 8 },
-  title: { flex: 1, textAlign: 'center' },
-  gap: { width: round.float.box },
+  bar: { paddingHorizontal: side, paddingBottom: 8 },
   closed: { alignItems: 'center', gap: 14, padding: 24 },
   center: { textAlign: 'center' },
   content: { gap: 18, paddingTop: 8, paddingHorizontal: 24 },

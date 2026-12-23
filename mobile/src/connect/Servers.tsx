@@ -2,6 +2,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExte
 import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
 import { Face } from '../Face'
@@ -141,6 +142,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
     if (granted) return go({ name: 'scan', from: step })
+    if (step.name === 'list') setStep({ name: 'address' })
     setBlocked(blocked)
     setError(blocked ? 'Telefon nie pozwala użyć aparatu. Włącz go dla Expo Go w ustawieniach albo wpisz dane ręcznie.' : 'Bez zgody na aparat wpisz dane ręcznie.')
   }
@@ -169,17 +171,26 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       return back !== null
     },
   }))
+  /** Dokąd wrócić ze skanera, żeby wpisać dane. */
+  const byHand: Step = step.name === 'scan' && step.from.name !== 'list' ? step.from : { name: 'address' }
   const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Label>
   const settings = blocked && <Button kind="quiet" label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
-      {(back || onClose) && (
-        <View style={styles.bar}>
-          {back ? <Round icon="back" label="Wróć" onPress={back} /> : <View />}
-          {onClose && <Round icon="close" label="Zamknij" onPress={onClose} />}
-        </View>
-      )}
+      <View style={styles.bar}>
+        <Bar
+          title={back || onClose ? undefined : 'Serwery'}
+          left={
+            back ? <Round icon="back" label="Wróć" onPress={back} />
+            : !onClose && <Round icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
+          }
+          right={
+            onClose ? <Round icon="close" label="Zamknij" onPress={onClose} />
+            : !back && <Round icon="add" label="Połącz z innym serwerem" disabled={busy} onPress={() => go({ name: 'address' })} />
+          }
+        />
+      </View>
       <ScrollView
         style={styles.scroll}
         automaticallyAdjustKeyboardInsets
@@ -206,7 +217,8 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                   />
                 ))}
               </View>
-              <Button icon="add" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />
+              {/* W zakładce robi to przycisk u góry. */}
+              {onClose && <Button icon="add" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />}
             </>
           )}
           {step.name === 'address' && (
@@ -259,12 +271,12 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               <Scanner
                 onText={(text) => void scan(text)}
                 onProblem={() => {
-                  setStep(step.from)
+                  setStep(byHand)
                   setError('Nie udało się włączyć aparatu. Wpisz dane ręcznie.')
                 }}
               />
               {problem || <Label muted style={styles.center}>{busy ? 'Łączę…' : 'Skieruj aparat na kod QR.'}</Label>}
-              <Button kind="quiet" label="Wpisz ręcznie" onPress={() => go(step.from)} />
+              <Button kind="quiet" label="Wpisz ręcznie" onPress={() => go(byHand)} />
             </>
           )}
         </Animated.View>
@@ -287,7 +299,7 @@ function ServerRow({ server: { id, name, url }, first, current, onPick, onRemove
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: side },
+  bar: { paddingHorizontal: side },
   scroll: { flex: 1 },
   content: { paddingTop: 16, paddingHorizontal: 24 },
   step: { alignItems: 'center', gap: 14 },
