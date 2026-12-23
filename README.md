@@ -39,7 +39,7 @@ npm run package             # the app in release/ (Windows: ZIP and win-unpacked
 npm run package:installer   # the Windows installer
 ```
 
-The installer (`Meldbot-Setup-….exe`) installs the app without questions and opens it right away. On the first start you choose where Meldbot should run: on this computer or on a VPS, where one command installs it. Then you connect your subscriptions.
+The installer (`Meldbot-Setup-….exe`), also attached to every [release](https://github.com/kawre/meld.bot/releases/latest) from 1.1.0 on, installs the app without questions and opens it right away. On the first start you choose where Meldbot should run: on this computer or on a VPS, where one command installs it. Then you connect your subscriptions.
 
 ### Subscriptions
 
@@ -71,7 +71,7 @@ On a Linux server with Tailscale connected, paste this in the terminal:
 curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo bash
 ```
 
-The desktop app shows the same command after you choose **Add server**. It installs Docker if needed, and at the end shows a QR code and a link that connect the app or the phone. Run again, it updates Meldbot. `npm run package:server` makes the files for it; they have to be attached to the release on GitHub. From a copy of the project, install with `bash docker/install.sh`.
+The desktop app shows the same command after you choose **Add server**. It installs Docker if needed, and at the end shows a QR code and a link that connect the app or the phone. Run again, it updates Meldbot. `npm run package:server` makes the files for it, and the release workflow attaches them to the release on GitHub. From a copy of the project, install with `bash docker/install.sh`.
 
 The installer sets the access code itself, builds the images, starts everything and shows the QR code. After opening Meldbot you choose which programs to download (Codex, Claude Code, Antigravity), and then sign in to each once with the "Sign in" button: the provider's page opens, and Meldbot does not see your password. If the server has Tailscale, Meldbot is available only in that network; without it, only on the server itself, so put it behind HTTPS (below). A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
 
