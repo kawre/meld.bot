@@ -29,8 +29,8 @@ export function Island({ agent, status, onSettings }: Props) {
       anchor="top-center"
       label={name}
       trigger={<><Avatar size={26} agent={agent} glance={open ? 'avatar' : 'off'} /><span>{name}</span></>}
+      extra={role && <span className="agent-tag" title={role}>{role}</span>}
     >
-      {role && <small>{role}</small>}
       <dl>
         <dt>Konto</dt>
         <dd data-error={Boolean(error)}>

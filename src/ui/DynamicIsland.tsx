@@ -16,7 +16,9 @@ type Props = {
 export function DynamicIsland({ state, anchor, className, label, trigger, extra, children }: Props) {
   const { open, area, head, root } = state
   const button = useRef<HTMLDivElement>(null)
+  const aside = useRef<HTMLDivElement>(null)
   const id = useId()
+  const hasExtra = Boolean(extra)
 
   useLayoutEffect(() => {
     const frame = root.current!
@@ -24,19 +26,21 @@ export function DynamicIsland({ state, anchor, className, label, trigger, extra,
     const measure = () => {
       frame.style.setProperty('--compact-width', `${compact.offsetWidth + 2}px`)
       frame.style.setProperty('--compact-height', `${compact.offsetHeight + 2}px`)
+      frame.style.setProperty('--extra-width', `${aside.current?.offsetWidth ?? 0}px`)
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(compact)
+    if (aside.current) observer.observe(aside.current)
     return () => observer.disconnect()
-  }, [root])
+  }, [root, hasExtra])
 
   return (
     <div className={`dynamic-island ${className}`} data-anchor={anchor} {...area}>
       <div className="island-trigger" ref={button}>
         <Press label={label} aria-controls={id} {...head}>{trigger}</Press>
       </div>
-      {extra && <div className="island-extra" inert={!open}>{extra}</div>}
+      {extra && <div className="island-extra" ref={aside} inert={!open}>{extra}</div>}
       <div className="island-content" id={id} inert={!open}>{children}</div>
     </div>
   )

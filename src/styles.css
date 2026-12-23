@@ -91,12 +91,14 @@ ul { list-style: none; }
   transform: translateX(-50%);
 }
 .island .island-trigger { transition: translate var(--spring); }
-.island[data-open='true'] .island-trigger { translate: 0 8px; }
+/* Po rozwinięciu nazwa robi miejsce etykiecie z rolą, a razem stoją na środku karty. */
+.island[data-open='true'] .island-trigger { max-width: calc(100% - var(--extra-width) - 8px); translate: calc(var(--extra-width) / -2) 8px; }
+.island .island-extra { top: 9px; left: calc(50% + (var(--compact-width) - var(--extra-width)) / 2 - 8px); display: flex; align-items: center; max-width: 45%; height: 34px; }
+.island .agent-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .island .island-content { margin-top: 8px; }
 .island .island-trigger .ui-press { gap: 8px; padding: 0 14px 0 7px; }
 .island .agent-face { pointer-events: auto; flex: none; }
 .island .island-trigger span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.island small { display: block; color: var(--muted); font-size: var(--text-footnote); text-align: center; }
 .island dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; padding: 8px 18px 14px; }
 .island dt { color: var(--muted); }
 .island dd { min-width: 0; margin: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
