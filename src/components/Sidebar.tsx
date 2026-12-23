@@ -236,8 +236,7 @@ export function Sidebar(props: Props) {
       >
         <i className="group-back" />
         <button className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
-          <span>{name}</span>
-          {wide && <ChevronDown size={14} />}
+          {wide ? <><span>{name}</span><ChevronDown size={14} /></> : !collapsed && <i className="grip" />}
           {collapsed && facesOf(group, wide ? 24 : 19)}
           {unread && <i className="dot" />}
         </button>
@@ -256,7 +255,7 @@ export function Sidebar(props: Props) {
     return (
       <div className="lift" data-wide={wide} data-group={group && ''} data-over={target && ''} data-joining={spot?.onto && ''} style={{ width, transform: `translate(${left}px, ${top}px)` }} aria-hidden="true">
         <div>
-          {group ? <><span>{group.name}</span>{facesOf(group, wide ? 24 : 19)}</> : wide ? rowOf(id) : member(id, 44).face}
+          {group ? <>{wide && <span>{group.name}</span>}{facesOf(group, wide ? 24 : 19)}</> : wide ? rowOf(id) : member(id, 44).face}
         </div>
         {target && <em>{target}</em>}
       </div>
