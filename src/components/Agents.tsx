@@ -14,7 +14,7 @@ const reduced = () => motion.matches
 export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
 
 /**
- * Postać stoi, a po najechaniu na chwilę robi losową minę i wraca do swojej.
+ * Losowa mina trwa tylko podczas najechania.
  * Mały awatar w przycisku reaguje na cały przycisk.
  */
 export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance, busy = false) {
@@ -24,18 +24,22 @@ export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance,
   useEffect(() => {
     if (busy) return
     const area = seat.current!.closest('button') ?? seat.current!
-    let timer: ReturnType<typeof setTimeout>
-    const enter = () => {
-      clearTimeout(timer)
+    const leave = () => setFace(null)
+    const enter = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
       // Dwa najechania z rzędu nie dają tej samej miny, a własna nie wyglądałaby na reakcję.
       const others = skin.glances.filter((id) => id !== own && id !== last.current)
       last.current = others[Math.floor(Math.random() * others.length)] ?? own
       setFace(last.current)
-      timer = setTimeout(() => setFace(null), 1100)
     }
     area.addEventListener('pointerenter', enter)
+    area.addEventListener('pointerleave', leave)
+    area.addEventListener('pointercancel', leave)
+    window.addEventListener('blur', leave)
     return () => {
-      clearTimeout(timer)
+      area.removeEventListener('pointerleave', leave)
+      area.removeEventListener('pointercancel', leave)
+      window.removeEventListener('blur', leave)
       area.removeEventListener('pointerenter', enter)
       setFace(null)
     }
