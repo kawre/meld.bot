@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
+import { t } from '../../../../src/i18n'
 import { useAgents } from '../../../../src/lib/agents'
 import { addGroup, cleanName, editGroup, type Group, LOOSE, move, placeOf, removeGroup, togglePin } from '../../../../src/lib/layout'
 import { ask } from '../../ask'
@@ -12,7 +13,7 @@ import type { HeldAction } from '../../ui/held-types'
 import { Page } from '../../ui/Page'
 import { Round } from '../../ui/Round'
 
-/** Jeden wiersz na agenta: przypięci i grupy. Wszystkie rozmowy są w drugiej zakładce. */
+/** One row per agent: pinned ones and groups. All chats are in the second tab. */
 export default function List() {
   const agents = useAgents()
   const { chats, working, status, arranged: [layout, change] } = useConversations()
@@ -27,7 +28,7 @@ export default function List() {
     Keyboard.dismiss()
     setEditing(next)
   }
-  // Edycja kończy się razem z wyjściem z zakładki, a na Androidzie także przyciskiem wstecz.
+  // Editing ends when leaving the tab and, on Android, also with the back button.
   useFocusEffect(useCallback(() => () => setEditing(false), []))
   useEffect(() => {
     if (!editing) return
@@ -40,47 +41,47 @@ export default function List() {
 
   const create = useCallback((agent: string) => {
     ask({
-      title: 'Nowa grupa',
-      action: 'Utwórz',
+      title: t('New group'),
+      action: t('Create'),
       onAnswer: (name) => change((now) => addGroup(now, newGroupId(), name, agent)),
     })
   }, [change])
   const groupActions = ({ id, name, collapsed }: Group): HeldAction[] => id === LOOSE ? [
     {
-      title: collapsed ? 'Rozwiń' : 'Zwiń',
+      title: collapsed ? t('Unfold') : t('Fold'),
       icon: collapsed ? 'chevronDown' : 'chevronRight',
       onPress: () => change((now) => editGroup(now, id, { collapsed: !collapsed })),
     },
   ] : [
     {
-      title: 'Zmień nazwę',
+      title: t('Rename'),
       icon: 'rename',
-      onPress: () => ask({ title: 'Zmień nazwę', action: 'Zapisz', value: name, onAnswer: (text) => change((now) => editGroup(now, id, { name: cleanName(text) })) }),
+      onPress: () => ask({ title: t('Rename'), action: t('Save'), value: name, onAnswer: (text) => change((now) => editGroup(now, id, { name: cleanName(text) })) }),
     },
-    // Agenci wracają do domyślnej grupy, więc nic nie ginie i nie ma o co pytać.
-    { title: 'Usuń grupę', icon: 'remove', destructive: true, onPress: () => change((now) => removeGroup(now, id)) },
+    // Agents return to the default group, so nothing is lost and there is nothing to ask about.
+    { title: t('Remove group'), icon: 'remove', destructive: true, onPress: () => change((now) => removeGroup(now, id)) },
   ]
 
   const agentActions = useCallback((id: string, any: boolean): HeldAction[] => {
     const place = placeOf(layout, id)
     const to = (where: string) => () => change((now) => move(now, id, where))
     const actions: HeldAction[] = [
-      { title: 'Nowa rozmowa', icon: 'newChat', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
+      { title: t('New chat'), icon: 'newChat', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
     ]
-    if (any) actions.push({ title: 'Poprzednie rozmowy', icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) })
+    if (any) actions.push({ title: t('Previous chats'), icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) })
     return [
       ...actions,
       {
-        title: place === 'pinned' ? 'Odepnij' : 'Przypnij',
+        title: place === 'pinned' ? t('Unpin') : t('Pin'),
         icon: place === 'pinned' ? 'unpin' : 'pin',
         onPress: () => change((now) => togglePin(now, id)),
       },
       {
-        title: 'Przenieś do grupy',
+        title: t('Move to group'),
         icon: 'moveToGroup',
         items: [
           ...layout.groups.map((group) => ({ title: group.name, checked: group.id === place, onPress: to(group.id) })),
-          { title: 'Nowa grupa', icon: 'addGroup', onPress: () => create(id) },
+          { title: t('New group'), icon: 'addGroup', onPress: () => create(id) },
         ],
       },
     ]
@@ -90,9 +91,9 @@ export default function List() {
     <Page
       bar={
         <Bar
-          title="Agenci"
-          left={editing ? <Round icon="check" label="Gotowe" onPress={() => toggle(false)} /> : <Round icon="edit" label="Edytuj grupy" onPress={() => toggle(true)} />}
-          right={!editing && status?.editable && <Round icon="add" label="Nowy agent" onPress={() => router.push('/agent')} />}
+          title={t('Agents')}
+          left={editing ? <Round icon="check" label={t('Done')} onPress={() => toggle(false)} /> : <Round icon="edit" label={t('Edit groups')} onPress={() => toggle(true)} />}
+          right={!editing && status?.editable && <Round icon="add" label={t('New agent')} onPress={() => router.push('/agent')} />}
         />
       }
     >

@@ -1,13 +1,13 @@
 /** @typedef {import('../src/types.ts').Message} Message */
 
-/** Po zakończeniu nikt już nie pracuje. */
-const settled = (team) => team.map((member) => (member.state === 'working' ? { ...member, state: 'failed', text: 'Praca przerwana.' } : member))
+/** Once it is over, nobody is working any more. */
+const settled = (team) => team.map((member) => (member.state === 'working' ? { ...member, state: 'failed', text: 'Work interrupted.' } : member))
 
 const isWaiting = ({ role, delivery }) => role === 'user' && !delivery
 
 /**
- * Składa fragmenty jednej odpowiedzi w kolejne wiadomości. Oczekujące dopiski zawsze są na końcu.
- * Zmieniona wiadomość to nowy obiekt, więc po samych obiektach widać, co się zmieniło.
+ * Assembles pieces of one reply into consecutive messages. Pending follow-ups are always at the end.
+ * A changed message is a new object, so the objects alone show what has changed.
  */
 export function createTimeline({ newId, now }) {
   /** @type {Message[]} */
@@ -20,7 +20,7 @@ export function createTimeline({ newId, now }) {
   const swap = (old, next) => {
     tail = tail.map((message) => (message === old ? next : message))
   }
-  /** Wiadomość agenta, która jeszcze rośnie. */
+  /** The agent message that is still growing. */
   const current = () => {
     const last = tail.filter((message) => !isWaiting(message)).at(-1)
     return last?.role === 'assistant' && !last.step && !last.team ? last : undefined
@@ -31,7 +31,7 @@ export function createTimeline({ newId, now }) {
     get tail() {
       return tail
     },
-    /** Czy jest już właściwa odpowiedź, a nie tylko komunikaty z pracy. */
+    /** Whether there is a real reply yet, not just progress notes. */
     get answered() {
       return Boolean(current()?.text)
     },
@@ -58,7 +58,7 @@ export function createTimeline({ newId, now }) {
         place({ ...message, delivery: 'received' })
       }
     },
-    /** Zamyka odpowiedź. Oddaje ją i dopiski, których agent już nie zdążył uwzględnić. */
+    /** Closes the reply. Returns it and the follow-ups the agent did not get to. */
     finish(problem) {
       const missed = tail.filter(isWaiting)
       tail = tail

@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 
 type Props = { color: string; working?: boolean; inFace?: boolean }
 
-/** Trzy krople piszącego agenta: te same w rozmowie i w panelu. Filtr `meld` renderuje App. */
+/** The three drops of a writing agent: the same in the chat and in the panel. App renders the `meld` filter. */
 export function Drops({ color, working = true, inFace }: Props) {
   return (
     <svg

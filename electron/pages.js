@@ -1,4 +1,4 @@
-// Pliki interfejsu z dist/ dla protokołu app://.
+// Interface files from dist/ for the app:// protocol.
 import { net } from 'electron'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,7 +6,7 @@ import { CSP } from '../server/csp.js'
 
 const dist = path.join(import.meta.dirname, '../dist')
 
-/** @param {string} page plik otwierany pod samym adresem */
+/** @param {string} page the file opened at the bare address */
 export async function servePage(request, page) {
   try {
     const { pathname } = new URL(request.url)

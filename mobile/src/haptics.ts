@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics'
 
-// Telefon bez silnika wibracji odrzuca wywołanie, a to nie jest błąd rozmowy.
+// A phone without a vibration motor rejects the call, and that is not a chat error.
 const quietly = (effect: Promise<void>) => void effect.catch(() => {})
 
 export const haptics = {

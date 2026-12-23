@@ -1,19 +1,19 @@
 /**
- * Prośby agentów o zgodę. Czekają, aż ktoś odpowie na dowolnym urządzeniu albo aż praca się skończy.
+ * Agents' permission requests. They wait until someone answers on any device or the work ends.
  * @typedef {'once' | 'all' | false} Answer
  */
 export function createAsks({ newId = () => crypto.randomUUID(), onChange = () => {} } = {}) {
   const open = new Map()
 
   return {
-    /** Na ekran trafia sama treść prośby. */
+    /** Only the request itself reaches the screen. */
     get list() {
       return [...open.values()].map(({ id, title, detail }) => ({ id, title, detail }))
     },
     set onChange(listener) {
       onChange = listener
     },
-    /** Port zgody dla dostawców. @type {import('../providers/consent.js').Ask} */
+    /** The permission port for providers. @type {import('../providers/consent.js').Ask} */
     ask({ title, detail }, signal) {
       if (signal.aborted) return Promise.resolve(false)
       const id = newId()
@@ -30,7 +30,7 @@ export function createAsks({ newId = () => crypto.randomUUID(), onChange = () =>
         onChange()
       })
     },
-    /** Pierwsza odpowiedź wygrywa; `false` w wyniku znaczy, że ktoś był szybszy. */
+    /** The first answer wins; `false` as the result means someone was faster. */
     answer(id, answer) {
       const found = open.get(id)
       found?.close(['once', 'all'].includes(answer) ? answer : false)

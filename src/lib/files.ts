@@ -1,17 +1,18 @@
+import { t } from '../i18n/index.ts'
 import type { Attachment } from '../types'
 
 const MAX_SIDE = 1600
 const MAX_TEXT = 400_000
 
-const unsupported = (file: File) => new Error(`„${file.name}”: obsługiwane są obrazy i pliki tekstowe`)
+const unsupported = (file: File) => new Error(t('"{name}": only images and text files are supported', { name: file.name }))
 
-/** Obrazy zmniejsza, pliki tekstowe wczytuje w całości. Reszty model nie przeczyta. */
+/** Shrinks images and loads text files whole. The model cannot read anything else. */
 export async function readAttachment(file: File): Promise<Attachment> {
   if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
     return { name: file.name, kind: 'image', data: await shrink(file) }
   }
   if (/^(video|audio)\/|pdf|zip/.test(file.type)) throw unsupported(file)
-  if (file.size > MAX_TEXT) throw new Error(`Plik „${file.name}” jest za duży (limit 400 kB)`)
+  if (file.size > MAX_TEXT) throw new Error(t('The file "{name}" is too large (limit 400 kB)', { name: file.name }))
   let data: string
   try {
     data = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
@@ -27,7 +28,7 @@ async function shrink(file: File) {
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    throw new Error(`Nie udało się odczytać obrazu „${file.name}”`)
+    throw new Error(t('Could not read the image "{name}"', { name: file.name }))
   }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')

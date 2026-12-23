@@ -3,15 +3,15 @@ import type { Chat, Message, Turn } from '../types'
 
 export type Delivery = NonNullable<Message['delivery']> | 'pending'
 export const receiptText = {
-  pending: 'Wysyłanie',
-  received: 'Odebrano',
-  failed: 'Nie potwierdzono odbioru',
-  cancelled: 'Wysyłanie zatrzymane',
-}
+  pending: 'Sending',
+  received: 'Received',
+  failed: 'Delivery not confirmed',
+  cancelled: 'Sending stopped',
+} as const
 
 type Beat = 'nod' | 'dots' | null
 
-/** Desktop i telefon pokazują tę samą fazę odpowiedzi, niezależnie od szybkości strumienia. */
+/** Desktop and phone show the same phase of the reply, whatever the speed of the stream. */
 export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
   const last = messages.at(-1)
   const all = turn ? [...messages, ...turn.tail] : messages
@@ -20,7 +20,7 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
     if (turn && message === last) return turn.accepted ? 'received' : 'pending'
     return message.delivery ?? (turn?.tail.includes(message) ? 'pending' : undefined)
   }
-  // Ostatnie, co agent już przeczytał: pytanie albo dopisek.
+  // The last thing the agent has read: a question or a follow-up.
   const heard = all.findLastIndex((message) => deliveryOf(message) === 'received')
   const acknowledged = turn ? turn.accepted : last?.role === 'assistant' && !last.error
   const receivedId = acknowledged ? all[heard]?.id : undefined
@@ -34,8 +34,8 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
   return { rows, tail, delivery, deliveryOf, canRetry, receivedId, beat, working }
 }
 
-// Bardzo szybka odpowiedź może przyjść w tej samej klatce co potwierdzenie.
-// Krótka sekwencja dotyczy tylko prezentacji. Nigdy nie wstrzymuje żądania ani zapisu.
+// A very fast reply can arrive in the same frame as the receipt.
+// The short sequence concerns presentation only. It never holds up a request or a save.
 export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean) {
   const [phase, setPhase] = useState<Beat>(null)
   const view = replyView(chat, turn, phase)

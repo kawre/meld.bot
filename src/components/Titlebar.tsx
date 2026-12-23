@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { fromServer, locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
 import { type LimitState, useLimits } from '../lib/useLimits'
@@ -12,16 +13,16 @@ type Props = {
   accounts: Account[]
   narrow: boolean
   sidebar: boolean
-  /** Tytuł otwartej rozmowy; na ekranie startowym pusto. */
+  /** Title of the open chat; empty on the start screen. */
   children?: ReactNode
   onSidebar(open: boolean): void
   onSearch(): void
-  /** Brak funkcji oznacza, że nie ma dokąd przejść. */
+  /** A missing function means there is nowhere to go. */
   back?: () => void
   forward?: () => void
 }
 
-/** Górny pasek: nawigacja, tytuł rozmowy i miejsce na przyciski okna. */
+/** The top bar: navigation, the chat title and space for the window buttons. */
 export function Titlebar({ accounts, narrow, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
   return (
     <div className="titlebar">
@@ -30,15 +31,15 @@ export function Titlebar({ accounts, narrow, sidebar, children, onSidebar, onSea
           <Round
             size="small"
             icon="panel"
-            label="Panel agentów"
-            hint="Panel agentów (Ctrl+B)"
+            label={t('Agents panel')}
+            hint={t('Agents panel (Ctrl+B)')}
             aria-expanded={sidebar}
             aria-controls="history"
             onPress={() => onSidebar(!sidebar)}
           />
-          <Round size="small" icon="back" label="Wstecz" disabled={!back} onPress={back} />
-          <Round size="small" icon="forward" label="Dalej" disabled={!forward} onPress={forward} />
-          <Round size="small" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
+          <Round size="small" icon="back" label={t('Back')} disabled={!back} onPress={back} />
+          <Round size="small" icon="forward" label={t('Forward')} disabled={!forward} onPress={forward} />
+          <Round size="small" icon="search" label={t('Search')} hint={t('Search chats')} onPress={onSearch} />
         </div>
       )}
       {children}
@@ -56,7 +57,7 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
 
   if (!accounts.length) return null
   const label = accounts.map(({ provider, details }) =>
-    [provider.label, details?.plan, exhausted(limits[provider.id]?.quota) ? 'Limit wyczerpany' : 'Połączono'].filter(Boolean).join(' · ')
+    [provider.label, fromServer(details?.plan ?? ''), exhausted(limits[provider.id]?.quota) ? t('Limit used up') : t('Connected')].filter(Boolean).join(' · ')
   ).join(', ')
 
   return (
@@ -66,7 +67,7 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
         className="subscriptions"
         anchor="top-right"
         label={label}
-        extra={<strong>Subskrypcje</strong>}
+        extra={<strong>{t('Subscriptions')}</strong>}
         trigger={accounts.map(({ provider }) => (
           <span className="titlebar-account" key={provider.id}>
             <ModelIcon provider={provider.id} size={17} />
@@ -78,25 +79,25 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
           {accounts.map(({ provider, details }) => {
             const { quota, busy } = limits[provider.id] ?? {}
             const full = exhausted(quota)
-            const note = quota === null ? 'Nie udało się pobrać limitów' : !quota ? 'Sprawdzam limity…'
-              : full ? 'Limit wyczerpany' : quota.fiveHour || quota.weekly ? 'Wykorzystanie limitów' : 'Brak danych od dostawcy'
+            const note = quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…')
+              : full ? t('Limit used up') : quota.fiveHour || quota.weekly ? t('Limits used') : t('No data from the provider')
             return (
               <section key={provider.id}>
                 <div className="subscription-name">
                   <ModelIcon provider={provider.id} size={18} />
-                  <span>{provider.label} <small>{details?.plan}</small></span>
+                  <span>{provider.label} <small>{fromServer(details?.plan ?? '')}</small></span>
                   <Round
                     icon="retry"
                     size="small"
-                    label={`Odśwież limity · ${provider.label}`}
+                    label={t('Refresh limits · {name}', { name: provider.label })}
                     aria-busy={!!busy}
                     aria-disabled={!!busy}
                     onPress={() => void refresh(provider.id)}
                   />
                 </div>
                 <p data-full={full}>{note}</p>
-                <QuotaBar label="5 godz." value={quota?.fiveHour} />
-                <QuotaBar label="Tydzień" value={quota?.weekly} />
+                <QuotaBar label={t('5 h')} value={quota?.fiveHour} />
+                <QuotaBar label={t('Week')} value={quota?.weekly} />
               </section>
             )
           })}
@@ -110,7 +111,7 @@ function QuotaBar({ label, value }: { label: string; value?: QuotaWindow }) {
   const used = value && Math.min(100, Math.max(0, value.used))
   const reset = value?.resetsAt && new Date(value.resetsAt * 1000)
   return (
-    <div className="quota-row" title={reset ? `Odnowienie: ${reset.toLocaleString('pl')}` : undefined}>
+    <div className="quota-row" title={reset ? t('Resets: {time}', { time: reset.toLocaleString(locale()) }) : undefined}>
       {label}
       <div className="quota-track">
         {used !== undefined && <i data-full={used >= 100} style={{ width: `${used}%` }} />}

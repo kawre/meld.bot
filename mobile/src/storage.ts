@@ -19,5 +19,5 @@ const files: Files = {
   },
 }
 
-/** Pamięć telefonu dla jednego serwera. */
+/** The phone's storage for one server. */
 export const cacheOf = (id: string) => createCache(id, { docs: AsyncStorage, files })

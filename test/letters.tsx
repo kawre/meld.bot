@@ -1,6 +1,6 @@
 import type { Skin } from '../src/skin/contract'
 
-// Drugi wygląd, tylko do sprawdzania, że skórkę da się podmienić: kółko z literą.
+// A second look, only to check that the skin can be swapped: a circle with a letter.
 const shapes = ['a', 'b', 'c']
 
 export const skin: Skin = {

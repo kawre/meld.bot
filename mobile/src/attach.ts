@@ -2,16 +2,17 @@ import { File } from 'expo-file-system'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker'
 import { ActionSheetIOS, Alert, Linking } from 'react-native'
+import { t } from '../../src/i18n'
 import type { Attachment } from '../../src/types'
 import { isIOS } from './theme'
 
-// Te same limity co na komputerze (src/lib/files.ts).
+// The same limits as on the computer (src/lib/files.ts).
 const MAX_SIDE = 1600
 const MAX_TEXT = 400_000
 
 type Picture = { uri: string; name: string; width?: number; height?: number }
 
-/** Zmniejsza obraz; przy okazji zamienia HEIC z iPhone'a na JPEG, który czyta każdy model. */
+/** Shrinks an image and, along the way, turns HEIC from an iPhone into JPEG, which every model can read. */
 async function shrink({ uri, name, width, height }: Picture): Promise<Attachment> {
   try {
     const context = ImageManipulator.manipulate(uri)
@@ -22,26 +23,26 @@ async function shrink({ uri, name, width, height }: Picture): Promise<Attachment
     const { base64 } = await (await context.renderAsync()).saveAsync({ base64: true, compress: 0.8, format: SaveFormat.JPEG })
     return { name, kind: 'image', data: `data:image/jpeg;base64,${base64}` }
   } catch {
-    throw new Error(`Nie udało się odczytać obrazu „${name}”.`)
+    throw new Error(t('Could not read the image "{name}"', { name }))
   }
 }
 
 async function takePhoto() {
   const { granted } = await requestCameraPermissionsAsync()
   if (!granted) {
-    Alert.alert('Brak dostępu do aparatu', 'Włącz go dla Expo Go w ustawieniach telefonu.', [
-      { text: 'Nie teraz', style: 'cancel' },
-      { text: 'Ustawienia', onPress: () => void Linking.openSettings() },
+    Alert.alert(t('No camera access'), t('Turn it on for Expo Go in the phone settings.'), [
+      { text: t('Not now'), style: 'cancel' },
+      { text: t('Settings'), onPress: () => void Linking.openSettings() },
     ])
     return []
   }
   const { assets } = await launchCameraAsync({ mediaTypes: 'images' })
-  return Promise.all((assets ?? []).map((asset) => shrink({ ...asset, name: 'Zdjęcie.jpg' })))
+  return Promise.all((assets ?? []).map((asset) => shrink({ ...asset, name: `${t('Photo')}.jpg` })))
 }
 
 async function pickPhotos() {
   const { assets } = await launchImageLibraryAsync({ mediaTypes: 'images', allowsMultipleSelection: true, selectionLimit: 5 })
-  return Promise.all((assets ?? []).map((asset) => shrink({ ...asset, name: asset.fileName ?? 'Zdjęcie.jpg' })))
+  return Promise.all((assets ?? []).map((asset) => shrink({ ...asset, name: asset.fileName ?? `${t('Photo')}.jpg` })))
 }
 
 async function pickFiles() {
@@ -49,13 +50,13 @@ async function pickFiles() {
   return canceled ? [] : Promise.all(result.map(read))
 }
 
-/** Obrazy zmniejsza, pliki tekstowe wczytuje w całości. Reszty model nie przeczyta. */
+/** Shrinks images and loads text files whole. The model cannot read anything else. */
 async function read(file: File): Promise<Attachment> {
   const { name, uri, type, size } = file
-  const unsupported = new Error(`„${name}”: obsługiwane są obrazy i pliki tekstowe.`)
+  const unsupported = new Error(t('"{name}": only images and text files are supported', { name }))
   if (type.startsWith('image/') && type !== 'image/svg+xml') return shrink({ uri, name })
   if (/^(video|audio)\/|pdf|zip/.test(type)) throw unsupported
-  if (size > MAX_TEXT) throw new Error(`Plik „${name}” jest za duży (limit 400 kB).`)
+  if (size > MAX_TEXT) throw new Error(t('The file "{name}" is too large (limit 400 kB)', { name }))
   let data: string
   try {
     data = new TextDecoder('utf-8', { fatal: true }).decode(await file.bytes())
@@ -67,21 +68,21 @@ async function read(file: File): Promise<Attachment> {
 }
 
 const sources = [
-  { title: 'Zrób zdjęcie', pick: takePhoto },
-  { title: 'Wybierz zdjęcia', pick: pickPhotos },
-  { title: 'Wybierz pliki', pick: pickFiles },
-]
+  { title: 'Take a photo', pick: takePhoto },
+  { title: 'Pick photos', pick: pickPhotos },
+  { title: 'Pick files', pick: pickFiles },
+] as const
 
-/** Systemowy arkusz „co dodać”; wybrane rzeczy oddaje już gotowe do wysłania. */
+/** The system "what to add" sheet; returns the picked items ready to send. */
 export function attach(onAdd: (files: Attachment[]) => void) {
   const run = (pick: () => Promise<Attachment[]>) =>
-    void pick().then((files) => files.length > 0 && onAdd(files), ({ message }: Error) => Alert.alert('Nie dodano pliku', message))
+    void pick().then((files) => files.length > 0 && onAdd(files), ({ message }: Error) => Alert.alert(t('The file was not added'), message))
   if (!isIOS) {
-    Alert.alert('Dodaj', undefined, sources.map(({ title, pick }) => ({ text: title, onPress: () => run(pick) })), { cancelable: true })
+    Alert.alert(t('Add'), undefined, sources.map(({ title, pick }) => ({ text: t(title), onPress: () => run(pick) })), { cancelable: true })
     return
   }
   ActionSheetIOS.showActionSheetWithOptions(
-    { options: [...sources.map(({ title }) => title), 'Anuluj'], cancelButtonIndex: sources.length, userInterfaceStyle: 'dark' },
+    { options: [...sources.map(({ title }) => t(title)), t('Cancel')], cancelButtonIndex: sources.length, userInterfaceStyle: 'dark' },
     (index) => {
       if (sources[index]) run(sources[index].pick)
     },

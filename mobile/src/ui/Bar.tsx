@@ -3,9 +3,9 @@ import { StyleSheet, View } from 'react-native'
 import { round } from '../../../src/design/tokens'
 import { Label } from './Label'
 
-type Props = { title?: string; /** Okrągłe przyciski; bez nich zostaje puste miejsce, więc tytuł jest zawsze na środku. */ left?: ReactNode; right?: ReactNode }
+type Props = { title?: string; /** Round buttons; without them an empty space remains, so the title is always centered. */ left?: ReactNode; right?: ReactNode }
 
-/** Górny rząd ekranu bez systemowego paska: nazwa na środku i przyciski po bokach. */
+/** The top row of a screen without the system bar: name in the middle and buttons at the sides. */
 export function Bar({ title, left, right }: Props) {
   return (
     <View style={styles.root} pointerEvents="box-none">

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 import { round, side } from '../../../src/design/tokens'
+import { t } from '../../../src/i18n'
 import { Field } from './Field'
 import { Glass } from './Glass'
 import { BarIcon } from './Icon'
@@ -9,9 +10,9 @@ import { Press } from './Press'
 
 const ROUND = round.float.box
 
-type Props = { label: string; value: string; onChange(text: string): void; /** Reszta rzędu; rozwinięte pole ją zastępuje. */ children?: ReactNode }
+type Props = { label: string; value: string; onChange(text: string): void; /** The rest of the row; the expanded field replaces it. */ children?: ReactNode }
 
-/** Szklane kółko z lupą, które po dotknięciu rozciąga się w pole szukania. */
+/** A glass circle with a magnifier that stretches into a search field when tapped. */
 export function SearchField({ label, value, onChange, children }: Props) {
   const [open, setOpen] = useState(false)
   const { width } = useWindowDimensions()
@@ -40,7 +41,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
                 bare
                 autoFocus
                 label={label}
-                placeholder="Szukaj"
+                placeholder={t('Search')}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -48,12 +49,12 @@ export function SearchField({ label, value, onChange, children }: Props) {
                 style={styles.input}
                 value={value}
                 onChangeText={onChange}
-                // Nic nie wpisano, więc pole nie ma po co zasłaniać listy.
+                // Nothing was typed, so the field has no reason to cover the list.
                 onBlur={() => {
                   if (!value.trim()) close()
                 }}
               />
-              <Press label="Zamknij szukanie" feedback="none" style={styles.button} onPress={close}>
+              <Press label={t('Close search')} feedback="none" style={styles.button} onPress={close}>
                 <BarIcon name="close" />
               </Press>
             </View>
@@ -67,7 +68,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
 const styles = StyleSheet.create({
   row: { height: ROUND, flexDirection: 'row' },
   rest: { flex: 1 },
-  // Pole rozciąga się nad resztą rzędu, a nie obok niej.
+  // The field stretches over the rest of the row, not next to it.
   root: { position: 'absolute', top: 0, right: 0, height: ROUND },
   glass: { flex: 1, flexDirection: 'row', overflow: 'hidden', borderRadius: ROUND / 2 },
   button: { width: ROUND, alignItems: 'center', justifyContent: 'center' },

@@ -1,4 +1,4 @@
-/* Okno „Serwery”: jedna kolumna, jedna rzecz do zrobienia na raz. */
+/* The "Servers" window: one column, one thing to do at a time. */
 .connect { display: flex; flex-direction: column; height: 100vh; background: var(--rail); }
 .connect .titlebar { flex: none; display: flex; align-items: center; height: var(--titlebar); padding: 0 6px; -webkit-app-region: drag; }
 [data-desktop='darwin'] .connect .titlebar { padding-left: 78px; }

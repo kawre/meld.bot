@@ -3,7 +3,7 @@ import type { SwitchProps } from '../../../src/design/contract'
 import { row } from '../../../src/design/tokens'
 import { Label } from './Label'
 
-/** Przełącznik z opisem. */
+/** A switch with a label. */
 export function Switch({ label, note, value, onChange }: SwitchProps & { value: boolean; onChange(value: boolean): void }) {
   return (
     <View style={styles.row}>

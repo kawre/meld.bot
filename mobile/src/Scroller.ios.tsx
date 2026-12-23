@@ -5,12 +5,12 @@ import { stick } from './stick'
 
 const NOTHING = makeMutable(0)
 const NEVER = makeMutable(false)
-/** Kolejne klatki jednego ruchu, w milisekundach. */
+/** Consecutive frames of one movement, in milliseconds. */
 const MOTION = 100
 
 /**
- * Lista nie zmienia rozmiaru: karta i klawiatura dokładają jej miejsca na dole. Miejsce i przewinięcie zmieniają się
- * w tej samej klatce co karta, więc ostatnia wiadomość trzyma się jej jak przyklejona.
+ * The list does not change size: the card and keyboard add space at its bottom. The space and scroll position change
+ * in the same frame as the card, so the last message sticks to it as if glued.
  */
 export function Scroller({ ref, scroller, rise, pinned, onInset: _onInset, scrollIndicatorInsets, onLayout, onContentSizeChange, ...props }: ScrollerProps) {
   const view = useAnimatedRef<Animated.ScrollView>()
@@ -24,7 +24,7 @@ export function Scroller({ ref, scroller, rise, pinned, onInset: _onInset, scrol
     if (before === null || now === before || size.value.view === 0) return
     const at = Date.now()
     const next = stick({
-      // Zmierzone przewinięcie spóźnia się o klatkę, więc w trakcie ruchu liczy się ostatni cel.
+      // The measured scroll position lags by a frame, so during movement the last target counts.
       scroll: at - aim.value.at < MOTION && !touching.value ? aim.value.y : scroll.value,
       content: size.value.content,
       view: size.value.view,
@@ -33,7 +33,7 @@ export function Scroller({ ref, scroller, rise, pinned, onInset: _onInset, scrol
       pinned: pinned.value,
       touching: touching.value,
     })
-    // Widok pomija cel równy poprzedniemu, a czytelnik mógł w międzyczasie odjechać.
+    // The view skips a target equal to the previous one, and the reader may have scrolled away in the meantime.
     if (next !== null) aim.value = { y: next === aim.value.y ? next + 0.01 : next, at }
   }, [floor, touching])
 
@@ -46,7 +46,7 @@ export function Scroller({ ref, scroller, rise, pinned, onInset: _onInset, scrol
 
   const attach = useCallback((node: Animated.ScrollView | null) => {
     if (node) view(node)
-    // FlatList podaje własny ref, a przewijanie na koniec z odstępem umie tylko sam widok.
+    // FlatList passes its own ref, and only the view itself can scroll to the end with an inset.
     scroller.current = node
     if (typeof ref === 'function') ref(node)
     else if (ref) ref.current = node

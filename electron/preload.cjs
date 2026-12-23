@@ -1,14 +1,17 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
-// Od razu, żeby okno nie mignęło innym motywem.
+// Right away, so the window does not flash in the wrong theme.
 const theme = ipcRenderer.sendSync('get-theme')
+const language = ipcRenderer.sendSync('get-language')
 
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
   ...(theme && { theme }),
   setTheme: (theme) => ipcRenderer.send('theme', theme),
+  ...(language && { language }),
+  setLanguage: (language) => ipcRenderer.send('language', language),
   callUser: () => ipcRenderer.send('call-user'),
-  // Okno samego tunelu SSH ma tylko jeden serwer.
+  // The window of the SSH tunnel alone has just one server.
   ...(process.argv.includes('--meldbot-servers') && {
     openServers: (why) => ipcRenderer.send('open-servers', why),
     listServers: () => ipcRenderer.invoke('list-servers'),

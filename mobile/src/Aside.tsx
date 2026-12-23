@@ -5,20 +5,21 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import { round, scrim, side } from '../../src/design/tokens'
+import { t } from '../../src/i18n'
 import { opening } from './replyMotion'
 import { colors } from './theme'
 import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 
-/** Panel wysuwany z prawej strony rozmowy, jak w wąskim oknie na komputerze; na razie pusty. */
+/** A panel sliding out from the right of the chat, as in a narrow window on the computer; empty for now. */
 export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
   const { top } = useSafeAreaInsets()
-  // Ikona zostaje w tym samym miejscu, w którym jest na pasku.
+  // The icon stays in the same place it has on the bar.
   const bar = (use(HeaderHeightContext) ?? 0) - top
   const drop = top + Math.max(0, (bar - round.float.box) / 2)
   const { width: screen } = useWindowDimensions()
   const width = Math.min(screen * 0.84, 340)
-  // Okno zostaje do końca wysuwania się panelu z ekranu.
+  // The window stays until the panel has slid off the screen.
   const [shown, setShown] = useState(open)
   if (open && !shown) setShown(true)
   const progress = useSharedValue(0)
@@ -33,10 +34,10 @@ export function Aside({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
     <Modal transparent visible={shown} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Animated.View style={[styles.shade, shade]}>
-        <Press label="Zamknij panel" feedback="none" style={styles.fill} onPress={onClose} />
+        <Press label={t('Close panel')} feedback="none" style={styles.fill} onPress={onClose} />
       </Animated.View>
-      <Animated.View accessibilityLabel="Panel rozmowy" accessibilityViewIsModal style={[styles.panel, { width, paddingTop: drop }, slide]}>
-        <Round icon="aside" label="Zamknij panel" onPress={onClose} />
+      <Animated.View accessibilityLabel={t('Chat panel')} accessibilityViewIsModal style={[styles.panel, { width, paddingTop: drop }, slide]}>
+        <Round icon="aside" label={t('Close panel')} onPress={onClose} />
       </Animated.View>
     </Modal>
   )

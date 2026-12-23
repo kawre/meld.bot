@@ -5,26 +5,26 @@ import type { IconName } from './Icon'
 
 type Named = { title: string; icon?: IconName }
 export type Command = Named & { destructive?: boolean; checked?: boolean; onPress(): void; items?: undefined }
-/** Jedno polecenie albo podmenu z kolejnymi. */
+/** One action, or a submenu with more. */
 export type HeldAction = Command | Named & { items: HeldAction[] }
 
 export type HeldProps = {
-  /** Polecenia w menu pod przytrzymaniem. */
+  /** Actions in the long-press menu. */
   actions: HeldAction[]
-  /** Dokąd prowadzi dotknięcie; przytrzymanie pokazuje wtedy podgląd tego ekranu. */
+  /** Where a tap leads; a long press then shows a preview of that screen. */
   href?: Href
-  /** Co robi dotknięcie, które nigdzie nie prowadzi. */
+  /** What a tap that leads nowhere does. */
   onPress?(): void
   style: StyleProp<ViewStyle>
-  /** Opis całości dla czytnika ekranu. */
+  /** A description of the whole for the screen reader. */
   label?: string
   accessible?: boolean
-  /** Dla nagłówka, który się zwija. */
+  /** For a header that folds. */
   expanded?: boolean
   children: ReactNode
 }
 
-/** Czytnik ekranu ma jedną płaską listę poleceń. */
+/** The screen reader has a single flat list of actions. */
 export function accessOf(actions: HeldAction[]) {
   const flat = actions.flatMap((action) =>
     action.items

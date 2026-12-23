@@ -7,7 +7,7 @@ import { plainVault } from './server/settings.js'
 import { toCss } from './src/design/css.ts'
 import { palette } from './src/design/tokens.ts'
 
-/** To samo API co na serwerze, z osobną bazą na czas pracy z `npm run dev`. */
+/** The same API as on the server, with a separate database for working with `npm run dev`. */
 const chatApi = (): Plugin => ({
   name: 'meldbot-api',
   configureServer(server) {
@@ -19,7 +19,7 @@ const chatApi = (): Plugin => ({
   },
 })
 
-/** Wartości z src/design/tokens.ts jako arkusz ze zmiennymi CSS. */
+/** Values from src/design/tokens.ts as a stylesheet of CSS variables. */
 const design = (): Plugin => ({
   name: 'meldbot-design',
   resolveId: (id) => (id === 'virtual:design.css' ? `\0${id}` : undefined),
@@ -27,20 +27,20 @@ const design = (): Plugin => ({
 })
 
 export default defineConfig({
-  // Druga strona to okno „Serwery” aplikacji na komputer.
-  build: { rolldownOptions: { input: ['index.html', 'serwery.html'] } },
+  // The second page is the desktop app's "Servers" window.
+  build: { rolldownOptions: { input: ['index.html', 'servers.html'] } },
   plugins: [
     react(),
     design(),
     chatApi(),
     VitePWA({
-      // Aktualizację zatwierdza użytkownik, żeby odświeżenie nie przerwało odpowiedzi.
+      // The user confirms the update, so that a refresh does not interrupt a reply.
       registerType: 'prompt',
-      // Rejestrujemy sami w main.tsx, bo Electron nie potrzebuje service workera.
+      // We register it ourselves in main.tsx, because Electron needs no service worker.
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
-        globIgnores: ['**/serwery*'],
+        globIgnores: ['**/servers*'],
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {
@@ -48,8 +48,8 @@ export default defineConfig({
         scope: '/',
         name: 'Meldbot',
         short_name: 'Meldbot',
-        description: 'Minimalistyczny czat AI',
-        lang: 'pl',
+        description: 'A minimalist AI chat',
+        lang: 'en',
         display: 'standalone',
         start_url: '/',
         background_color: palette.dark.rail,

@@ -8,7 +8,7 @@ type Platforms = Extract<SymbolViewProps['name'], object>
 const both = <Ios extends Platforms['ios'], Android extends NonNullable<Platforms['android']>>(ios: Ios, android: Android) =>
   ({ ios, android, web: android })
 
-/** SF Symbols na iPhonie, a na Androidzie ich odpowiedniki z Material Symbols. */
+/** SF Symbols on iPhone, and their Material Symbols counterparts on Android. */
 const glyphs = {
   back: both('chevron.left', 'arrow_back'),
   close: both('xmark', 'close'),
@@ -42,10 +42,10 @@ const glyphs = {
 } satisfies Partial<Record<AnyIcon, Platforms>>
 
 export type IconName = keyof typeof glyphs
-/** Nazwa dla menu i pasków, które na iPhonie rysuje system. */
+/** The name for menus and bars, which the system draws on iPhone. */
 export const symbolOf = (name: IconName) => glyphs[name].ios
 
-type Props = { name: IconName; size: number; color?: string; bold?: boolean; /** Nie rośnie z tekstem. */ fixed?: boolean }
+type Props = { name: IconName; size: number; color?: string; bold?: boolean; /** Does not grow with the text. */ fixed?: boolean }
 
 export function Icon({ name, size, color = colors.ink, bold = false, fixed = false }: Props) {
   const { fontScale } = useWindowDimensions()
@@ -61,14 +61,14 @@ export function Icon({ name, size, color = colors.ink, bold = false, fixed = fal
   )
 }
 
-/** Tym pismem expo-symbols rysuje symbol, gdy nie dopasowuje go do pola. */
+/** expo-symbols draws a symbol in this typeface when it does not fit it to a box. */
 const DRAWN = 14
 
-/** Ikona dokładnie taka, jaką system rysuje w górnym pasku. */
+/** The icon exactly as the system draws it in the top bar. */
 export function BarIcon({ name }: { name: IconName }) {
   const size = round.float.icon
   if (!isIOS) return <SymbolView name={glyphs[name]} size={size} tintColor={colors.ink} />
-  // System nie wpisuje ikon w kwadrat, tylko rysuje je pismem, więc lupa i filtr mają różne wymiary.
+  // The system does not fit icons into a square but draws them as type, so the magnifier and the filter differ in size.
   return (
     <SymbolView
       name={glyphs[name]}

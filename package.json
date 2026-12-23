@@ -3,7 +3,7 @@
   "productName": "Meldbot",
   "version": "1.0.0",
   "private": true,
-  "description": "Minimalistyczny czat AI na desktop i telefon",
+  "description": "A minimalist AI chat for desktop and phone",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -43,7 +43,7 @@
     "mac": {
       "target": "dmg",
       "extendInfo": {
-        "NSCameraUsageDescription": "Kamera czyta kod QR przy łączeniu z serwerem."
+        "NSCameraUsageDescription": "The camera reads the QR code when connecting to a server."
       }
     },
     "win": {
@@ -52,8 +52,8 @@
     "nsis": {
       "artifactName": "Meldbot-Setup-${version}.${ext}",
       "installerLanguages": [
-        "pl_PL",
-        "en_US"
+        "en_US",
+        "pl_PL"
       ]
     }
   },

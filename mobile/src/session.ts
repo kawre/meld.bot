@@ -3,7 +3,7 @@ import { type Mirror, openMirror } from '../../src/lib/mirror.ts'
 import type { ServerCache } from './cache.ts'
 import type { createServers, Server } from './servers.ts'
 
-/** `visit` rośnie z każdym otwarciem, także tego samego serwera. */
+/** `visit` grows with every opening, even of the same server. */
 export type Session = { visit: number; server: Server; mirror: Mirror; connection: Connection }
 type Open = Session & { cache: ServerCache }
 
@@ -13,11 +13,11 @@ type Options = {
   fetch: typeof fetch
 }
 
-/** Jeden otwarty serwer: jego połączenie, lustro i pamięć powstają i znikają razem. */
+/** One open server: its connection, mirror and storage come and go together. */
 export function createSession({ servers, cacheOf, fetch }: Options) {
   let opened: Open | null = null
   let visits = 0
-  /** Otwieranie idzie po kolei: następny serwer czeka, aż poprzedni zapisze swoją pamięć. */
+  /** Openings go one after another: the next server waits until the previous one has saved its storage. */
   let turn = Promise.resolve()
   const listeners = new Set<() => void>()
   function show(next: Open | null) {
@@ -39,7 +39,7 @@ export function createSession({ servers, cacheOf, fetch }: Options) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    /** Otwiera wybrany serwer. Ten sam otwiera od nowa, np. z nowym kodem. */
+    /** Opens the picked server. Opens the same one afresh, e.g. with a new code. */
     open: () => queue(async () => {
       await leave()
       const server = servers.current()

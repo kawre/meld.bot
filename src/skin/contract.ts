@@ -1,42 +1,42 @@
 import type { ComponentType } from 'react'
 
-// Port wyglądu agentów. Same typy, bez DOM-u, więc korzysta z niego także telefon.
+// The port for the agents' look. Types only, no DOM, so the phone uses it too.
 
 export type Appearance = {
-  /** Jeden z `shapes` skórki, zapisany u agenta (a-z, do 20 znaków). Może pochodzić z innej skórki. */
+  /** One of the skin's `shapes`, saved with the agent (a-z, up to 20 characters). May come from another skin. */
   shape: string
-  /** Dowolny kolor #rrggbb. */
+  /** Any #rrggbb color. */
   color: string
-  /** Mina, np. `curious`. Też może pochodzić z innej skórki. */
+  /** An expression, e.g. `curious`. May also come from another skin. */
   expression: string
 }
 
 /**
- * Mały awatar, duża postać na ekranie początkowym albo postać pod ostatnią odpowiedzią.
- * Duża zostawia wokół rysunku ok. 10% pustego miejsca, bo teksty podchodzą pod jej pole.
+ * A small avatar, a large character on the start screen, or a character below the last reply.
+ * The large one leaves about 10% of empty space around the drawing, because texts reach under its box.
  */
 export type Variant = 'flat' | 'large' | 'companion'
 
-/** Postać stoi, robi minę po najechaniu albo pracuje. O tym, kiedy i jak długo, decyduje aplikacja. */
+/** The character stands, makes an expression on hover, or works. The app decides when and for how long. */
 export type Activity = 'idle' | 'glance' | 'working'
 
 export type FigureProps = {
   look: Appearance
   variant: Variant
   activity: Activity
-  /** Bok rysunku w px. Miejsce na ekranie wyznacza aplikacja, a postać je wypełnia. */
+  /** Side of the drawing in px. The app sets the space on the screen, and the character fills it. */
   size: number
 }
 
 export type Skin = {
-  /** Kształty do wyboru w oknie agenta. */
+  /** Shapes to choose from in the agent window. */
   shapes: readonly string[]
-  /** Kształt, od którego zaczyna nowy agent. */
+  /** The shape a new agent starts with. */
   newShape: string
-  /** Miny na najechanie: aplikacja losuje jedną i podaje ją jako `expression`. */
+  /** Expressions for hovering: the app draws one at random and passes it as `expression`. */
   glances: readonly string[]
-  /** Rysuje jeden element. Nieznany kształt i minę zastępuje własnymi domyślnymi. */
+  /** Draws a single element. Unknown shapes and expressions are replaced with its own defaults. */
   Figure: ComponentType<FigureProps>
-  /** Sam znak pracy, bez postaci: plakietka w rogu awatara. Też jeden element. */
+  /** The work indicator alone, without a character: a badge in the avatar's corner. Also a single element. */
   Working: ComponentType<{ color: string }>
 }

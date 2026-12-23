@@ -1,7 +1,7 @@
-// Ustawienia wspólnego serwera: w bazie, a klucze dodatkowo w sejfie. Zmienne środowiskowe uzupełniają to, czego nie zapisano.
+// Shared server settings: in the database, with keys additionally in the vault. Environment variables fill in what was not saved.
 import { ChatError } from '../core/ports.js'
 
-/** Serwer bez systemowego magazynu haseł: kluczy pilnują same uprawnienia do pliku bazy. */
+/** A server without a system password store: only the database file's permissions protect the keys. */
 export const plainVault = { kind: 'plain', seal: (text) => text, open: (text) => text }
 
 /**
@@ -10,7 +10,7 @@ export const plainVault = { kind: 'plain', seal: (text) => text, open: (text) =>
  * @param {import('../core/ports.js').Provider[]} options.providers
  * @param {import('../core/ports.js').Vault} [options.vault]
  * @param {Record<string, string | undefined>} [options.env]
- * @param {{provider?: string, agents?: object, secret?: {kind: string, text: string}}} [options.legacy] zapis sprzed wspólnej bazy
+ * @param {{provider?: string, agents?: object, secret?: {kind: string, text: string}}} [options.legacy] the settings saved before the shared database
  * @returns {import('../core/ports.js').Settings}
  */
 export function createSettings({ store, providers, vault, env = {}, legacy }) {
@@ -28,7 +28,7 @@ export function createSettings({ store, providers, vault, env = {}, legacy }) {
     try {
       return secret && vault?.kind === secret.kind ? JSON.parse(vault.open(secret.text)) : {}
     } catch {
-      // Zaszyfrowane na innym koncie: użytkownik poda klucz ponownie.
+      // Encrypted under another account: the user will enter the key again.
       return {}
     }
   }
@@ -45,7 +45,7 @@ export function createSettings({ store, providers, vault, env = {}, legacy }) {
       const next = { ...doc, provider, rev, agents }
       const own = Object.fromEntries(Object.entries(values).filter(([id, value]) => value !== fromEnv[id]))
       if (values !== current.values) {
-        if (!vault) throw new ChatError('invalid', 'Serwer prowadzi teraz „npm run phone”, a ten nie ma bezpiecznego miejsca na klucze. Zamknij go, zapisz klucz w oknie Meldbota i uruchom go ponownie.')
+        if (!vault) throw new ChatError('invalid', 'The server is now run by "npm run phone", which has no safe place for keys. Close it, save the key in the Meldbot window and start it again.')
         next.secret = { kind: vault.kind, text: vault.seal(JSON.stringify(own)) }
       }
       store.writeDoc('settings', next)

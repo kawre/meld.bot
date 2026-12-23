@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 
-/** Zamyka otwarte menu kliknięciem poza nim albo klawiszem Esc. */
+/** Closes an open menu with a click outside it or the Esc key. */
 export function useDismiss(open: boolean, area: RefObject<HTMLElement | null>, onClose: () => void) {
   const dismiss = useEffectEvent((event: Event) => {
     if (event instanceof KeyboardEvent ? event.key === 'Escape' : !area.current?.contains(event.target as Node)) onClose()

@@ -3,12 +3,12 @@ import type { PressProps } from '../design/contract'
 import { names } from './names'
 
 type Html = Omit<ComponentProps<'button'>, keyof PressProps | 'type' | 'onClick' | 'aria-label' | 'aria-pressed'>
-/** Atrybuty wspólne dla wszystkich przycisków na komputerze. */
+/** Attributes shared by all buttons on the computer. */
 export type PressExtras = Html & {
   onPress?(event: MouseEvent<HTMLButtonElement>): void
-  /** Wysyła formularz, w którym leży. */
+  /** Submits the form it lies in. */
   submit?: boolean
-  /** Przełącznik, który może zostać włączony. */
+  /** A toggle that can stay on. */
   pressed?: boolean
 }
 

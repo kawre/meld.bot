@@ -1,7 +1,7 @@
-/* Wygląd komponentów z tego folderu. Wartości są w src/design/tokens.ts; ekrany układają komponenty, ale ich nie przerabiają. */
+/* The look of the components in this folder. Values are in src/design/tokens.ts; screens arrange components but do not restyle them. */
 .ui-press, .ui-input { font: inherit; color: inherit; }
 
-/* Karta ma stały układ. Pozycja przycisku wyznacza punkt, od którego rośnie tło. */
+/* The card has a fixed layout. The button's position sets the point the background grows from. */
 .dynamic-island {
   position: absolute;
   isolation: isolate;
@@ -69,7 +69,7 @@
 .ui-press { border: 0; background: none; padding: 0; cursor: pointer; }
 .ui-press:disabled { cursor: default; }
 
-/* Okrągły przycisk z ikoną */
+/* A round button with an icon */
 .ui-round {
   display: grid;
   place-items: center;
@@ -90,7 +90,7 @@
 .ui-round[data-kind='accent'] { color: var(--on-accent); background: var(--accent); }
 .ui-round:is([data-kind='strong'], [data-kind='accent']):disabled { color: var(--muted); background: var(--soft); }
 
-/* Przycisk z napisem */
+/* A button with a label */
 .ui-button {
   display: inline-flex;
   align-items: center;
@@ -114,7 +114,7 @@
 .ui-button[data-danger='true'] { color: var(--error); }
 .ui-button:disabled { opacity: 0.4; }
 
-/* Wiersz listy albo menu */
+/* A row of a list or menu */
 .ui-row {
   position: relative;
   display: flex;
@@ -139,7 +139,7 @@
 .ui-row[data-danger='true'] { color: var(--error); }
 .ui-row[aria-disabled='true'] { opacity: 0.4; cursor: default; }
 
-/* Menu przy przycisku albo kursorze */
+/* A menu at a button or the cursor */
 .ui-menu {
   --row-hover: var(--soft);
   position: absolute;
@@ -166,7 +166,7 @@
   .ui-row:not([data-selected], [data-menu], :disabled):hover { background: var(--row-hover, var(--hover)); }
 }
 
-/* Pole tekstowe */
+/* A text field */
 .ui-field { display: grid; gap: 6px; color: var(--muted); font-size: var(--text-subheadline); }
 .ui-input {
   width: 100%;
@@ -177,7 +177,7 @@
   border-radius: calc(var(--control-medium) / 2);
   color: var(--ink);
   background: var(--raised);
-  /* Safari na telefonie powiększa stronę, gdy pismo w polu jest mniejsze. */
+  /* Safari on the phone zooms the page when the field's type is smaller. */
   font-size: var(--text-field);
 }
 .ui-input::placeholder { color: var(--muted); opacity: 1; }
@@ -185,7 +185,7 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
 .ui-input[data-size='small'] { min-height: var(--control-tiny); padding-inline: 12px; border-radius: var(--radius-small); font-size: var(--text-subheadline); }
 .ui-input[data-bare='true'] { min-height: 0; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: inherit; resize: none; }
 
-/* Przełącznik */
+/* A switch */
 .ui-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: var(--text-subheadline); cursor: pointer; }
 .ui-switch small { display: block; color: var(--muted); font-size: var(--text-footnote); }
 .ui-switch input { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 13px; background: var(--edge); cursor: pointer; transition: background 0.18s; }
@@ -198,7 +198,7 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
 
 .ui-empty { display: grid; justify-items: center; gap: 8px; padding: 36px 16px; color: var(--muted); font-size: var(--text-subheadline); text-align: center; }
 
-/* Okno nad aplikacją */
+/* A window above the app */
 .ui-sheet {
   width: min(420px, calc(100vw - 28px));
   max-height: calc(100dvh - 28px);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { t } from '../i18n/index.ts'
 
 type Recognition = {
   lang: string
@@ -12,7 +13,7 @@ type Recognition = {
 }
 
 const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Record<string, (new () => Recognition) | undefined>
-// Electron ma ten interfejs, ale bez usługi rozpoznawania mowy.
+// Electron has this interface, but without a speech recognition service.
 const Engine = window.desktop ? undefined : (SpeechRecognition ?? webkitSpeechRecognition)
 
 export function useDictation(onText: (text: string) => void, onError: (text: string) => void) {
@@ -30,8 +31,8 @@ export function useDictation(onText: (text: string) => void, onError: (text: str
       for (let i = resultIndex; i < results.length; i++) if (results[i].isFinal) onText(results[i][0].transcript.trim())
     }
     engine.onerror = ({ error }) => {
-      if (error === 'not-allowed') onError('Zezwól na mikrofon w ustawieniach przeglądarki')
-      else if (error !== 'aborted' && error !== 'no-speech') onError('Dyktowanie jest teraz niedostępne')
+      if (error === 'not-allowed') onError(t('Allow microphone access in the browser settings'))
+      else if (error !== 'aborted' && error !== 'no-speech') onError(t('Dictation is unavailable right now'))
     }
     engine.onend = () => {
       current.current = null

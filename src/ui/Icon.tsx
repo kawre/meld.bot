@@ -10,7 +10,7 @@ import type { IconName as AnyIcon } from '../design/icons'
 const Stop = (props: LucideProps) => <Square {...props} fill="currentColor" />
 const FullStar = (props: LucideProps) => <Star {...props} fill="currentColor" strokeWidth={0} />
 
-/** Druga wartość wyrównuje wzrokowo rysunki, które wypełniają mniej albo więcej swojego pola niż pozostałe. */
+/** The second value optically evens out drawings that fill less or more of their box than the others. */
 const glyphs = {
   back: [ArrowLeft],
   forward: [ArrowRight],
@@ -67,7 +67,7 @@ const glyphs = {
 } satisfies Partial<Record<AnyIcon, [ComponentType<LucideProps>, number?]>>
 
 export type IconName = keyof typeof glyphs
-type Props = { name: IconName; size?: number; /** Grubsza kreska małych znaków. */ bold?: boolean; label?: string }
+type Props = { name: IconName; size?: number; /** A thicker stroke for small marks. */ bold?: boolean; label?: string }
 
 export function Icon({ name, size = 16, bold, label }: Props) {
   const [Glyph, scale = 1]: [ComponentType<LucideProps>, number?] = glyphs[name]

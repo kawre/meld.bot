@@ -10,10 +10,10 @@ import { Face } from './Face'
 import { ease, easeIn, easeInOut, easeOut } from './replyMotion'
 
 type Props = { agent?: AgentId; working: boolean }
-// Przesunięcie w pionie, obrót, skala w poziomie i w pionie.
+// Vertical offset, rotation, horizontal and vertical scale.
 const rest = [0, 0, 1, 1]
 
-/** Obie warstwy pozostają pod dymkiem również podczas zmiany stanu. */
+/** Both layers stay below the bubble even while the state changes. */
 export const Companion = memo(function Companion({ agent, working }: Props) {
   const { color } = useAgent(agent)
   const still = useReducedMotion()
@@ -29,11 +29,11 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
       body.value = shadow.value = working ? 0 : 1
       return
     }
-    // withDelay kontynuuje poprzedni ruch, nawet jeśli użytkownik już go przerwał.
+    // withDelay continues the previous movement even if the user has already interrupted it.
     cancelAnimation(body)
     shadow.value = withTiming(working ? 0 : 1, { duration: 360, easing: ease })
     if (working) {
-      // Ten sam ukłon co nod-and-dive: 0%, 26%, 53%, 80%, 100% z 450 ms.
+      // The same bow as nod-and-dive: 0%, 26%, 53%, 80%, 100% of 450 ms.
       pose.value = withSequence(
         withTiming([3, 7, 1.12, 0.78], { duration: 117, easing: easeInOut }),
         withTiming([-7, -6, 0.93, 1.12], { duration: 122, easing: easeOut }),

@@ -1,45 +1,48 @@
+import type { LanguageChoice } from '../i18n'
+import { fromServer } from '../i18n'
+
 export type Server = { id: string; name: string; url: string }
 export type List = {
   servers: Server[]
   current: string
-  /** Dlaczego okno otworzyło się samo. */
+  /** Why the window opened by itself. */
   problem?: string
-  /** Otwarty serwer nie przyjmuje już zapisanego kodu. */
+  /** The open server no longer accepts the saved code. */
   renew?: boolean
-  /** Od razu dodawanie nowego. */
+  /** Straight to adding a new one. */
   add?: boolean
-  /** Pierwsze uruchomienie: trzeba wybrać, gdzie ma działać Meldbot. */
+  /** First run: choose where Meldbot should run. */
   setup?: boolean
 }
-/** Serwer, z którym jest połączenie. */
+/** The server we are connected to. */
 export type Found = {
   url: string
   name: string
-  /** Wpuszcza bez kodu. */
+  /** Lets you in without a code. */
   open: boolean
-  /** Kod z linku. */
+  /** The code from the link. */
   code: string
 }
 
-/** Instaluje albo aktualizuje Meldbota na serwerze (docker/get.sh) i pokazuje kod QR. */
+/** Installs or updates Meldbot on the server (docker/get.sh) and shows a QR code. */
 export const INSTALL = 'curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh | sudo bash'
 
 declare global {
   interface Window {
-    /** Tylko w oknie serwerów (electron/servers-preload.cjs). */
-    servers?: { platform: string; call(name: string, value?: unknown): Promise<{ value?: unknown; error?: string }> }
+    /** Only in the servers window (electron/servers-preload.cjs). */
+    servers?: { platform: string; language?: LanguageChoice; call(name: string, value?: unknown): Promise<{ value?: unknown; error?: string }> }
   }
 }
 
 async function call<T>(name: string, body?: unknown) {
   const { value, error } = await window.servers!.call(name, body)
-  if (error) throw new Error(error)
+  if (error) throw new Error(fromServer(error))
   return value as T
 }
 
 export const listServers = () => call<List>('list')
 export const checkServer = (address: string) => call<Found>('check', address)
-/** Sprawdza kod, zapisuje serwer i otwiera go. */
+/** Checks the code, saves the server and opens it. */
 export const connectTo = (url: string, code: string) => call('connect', { url, code })
 export const pickServer = (id: string) => call('pick', id)
 export const removeServer = (id: string) => call('remove', id)

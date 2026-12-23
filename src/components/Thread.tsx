@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { bezier, motion } from '../design/tokens'
+import { fromServer, locale, t, useLanguage } from '../i18n'
 import type { Chat, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
@@ -16,16 +17,16 @@ const HOUR = 3600e3
 function stamp(time: number) {
   const date = new Date(time)
   const midnight = new Date().setHours(0, 0, 0, 0)
-  const hour = date.toLocaleTimeString('pl', { hour: '2-digit', minute: '2-digit' })
-  if (time >= midnight) return `Dzisiaj ${hour}`
-  if (time >= midnight - 24 * HOUR) return `Wczoraj ${hour}`
-  return `${date.toLocaleDateString('pl', { day: 'numeric', month: 'long' })}, ${hour}`
+  const hour = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+  if (time >= midnight) return t('Today {hour}', { hour })
+  if (time >= midnight - 24 * HOUR) return t('Yesterday {hour}', { hour })
+  return `${date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, ${hour}`
 }
 
 const receipts = { pending: 'clock', received: 'received', failed: 'warning', cancelled: 'cancelled' } as const
 
 function Receipt({ status }: { status: Delivery }) {
-  const text = receiptText[status]
+  const text = t(receiptText[status])
   return (
     <span className="receipt" data-delivery={status} role="img" aria-label={text} title={text}>
       <Icon name={receipts[status]} size={15} bold />
@@ -57,7 +58,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
   const { name, color } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
-  // Gdy rośnie dymek, zachowaj dół w polu widzenia, chyba że czytelnik przewinął historię.
+  // When a bubble grows, keep the bottom in view unless the reader has scrolled back in the history.
   useLayoutEffect(() => {
     const panel = scroller.current!
     const follow = () => {
@@ -105,7 +106,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
         className="thread"
         ref={scroller}
         onClickCapture={({ target }) => {
-          // Rozwinięty wynik czyta się od góry, więc nie przewijamy na koniec.
+          // An expanded result is read from the top, so we do not scroll to the end.
           if ((target as Element).closest('summary')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
@@ -133,13 +134,13 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
           <div className="reply-seat">
             <Companion agent={agent} working={working} />
             <span className="sr-only" role="status">
-              {turn ? turn.accepted ? `${name} odpowiada` : 'Wysyłanie' : ''}
+              {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
             </span>
             {delivery && <Receipt status={delivery} />}
             {canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
-                <Round icon="retry" label="Ponów odpowiedź" onPress={onRetry} />
+                <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
               </div>
             )}
           </div>
@@ -147,7 +148,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
       </div>
       <div className="thread-end">
         {away && (
-          <Round kind="floating" size="medium" icon="down" label="Przewiń do najnowszej wiadomości" onPress={jumpToLatest} />
+          <Round kind="floating" size="medium" icon="down" label={t('Scroll to the latest message')} onPress={jumpToLatest} />
         )}
       </div>
     </>
@@ -157,6 +158,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
 type BubbleProps = { message: Message; pending: boolean; target?: RefObject<HTMLDivElement | null> }
 
 const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
+  useLanguage()
   if (message.role === 'user') {
     return (
       <div className="from-user" ref={target} data-pending={pending}>
@@ -171,7 +173,7 @@ const Bubble = memo(function Bubble({ message, pending, target }: BubbleProps) {
       {message.text && <Prose text={message.text} />}
       {message.error && (
         <p className="error" role="alert">
-          {message.error}
+          {fromServer(message.error)}
         </p>
       )}
     </div>
@@ -184,10 +186,10 @@ function Prose({ text }: { text: string }) {
       remarkPlugins={[remarkGfm]}
       components={{
         a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-        // Obrazy z sieci mogłyby zdradzić treść rozmowy obcym serwerom, więc pokazujemy sam link.
+        // Images from the web could reveal the chat to strangers' servers, so we only show the link.
         img: ({ src, alt }) => (
           <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">
-            {alt || 'Obraz'}
+            {alt || t('Image')}
           </a>
         ),
         table: ({ node: _, ...props }) => (
@@ -202,20 +204,20 @@ function Prose({ text }: { text: string }) {
   )
 }
 
-const states = { working: 'pracuje', done: 'gotowe', failed: 'nie udało się' }
+const states = { working: 'working', done: 'done', failed: 'failed' } as const
 
-/** Kto i co robi dla szefa; wynik każdej osoby da się rozwinąć. */
+/** Who does what for the lead; each person's result can be expanded. */
 function Crew({ team }: { team: Member[] }) {
   const agents = useAgents()
   return (
-    <ul className="crew" aria-label="Zespół">
+    <ul className="crew" aria-label={t('Team')}>
       {team.map(({ agent, task, state, notes = [], text }) => (
         <li key={agent} data-state={state}>
           <details>
             <summary>
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
-              <small>{(state === 'working' && notes.at(-1)) || states[state]}</small>
+              <small>{(state === 'working' && notes.at(-1)) || t(states[state])}</small>
               <Icon name="chevronRight" size={15} />
             </summary>
             <div className="crew-work">
@@ -227,7 +229,7 @@ function Crew({ team }: { team: Member[] }) {
                   ))}
                 </ul>
               )}
-              {text && <Prose text={text} />}
+              {text && <Prose text={state === 'failed' ? fromServer(text) : text} />}
             </div>
           </details>
         </li>
@@ -246,7 +248,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <Round
       icon={copied ? 'check' : 'copy'}
-      label={copied ? 'Skopiowano' : 'Kopiuj'}
+      label={copied ? t('Copied') : t('Copy')}
       onPress={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
     />
   )

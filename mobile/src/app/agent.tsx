@@ -4,6 +4,7 @@ import { Alert, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { control, side } from '../../../src/design/tokens'
+import { languages, t } from '../../../src/i18n'
 import { agentColors, useAgent, useAgents } from '../../../src/lib/agents'
 import { useAccounts } from '../../../src/lib/useAccounts'
 import { useAgentDraft } from '../../../src/lib/useAgentDraft'
@@ -27,9 +28,9 @@ import type { Command } from '../ui/held-types'
 
 const close = () => router.back()
 
-/** Okno agenta, wysuwane z dołu: po dotknięciu kapsuły w rozmowie, a bez `id` tworzy nowego. */
+/** The agent sheet, sliding up from the bottom: after tapping the capsule in a chat; without an `id` it creates a new one. */
 export default function AgentScreen() {
-  const { id, chat } = useLocalSearchParams<{ id?: string; /** Rozmowa, z której je otwarto. */ chat?: string }>()
+  const { id, chat } = useLocalSearchParams<{ id?: string; /** The chat it was opened from. */ chat?: string }>()
   const { status } = useConversations()
   const { name } = useAgent(id)
   const talk = id && <Talk agent={id} chat={chat} />
@@ -40,27 +41,27 @@ export default function AgentScreen() {
       <View style={styles.closed}>
         {talk}
         <Face agent={id} size={112} />
-        <Label muted style={styles.center}>Tego agenta nie można zmienić z telefonu.</Label>
+        <Label muted style={styles.center}>{t('This agent cannot be changed from the phone.')}</Label>
       </View>
     </View>
   )
 }
 
-/** Polecenia rozmowy, z której otwarto okno. */
+/** Actions of the chat the sheet was opened from. */
 function Talk({ agent, chat }: { agent: string; chat?: string }) {
   const agents = useAgents()
   const { chats, start, actionsOf } = useConversations()
   const current = chats.find(({ id }) => id === chat)
   const actions: Command[] = [
-    ...(current ? [{ title: 'Nowa rozmowa', icon: 'newChat', onPress: () => {
+    ...(current ? [{ title: t('New chat'), icon: 'newChat', onPress: () => {
       start(agent)
       close()
     } } as const] : []),
-    ...(chatsOf(chats, agents, agent).length > 0 ? [{ title: 'Poprzednie rozmowy', icon: 'clock', onPress: () => {
+    ...(chatsOf(chats, agents, agent).length > 0 ? [{ title: t('Previous chats'), icon: 'clock', onPress: () => {
       close()
       router.dismissTo({ pathname: '/history', params: { agent } })
     } } as const] : []),
-    // Po usunięciu nie ma już czego pokazać, więc razem z oknem znika rozmowa.
+    // After removal there is nothing left to show, so the chat disappears together with the sheet.
     ...(current ? actionsOf(current, () => router.dismiss(2)) : []),
   ]
   if (actions.length === 0) return null
@@ -79,14 +80,14 @@ function Top({ title, busy, onSave }: { title: string; busy?: boolean; onSave?: 
     <View style={[styles.bar, { paddingTop: isIOS ? 16 : top + 8 }]}>
       <Bar
         title={title}
-        left={<Round icon="close" label="Zamknij" onPress={close} />}
-        right={onSave && <Round icon="check" label="Zapisz" disabled={busy} onPress={onSave} />}
+        left={<Round icon="close" label={t('Close')} onPress={close} />}
+        right={onSave && <Round icon="check" label={t('Save')} disabled={busy} onPress={onSave} />}
       />
     </View>
   )
 }
 
-function Editor({ id, status, children }: { /** Brak oznacza nowego agenta. */ id?: string; status: Status; children?: ReactNode }) {
+function Editor({ id, status, children }: { /** Missing means a new agent. */ id?: string; status: Status; children?: ReactNode }) {
   const { connection, setStatus } = useConversations()
   const { accounts } = useAccounts(status, connection)
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent: id, status, shape: shapes[0], to: connection })
@@ -105,38 +106,38 @@ function Editor({ id, status, children }: { /** Brak oznacza nowego agenta. */ i
     } catch (reason) {
       haptics.failed()
       setBusy(false)
-      Alert.alert('Nie udało się', (reason as Error).message)
+      Alert.alert(t('Something went wrong'), (reason as Error).message)
     }
   }
   function save() {
-    if (own && !(look.name.trim() && look.role.trim())) return Alert.alert('Brakuje opisu', 'Wpisz imię agenta i to, w czym pomaga.')
+    if (own && !(look.name.trim() && look.role.trim())) return Alert.alert(t('Missing description'), t("Enter the agent's name and what it helps with."))
     void run(async () => (await draft.save({ think, notes })).status)
   }
   const askRemove = () =>
-    Alert.alert('Usunąć agenta?', `${look.name}\n\nJego rozmowy przejmie Meld Bot.`, [
-      { text: 'Anuluj', style: 'cancel' },
-      { text: 'Usuń', style: 'destructive', onPress: () => void run(() => draft.remove(id!)) },
+    Alert.alert(t('Remove the agent?'), `${look.name}\n\n${t('Its chats will go to Meld Bot.')}`, [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Delete'), style: 'destructive', onPress: () => void run(() => draft.remove(id!)) },
     ])
 
   return (
     <View style={styles.root}>
-      <Top title={id ? look.name || 'Agent' : 'Nowy agent'} busy={busy} onSave={save} />
+      <Top title={id ? look.name || t('Agent') : t('New agent')} busy={busy} onSave={save} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         {children}
         <View style={styles.look}>
           <Face look={{ ...look, expression: 'curious' }} size={112} />
           {own && (
             <>
-              <View style={styles.colors} accessibilityLabel="Kolor">
+              <View style={styles.colors} accessibilityLabel={t('Color')}>
                 {agentColors.map((color, index) => (
-                  <Press key={color} label={`Kolor ${index + 1}`} selected={look.color === color} style={[styles.color, look.color === color && styles.chosen]} onPress={() => change({ color })}>
+                  <Press key={color} label={t('Color {number}', { number: index + 1 })} selected={look.color === color} style={[styles.color, look.color === color && styles.chosen]} onPress={() => change({ color })}>
                     <View style={[styles.swatch, { backgroundColor: color }]} />
                   </Press>
                 ))}
               </View>
-              <View style={styles.shapes} accessibilityLabel="Kształt">
+              <View style={styles.shapes} accessibilityLabel={t('Shape')}>
                 {shapes.map((shape, index) => (
-                  <Press key={shape} label={`Kształt ${index + 1}`} selected={look.shape === shape} style={[styles.shape, look.shape === shape && styles.picked]} onPress={() => change({ shape })}>
+                  <Press key={shape} label={t('Shape {number}', { number: index + 1 })} selected={look.shape === shape} style={[styles.shape, look.shape === shape && styles.picked]} onPress={() => change({ shape })}>
                     <Face look={{ shape, color: look.color, expression: 'curious' }} size={34} />
                   </Press>
                 ))}
@@ -146,26 +147,26 @@ function Editor({ id, status, children }: { /** Brak oznacza nowego agenta. */ i
         </View>
         {own && (
           <>
-            <Field above label="Imię" value={look.name} maxLength={24} autoComplete="off" placeholder="Np. Iskra" onChangeText={(name) => change({ name })} />
-            <Field above label="W czym pomaga" value={look.role} maxLength={40} autoComplete="off" placeholder="Np. Nauka języków" onChangeText={(role) => change({ role })} />
+            <Field above label={t('Name')} value={look.name} maxLength={24} autoComplete="off" placeholder={t('E.g. Spark')} onChangeText={(name) => change({ name })} />
+            <Field above label={t('What it helps with')} value={look.role} maxLength={40} autoComplete="off" placeholder={t('E.g. Learning languages')} onChangeText={(role) => change({ role })} />
           </>
         )}
         <View style={styles.group}>
-          <Label kind="subheadline" muted>Model</Label>
+          <Label kind="subheadline" muted>{t('Model')}</Label>
           <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
           {note && <Label kind="footnote" muted>{note}</Label>}
         </View>
-        <Switch label="Zawsze dłużej myśl" note="Dokładniejsze odpowiedzi, ale wolniejsze i bardziej obciążają limit" value={think} onChange={setThink} />
+        <Switch label={t('Always think longer')} note={t('More careful replies, but slower and heavier on the limit')} value={think} onChange={setThink} />
         <Field
           above
           multiline
-          label={own ? 'Jak ma pracować' : 'Własne wskazówki'}
+          label={own ? t('How it should work') : t('Custom instructions')}
           maxLength={4000}
           value={notes}
-          placeholder={own ? 'Np. Ucz mnie hiszpańskiego. Poprawiaj błędy i tłumacz je po polsku.' : 'Np. Odpowiadaj krócej i zwracaj się do mnie po imieniu.'}
+          placeholder={own ? t('E.g. Teach me Spanish. Correct my mistakes and explain them in English.') : t('E.g. Answer more briefly and call me by my first name.')}
           onChangeText={setNotes}
         />
-        {id && own && <Button kind="quiet" danger label="Usuń agenta" disabled={busy} onPress={askRemove} />}
+        {id && own && <Button kind="quiet" danger label={t('Remove agent')} disabled={busy} onPress={askRemove} />}
       </KeyboardAwareScrollView>
     </View>
   )

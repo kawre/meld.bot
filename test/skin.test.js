@@ -1,4 +1,4 @@
-// Wygląd agentów jest za portem: aplikacja zna tylko src/skin/contract.ts i wybraną skórkę.
+// The agents' look is behind a port: the app knows only src/skin/contract.ts and the chosen skin.
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -11,7 +11,7 @@ const root = path.join(import.meta.dirname, '..')
 const servers = []
 after(() => Promise.all(servers.map((server) => server.close())))
 
-/** Ładuje prawdziwe komponenty; `skin` podmienia plik, który wybiera wygląd. */
+/** Loads the real components; `skin` swaps the file that chooses the look. */
 async function load(skin) {
   globalThis.window ??= {}
   globalThis.location ??= new URL('http://localhost/')
@@ -45,7 +45,7 @@ async function load(skin) {
 const draw = (component, props) => renderToStaticMarkup(h(component, props))
 const look = { shape: 'ghost', color: '#B49AFF', expression: 'curious' }
 
-test('tylko adapter zna bibliotekę z postaciami', () => {
+test('only the adapter knows the character library', () => {
   const outside = globSync('src/**/*.{ts,tsx,css}', { cwd: root })
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => !file.startsWith('src/skin/bloub/') && file !== 'src/skin/index.ts')
@@ -54,7 +54,7 @@ test('tylko adapter zna bibliotekę z postaciami', () => {
   assert.doesNotMatch(readFileSync(path.join(root, 'src/skin/index.ts'), 'utf8'), /@meowsora/)
 })
 
-test('cała aplikacja działa z innym wyglądem, bez zmian w komponentach', async () => {
+test('the whole app works with another look, without changes in components', async () => {
   const { from, libraries } = await load('test/letters.tsx')
   assert.deepEqual([...libraries].filter((name) => name.includes('bloub')), [])
 
@@ -71,34 +71,34 @@ test('cała aplikacja działa z innym wyglądem, bez zmian w komponentach', asyn
   const { AgentEditor } = await from('components/AgentEditor.tsx')
   const status = { agents: { meldbot: { provider: 'a', model: 'm' } }, providers: [] }
   const editor = draw(AgentEditor, { status, accounts: [], onStatus() {}, onCreated() {}, onClose() {} })
-  assert.equal(editor.match(/aria-label="Kształt \d/g).length, 3)
-  assert.match(editor, /aria-label="Kształt 2" aria-pressed="true"/)
+  assert.equal(editor.match(/aria-label="Shape \d/g).length, 3)
+  assert.match(editor, /aria-label="Shape 2" aria-pressed="true"/)
 })
 
-test('przypięci to taka sama sekcja paska, a szefa można z niej odpiąć', async () => {
+test('the pinned ones are a section like any other, and the lead can be unpinned from it', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
   const panel = (layout, open = true) => draw(Sidebar, {
     open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [], layout,
   })
-  const group = { id: 'g1', name: 'Ekipa', agents: [] }
+  const group = { id: 'g1', name: 'Crew', agents: [] }
   const order = (html) => [...html.matchAll(/data-(place|agent)="([^"]+)"/g)].map(([, , id]) => id)
-  const layout = { pinned: ['meldbot', 'byte'], groups: [{ id: 'main', name: 'Bez grupy', agents: ['atlas'] }, { ...group, agents: ['luna'] }] }
-  // W obu szerokościach te same sekcje i każdy agent raz.
+  const layout = { pinned: ['meldbot', 'byte'], groups: [{ id: 'main', name: 'No group', agents: ['atlas'] }, { ...group, agents: ['luna'] }] }
+  // The same sections at both widths, and each agent once.
   for (const open of [true, false]) assert.deepEqual(order(panel(layout, open)), ['pinned', 'meldbot', 'byte', 'main', 'atlas', 'g1', 'luna'])
   assert.equal(panel(layout).match(/class="[^"]*home[^"]*"/g).length, 2)
-  const loose = panel({ pinned: [], groups: [{ id: 'main', name: 'Bez grupy', agents: ['meldbot', 'byte', 'atlas', 'luna'] }, group] })
+  const loose = panel({ pinned: [], groups: [{ id: 'main', name: 'No group', agents: ['meldbot', 'byte', 'atlas', 'luna'] }, group] })
   assert.deepEqual(order(loose), ['pinned', 'main', 'meldbot', 'byte', 'atlas', 'luna', 'g1'])
-  assert.match(loose, /data-place="pinned".*Upuść tu, aby przypiąć.*data-head="main".*Bez grupy.*data-head="g1".*Przeciągnij tu agenta/)
+  assert.match(loose, /data-place="pinned".*Drop here to pin.*data-head="main".*No group.*data-head="g1".*Drag an agent here/)
 })
 
-test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, kto pracuje', async () => {
+test('the open chat is marked in the sidebar, and the light runs only for whoever is working', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
   for (const open of [true, false]) {
     const html = draw(Sidebar, {
       open, chats: [{ id: 'c1', agent: 'luna' }], latest: new Map(), agent: 'byte', busy: ['c1'], helping: [],
-      layout: { pinned: ['meldbot'], groups: [{ id: 'main', name: 'Bez grupy', agents: ['byte', 'luna', 'atlas'] }] },
+      layout: { pinned: ['meldbot'], groups: [{ id: 'main', name: 'No group', agents: ['byte', 'luna', 'atlas'] }] },
     })
     const tag = (id) => html.match(new RegExp(`<button[^>]*data-agent="${id}"[^>]*>`))[0]
     assert.match(tag('byte'), /aria-current="true"/)
@@ -107,7 +107,7 @@ test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, 
   }
 })
 
-test('dymki mają stałą treść poza przyciskiem, a zamknięta karta nie przejmuje fokusu', async () => {
+test('islands keep fixed content outside the button, and a closed card does not take focus', async () => {
   const { from } = await load()
   const { Island } = await from('components/Island.tsx')
   const { ServerIsland } = await from('components/ServerIsland.tsx')
@@ -125,7 +125,7 @@ test('dymki mają stałą treść poza przyciskiem, a zamknięta karta nie przej
   }
 })
 
-test('pasek okna pokazuje tylko połączone subskrypcje, a przycisk panelu zostawia w czacie', async () => {
+test('the window bar shows only connected subscriptions and leaves the panel button in the chat', async () => {
   const { from } = await load()
   const { Titlebar } = await from('components/Titlebar.tsx')
   const accounts = [
@@ -134,18 +134,18 @@ test('pasek okna pokazuje tylko połączone subskrypcje, a przycisk panelu zosta
     { provider: { id: 'antigravity', label: 'Antigravity' }, details: {} },
   ]
   const bar = draw(Titlebar, { accounts, narrow: false })
-  assert.match(bar, /ChatGPT · Plus · Połączono/)
-  assert.match(bar, /Antigravity · Połączono/)
+  assert.match(bar, /ChatGPT · Plus · Connected/)
+  assert.match(bar, /Antigravity · Connected/)
   assert.equal(bar.match(/class="island-trigger"/g).length, 1)
   assert.equal(bar.match(/class="subscription-card"/g).length, 1)
-  assert.equal(bar.match(/aria-label="Odśwież limity · /g).length, 2)
+  assert.equal(bar.match(/aria-label="Refresh limits · /g).length, 2)
   assert.doesNotMatch(bar, /Active/)
   assert.equal(bar.match(/class="quota-row"/g).length, 4)
-  assert.doesNotMatch(bar, /Claude|Panel rozmowy/)
+  assert.doesNotMatch(bar, /Claude|Chat panel/)
   assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
 })
 
-test('pod polem wiadomości widać model i kontekst tylko dla bieżącego wyboru', async () => {
+test('below the message field the model and context show only for the current choice', async () => {
   const { from } = await load()
   const { ModelInfo } = await from('components/ModelInfo.tsx')
   const job = { provider: 'chatgpt', model: 'gpt-test' }
@@ -159,16 +159,16 @@ test('pod polem wiadomości widać model i kontekst tylko dla bieżącego wyboru
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
 })
 
-test('zapisani agenci zachowują wygląd, a nieznany kształt nie psuje postaci', async () => {
+test('saved agents keep their look, and an unknown shape does not break the character', async () => {
   const { from } = await load()
   const { Face } = await from('components/Agents.tsx')
   const { skin } = await from('skin/index.ts')
   const shape = (name) => draw(Face, { look: { ...look, shape: name }, size: 20 }).match(/ d="([^"]+)"/)[1]
-  // Te nazwy są już w ustawieniach użytkowników.
+  // These names are already in users' settings.
   const saved = ['circle', 'pebble', 'squircle', 'capsule', 'triangle', 'hexagon', 'cloud', 'droplet', 'square', 'diamond', 'pentagon', 'ghost', 'jellyfish', 'octopus']
   assert.deepEqual(skin.shapes, saved)
   assert.equal(new Set(saved.map(shape)).size, saved.length)
-  assert.equal(shape('nieznany'), shape('circle'))
+  assert.equal(shape('unknown'), shape('circle'))
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 200, plush: true }), /<svg/)
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
 })

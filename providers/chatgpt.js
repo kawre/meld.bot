@@ -1,5 +1,5 @@
-// Subskrypcja ChatGPT przez oficjalne `codex app-server`, przeznaczone do wbudowywania w inne aplikacje.
-// Loguje się samo `codex`; Meldbot nie czyta jego tokenów.
+// A ChatGPT subscription through the official `codex app-server`, meant for embedding in other apps.
+// `codex` signs in by itself; Meldbot does not read its tokens.
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
 import { createConsent } from './consent.js'
@@ -7,14 +7,14 @@ import { COMPUTER, createConnection, findCommand, localApps, signedOut } from '.
 import { toParts } from './transcript.js'
 
 const LOGIN = 'codex login'
-// Wyszukiwarka i polecenia, każde za zgodą. Bez wtyczek, przeglądarki i sterowania komputerem.
-// Bez `unified_exec_tty`, bo do raz uruchomionego programu Codex wpisywałby kolejne polecenia już bez pytania.
-// `code_mode_host` musi zostać włączony: przez niego działa wyszukiwarka. Sam nie ma dostępu do plików ani sieci.
+// Search and commands, each with permission. No plugins, browser or computer control.
+// No `unified_exec_tty`, because Codex would type further commands into an already running program without asking.
+// `code_mode_host` must stay enabled: search works through it. By itself it has no access to files or the network.
 const DISABLED = [
   'unified_exec_tty', 'view_image', 'apps', 'plugins', 'hooks', 'multi_agent',
   'browser_use', 'browser_use_external', 'computer_use',
 ]
-/** Z osobnym komputerem agentów nie ma poleceń na tym, na którym działa Meldbot. */
+/** With a separate computer for agents there are no commands on the one Meldbot runs on. */
 const argsFor = (computer) =>
   ['app-server', ...[...DISABLED, ...(computer ? ['shell_tool', 'unified_exec'] : [])].flatMap((feature) => ['--disable', feature])]
 const toInput = (messages) =>
@@ -32,9 +32,9 @@ export function createChatGPT({
 }) {
   const turns = new Map()
 
-  /** Pyta o polecenie albo zmianę pliku. Innych próśb nie obsługujemy, więc Codex dostaje odmowę. */
+  /** Asks about a command or a file change. Other requests are not supported, so Codex gets a refusal. */
   async function askUser(method, { threadId, itemId, command, cwd, reason }) {
-    const kind = { 'item/commandExecution/requestApproval': 'polecenie', 'item/fileChange/requestApproval': 'zmiana plików' }[method]
+    const kind = { 'item/commandExecution/requestApproval': 'command', 'item/fileChange/requestApproval': 'file changes' }[method]
     if (!kind) return undefined
     const turn = turns.get(threadId)
     if (!turn || turn.signal.aborted) return { decision: 'cancel' }
@@ -53,7 +53,7 @@ export function createChatGPT({
     async greet(link) {
       await link.call('initialize', {
         clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' },
-        // Potrzebne do zamykania poleceń, które przetrwały odpowiedź.
+        // Needed to close commands that outlived the reply.
         capabilities: { experimentalApi: true },
       })
       link.notify('initialized', {})
@@ -75,14 +75,14 @@ export function createChatGPT({
     const link = await connection.get()
     const { account } = await link.call('account/read', { refreshToken: false })
     if (!account) {
-      // Działający Codex nie zauważa nowego logowania, więc następna próba uruchomi go od nowa.
+      // A running Codex does not notice a new sign-in, so the next attempt starts it afresh.
       connection.stop()
       throw signedOut('ChatGPT', login)
     }
     return { link, account }
   }
 
-  /** Odpowiedź rusza od razu, a zdarzenia zbiera kolejka, bo dopisek może przyjść w każdej chwili. */
+  /** The reply starts right away and a queue collects the events, because a follow-up can come at any moment. */
   function answer(link, threadId, messages, effort, signal, onContext) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
@@ -99,7 +99,7 @@ export function createChatGPT({
       done: resolve,
       onContext,
       onItem({ type, text, phase, clientId }) {
-        // Nie każdy model oznacza komentarze; wtedy poznajemy je po tym, że praca trwa dalej.
+        // Not every model marks its commentary; then we recognize it by the work going on afterwards.
         if (type !== 'userMessage' && type !== 'reasoning') release(true)
         if (type === 'agentMessage') held = text
         if (phase === 'commentary') release(true)
@@ -122,7 +122,7 @@ export function createChatGPT({
       if (status !== 'completed') {
         if (error?.codexErrorInfo === 'unauthorized') throw signedOut('ChatGPT', login)
         const code = LIMITS.has(error?.codexErrorInfo) ? 'limit' : 'model'
-        throw new ChatError(code, `ChatGPT: ${error?.message ?? 'odpowiedź została przerwana'}`)
+        throw new ChatError(code, `ChatGPT: ${error?.message ?? 'the reply was interrupted'}`)
       }
       release(false)
     }
@@ -131,7 +131,7 @@ export function createChatGPT({
       .finally(() => {
         signal.removeEventListener('abort', interrupt)
         turns.delete(threadId)
-        // Długie polecenie działałoby dalej po odpowiedzi albo zatrzymaniu, a nikt by go już nie widział.
+        // A long command would keep running after the reply or a stop, and nobody would see it any more.
         link.call('thread/backgroundTerminals/clean', { threadId }).catch(() => {})
           .then(() => link.call('thread/unsubscribe', { threadId })).catch(() => {})
       })
@@ -139,7 +139,7 @@ export function createChatGPT({
     return {
       [Symbol.asyncIterator]: () => out[Symbol.asyncIterator](),
       steer(message) {
-        // Odmowa znaczy, że odpowiedź właśnie się skończyła.
+        // A refusal means the reply has just ended.
         started
           .then(({ turn }) =>
             link.call('turn/steer', { threadId, expectedTurnId: turn.id, clientUserMessageId: message.id, input: toInput([message]) }))
@@ -155,8 +155,8 @@ export function createChatGPT({
     login,
     install: 'https://learn.chatgpt.com/codex/cli',
     note: computer
-      ? 'Odpowiedzi zużywają limity Twojego konta. Agent pracuje na własnym komputerze i nie pyta tam o zgodę.'
-      : 'Odpowiedzi zużywają limity Twojego konta. Przed poleceniem lub zmianą pliku agent pyta o zgodę.',
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
+      : "Replies use up your account's limits. The agent asks for permission before running a command or changing a file.",
     fields: [{ name: 'model', label: 'Model', type: 'select' }],
 
     async limits() {
@@ -176,7 +176,7 @@ export function createChatGPT({
       const { link, account } = await connect()
       const { data } = await link.call('model/list', { limit: 100 })
       const visible = data.filter(({ hidden }) => !hidden)
-      const plan = account.type === 'chatgpt' ? account.planType : 'klucz API'
+      const plan = account.type === 'chatgpt' ? account.planType : 'API key'
       return {
         plan: plan[0].toUpperCase() + plan.slice(1),
         fields: {
@@ -190,7 +190,7 @@ export function createChatGPT({
 
     async reply({ messages, think, instructions, onContext }, { model }, signal) {
       const { link } = await connect()
-      // Serwery MCP z ustawień użytkownika mogłyby działać na jego komputerze, więc je wyłączamy.
+      // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
       if (computer) servers.push([COMPUTER, { url: computer, default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])

@@ -1,26 +1,28 @@
 import { useEffect, useRef } from 'react'
 import { Alert } from 'react-native'
+import { fromServer, t } from '../../src/i18n'
 import type { Answer, Ask } from '../../src/types'
 
-/** Pyta systemowym okienkiem o zgodę na polecenie agenta. Gdy ktoś odpowie na innym urządzeniu, ta odpowiedź już nic nie zmieni. */
+/** Asks for permission for an agent's command with a system dialog. If someone answers on another device, this answer changes nothing. */
 export function useConsent(asks: Ask[], safe: boolean, onAnswer: (id: string, answer: Answer) => void) {
   const seen = useRef<string>(null)
   const [ask] = asks
   useEffect(() => {
     if (!ask || ask.id === seen.current) return
     seen.current = ask.id
-    const { id, title, detail } = ask
+    const { id, detail } = ask
+    const title = `${t('Permission request')}\n${fromServer(ask.title)}`
     if (!safe) {
-      Alert.alert(`Prośba o zgodę\n${title}`, `${detail}\n\nTa sieć nie jest szyfrowana, więc zgodę dasz w aplikacji na komputerze.`, [
-        { text: 'Odmów', style: 'destructive', onPress: () => onAnswer(id, false) },
-        { text: 'Dobrze', style: 'cancel' },
+      Alert.alert(title, `${detail}\n\n${t('This network is not encrypted, so allow it in the app on your computer.')}`, [
+        { text: t('Refuse'), style: 'destructive', onPress: () => onAnswer(id, false) },
+        { text: t('OK'), style: 'cancel' },
       ])
       return
     }
-    Alert.alert(`Prośba o zgodę\n${title}`, detail, [
-      { text: 'Odmów', style: 'cancel', onPress: () => onAnswer(id, false) },
-      { text: 'Zezwalaj do końca odpowiedzi', onPress: () => onAnswer(id, 'all') },
-      { text: 'Zezwól raz', onPress: () => onAnswer(id, 'once') },
+    Alert.alert(title, detail, [
+      { text: t('Refuse'), style: 'cancel', onPress: () => onAnswer(id, false) },
+      { text: t('Allow until the reply ends'), onPress: () => onAnswer(id, 'all') },
+      { text: t('Allow once'), onPress: () => onAnswer(id, 'once') },
     ], { cancelable: false })
   }, [ask, safe, onAnswer])
 }

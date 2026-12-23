@@ -1,5 +1,5 @@
-// Jeden wspólny serwer na komputerze, choć korzystają z niego dwa programy: okno i `npm run phone`.
-// Prowadzi go ten, który pierwszy otworzy bazę. Drugi przekazuje mu żądania, a po jego zamknięciu przejmuje pracę.
+// One shared server per computer, even though two programs use it: the window and `npm run phone`.
+// Whichever opens the database first runs it. The other forwards requests to it and takes over once it closes.
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -15,17 +15,17 @@ const DOOR = 'x-meldbot-door'
 const TRIES = 20
 const PAUSE = 150
 
-/** Tu komputer trzyma wspólną bazę, niezależnie od tego, który program ją prowadzi. */
+/** The computer keeps the shared database here, whichever program runs it. */
 export const homeFolder = () => process.env.MELDBOT_DATA || path.join(os.homedir(), '.meldbot')
 
 /** @param {Parameters<typeof createBackend>[0]} options */
 export function createHost(options) {
-  const file = path.join(options.folder, 'serwer.json')
+  const file = path.join(options.folder, 'server.json')
   let mine = null
   let claiming = null
   let closed = false
 
-  /** Przejmuje bazę, jeśli jest wolna. Równoległe próby łączy w jedną. */
+  /** Takes over the database if it is free. Parallel attempts are merged into one. */
   const claim = () => (claiming ??= open().finally(() => (claiming = null)))
   async function open() {
     if (mine || closed) return
@@ -57,8 +57,8 @@ export function createHost(options) {
       body,
       signal: req.signal,
     })
-    // Port mógł już dostać zupełnie inny program.
-    if (!response.headers.has(DOOR)) throw new Error('To nie Meldbot')
+    // The port may already belong to an entirely different program.
+    if (!response.headers.has(DOOR)) throw new Error('Not Meldbot')
     return new Response(response.body, { status: response.status, headers: response.headers })
   }
 
@@ -72,16 +72,16 @@ export function createHost(options) {
         try {
           return await forward(req, body, door)
         } catch {
-          if (left === 0 || closed || req.signal.aborted) return Response.json({ code: 'network', error: 'Meldbot właśnie się uruchamia. Ponów za chwilę.' }, { status: 503 })
+          if (left === 0 || closed || req.signal.aborted) return Response.json({ code: 'network', error: 'Meldbot is just starting. Try again in a moment.' }, { status: 503 })
         }
         await wait(PAUSE)
         await claim()
         if (mine) return mine.api(new Request(req.url, { method: req.method, headers: req.headers, body }), door)
       }
     },
-    /** Otwiera bazę od razu, zanim ktoś o coś zapyta. */
+    /** Opens the database right away, before anyone asks for anything. */
     start: claim,
-    /** Czeka, aż agenci skończą. Praca, która stoi na pytaniu o zgodę, sama się nie skończy, więc na nią nie czekamy. */
+    /** Waits until the agents finish. Work stuck on a permission request will not end by itself, so we do not wait for it. */
     async idle() {
       while (mine?.hub.working) await wait(500)
     },

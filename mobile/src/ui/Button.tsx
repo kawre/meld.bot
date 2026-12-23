@@ -8,7 +8,7 @@ import { Press, type PressExtras } from './Press'
 
 const icons = { tiny: 13, small: 14, medium: 16, large: 19 }
 
-/** Przycisk z napisem. Duży zajmuje całą szerokość, mniejsze tyle, ile napis. */
+/** A button with a label. A large one takes the full width, smaller ones as much as the label. */
 export function Button({ label, about = label, icon, lead, trail, kind = 'strong', size = 'large', danger, busy, disabled, style, ...rest }: ButtonProps<IconName> & PressExtras & { danger?: boolean }) {
   const color = danger ? colors.danger : kind === 'strong' ? colors.paper : colors.ink
   const height = control[size]
@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   light: { fontWeight: '500' },
   strong: { backgroundColor: colors.ink },
   raised: { backgroundColor: colors.raised },
-  // Leży na szkle, a ono jest jaśniejsze od zwykłego tła.
+  // It lies on glass, which is lighter than the regular background.
   soft: { backgroundColor: fade(colors.ink, veil.firm) },
   quiet: {},
 })

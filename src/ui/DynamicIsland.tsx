@@ -12,7 +12,7 @@ type Props = {
   children: ReactNode
 }
 
-/** Treść ma docelowe wymiary od początku. Tylko tło rośnie od krawędzi przycisku. */
+/** The content has its final size from the start. Only the background grows from the button's edge. */
 export function DynamicIsland({ state, anchor, className, label, trigger, extra, children }: Props) {
   const { open, area, head, root } = state
   const button = useRef<HTMLDivElement>(null)
@@ -23,16 +23,16 @@ export function DynamicIsland({ state, anchor, className, label, trigger, extra,
   useLayoutEffect(() => {
     const frame = root.current!
     const compact = button.current!
-    /** Tło właśnie rozwija się albo zwija. */
+    /** The background is expanding or folding right now. */
     const moving = () => frame.getAnimations({ subtree: true }).some(({ effect }) =>
       effect instanceof KeyframeEffect && effect.target === frame && effect.pseudoElement === '::before')
     const measure = () => {
-      // Nowa nazwa ma od razu swój rozmiar. Animuje się tylko rozwijanie i zwijanie.
+      // A new name gets its size right away. Only expanding and folding are animated.
       if (!moving()) frame.dataset.still = ''
       frame.style.setProperty('--compact-width', `${compact.offsetWidth + 2}px`)
       frame.style.setProperty('--compact-height', `${compact.offsetHeight + 2}px`)
       frame.style.setProperty('--extra-width', `${aside.current?.offsetWidth ?? 0}px`)
-      // Odczyt utrwala rozmiar, zanim animacje wrócą.
+      // Reading fixes the size before animations return.
       void getComputedStyle(frame, '::before').width
       delete frame.dataset.still
     }

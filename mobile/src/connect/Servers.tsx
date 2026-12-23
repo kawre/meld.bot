@@ -2,6 +2,7 @@ import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExte
 import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { fromServer, t } from '../../../src/i18n'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -18,10 +19,10 @@ import { Row } from '../ui/Row'
 import { onOpenServers, type Reason } from './open'
 import { askCamera, Scanner } from './Scanner'
 
-/** Arkusz z serwerami na czas, gdy nie ma połączenia, więc nie ma też zakładki „Serwery”. */
+/** A sheet with servers for when there is no connection, and so no "Servers" tab either. */
 export function ServersHost() {
   const [open, setOpen] = useState(false)
-  // Numer otwarcia: arkusz zaczyna zawsze od początku, a przy zamykaniu nie znika przed końcem animacji.
+  // The opening number: the sheet always starts from the beginning and does not vanish before the closing animation ends.
   const [visit, setVisit] = useState<{ count: number; reason: Reason }>({ count: 0, reason: {} })
   useEffect(() => onOpenServers((reason) => {
     setVisit(({ count }) => ({ count: count + 1, reason }))
@@ -38,7 +39,7 @@ export function ServersHost() {
       allowSwipeDismissal
       statusBarTranslucent
       navigationBarTranslucent
-      // Na iPhonie to przeciągnięcie arkusza w dół, a na Androidzie przycisk wstecz.
+      // On iPhone this is dragging the sheet down, on Android the back button.
       onRequestClose={() => {
         if (isIOS || !flow.current?.back()) close()
       }}
@@ -60,24 +61,24 @@ export function ServersHost() {
   )
 }
 
-/** `full`: obok adresu jest też pole na kod, bo oba są z kodu QR. */
+/** `full`: next to the address there is also a code field, because both came from the QR code. */
 type Step = { name: 'list' } | { name: 'address'; full?: boolean } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
 
-/** Cofa o krok; fałsz, gdy to już lista. */
+/** Goes back a step; false when already at the list. */
 export type FlowHandle = { back(): boolean }
 
 type FlowProps = {
   ref?: Ref<FlowHandle>
-  /** Odstęp od góry ekranu. */
+  /** Distance from the top of the screen. */
   top: number
   renew?: string
-  /** Tylko w arkuszu; zakładki nie da się zamknąć. */
+  /** Only in the sheet; a tab cannot be closed. */
   onClose?(): void
-  /** Serwer jest wybrany i trzeba go otworzyć. */
+  /** A server has been picked and needs to be opened. */
   onOpen(): void
 }
 
-/** Te same kroki co na komputerze: lista → adres i kod z kodu QR albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
+/** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
 export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
@@ -85,7 +86,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  /** Zgodę na aparat można dać już tylko w ustawieniach telefonu. */
+  /** Camera permission can now be granted only in the phone's settings. */
   const [blocked, setBlocked] = useState(false)
   const { bottom } = useSafeAreaInsets()
 
@@ -123,12 +124,12 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       setCode('')
       setStep({ name: 'code', server })
     })
-  // Otwarty serwer odrzucił zapisany kod: od razu pytamy o nowy.
+  // The open server rejected the saved code: ask for a new one right away.
   useEffect(() => {
     if (renew) void check(renew)
   }, [renew])
 
-  /** Aparat wyłącza się od razu: dane z kodu QR widać w polach, a połączenie sprawdza się przy nich. */
+  /** The camera turns off right away: the data from the QR code shows in the fields, and the connection is checked there. */
   function scan(text: string) {
     let found
     try {
@@ -145,7 +146,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   function submit({ url }: Found) {
     const text = code.trim()
     if (!text) return
-    // Ktoś może wkleić tu cały link spod kodu QR.
+    // Someone may paste the whole link behind the QR code here.
     if (/^https?:\/\//i.test(text)) return scan(text)
     void run(async () => {
       await servers.connect(url, text)
@@ -159,7 +160,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     if (granted) return go({ name: 'scan', from: step })
     if (step.name === 'list') setStep({ name: 'address' })
     setBlocked(blocked)
-    setError(blocked ? 'Telefon nie pozwala użyć aparatu. Włącz go dla Expo Go w ustawieniach albo wpisz dane ręcznie.' : 'Bez zgody na aparat wpisz dane ręcznie.')
+    setError(blocked ? t('The phone does not allow using the camera. Turn it on for Expo Go in the settings or enter the details by hand.') : t('Without camera access, enter the details by hand.'))
   }
   function pick({ id }: Server) {
     if (id === servers.current().id) return onClose?.()
@@ -169,10 +170,10 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     })
   }
   function askRemove({ id, name }: Server) {
-    Alert.alert('Usunąć serwer z listy?', `${name}\n\nZ telefonu zniknie kod dostępu i kopia rozmów, także wiadomości, które jeszcze nie doszły. Rozmowy zostaną na serwerze.`, [
-      { text: 'Anuluj', style: 'cancel' },
+    Alert.alert(t('Remove the server from the list?'), `${name}\n\n${t('The access code and the copy of chats will be removed from the phone, including messages that have not arrived yet. The chats will stay on the server.')}`, [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Usuń',
+        text: t('Delete'),
         style: 'destructive',
         onPress: () => void run(() => servers.remove(id)),
       },
@@ -186,23 +187,23 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       return back !== null
     },
   }))
-  /** Dokąd wrócić ze skanera, żeby wpisać dane. */
+  /** Where to return from the scanner to type in the details. */
   const byHand: Step = step.name === 'scan' && step.from.name !== 'list' ? step.from : { name: 'address' }
-  const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Label>
-  const settings = blocked && <Button kind="quiet" label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />
+  const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{fromServer(error)}</Label>
+  const settings = blocked && <Button kind="quiet" label={t('Open settings')} onPress={() => void Linking.openSettings()} />
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
       <View style={styles.bar}>
         <Bar
-          title={back || onClose ? undefined : 'Serwery'}
+          title={back || onClose ? undefined : t('Servers')}
           left={
-            back ? <Round icon="back" label="Wróć" onPress={back} />
-            : !onClose && <Round icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
+            back ? <Round icon="back" label={t('Back to the previous step')} onPress={back} />
+            : !onClose && <Round icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
           }
           right={
-            onClose ? <Round icon="close" label="Zamknij" onPress={onClose} />
-            : !back && <Round icon="add" label="Połącz z innym serwerem" disabled={busy} onPress={() => go({ name: 'address' })} />
+            onClose ? <Round icon="close" label={t('Close')} onPress={onClose} />
+            : !back && <Round icon="add" label={t('Connect to another server')} disabled={busy} onPress={() => go({ name: 'address' })} />
           }
         />
       </View>
@@ -217,8 +218,8 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
         <Animated.View key={step.name} entering={FadeIn.duration(220)} style={styles.step}>
           {step.name === 'list' && (
             <>
-              {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>Serwery</Label>}
-              <Label muted style={styles.left}>Telefon łączy się z Meldbotem, który już gdzieś działa. Każdy serwer ma własne rozmowy i agentów.</Label>
+              {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>}
+              <Label muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
               {problem}
               <View style={styles.list}>
                 {list.map((server, index) => (
@@ -232,67 +233,67 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                   />
                 ))}
               </View>
-              {/* W zakładce robi to przycisk u góry. */}
-              {onClose && <Button icon="add" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />}
+              {/* In the tab, the button at the top does this. */}
+              {onClose && <Button icon="add" label={t('Connect to another server')} onPress={() => go({ name: 'address' })} />}
             </>
           )}
           {step.name === 'address' && (
             <>
               <Face size={112} />
-              <Label kind="title1" accessibilityRole="header" style={styles.center}>Połącz z serwerem</Label>
-              {!step.full && <Label muted style={styles.center}>W kodzie QR jest adres i kod dostępu, więc nic nie trzeba wpisywać.</Label>}
-              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
-              <Label kind="subheadline" muted>albo</Label>
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Connect to a server')}</Label>
+              {!step.full && <Label muted style={styles.center}>{t('The QR code holds the address and access code, so there is nothing to type.')}</Label>}
+              <Button icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
+              <Label kind="subheadline" muted>{t('or')}</Label>
               <Field
                 code
-                label="Adres serwera"
-                placeholder="meldbot.twoja-siec.ts.net"
+                label={t('Server address')}
+                placeholder="meldbot.your-network.ts.net"
                 keyboardType="url"
                 value={address}
                 onChangeText={setAddress}
                 onSubmitEditing={submitAddress}
               />
-              {step.full && <Field code label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />}
+              {step.full && <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />}
               {problem}
               {settings}
-              {address.trim() !== '' && <Button label={busy ? 'Sprawdzam połączenie…' : step.full ? 'Połącz' : 'Dalej'} busy={busy} onPress={submitAddress} />}
+              {address.trim() !== '' && <Button label={busy ? t('Checking the connection…') : step.full ? t('Connect') : t('Next')} busy={busy} onPress={submitAddress} />}
               <Label kind="footnote" muted style={styles.center}>
-                Kod QR pokaże urządzenie, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Na serwerze: polecenie npm run code.
+                {t('A device that is already connected shows the QR code: Server settings → Connect a device. On the server: the command npm run code.')}
               </Label>
             </>
           )}
           {step.name === 'code' && (
             <View style={styles.connected} accessible>
               <Icon name="check" size={14} color={colors.muted} />
-              <Label kind="subheadline" muted style={styles.shrink}>Połączono z {step.server.name}</Label>
+              <Label kind="subheadline" muted style={styles.shrink}>{t('Connected to {name}', { name: step.server.name })}</Label>
             </View>
           )}
           {step.name === 'code' && (
             <>
-              <Label kind="title1" accessibilityRole="header" style={styles.center}>Podaj kod dostępu</Label>
-              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
-              <Label kind="subheadline" muted>albo</Label>
-              <Field code label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Enter the access code')}</Label>
+              <Button icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
+              <Label kind="subheadline" muted>{t('or')}</Label>
+              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
               {problem}
               {settings}
-              {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
+              {code.trim() !== '' && <Button label={busy ? t('Connecting…') : t('Connect')} busy={busy} onPress={() => submit(step.server)} />}
               <Label kind="footnote" muted style={styles.center}>
-                Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze: poleceniem npm run code, a w domowej sieci pod kodem QR z npm run phone.
+                {t('You will find the code on a device that is already connected: Server settings → Connect a device. Or on the server: with the command npm run code and, on a home network, below the QR code from npm run phone.')}
               </Label>
             </>
           )}
           {step.name === 'scan' && (
             <>
-              <Label kind="title1" accessibilityRole="header" style={styles.center}>Zeskanuj kod QR</Label>
+              <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Scan the QR code')}</Label>
               <Scanner
                 onText={scan}
                 onProblem={() => {
                   setStep(byHand)
-                  setError('Nie udało się włączyć aparatu. Wpisz dane ręcznie.')
+                  setError(t('Could not turn on the camera. Enter the details by hand.'))
                 }}
               />
-              {problem || <Label muted style={styles.center}>Skieruj aparat na kod QR.</Label>}
-              <Button kind="quiet" label="Wpisz ręcznie" onPress={() => go(byHand)} />
+              {problem || <Label muted style={styles.center}>{t('Point the camera at the QR code.')}</Label>}
+              <Button kind="quiet" label={t('Enter by hand')} onPress={() => go(byHand)} />
             </>
           )}
         </Animated.View>
@@ -307,7 +308,7 @@ function ServerRow({ server: { id, name, url }, first, current, onPick, onRemove
   return (
     <View style={[styles.row, !first && styles.line]}>
       <Row icon="server" title={name} note={url} selected={current} style={styles.pick} onPress={onPick} />
-      {!current && <Round kind="plain" icon="close" label={`Usuń z listy: ${name}`} style={styles.remove} onPress={onRemove} />}
+      {!current && <Round kind="plain" icon="close" label={t('Remove from the list: {name}', { name })} style={styles.remove} onPress={onRemove} />}
     </View>
   )
 }

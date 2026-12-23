@@ -1,13 +1,14 @@
 import { marked, type Token, type Tokens } from 'marked'
 import { Fragment, memo, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { t } from '../../src/i18n'
 import { Label } from './ui/Label'
 import { colors, type } from './theme'
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
 function open(url: string) {
-  // Odpowiedź modelu nie może otwierać innych aplikacji dowolnym schematem.
+  // A model's reply must not open other apps through an arbitrary scheme.
   if (/^(https?|mailto):/i.test(url)) void Linking.openURL(url).catch(() => {})
 }
 
@@ -29,12 +30,12 @@ function inline(tokens: Token[] = []): ReactNode {
         return <Text key={index} style={styles.code}>{inner}</Text>
       case 'br':
         return '\n'
-      // Obraz z sieci mógłby zdradzić treść rozmowy obcemu serwerowi, więc pokazujemy sam link.
+      // An image from the web could reveal the chat to a stranger's server, so we only show the link.
       case 'image':
       case 'link':
         return (
           <Text key={index} style={styles.link} accessibilityRole="link" onPress={() => open(token.href)}>
-            {inner || 'Obraz'}
+            {inner || t('Image')}
           </Text>
         )
       default:

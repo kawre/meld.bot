@@ -1,12 +1,13 @@
+import { t } from '../i18n/index.ts'
 import type { Assignment, Status } from '../types'
 import type { Account } from './useAccounts'
 
-/** Modele ze wszystkich działających kont i to, co jest teraz wybrane. */
+/** Models from all working accounts and what is selected now. */
 export function modelsOf(status: Status, accounts: Account[], value: Assignment) {
   const groups = status.providers.flatMap((provider) => {
     const account = accounts.find((item) => item.provider.id === provider.id)
     if (account) return account.details ? [{ provider, models: account.details.fields.model?.options ?? [] }] : []
-    // Dostawca na klucz: jeden model z formularza, dostępny po wpisaniu klucza.
+    // A key provider: a single model from the form, available once a key is entered.
     const model = provider.fields.find(({ name }) => name === 'model')?.value ?? ''
     const ready = provider.fields.every(({ required, filled }) => !required || filled)
     return ready ? [{ provider, models: [{ value: model, name: model }] }] : []
@@ -14,11 +15,11 @@ export function modelsOf(status: Status, accounts: Account[], value: Assignment)
   const account = accounts.find(({ provider }) => provider.id === value.provider)
   const model = value.model || account?.details?.fields.model?.value || ''
   const found = groups.find(({ provider }) => provider.id === value.provider)?.models.find((item) => item.value === model)
-  const state = !account || account.details ? 'Wybierz model' : account.error ? 'Konto niedostępne' : 'Sprawdzam…'
+  const state = !account || account.details ? t('Pick a model') : account.error ? t('Account unavailable') : t('Checking…')
   return {
     groups,
     model,
-    /** Nazwa wybranego modelu albo powód, dla którego jej nie ma. */
+    /** Name of the selected model, or the reason there is none. */
     name: found?.name ?? state,
     provider: status.providers.find(({ id }) => id === value.provider)?.label,
   }

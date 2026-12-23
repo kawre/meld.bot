@@ -1,19 +1,20 @@
-// Adres serwera razem z kodem dostępu: w kodzie QR, w linku i wpisany ręcznie.
+// The server address together with the access code: in a QR code, in a link and typed by hand.
 import { ChatError } from './ports.js'
 
+/** Not translated: servers and apps of different versions read each other's links. */
 const KEY = 'kod'
 const invalid = (message) => new ChatError('invalid', message)
 
-/** Link otwarty na innym urządzeniu od razu loguje. Część po # nie jest wysyłana do serwera. */
+/** Opening the link on another device signs in right away. The part after # is not sent to the server. */
 export const makeLink = (/** @type {string} */ origin, /** @type {string} */ code) => `${origin}/#${KEY}=${encodeURIComponent(code)}`
 
-/** Kod dostępu z części adresu po #. */
+/** The access code from the part of the address after #. */
 export const readCode = (/** @type {string} */ hash) => new URLSearchParams(hash.replace(/^#/, '')).get(KEY) ?? ''
 
 /**
- * Hasło i rozmowy nie mogą iść jawnie przez sieć. Tailscale i ten sam komputer są bezpieczne także bez HTTPS.
- * @param {unknown} text adres serwera albo cały link z kodem
- * @returns {{ origins: string[], code: string }} adresy do sprawdzenia, od najlepszego
+ * The password and chats must not cross the network in the clear. Tailscale and the same computer are safe without HTTPS too.
+ * @param {unknown} text the server address or the whole link with the code
+ * @returns {{ origins: string[], code: string }} addresses to try, best first
  */
 export function readLink(text) {
   const trimmed = String(text ?? '').trim()
@@ -22,22 +23,22 @@ export function readLink(text) {
   try {
     url = new URL(named ? trimmed : `https://${trimmed}`)
   } catch {
-    throw invalid('To nie wygląda na adres serwera.')
+    throw invalid('This does not look like a server address.')
   }
-  if (url.username || url.password) throw invalid('To nie wygląda na adres serwera.')
+  if (url.username || url.password) throw invalid('This does not look like a server address.')
   const [a, b] = url.hostname.split('.').map(Number)
   const isSafe = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.ts.net') || (a === 100 && b >= 64 && b < 128)
-  if (url.protocol === 'http:' && !isSafe) throw invalid('Bez HTTPS połączysz się tylko przez Tailscale. Podaj adres zaczynający się od https://.')
+  if (url.protocol === 'http:' && !isSafe) throw invalid('Without HTTPS you can connect only through Tailscale. Enter an address starting with https://.')
   return { origins: named || !isSafe ? [url.origin] : [url.origin, `http://${url.host}`], code: readCode(url.hash) }
 }
 
 /**
- * Link z zeskanowanego kodu QR: jest w nim i adres, i kod dostępu.
+ * The link from a scanned QR code: it holds both the address and the access code.
  * @param {string} text
  * @returns {{ url: string, code: string }}
  */
 export function readQr(text) {
-  if (!/^https?:\/\/\S+#kod=./i.test(text.trim())) throw invalid('To nie jest kod QR Meldbota.')
+  if (!/^https?:\/\/\S+#kod=./i.test(text.trim())) throw invalid('This is not a Meldbot QR code.')
   const { origins, code } = readLink(text)
   return { url: origins[0], code }
 }

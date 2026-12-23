@@ -20,6 +20,7 @@ import { Titlebar } from './components/Titlebar'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
+import { t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { useAccounts } from './lib/useAccounts'
 import { makeLink } from '../core/link.js'
@@ -40,6 +41,7 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)')
 type Toast = { text: string; action?: string; run?(): void }
 
 export function App({ mirror }: { mirror: Mirror }) {
+  useLanguage()
   const [settings, setSettings] = useState<'server' | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
@@ -55,12 +57,12 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
-  // Aplikacja na komputer pamięta motyw sama, bo każdy serwer ma w niej osobną pamięć.
+  // The desktop app remembers the theme itself, because each server has separate storage in it.
   const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
   const theme = desktopTheme ?? storedTheme
   const [think, setThink] = useState(false)
   const install = useUpdate()
-  const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
+  const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
   const showAccounts = !welcomed || tuning || online !== false
@@ -79,7 +81,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
-  // Inna rozmowa, która czeka na przeczytanie albo właśnie odpowiada.
+  // Another chat that is waiting to be read or is replying right now.
   const elsewhere =
     chats.find((chat) => chat.unread && chat.id !== active?.id) ??
     chats.find((chat) => replying.includes(chat.id) && chat.id !== active?.id)
@@ -101,14 +103,14 @@ export function App({ mirror }: { mirror: Mirror }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  /** Bez rozmowy: czysty ekran z podanym agentem, domyślnie z szefem. */
+  /** No chat: a clean screen with the given agent, the lead by default. */
   function go(id: string | null, who = LEAD) {
     open(id)
     choose(who)
     if (narrow) setSidebar(false)
   }
 
-  /** W wąskim oknie panele leżą nad rozmową. */
+  /** In a narrow window the panels lie over the chat. */
   function closePanels() {
     setSidebar(false)
     setAside(false)
@@ -129,19 +131,19 @@ export function App({ mirror }: { mirror: Mirror }) {
   async function share(chat: Chat) {
     const text = chat.messages
       .filter((message) => message.text && !message.step)
-      .map((message) => `${message.role === 'user' ? 'Ty' : agentOf(agents, chat.agent).name}: ${message.text}`)
+      .map((message) => `${message.role === 'user' ? t('You') : agentOf(agents, chat.agent).name}: ${message.text}`)
       .join('\n\n')
     try {
       if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: chat.title, text })
       await navigator.clipboard.writeText(text)
-      setToast({ text: 'Skopiowano rozmowę' })
+      setToast({ text: t('Chat copied') })
     } catch (error) {
-      if ((error as Error).name !== 'AbortError') setToast({ text: 'Nie udało się udostępnić rozmowy' })
+      if ((error as Error).name !== 'AbortError') setToast({ text: t('Could not share the chat') })
     }
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    // Esc zamyka najpierw okno nad panelem.
+    // Esc first closes the window above the panel.
     if (event.key === 'Escape' && narrow && (sidebar || aside) && !document.querySelector('dialog[open]')) return closePanels()
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
     const key = event.key.toLowerCase()
@@ -203,7 +205,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     )
   }
 
-  // Konta podłącza się tylko tam, gdzie ustawienia są w aplikacji. Zanim przyjdzie status, zgadujemy po oknie.
+  // Accounts are connected only where settings are in the app. Until the status arrives, we guess from the window.
   if (!welcomed && (status ? status.editable && status.providers.some(({ login }) => login) : window.desktop)) {
     return (
       <div className="app">
@@ -240,7 +242,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onShare={() => void share(active)}
               onRemove={() => {
                 remove(active)
-                setToast({ text: 'Usunięto rozmowę', action: 'Cofnij', run: () => restore(active) })
+                setToast({ text: t('Chat deleted'), action: t('Undo'), run: () => restore(active) })
               }}
             />
           )}
@@ -278,18 +280,18 @@ export function App({ mirror }: { mirror: Mirror }) {
                   kind="floating"
                   size="large"
                   icon="panel"
-                  label="Panel agentów"
+                  label={t('Agents panel')}
                   aria-expanded={sidebar}
                   aria-controls="history"
                   onPress={() => setSidebar(true)}
                 />
-                {active && <Round kind="floating" size="large" icon="newChat" label="Nowa rozmowa" onPress={() => go(null, agent)} />}
+                {active && <Round kind="floating" size="large" icon="newChat" label={t('New chat')} onPress={() => go(null, agent)} />}
               </>
             )}
             <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
-            {/* W przeglądarce na telefonie nie ma górnego paska z menu rozmowy. */}
+            {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
-              {active && !titlebar && <Round kind="floating" size="large" icon="share" label="Udostępnij" onPress={() => void share(active)} />}
+              {active && !titlebar && <Round kind="floating" size="large" icon="share" label={t('Share')} onPress={() => void share(active)} />}
               <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>
@@ -308,7 +310,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 size="tiny"
                 lead={<Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />}
                 label={elsewhere.title}
-                trail={<small>{elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}</small>}
+                trail={<small>{elsewhere.unread ? t('new reply') : t('writing…')}</small>}
                 onPress={() => go(elsewhere.id)}
               />
             )}
@@ -395,7 +397,7 @@ function useTheme(theme: Theme) {
   }, [theme])
 }
 
-/** iOS nie zmniejsza layoutu, gdy wysuwa się klawiatura, więc mierzymy widoczny obszar sami. */
+/** iOS does not shrink the layout when the keyboard slides up, so we measure the visible area ourselves. */
 function useVisibleHeight() {
   useEffect(() => {
     const viewport = window.visualViewport

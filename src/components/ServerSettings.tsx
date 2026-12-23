@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { fromServer, t } from '../i18n'
 import { useAgents } from '../lib/agents'
 import { getPassword, saveSettings } from '../lib/api'
 import type { Provider, Status } from '../types'
@@ -10,51 +11,51 @@ import { Sheet } from '../ui/Sheet'
 import { Avatar } from './Agents'
 
 type Props = {
-  /** Nazwa otwartego serwera. */
+  /** Name of the open server. */
   name: string
   status: Status | null
-  /** Czy serwer teraz odpowiada. */
+  /** Whether the server is responding now. */
   online: boolean
   onStatus(status: Status): void
-  /** Otwiera ekran powitalny z kontami. */
+  /** Opens the welcome screen with accounts. */
   onAccounts(): void
-  /** Pokazuje kod QR dla kolejnego urządzenia. */
+  /** Shows a QR code for another device. */
   onPair(): void
-  /** Bez agenta: nowy. */
+  /** Without an agent: a new one. */
   onAgent(id?: string): void
   onClose(): void
 }
 
-/** Agenci, konta i dostęp: wspólne dla wszystkich urządzeń połączonych z tym serwerem. */
+/** Agents, accounts and access: shared by all devices connected to this server. */
 export function ServerSettings({ name: server, status, online, onStatus, onAccounts, onPair, onAgent, onClose }: Props) {
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
-  // Wersja z chwili otwarcia okna: późniejsza zmiana na innym urządzeniu nie zostanie po cichu nadpisana.
+  // The version from when the window was opened: a later change on another device will not be silently overwritten.
   const [seen, setSeen] = useState(status?.rev)
   if (seen === undefined && status) setSeen(status.rev)
 
   return (
-    <Sheet title="Ustawienia serwera" onClose={onClose}>
+    <Sheet title={t('Server settings')} onClose={onClose}>
       <div className="ui-sheet-content">
-        <p>{server} · wspólne dla wszystkich urządzeń.</p>
-        {!online && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
+        <p>{t('{name} · shared by all devices.', { name: server })}</p>
+        {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
 
         {status?.editable && (
           <>
-            <ul className="roster" aria-label="Agenci">
+            <ul className="roster" aria-label={t('Agents')}>
               {Object.entries(agents).map(([id, { name, role }]) => {
                 const job = status.agents[id]
                 if (!job) return null
                 return (
                   <li key={id}>
                     <Row
-                      label={`Edytuj: ${name}`}
+                      label={t('Edit: {name}', { name })}
                       lead={<Avatar agent={id} size={34} />}
                       title={name}
                       note={role}
                       trail={
                         <>
-                          {!job.ready && <small>Brak konta</small>}
+                          {!job.ready && <small>{t('No account')}</small>}
                           <Icon name="chevronRight" size={15} />
                         </>
                       }
@@ -64,10 +65,10 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
                 )
               })}
               <li>
-                <Row lead={<span className="roster-new"><Icon name="add" size={17} /></span>} title="Nowy agent" onPress={() => onAgent()} />
+                <Row lead={<span className="roster-new"><Icon name="add" size={17} /></span>} title={t('New agent')} onPress={() => onAgent()} />
               </li>
             </ul>
-            <p>Odpowiedzi zużywają limity wybranych kont. Meld Bot korzysta też z kont agentów, którym zleca pracę.</p>
+            <p>{t('Replies use up the limits of the chosen accounts. Meld Bot also uses the accounts of the agents it delegates work to.')}</p>
             {status.providers
               .filter(({ login }) => !login)
               .map((item) => (
@@ -88,12 +89,12 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
       </div>
       {(status?.editable || status?.protected) && (
         <div className="ui-sheet-actions">
-          {/* Pod adresem „localhost” nie znajdzie serwera żadne inne urządzenie. */}
+          {/* No other device will find the server at a "localhost" address. */}
           {status?.protected && getPassword() && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
-            <Button kind="quiet" size="small" icon="qr" label="Połącz urządzenie" onPress={onPair} />
+            <Button kind="quiet" size="small" icon="qr" label={t('Connect a device')} onPress={onPair} />
           )}
           {status?.editable && status.providers.some(({ login }) => login) && (
-            <Button kind="quiet" size="small" label="Zobacz wszystkie konta" onPress={onAccounts} />
+            <Button kind="quiet" size="small" label={t('See all accounts')} onPress={onAccounts} />
           )}
         </div>
       )}
@@ -104,9 +105,9 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
 type SaveFormProps = {
   action: string
   children: ReactNode
-  /** Formularz wewnątrz treści okna, z przyciskiem zaraz pod polami. */
+  /** A form inside the window's content, with the button right below the fields. */
   inline?: boolean
-  /** Dodatkowy przycisk na dole okna. */
+  /** An extra button at the bottom of the window. */
   extra?: ReactNode
   onSave(field: (name: string) => string): Promise<void>
 }
@@ -153,31 +154,31 @@ type KeyFormProps = { provider: Provider; used: boolean; onSave(values: Record<s
 
 function KeyForm({ provider, used, onSave }: KeyFormProps) {
   const { label, note, link, fields } = provider
-  // Późniejsza zmiana stanu nie powinna zwijać formularza podczas pisania.
+  // A later state change should not fold the form while typing.
   const [open] = useState(used)
   return (
     <details open={open}>
       <summary>
-        <Icon name="chevronRight" size={15} /> {label} na klucz API
+        <Icon name="chevronRight" size={15} /> {t('{name} with an API key', { name: label })}
       </summary>
-      <SaveForm inline action="Zapisz" onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
+      <SaveForm inline action={t('Save')} onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
         {fields.map(({ name, label, type, required, placeholder, filled, value }) => (
           <Field
             key={name}
             above
-            label={label}
+            label={fromServer(label)}
             name={name}
             type={type === 'secret' ? 'password' : type}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
             defaultValue={value}
-            placeholder={type === 'secret' && filled ? 'Zapisany. Wpisz nowy, aby zmienić' : placeholder}
+            placeholder={type === 'secret' && filled ? t('Saved. Enter a new one to change it') : placeholder}
             required={required && !filled}
           />
         ))}
         <p>
-          {note}{' '}
+          {note && fromServer(note)}{' '}
           {link && (
             <a href={link.url} target="_blank" rel="noreferrer">
               {link.label}
@@ -189,12 +190,12 @@ function KeyForm({ provider, used, onSave }: KeyFormProps) {
   )
 }
 
-/** Opis połączenia, gdy ustawienia trzyma serwer. */
+/** A description of the connection when the server holds the settings. */
 function summary(ready: boolean, { label, fields }: Provider) {
   if (!ready) {
     const missing = fields.filter(({ required, filled }) => required && !filled).map(({ env }) => env)
-    return `Dodaj ${missing.join(', ')} do pliku .env na serwerze i uruchom go ponownie.`
+    return t('Add {names} to the .env file on the server and restart it.', { names: missing.join(', ') })
   }
   const model = fields.find(({ name }) => name === 'model')?.value
-  return `Połączono: ${model || label}. Model zmienisz na serwerze, w pliku .env.`
+  return t('Connected: {model}. Change the model on the server, in the .env file.', { model: model || label })
 }

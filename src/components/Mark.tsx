@@ -1,4 +1,4 @@
-/** Dwie stapiające się krople: logo, a przy `thinking` także wskaźnik pracy. */
+/** Two merging drops: the logo and, with `thinking`, also the work indicator. */
 export function Mark({ size, thinking = false }: { size: number; thinking?: boolean }) {
   return (
     <svg
@@ -17,7 +17,7 @@ export function Mark({ size, thinking = false }: { size: number; thinking?: bool
   )
 }
 
-/** Wspólny filtr, renderowany raz w App. */
+/** A shared filter, rendered once in App. */
 export function MarkFilter() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">

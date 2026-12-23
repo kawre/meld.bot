@@ -8,7 +8,7 @@ const write = (values: Values, prefix = '') =>
 const boxes = Object.fromEntries(Object.entries(round).map(([name, { box }]) => [name, box]))
 const veils = Object.fromEntries(Object.entries(veil).map(([name, part]) => [name, `color-mix(in srgb, var(--ink) ${part * 100}%, transparent)`]))
 
-/** Wartości z tokens.ts jako zmienne CSS: `--ink`, `--round-medium`, `--text-footnote`… */
+/** Values from tokens.ts as CSS variables: `--ink`, `--round-medium`, `--text-footnote`… */
 export const toCss = () => `:root {
 ${write(palette.light)}${write(signal)}${write(veils)}${write({ scrim, titlebar, dot, ease: bezier(motion.ease) })}${write(shadow, 'shadow-')}${write(boxes, 'round-')}${write(control, 'control-')}${write(row.desktop, 'row-')}${write(radius, 'radius-')}${write(type.desktop, 'text-')}  color-scheme: light;
 }

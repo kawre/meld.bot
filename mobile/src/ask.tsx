@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { radius } from '../../src/design/tokens'
+import { t } from '../../src/i18n'
 import type { Question } from './ask-types'
 import { colors } from './theme'
 import { Button } from './ui/Button'
@@ -10,7 +11,7 @@ import { Overlay } from './ui/Overlay'
 
 let show: (question: Question) => void = () => {}
 
-/** Android nie ma systemowego okienka z polem tekstowym, więc rysuje je AskHost. iPhone ma ask.ios.ts. */
+/** Android has no system prompt with a text field, so AskHost draws one. iPhone has ask.ios.ts. */
 export const ask = (question: Question) => show(question)
 
 export function AskHost() {
@@ -38,7 +39,7 @@ export function AskHost() {
         <Label kind="title3">{question.title}</Label>
         <Field autoFocus selectTextOnFocus label={question.title} value={text} onChangeText={setText} onSubmitEditing={save} style={styles.input} />
         <View style={styles.buttons}>
-          <Button kind="quiet" size="medium" label="Anuluj" onPress={close} />
+          <Button kind="quiet" size="medium" label={t('Cancel')} onPress={close} />
           <Button kind="quiet" size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
         </View>
       </View>
@@ -47,7 +48,7 @@ export function AskHost() {
 }
 
 const styles = StyleSheet.create({
-  // Wysoko, żeby klawiatura nie zasłoniła pola.
+  // High up, so the keyboard does not cover the field.
   place: { alignItems: 'center', paddingTop: '40%', paddingHorizontal: 24 },
   card: { width: '100%', maxWidth: 400, gap: 16, padding: 22, paddingBottom: 10, borderRadius: radius.card, backgroundColor: colors.raised },
   input: { backgroundColor: colors.pressed },

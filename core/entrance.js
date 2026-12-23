@@ -1,15 +1,15 @@
-// Wejście na serwer Meldbota: najpierw adres, potem kod. Wspólne dla okna „Serwery” i telefonu.
+// Getting into a Meldbot server: first the address, then the code. Shared by the "Servers" window and the phone.
 import { readLink, readQr } from './link.js'
 
 /**
- * Zwykłe GET bez ciasteczek i bez podążania za przekierowaniem, żeby kod nie trafił gdzie indziej.
+ * A plain GET without cookies and without following redirects, so the code cannot end up elsewhere.
  * @typedef {(url: string, headers: Record<string, string>) => Promise<{ status: number, json(): Promise<any> }>} Get
- *   odrzuca, gdy nic nie odpowiada
+ *   rejects when nothing responds
  */
 
 /**
  * @param {Get} get
- * @param {string} [own] serwer, z którego przyszła aplikacja; tylko on może być w domowej sieci bez HTTPS
+ * @param {string} [own] the server the app came from; only this one may be on the home network without HTTPS
  */
 export function createEntrance(get, own) {
   function read(/** @type {unknown} */ text) {
@@ -17,7 +17,7 @@ export function createEntrance(get, own) {
     return own && (plain === own || plain === new URL(own).host) ? { origins: [own], code: '' } : readLink(text)
   }
 
-  /** Czy pod adresem działa Meldbot. Null, gdy nic nie odpowiada. */
+  /** Whether Meldbot is running at the address. Null when nothing responds. */
   async function probe(/** @type {string} */ url) {
     try {
       const response = await get(`${url}/api/info`, {})
@@ -29,7 +29,7 @@ export function createEntrance(get, own) {
   }
 
   /**
-   * Czy serwer wpuszcza z tym kodem (albo bez żadnego).
+   * Whether the server lets you in with this code (or without any).
    * @param {string} url
    * @param {string} [code]
    */
@@ -38,31 +38,31 @@ export function createEntrance(get, own) {
     try {
       ;({ status } = await get(`${url}/api/status`, code ? { authorization: `Bearer ${encodeURIComponent(code)}` } : {}))
     } catch {
-      throw new Error('Połączenie z serwerem zostało przerwane. Spróbuj ponownie.')
+      throw new Error('The connection to the server was interrupted. Try again.')
     }
     if (status === 200) return true
     if (status === 401) return false
-    throw new Error(status === 403 ? 'Ten serwer nie ma ustawionego kodu dostępu, więc nie wpuszcza innych urządzeń.' : `Serwer zwrócił błąd ${status}.`)
+    throw new Error(status === 403 ? 'This server has no access code set, so it does not let other devices in.' : `The server returned error ${status}.`)
   }
 
   return {
-    /** Sprawdza wpisany adres. `open` znaczy, że serwer wpuszcza bez kodu, a `code` to kod z wklejonego linku. */
+    /** Checks a typed address. `open` means the server lets you in without a code, and `code` is the code from a pasted link. */
     async check(/** @type {unknown} */ text) {
       const { origins, code } = read(text)
       const found = (await Promise.all(origins.map(probe))).flatMap((one) => one ?? [])
       const server = found.find(({ version }) => version)
       if (server) return { url: server.url, name: new URL(server.url).host, open: await admits(server.url), code }
-      throw new Error(found.length > 0 ? 'Pod tym adresem coś działa, ale to nie jest Meldbot.' : 'Serwer nie odpowiada. Sprawdź adres i to, czy Meldbot na nim działa.')
+      throw new Error(found.length > 0 ? 'Something is running at this address, but it is not Meldbot.' : 'The server is not responding. Check the address and whether Meldbot is running there.')
     },
-    /** Adres i kod z kodu QR, jeszcze bez łączenia. Kod z `npm run phone` otwiera aplikację, ale wskazuje też serwer, z którego przyszła. */
+    /** The address and code from a QR code, without connecting yet. The code from `npm run phone` opens the app, but also points at the server it came from. */
     scan(/** @type {string} */ text) {
       const [, host, code] = text.match(/^exp:\/\/([^/:]+)\S*[?&]code=([a-z0-9-]+)/) ?? []
       return own && host === new URL(own).hostname ? { url: own, code } : readQr(text)
     },
-    /** Ile milisekund serwer potrzebuje na odpowiedź. Null, gdy nie odpowiada. */
+    /** How many milliseconds the server takes to respond. Null when it does not. */
     async measure(/** @type {string} */ url) {
       let best = Infinity
-      // Pierwsze pytanie bywa dłuższe o samo nawiązanie połączenia, więc liczy się lepszy z dwóch wyników.
+      // The first request can take longer just because of connecting, so the better of two results counts.
       for (let i = 0; i < 2; i++) {
         const start = performance.now()
         if (!(await probe(url))?.version) return null
@@ -70,10 +70,10 @@ export function createEntrance(get, own) {
       }
       return Math.round(best)
     },
-    /** Oddaje adres serwera dopiero wtedy, gdy kod pasuje. */
+    /** Returns the server address only once the code matches. */
     async enter(/** @type {string} */ url, /** @type {string} */ code) {
       const [origin] = read(url).origins
-      if (!(await admits(origin, code))) throw new Error('Ten kod nie pasuje do tego serwera.')
+      if (!(await admits(origin, code))) throw new Error('This code does not match this server.')
       return origin
     },
   }

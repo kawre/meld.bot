@@ -5,7 +5,7 @@ import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
 
 const EMPTY: Draft = { text: '', files: [] }
-/** Niewysłane wiadomości czekają, aż użytkownik wróci do rozmowy. */
+/** Unsent messages wait until the user returns to the chat. */
 const drafts = new Map<string, Draft>()
 const filled = ({ text, files }: Draft) => text !== '' || files.length > 0
 export const hasDraft = (slot: string) => drafts.has(slot)
@@ -14,7 +14,7 @@ export type DockHandle = { write(text: string): void }
 
 type Props = {
   ref?: Ref<DockHandle>
-  /** Rozmowa, do której należy szkic. */
+  /** The chat the draft belongs to. */
   slot: string
   agent: string
   busy: boolean
@@ -26,7 +26,7 @@ type Props = {
   onStop(): void
 }
 
-/** Pole wiadomości przy dole ekranu. Samo pamięta szkic, więc pisanie nie rysuje od nowa rozmowy. */
+/** The message field at the bottom of the screen. It keeps the draft itself, so typing does not redraw the chat. */
 export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
   const [draft, setDraft] = useState(() => drafts.get(slot) ?? EMPTY)
   const [shown, setShown] = useState(slot)

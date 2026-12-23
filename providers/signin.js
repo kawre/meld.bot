@@ -1,5 +1,5 @@
-// Logowanie do kont na serwerze w kontenerze: program dostawcy podaje link, użytkownik loguje się u siebie w przeglądarce,
-// a kod ze strony wraca do programu. Hasła do konta Meldbot nie widzi, a kodu nie zapisuje.
+// Signing in to accounts on the container server: the provider's program gives a link, the user signs in in their own browser,
+// and the code from the page goes back to the program. Meldbot never sees the account password and does not store the code.
 import { stripVTControlCharacters } from 'node:util'
 import { ChatError } from '../core/ports.js'
 import { PROGRAMS } from './programs.js'
@@ -9,14 +9,14 @@ const PATIENCE = { link: 20_000, code: 45_000, all: 15 * 60_000 }
 const failed = (text) => new ChatError('invalid', text)
 
 /**
- * @param {string} id konto z `PROGRAMS`
+ * @param {string} id an account from `PROGRAMS`
  * @param {{folder: string, launch?: () => import('node:child_process').ChildProcess, patience?: typeof PATIENCE}} options
  */
 export function createSignIn(id, { folder, launch, patience = PATIENCE }) {
   const { name, shows, login } = PROGRAMS[id]
-  // Programy piszą na oba wyjścia, a `run` czyta tylko jedno.
+  // Programs write to both outputs, and `run` reads only one.
   launch ??= () => run({ label: name, command: () => '/bin/bash', args: ['-c', `exec 2>&1; exec ${login}`], folder })
-  /** Trwające albo ostatnie logowanie; jedno na konto, wspólne dla wszystkich urządzeń. */
+  /** The current or last sign-in; one per account, shared by all devices. */
   let current = null
 
   function open() {
@@ -43,7 +43,7 @@ export function createSignIn(id, { folder, launch, patience = PATIENCE }) {
     return session
   }
 
-  /** Czeka, aż `find` coś zwróci. Undefined, gdy program się skończył albo minął czas. */
+  /** Waits until `find` returns something. Undefined when the program has ended or time has run out. */
   async function until(session, find, time) {
     const late = Promise.withResolvers()
     const timer = setTimeout(late.resolve, time, true)
@@ -59,38 +59,38 @@ export function createSignIn(id, { folder, launch, patience = PATIENCE }) {
   }
 
   return {
-    /** Zaczyna od nowa; poprzedni link przestaje działać. */
+    /** Starts over; the previous link stops working. */
     async start() {
       if (current?.state === 'waiting') killTree(current.child)
       const session = (current = open())
       const found = await until(session, (text) => {
-        // Biały znak na końcu znaczy, że link przyszedł w całości.
+        // Trailing whitespace means the link has arrived in full.
         const url = text.match(/https:\/\/\S+(?=\s)/)?.[0]
         const code = shows && text.match(shows)?.[0]
         return url && (!shows || code) ? { url, code } : undefined
       }, patience.link)
       if (found) return { url: found.url, code: found.code ?? null }
       killTree(session.child)
-      throw new ChatError('network', `Program ${name} nie podał linku do logowania. Spróbuj ponownie.`)
+      throw new ChatError('network', `${name} gave no sign-in link. Try again.`)
     },
 
-    /** `waiting`, `done`, `failed` albo `none`, gdy nikt się jeszcze nie logował. */
+    /** `waiting`, `done`, `failed`, or `none` when nobody has signed in yet. */
     state: () => current?.state ?? 'none',
 
-    /** Kod ze strony dostawcy. Kończy się dopiero, gdy program go przyjmie. */
+    /** The code from the provider's page. Finishes only once the program accepts it. */
     async enter(/** @type {unknown} */ text) {
       const code = String(text ?? '').trim()
       const session = current
-      if (session?.state !== 'waiting') throw failed('To logowanie już się skończyło. Zacznij od nowa.')
-      if (!/^[\x21-\x7e]{4,4000}$/.test(code)) throw failed('To nie wygląda na kod ze strony logowania.')
+      if (session?.state !== 'waiting') throw failed('This sign-in has already ended. Start again.')
+      if (!/^[\x21-\x7e]{4,4000}$/.test(code)) throw failed('This does not look like a code from the sign-in page.')
       session.text = ''
       session.child.stdin.write(`${code}\n`)
-      // Niepełny kod program odrzuca od razu i czeka na następny.
+      // The program rejects an incomplete code right away and waits for another.
       const again = await until(session, (now) => /full code|copy all/i.test(now), patience.code)
       if (session.state === 'done') return
-      if (again) throw failed('To nie jest cały kod. Skopiuj go w całości, razem ze znakiem # w środku.')
-      if (session.state === 'waiting') throw new ChatError('network', 'Dostawca nie odpowiedział na czas. Spróbuj ponownie.')
-      throw failed('Kod nie został przyjęty. Zacznij logowanie od nowa.')
+      if (again) throw failed('This is not the whole code. Copy all of it, including the # in the middle.')
+      if (session.state === 'waiting') throw new ChatError('network', 'The provider did not respond in time. Try again.')
+      throw failed('The code was not accepted. Start signing in again.')
     },
   }
 }

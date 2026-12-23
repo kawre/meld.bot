@@ -1,4 +1,4 @@
-// Atrapa dostawcy na klucz do testów strumieniowania i zapisu ustawień.
+// A fake key provider for tests of streaming and saving settings.
 import { ChatError } from '../core/ports.js'
 
 /** @returns {import('../core/ports.js').Provider} */
@@ -7,11 +7,11 @@ export const createGrok = ({ fetch: request } = {}) => ({
   label: 'Grok',
   fields: [
     { name: 'apiKey', label: 'Klucz API', type: 'secret', required: true, placeholder: 'xai-…', env: 'XAI_API_KEY', boundTo: 'baseUrl' },
-    { name: 'model', label: 'Nazwa modelu', type: 'text', default: 'grok-4.7', env: 'MELDBOT_MODEL' },
-    { name: 'baseUrl', label: 'Adres API', type: 'url', default: 'https://api.grok.com/v1', env: 'MELDBOT_BASE_URL' },
+    { name: 'model', label: 'Model name', type: 'text', default: 'grok-4.7', env: 'MELDBOT_MODEL' },
+    { name: 'baseUrl', label: 'API address', type: 'url', default: 'https://api.grok.com/v1', env: 'MELDBOT_BASE_URL' },
   ],
-  note: 'Klucz jest szyfrowany na tym komputerze.',
-  link: { label: 'Utwórz klucz', url: 'https://console.x.ai' },
+  note: 'The key is encrypted on this computer.',
+  link: { label: 'Create a key', url: 'https://console.x.ai' },
 
   async reply({ messages, think, instructions }, { apiKey, baseUrl, model }, signal) {
     let response
@@ -31,7 +31,7 @@ export const createGrok = ({ fetch: request } = {}) => ({
         signal,
       })
     } catch {
-      throw new ChatError('network', 'Nie udało się połączyć z modelem. Sprawdź połączenie i ponów.')
+      throw new ChatError('network', 'Could not connect to the model. Check the connection and try again.')
     }
     if (!response.ok) throw await explain(response)
     return read(response.body)
@@ -43,7 +43,7 @@ function toInput({ role, text, files }) {
   const content = files.map(({ name, kind, data }) =>
     kind === 'image'
       ? { type: 'input_image', image_url: data, detail: 'auto' }
-      : { type: 'input_text', text: `Plik „${name}”:\n\n${data}` },
+      : { type: 'input_text', text: `File "${name}":\n\n${data}` },
   )
   if (text) content.push({ type: 'input_text', text })
   return { role, content }
@@ -69,17 +69,17 @@ async function* read(body) {
         case 'response.completed':
           return
         case 'response.incomplete':
-          throw new ChatError('model', 'Odpowiedź została ucięta, bo osiągnęła limit długości.')
+          throw new ChatError('model', 'The reply was cut off because it reached the length limit.')
         case 'response.failed':
         case 'error': {
           const reason = event.response?.error?.message ?? event.error?.message ?? event.message
-          throw new ChatError('model', `Model przerwał odpowiedź${reason ? `: ${reason}` : '.'}`)
+          throw new ChatError('model', `The model interrupted the reply${reason ? `: ${reason}` : '.'}`)
         }
       }
     }
   }
-  // Bez zdarzenia końcowego odpowiedź jest urwana.
-  throw new ChatError('network', 'Połączenie z modelem zostało przerwane. Ponów odpowiedź.')
+  // Without a final event the reply is cut off.
+  throw new ChatError('network', 'The connection to the model was interrupted. Retry the reply.')
 }
 
 async function explain(response) {
@@ -89,12 +89,12 @@ async function explain(response) {
     const { error } = JSON.parse(raw)
     detail = typeof error === 'string' ? error : (error?.message ?? '')
   } catch {
-    // Odpowiedź nie jest JSON-em, wystarczy kod.
+    // The response is not JSON; the status code is enough.
   }
-  // Grok zgłasza błędny klucz kodem 400.
+  // Grok reports a bad key with code 400.
   if (response.status === 401 || /incorrect api key|invalid api key/i.test(detail)) {
-    return new ChatError('setup', 'Klucz API został odrzucony. Sprawdź go w ustawieniach.')
+    return new ChatError('setup', 'The API key was rejected. Check it in the settings.')
   }
-  if (response.status === 429) return new ChatError('limit', 'Przekroczono limit zapytań. Spróbuj za chwilę.')
-  return new ChatError('model', `Model zwrócił błąd ${response.status}${detail ? `: ${detail.slice(0, 300)}` : '.'}`)
+  if (response.status === 429) return new ChatError('limit', 'The request limit was exceeded. Try again in a moment.')
+  return new ChatError('model', `The model returned error ${response.status}${detail ? `: ${detail.slice(0, 300)}` : '.'}`)
 }

@@ -11,14 +11,14 @@ import { isIOS } from './theme'
 
 type Props = {
   agent: string
-  /** Ile dołu ekranu zasłania pole wiadomości. */
+  /** How much of the bottom of the screen the message field covers. */
   covered: number
-  /** Palec na liście, więc może ściągać klawiaturę. */
+  /** A finger is on the list, so it can pull the keyboard down. */
   onTouch?(down: boolean): void
   onPick(text: string): void
 }
 
-/** Pusta rozmowa: sam agent i podpowiedzi. */
+/** An empty chat: just the agent and suggestions. */
 export function Welcome({ agent, covered, onTouch, onPick }: Props) {
   const { name, role, prompts } = useAgent(agent)
   const top = use(HeaderHeightContext) ?? 0

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export default {
-  name: 'dwa dopiski jeden po drugim docierają w kolejności',
-  seen: 'Drugi dopisek przychodzi, zanim Claude przeczyta pierwszy, więc pierwszy wynik nie kończy odpowiedzi.',
+  name: 'two follow-ups in a row arrive in order',
+  seen: 'The second follow-up comes before Claude reads the first, so the first result does not end the reply.',
   accounts: {
     claude({ type, id, text }, { state, print, say, heard, end }) {
       if (type === 'prompt') return print({ type: 'system', subtype: 'init' })
@@ -10,19 +10,19 @@ export default {
       if (state.queue.length < 2) return
       end('')
       heard(state.queue[0].id)
-      say('urwane w pó')
-      end('urwane w pó')
+      say('cut off in the mid')
+      end('cut off in the mid')
       heard(state.queue[1].id)
-      say('Uwzględniam: ' + state.queue.map(({ text }) => text).join(', '))
+      say('Including: ' + state.queue.map(({ text }) => text).join(', '))
       end('')
     },
   },
   async play(app) {
-    app.ask('Zrób listę')
+    app.ask('Make a list')
     while (!app.turn.accepted) await app.sees('')
-    app.steer('mleko')
-    app.steer('chleb')
+    app.steer('milk')
+    app.steer('bread')
     await app.finished()
-    assert.deepEqual(app.screen, ['> Zrób listę', '> mleko', '> chleb', 'Uwzględniam: mleko, chleb'])
+    assert.deepEqual(app.screen, ['> Make a list', '> milk', '> bread', 'Including: milk, bread'])
   },
 }

@@ -4,9 +4,9 @@ import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reani
 import { radius, shadow } from '../../../src/design/tokens'
 import { colors } from '../theme'
 
-type Props = { /** Palec na ekranie. */ finger: SharedValue<number>; /** Od palca do góry karty. */ offset: SharedValue<number>; /** O ile tło leży niżej niż wiersz. */ inset: number; children: ReactNode }
+type Props = { /** The finger on the screen. */ finger: SharedValue<number>; /** From the finger to the top of the card. */ offset: SharedValue<number>; /** How much lower the background sits than the row. */ inset: number; children: ReactNode }
 
-/** Podniesiony wiersz. Każdy ma własny ruch, bo wspólny potrafił zostać przy poprzedniej karcie. */
+/** A lifted row. Each has its own movement, because a shared one could stay with the previous card. */
 export function Lifted({ finger, offset, inset, children }: Props) {
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: finger.value + offset.value }] }))
   return (

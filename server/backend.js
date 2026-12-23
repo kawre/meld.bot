@@ -1,4 +1,4 @@
-// Składa wspólny serwer z rdzenia, bazy i dostawców. Drzwi do niego (hasło, okno, telefon) dodaje ten, kto go uruchamia.
+// Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
@@ -9,7 +9,7 @@ import { openStore } from './store.js'
 
 /**
  * @param {object} options
- * @param {string} options.folder folder z bazą
+ * @param {string} options.folder the database folder
  * @param {(ask: import('../providers/consent.js').Ask) => import('../core/ports.js').Provider[]} [options.accounts]
  * @param {import('../core/ports.js').Vault} [options.vault]
  * @param {Record<string, string | undefined>} [options.env]

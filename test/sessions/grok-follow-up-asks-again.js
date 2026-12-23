@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export default {
-  name: 'konto bez dopisywania dostaje pytanie ponownie, z tym, co już powiedziało',
-  seen: 'API Groka nie przyjmuje wiadomości w trakcie odpowiedzi.',
+  name: 'an account that takes no follow-ups is asked again, with what it has already said',
+  seen: 'The Grok API takes no messages during a reply.',
   accounts: {
     grok: async (_, { body, signal }) => {
       const { input } = JSON.parse(body)
@@ -12,7 +12,7 @@ export default {
       return new Response(new ReadableStream({
         start(controller) {
           if (input.length === 1) {
-            controller.enqueue(say('Dawno temu kot'))
+            controller.enqueue(say('Once upon a time a cat'))
             signal.addEventListener('abort', () => controller.error(signal.reason))
             return
           }
@@ -25,10 +25,10 @@ export default {
     },
   },
   async play(app) {
-    app.ask('Bajka')
-    await app.sees('Dawno temu kot')
-    app.steer('o psie')
+    app.ask('A story')
+    await app.sees('Once upon a time a cat')
+    app.steer('about a dog')
     await app.finished()
-    assert.deepEqual(app.screen, ['> Bajka', 'Dawno temu kot', '> o psie', 'user:Bajka | assistant:Dawno temu kot | user:o psie'])
+    assert.deepEqual(app.screen, ['> A story', 'Once upon a time a cat', '> about a dog', 'user:A story | assistant:Once upon a time a cat | user:about a dog'])
   },
 }

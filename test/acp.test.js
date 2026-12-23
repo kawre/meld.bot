@@ -6,11 +6,11 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { createAcpProvider } from '../providers/acp.js'
 
-/** Atrapa agenta ACP: odsyła to, co dostała, żeby test widział cały ruch. */
+/** A fake ACP agent: echoes what it received, so the test sees all the traffic. */
 const AGENT = `
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 const options = [
-  { id: 'tryb', category: 'mode', currentValue: 'auto', options: [{ value: 'default' }, { value: 'auto' }] },
+  { id: 'mode', category: 'mode', currentValue: 'auto', options: [{ value: 'default' }, { value: 'auto' }] },
   { id: 'm', category: 'model', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
 ]
 let count = 0, turn
@@ -20,7 +20,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   const { id, method, params, result } = JSON.parse(line)
   if (method === 'initialize') send({ id, result: {} })
   else if (method === 'session/new') {
-    if (process.argv.includes('wylogowany')) send({ id, error: { code: -32000, message: 'Authentication required' } })
+    if (process.argv.includes('signed-out')) send({ id, error: { code: -32000, message: 'Authentication required' } })
     else send({ id, result: { sessionId: 's' + ++count, configOptions: options, plan: 'Pro' } })
   } else if (method === 'session/set_config_option') {
     options.find((o) => o.id === params.configId).currentValue = params.value
@@ -28,13 +28,13 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   } else if (method === 'session/prompt') {
     const text = params.prompt.at(-1).text
     turn = { id, sessionId: params.sessionId }
-    if (text === 'padnij') process.exit(1)
-    if (text === 'czekaj') return say(params.sessionId, 'czekam')
-    if (text.startsWith('narzędzie')) { turn.quiet = text.endsWith('cicho'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'tak', kind: 'allow_once' }, { optionId: 'nie', kind: 'reject_once' }] } }) }
+    if (text === 'crash') process.exit(1)
+    if (text === 'wait') return say(params.sessionId, 'holding')
+    if (text.startsWith('tool')) { turn.quiet = text.endsWith(\'quietly\'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } }) }
     say(params.sessionId, JSON.stringify({ session: params.sessionId, blocks: params.prompt.map((b) => b.type), set: options.map((o) => o.currentValue) }))
     send({ id, result: { stopReason: 'end_turn' } })
   } else if (method === 'session/cancel') send({ id: turn.id, result: { stopReason: 'cancelled' } })
-  else if (id === 'p') { if (!turn.quiet) { say(turn.sessionId, 'krok'); say(turn.sessionId, result.outcome.optionId, '2') } send({ id: turn.id, result: { stopReason: 'end_turn' } }) }
+  else if (id === 'p') { if (!turn.quiet) { say(turn.sessionId, 'step'); say(turn.sessionId, result.outcome.optionId, '2') } send({ id: turn.id, result: { stopReason: 'end_turn' } }) }
   else if (id !== undefined) send({ id, result: {} })
 })`
 
@@ -54,13 +54,13 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
   })
   t.after(() => {
     provider.stop()
-    // Windows zwalnia folder roboczy dopiero po zakończeniu procesu.
+    // Windows releases the working folder only after the process ends.
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   const signal = new AbortController().signal
   const ask1 = async (messages, options = {}) => {
     let text = ''
-    const request = { chat: 'c', messages, think: false, profile: options.profile, instructions: options.profile ?? 'Bądź miły.' }
+    const request = { chat: 'c', messages, think: false, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
     for await (const part of await provider.reply(request, { model: 'b' }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
@@ -69,59 +69,59 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
 const user = (text, files = []) => ({ role: 'user', text, files })
 const bot = (text) => ({ role: 'assistant', text, files: [] })
 
-test('ACP: kontynuuje sesję, a po zmianie historii zaczyna nową z pełnym kontekstem', async (t) => {
+test('ACP: continues the session, and after the history changes starts a new one with the full context', async (t) => {
   const { reply } = start(t)
   const image = { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' }
-  const first = await reply([user('raz', [image])])
-  // Model z ustawień i tryb z pytaniem o zgodę, choć agent zaczynał w „auto”.
+  const first = await reply([user('one', [image])])
+  // The model from the settings and a mode that asks for permission, although the agent started in "auto".
   assert.deepEqual(JSON.parse(first), { session: 's1', blocks: ['image', 'text'], set: ['default', 'b'] })
 
-  const second = await reply([user('raz', [image]), bot(first), user('dwa')])
+  const second = await reply([user('one', [image]), bot(first), user('two')])
   assert.deepEqual(JSON.parse(second).session + JSON.parse(second).blocks, 's1text')
 
-  const edited = JSON.parse(await reply([user('raz', [image]), bot('inna odpowiedź'), user('dwa')]))
+  const edited = JSON.parse(await reply([user('one', [image]), bot('another reply'), user('two')]))
   assert.deepEqual([edited.session, edited.blocks], ['s2', ['text', 'image', 'text']])
 })
 
-test('ACP: pyta o zgodę i przekazuje odmowę', async (t) => {
+test('ACP: asks for permission and passes on a refusal', async (t) => {
   const asked = []
   const { reply } = start(t, { ask: async ({ title }) => void asked.push(title) })
-  assert.equal(await reply([user('narzędzie')]), 'krok|nie')
-  assert.match(await reply([user('narzędzie cicho')]), /nie dostałem zgody/)
+  assert.equal(await reply([user('tool')]), 'step|no')
+  assert.match(await reply([user('tool quietly')]), /was not given permission/)
   assert.deepEqual(asked, ['Agent: rm', 'Agent: rm'])
 })
 
-test('ACP: przerwanie zatrzymuje agenta', { timeout: 10_000 }, async (t) => {
+test('ACP: an abort stops the agent', { timeout: 10_000 }, async (t) => {
   const { provider } = start(t)
   const stop = new AbortController()
-  const request = { chat: 'c', messages: [user('czekaj')], think: false, instructions: '' }
+  const request = { chat: 'c', messages: [user('wait')], think: false, instructions: '' }
   const iterator = (await provider.reply(request, {}, stop.signal))[Symbol.asyncIterator]()
-  assert.equal((await iterator.next()).value, 'czekam')
+  assert.equal((await iterator.next()).value, 'holding')
   stop.abort()
-  // Kończy się dopiero, gdy agent potwierdzi session/cancel.
+  // Finishes only once the agent confirms session/cancel.
   await assert.rejects(iterator.next())
 })
 
-test('ACP: po awarii zgłasza błąd i uruchamia agenta ponownie', async (t) => {
+test('ACP: reports an error after a crash and starts the agent again', async (t) => {
   const { reply } = start(t)
-  await assert.rejects(reply([user('padnij')]), /przestało działać/)
-  assert.equal(JSON.parse(await reply([user('raz')])).session, 's1')
+  await assert.rejects(reply([user('crash')]), /stopped working/)
+  assert.equal(JSON.parse(await reply([user('one')])).session, 's1')
 })
 
-test('ACP: lista modeli, brak logowania i brak programu', async (t) => {
+test('ACP: model list, not signed in and no program', async (t) => {
   assert.deepEqual(await start(t).provider.describe(), {
     plan: 'Pro',
     fields: { model: { value: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] } },
   })
-  await assert.rejects(start(t, { extra: ['wylogowany'] }).provider.describe(), { code: 'setup', message: /agent login/ })
+  await assert.rejects(start(t, { extra: ['signed-out'] }).provider.describe(), { code: 'setup', message: /agent login/ })
   await assert.rejects(start(t, { command: () => null }).provider.describe(), { code: 'missing' })
 })
 
-test('ACP: zmiana profilu rozdziela sesje i zachowuje instrukcje obu agentów', async (t) => {
+test("ACP: changing the profile separates sessions and keeps both agents' instructions", async (t) => {
   const { readFile } = await import('node:fs/promises')
   const { reply, folder } = start(t)
-  const first = await reply([user('raz')], { profile: 'byte' })
-  const second = await reply([user('raz'), bot(first), user('dwa')], { profile: 'luna' })
+  const first = await reply([user('one')], { profile: 'byte' })
+  const second = await reply([user('one'), bot(first), user('two')], { profile: 'luna' })
   assert.notEqual(JSON.parse(first).session, JSON.parse(second).session)
   for (const id of ['byte', 'luna']) {
     const rules = await readFile(path.join(folder, 'profile-' + id, 'AGENTS.md'), 'utf8')

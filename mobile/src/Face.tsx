@@ -9,16 +9,16 @@ import { ahead, dress, fits, glances, PAPER, up } from '../../src/skin/bloub/val
 
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
-/** Jak długo dotknięta postać ma inny wyraz oczu, w milisekundach. */
+/** How long a touched character keeps a different look in its eyes, in milliseconds. */
 const GLANCE = 1100
-/** Bez samodzielnego mrugania i rozglądania się. */
+/** No blinking or looking around by itself. */
 const STILL = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 0, blink: 0 }
 
-type Props = { agent?: AgentId; /** Wygląd, którego jeszcze nikt nie zapisał. */ look?: Appearance; size: number; variant?: 'flat' | 'companion' }
+type Props = { agent?: AgentId; /** A look nobody has saved yet. */ look?: Appearance; size: number; variant?: 'flat' | 'companion' }
 
 /**
- * Postać agenta: ten sam silnik co na komputerze, narysowany przez react-native-svg.
- * Stoi nieruchomo; dotknięta na chwilę zmienia wyraz oczu na losowy i wraca do swojego.
+ * The agent's character: the same engine as on the computer, drawn by react-native-svg.
+ * It stands still; when touched, its eyes briefly change to a random expression and then return to their own.
  */
 export const Face = memo(function Face({ agent, look, size, variant }: Props) {
   const own = useAgent(agent)
@@ -32,7 +32,7 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
     next.setLook(variant === 'companion' ? up : variant === 'flat' ? ahead : STILL, 0, 0)
     return next
   }, [shape, expression, variant])
-  // Czas postaci płynie tylko wtedy, gdy zmienia się jej wyraz.
+  // The character's time runs only while its expression is changing.
   const [time, setTime] = useState(1)
   const clock = useRef(time)
   const frame = useRef(0)
@@ -69,7 +69,7 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
   const release = variant === 'companion' && !reduced ? () => turn(expression) : undefined
   const { bodyPath, eyes } = engine.sample(time)
   return (
-    // Samo patrzy na dotyk, więc przycisk pod spodem i przewijanie działają jak zwykle.
+    // It watches touches by itself, so the button beneath and scrolling work as usual.
     <View onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
       <Svg width={size} height={size} viewBox={viewBox}>
         <Path d={bodyPath} fill={color} />

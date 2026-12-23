@@ -1,11 +1,11 @@
 export type Reason = {
-  /** Adres otwartego serwera, który nie przyjmuje już zapisanego kodu. */
+  /** Address of the open server that no longer accepts the saved code. */
   renew?: string
 }
 
 let show: (reason: Reason) => void = () => {}
 
-/** Otwiera arkusz „Serwery” z dowolnego miejsca; rysuje go ServersHost. */
+/** Opens the "Servers" sheet from anywhere; ServersHost draws it. */
 export const openServers = (reason: Reason = {}) => show(reason)
 
 export function onOpenServers(listener: typeof show) {

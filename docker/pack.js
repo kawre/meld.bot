@@ -1,14 +1,14 @@
-// `npm run package:server`: pliki, które pobiera polecenie instalacyjne (docker/get.sh), do folderu release/server.
+// `npm run package:server`: the files the install command (docker/get.sh) downloads, written to release/server.
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-/** Archiwum tar, takie samo na każdym systemie: bez właściciela i z prawami, których potrzebują kontenery. */
+/** A tar archive, identical on every system: no owner, and with the permissions the containers need. */
 export function pack(files) {
   const blocks = []
   for (const { name, data } of files) {
-    if (Buffer.byteLength(name) > 100) throw new Error(`Za długa nazwa pliku: ${name}`)
+    if (Buffer.byteLength(name) > 100) throw new Error(`File name too long: ${name}`)
     const head = Buffer.alloc(512)
     const octal = (value, at, size) => head.write(value.toString(8).padStart(size - 1, '0'), at)
     head.write(name)
@@ -25,9 +25,9 @@ export function pack(files) {
   return Buffer.concat([...blocks, Buffer.alloc(1024)])
 }
 
-/** Wszystko, z czego serwer buduje obrazy. Interfejs jest już zbudowany. */
+/** Everything the server builds the images from. The interface is already built. */
 export async function collect(root) {
-  if (!existsSync(path.join(root, 'dist/index.html'))) throw new Error('Brakuje zbudowanego interfejsu (npm run build).')
+  if (!existsSync(path.join(root, 'dist/index.html'))) throw new Error('The built interface is missing (npm run build).')
   const files = []
   async function add(from, name) {
     if (from.endsWith('node_modules')) return
@@ -46,5 +46,5 @@ if (import.meta.main) {
   await mkdir(to, { recursive: true })
   await writeFile(path.join(to, 'meldbot-server.tgz'), gzipSync(pack(await collect(root))))
   await copyFile(path.join(root, 'docker/get.sh'), path.join(to, 'install.sh'))
-  console.log(`Gotowe: ${to}`)
+  console.log(`Done: ${to}`)
 }

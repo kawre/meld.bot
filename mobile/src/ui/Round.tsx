@@ -8,11 +8,11 @@ import { BarIcon, Icon, type IconName } from './Icon'
 import { Press, type PressExtras } from './Press'
 
 type Props = RoundProps<IconName> & PressExtras & {
-  /** Coś jest włączone: przycisk ma kropkę. */
+  /** Something is on: the button has a dot. */
   marked?: boolean
 }
 
-/** Okrągły przycisk z samą ikoną. `floating` jest ze szkła, jak systemowe przyciski w rozmowie. */
+/** A round button with just an icon. `floating` is made of glass, like the system buttons in a chat. */
 export function Round({ icon, label, kind = 'floating', size = kind === 'floating' ? 'float' : 'large', marked, style, ...rest }: Props) {
   const { box, icon: glyph } = round[size]
   const shape = { width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center' } as const

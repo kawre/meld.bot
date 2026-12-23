@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { onLanguage, t, type Text } from '../i18n/index.ts'
 import type { Appearance } from '../skin/contract'
 import type { Status } from '../types'
 
@@ -6,51 +7,52 @@ export type AgentId = string
 export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
 export type Agent = Look & Appearance & { prompts: [title: string, text: string][]; custom?: boolean }
 type Agents = Record<AgentId, Agent>
+type BuiltIn = Omit<Agent, 'role' | 'prompts'> & { role: Text; prompts: [title: Text, text: Text][] }
 
-const builtIn: Agents = {
+const builtIn: Record<AgentId, BuiltIn> = {
   meldbot: {
-    name: 'Meld Bot', role: 'Szef zespołu', shape: 'ghost', color: '#B49AFF', expression: 'curious',
+    name: 'Meld Bot', role: 'Team lead', shape: 'ghost', color: '#B49AFF', expression: 'curious',
     prompts: [
-      ['Zleć zespołowi', 'Rozdziel to zadanie między zespół i połącz wyniki: '],
-      ['Wyjaśnij mi', 'Wyjaśnij mi na prostym przykładzie, jak działa '],
+      ['Delegate to the team', 'Split this task between the team and combine the results: '],
+      ['Explain something', 'Explain with a simple example how this works: '],
     ],
   },
   byte: {
-    name: 'Byte', role: 'Kod', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
+    name: 'Byte', role: 'Coding', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
     prompts: [
-      ['Znajdź błąd', 'Znajdź przyczynę błędu i pokaż najmniejszą poprawkę. Oto kod i komunikat błędu:\n'],
-      ['Napisz testy', 'Napisz testy dla tego kodu, uwzględniając przypadki brzegowe:\n'],
+      ['Find a bug', 'Find the cause of the bug and show the smallest fix. Here is the code and the error message:\n'],
+      ['Write tests', 'Write tests for this code, covering edge cases:\n'],
     ],
   },
   luna: {
-    name: 'Luna', role: 'Pisanie', shape: 'cloud', color: '#FF92B6', expression: 'happy',
+    name: 'Luna', role: 'Writing', shape: 'cloud', color: '#FF92B6', expression: 'happy',
     prompts: [
-      ['Skróć tekst', 'Skróć ten tekst o połowę, zachowując mój styl i najważniejsze informacje:\n'],
-      ['Napisz e-mail', 'Napisz krótki, uprzejmy e-mail w sprawie '],
+      ['Shorten a text', 'Cut this text in half, keeping my style and the most important information:\n'],
+      ['Write an e-mail', 'Write a short, polite e-mail about '],
     ],
   },
   atlas: {
-    name: 'Atlas', role: 'Planowanie', shape: 'triangle', color: '#FFB444', expression: 'proud',
+    name: 'Atlas', role: 'Planning', shape: 'triangle', color: '#FFB444', expression: 'proud',
     prompts: [
-      ['Ułóż plan', 'Rozpisz na konkretne kroki, jak osiągnąć ten cel: '],
-      ['Porównaj opcje', 'Porównaj koszty, czas i ryzyko tych opcji. Którą warto wybrać?\n'],
+      ['Make a plan', 'Break down into concrete steps how to reach this goal: '],
+      ['Compare options', 'Compare the cost, time and risk of these options. Which one is worth choosing?\n'],
     ],
   },
 }
 
-/** Kolory do wyboru dla własnego agenta. */
+/** Colors to choose from for a custom agent. */
 export const agentColors = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
 
-/** Szef zespołu: ekran początkowy i rozmowy bez agenta należą do niego. */
+/** The team lead: the start screen and chats without an agent belong to it. */
 export const LEAD = 'meldbot'
 const STORE = 'meldbot.agents'
 const listeners = new Set<() => void>()
 let looks: Record<AgentId, Look> = {}
 try {
-  // Własni agenci są w ustawieniach aplikacji; kopia pozwala pokazać ich od razu po starcie.
+  // Custom agents are in the app settings; a copy lets us show them right after start.
   looks = JSON.parse(localStorage.getItem(STORE) ?? '{}')
 } catch {
-  // Pokażą się po połączeniu.
+  // They will show up after connecting.
 }
 let current = merge()
 
@@ -59,23 +61,31 @@ function merge(): Agents {
     id,
     { ...look, expression: 'curious', prompts: [], custom: true },
   ])
-  return { ...builtIn, ...Object.fromEntries(own) }
+  const ours = Object.entries(builtIn).map(([id, agent]): [string, Agent] => [
+    id,
+    { ...agent, role: t(agent.role), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
+  ])
+  return Object.fromEntries([...ours, ...own])
 }
+function update() {
+  current = merge()
+  for (const listener of listeners) listener()
+}
+onLanguage(update)
 
-/** Przyjmuje własnych agentów ze stanu aplikacji. */
+/** Takes custom agents from the app's state. */
 export function syncAgents({ agents }: Status) {
-  // Zablokowany serwer nie podaje agentów, a to nie znaczy, że ich nie ma.
+  // A locked server does not list agents, which does not mean there are none.
   if (Object.keys(agents).length === 0) return
   const next = Object.fromEntries(Object.entries(agents).flatMap(([id, { custom }]) => (custom ? [[id, custom]] : [])))
   if (JSON.stringify(next) === JSON.stringify(looks)) return
   looks = next
-  current = merge()
   try {
     localStorage.setItem(STORE, JSON.stringify(looks))
   } catch {
-    // Zablokowany zapis: agenci wczytają się ze stanu.
+    // Storage is blocked: agents will load from the state.
   }
-  for (const listener of listeners) listener()
+  update()
 }
 
 const subscribe = (listener: () => void) => {
@@ -84,6 +94,6 @@ const subscribe = (listener: () => void) => {
 }
 const read = () => current
 export const useAgents = () => useSyncExternalStore(subscribe, read, read)
-/** Rozmowy usuniętego agenta przejmuje szef. */
+/** The lead takes over the chats of a removed agent. */
 export const agentOf = (agents: Agents, id = LEAD) => agents[id] ?? agents[LEAD]
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

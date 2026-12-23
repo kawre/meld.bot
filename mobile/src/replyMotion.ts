@@ -1,7 +1,7 @@
 import { Easing } from 'react-native-reanimated'
 import { motion } from '../../src/design/tokens'
 
-// Te same krzywe co na komputerze; trzy ostatnie to nazwy z CSS.
+// The same curves as on the computer; the last three are named after CSS.
 export const ease = Easing.bezier(...motion.ease)
 export const opening = { duration: motion.open.duration, easing: Easing.bezier(...motion.open.curve) }
 export const easeIn = Easing.bezier(0.42, 0, 1, 1)

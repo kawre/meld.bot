@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export default {
-  name: 'dopisek zamyka okno z pytaniem o zgodę i nic nie wykonuje',
-  seen: 'Protokół ACP wymaga odpowiedzi „cancelled” na wiszące prośby; bez niej agent czeka bez końca.',
+  name: 'a follow-up closes the permission dialog and runs nothing',
+  seen: 'The ACP protocol requires a "cancelled" answer to pending requests; without it the agent waits forever.',
   accounts: {
     antigravity({ type, n, outcome, text }, { state, end, say, askPermission }) {
       if (type === 'permission') state.outcome = outcome.outcome
@@ -13,19 +13,19 @@ export default {
       }
       state.end = end
       if (n === 1) {
-        say('Usuwam plik.')
+        say('Deleting the file.')
         return askPermission()
       }
-      say('Zgoda: ' + state.outcome + '. ' + text, '2')
+      say('Permission: ' + state.outcome + '. ' + text, '2')
       end()
     },
   },
   permission: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve('all'))),
   async play(app) {
-    app.ask('Posprzątaj')
-    await app.sees('Usuwam plik.')
-    app.steer('Nic nie usuwaj')
+    app.ask('Clean up')
+    await app.sees('Deleting the file.')
+    app.steer('Delete nothing')
     await app.finished()
-    assert.equal(app.screen.at(-1), 'Zgoda: cancelled. Nic nie usuwaj')
+    assert.equal(app.screen.at(-1), 'Permission: cancelled. Delete nothing')
   },
 }

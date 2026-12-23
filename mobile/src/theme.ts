@@ -2,13 +2,13 @@ import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-ef
 import { Platform, type TextStyle } from 'react-native'
 import { palette, signal, type as text } from '../../src/design/tokens'
 
-// Wartości są wspólne z komputerem: src/design/tokens.ts. Tu jest tylko to, co zależy od telefonu.
+// The values are shared with the computer: src/design/tokens.ts. Only what depends on the phone is here.
 
-/** Telefon ma jeden motyw, ciemny. */
+/** The phone has one theme, dark. */
 export const colors = { ...palette.dark, ...signal }
-/** Style tekstu z iOS; nazwy są te same, więc Dynamic Type skaluje każdy z nich po swojemu. */
+/** Text styles from iOS; the names are the same, so Dynamic Type scales each in its own way. */
 export const type = text.phone satisfies Record<string, TextStyle>
 
 export const isIOS = Platform.OS === 'ios'
-/** Liquid Glass jest od iOS 26; wcześniej i na Androidzie zastępują go zwykłe tła. */
+/** Liquid Glass exists since iOS 26; earlier and on Android plain backgrounds replace it. */
 export const hasGlass = isIOS && isLiquidGlassAvailable() && isGlassEffectAPIAvailable()

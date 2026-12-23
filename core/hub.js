@@ -1,12 +1,12 @@
-// Wspólny stan wszystkich urządzeń: rozmowy, trwające odpowiedzi, układ panelu i prośby o zgodę.
-// Zmienia go tylko ten obiekt, po kolei, a urządzenia dostają różnice.
+// The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
+// Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
 import { ChatError } from './ports.js'
 import { startRun } from './run.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
-const invalid = () => new ChatError('invalid', 'Nieprawidłowe dane.')
+const invalid = () => new ChatError('invalid', 'Invalid data.')
 
 /**
  * @param {object} ports
@@ -15,13 +15,13 @@ const invalid = () => new ChatError('invalid', 'Nieprawidłowe dane.')
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
  */
 export function createHub({ chat, store, asks, newId = () => crypto.randomUUID(), now = Date.now }) {
-  /** Usunięta rozmowa zostawia ślad, żeby zniknęła też z urządzeń, które były wyłączone. */
+  /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
-  /** Trwające odpowiedzi w postaci, którą mają już urządzenia (`shown`), i najnowszej (`turns`). */
+  /** Replies in progress, in the form devices already have (`shown`) and the newest one (`turns`). */
   const turns = new Map()
   const shown = new Map()
-  /** Rozmowy w postaci, którą mają już urządzenia. */
+  /** Chats in the form devices already have. */
   const sent = new Map()
   const listeners = new Set()
   let layout = store.readDoc('layout') ?? { rev: 0, data: null }
@@ -32,13 +32,13 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     seq = Math.max(seq, row.rev)
   }
   for (const { chat, removed } of [...rows.values()]) {
-    // Poprzednie uruchomienie skończyło się w trakcie odpowiedzi.
+    // The previous run ended in the middle of a reply.
     if (chat && !removed && isDangling(chat)) write(settle(chat, newId()))
   }
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
 
-  /** Co się zmieniło od ostatniego wysłania. */
+  /** What has changed since the last send. */
   let dirty = null
   function touch(part, id) {
     if (!dirty) {
@@ -48,7 +48,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     if (id === undefined) dirty[part] = true
     else dirty[part].add(id)
   }
-  /** Zmiany z jednej chwili wysyłamy razem, żeby na ekranie nie mignął stan pośredni. */
+  /** Changes from the same moment are sent together, so no intermediate state flashes on the screen. */
   function flush() {
     if (!dirty) return
     const { chats, turns: moved, ...rest } = dirty
@@ -101,7 +101,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   }
   function get(id) {
     const chat = find(id)
-    if (!chat) throw new ChatError('not-found', 'Tej rozmowy już nie ma. Mogła zostać usunięta na innym urządzeniu.')
+    if (!chat) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
     return chat
   }
 
@@ -129,7 +129,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     try {
       save(chat)
     } catch (error) {
-      // Np. brak miejsca na dysku: odpowiedź zostaje w pamięci i zapisze się przy następnej zmianie.
+      // E.g. the disk is full: the reply stays in memory and is saved with the next change.
       console.error(error)
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
@@ -141,7 +141,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   }
 
   return {
-    /** Wszystko, czego urządzenie jeszcze nie ma. Potem wystarczą mu zdarzenia z `subscribe`. */
+    /** Everything the device does not have yet. After that, events from `subscribe` are enough. */
     snapshot(known, since) {
       flush()
       const full = known !== store.id || !(since >= 0 && since <= seq)
@@ -162,12 +162,12 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    /** Czy ktoś pracuje i nie czeka przy tym na zgodę. */
+    /** Whether anyone is working without waiting for permission. */
     get working() {
       return runs.size > 0 && asks.list.length === 0
     },
 
-    /** Nowe pytanie, a w trakcie odpowiedzi dopisek. Powtórzone żądanie nic nie zmienia. */
+    /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
     send({ chat: id, agent, message, think }) {
       if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
       const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
@@ -185,10 +185,10 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       save({ ...chat, messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
     },
-    /** `after` to ostatnia wiadomość, którą widzi użytkownik: dwa urządzenia nie ponowią naraz. */
+    /** `after` is the last message the user sees: two devices will not retry at once. */
     retry({ chat: id, after, think }) {
       const chat = get(id)
-      if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw new ChatError('conflict', 'Ta rozmowa poszła już dalej na innym urządzeniu.')
+      if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw new ChatError('conflict', 'This chat has already moved on, on another device.')
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
       const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
@@ -212,10 +212,10 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     },
     restore({ chat: id }) {
       const row = rows.get(id)
-      if (!row?.chat) throw new ChatError('not-found', 'Tej rozmowy nie da się już przywrócić.')
+      if (!row?.chat) throw new ChatError('not-found', 'This chat can no longer be restored.')
       if (row.removed) save(row.chat)
     },
-    /** Układ panelu. Zmianę opartą na starej wersji odrzuca i oddaje nową, żeby urządzenie naniosło ją jeszcze raz. */
+    /** The panel layout. A change based on an old version is rejected and the new one returned, so the device can apply it again. */
     arrange({ base, data }) {
       if (typeof data !== 'object' || !data) throw invalid()
       const saved = base === layout.rev
@@ -227,14 +227,14 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       }
       return { saved, layout }
     },
-    /** Przyjmuje rozmowy zapisane kiedyś na samym urządzeniu. Znanych nie rusza, więc można to powtórzyć. */
+    /** Accepts chats once saved only on the device. Known ones are left alone, so this can be repeated. */
     adopt({ chats = [], layout: saved }) {
       if (!Array.isArray(chats)) throw invalid()
       for (const chat of chats.map((raw) => readChat(raw, newId()))) if (!rows.has(chat.id)) save(chat)
       if (saved && layout.rev === 0) this.arrange({ base: 0, data: saved })
     },
     approve({ id, answer }) {
-      if (!asks.answer(id, answer)) throw new ChatError('conflict', 'Na tę prośbę ktoś już odpowiedział.')
+      if (!asks.answer(id, answer)) throw new ChatError('conflict', 'Someone has already answered this request.')
     },
     configure(change) {
       chat.configure(change)
@@ -245,11 +245,11 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       touch('status')
     },
 
-    /** Przerywa pracę i zapisuje to, co już powstało. */
+    /** Aborts the work and saves what has been produced so far. */
     close() {
-      for (const id of [...runs.keys()]) stop(id, 'Praca przerwana, bo Meldbot został zamknięty.')
+      for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')
       flush()
-      // Pusty znak końca: urządzenia łączą się wtedy od nowa, już z następnym serwerem.
+      // An empty end marker: devices then reconnect, already to the next server.
       for (const listener of listeners) listener(null)
       listeners.clear()
       store.close()
@@ -257,7 +257,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   }
 }
 
-/** Odpowiedź urwana razem z programem: po pytaniu nie ma nic, nawet informacji o zatrzymaniu. */
+/** A reply cut off along with the program: nothing follows the question, not even a note that it was stopped. */
 const isDangling = ({ messages }) => {
   const last = messages.at(-1)
   return last?.role === 'user' && !['failed', 'cancelled'].includes(last.delivery)
@@ -267,13 +267,13 @@ const settle = (chat, id) => ({
   messages: [
     ...chat.messages.slice(0, -1),
     { ...chat.messages.at(-1), delivery: 'failed' },
-    { id, role: 'assistant', text: '', error: 'Meldbot został zamknięty w trakcie odpowiedzi. Ponów.' },
+    { id, role: 'assistant', text: '', error: 'Meldbot was closed during the reply. Try again.' },
   ],
 })
-/** Pytanie zadane od nowa nie ma jeszcze potwierdzenia. */
+/** A question asked again has no receipt yet. */
 const ask = ({ delivery: _, ...message }) => message
 
-/** Rozmowa bez wiadomości, które urządzenia już mają. */
+/** The chat without the messages devices already have. */
 function trim(before, chat) {
   const old = before?.messages ?? []
   let from = 0
@@ -281,7 +281,7 @@ function trim(before, chat) {
   return { ...chat, from, messages: chat.messages.slice(from) }
 }
 
-/** Najmniejsza zmiana: zwykle to tylko kilka słów na końcu ostatniej wiadomości. */
+/** The smallest change: usually just a few words at the end of the last message. */
 function difference(before, { accepted, tail }) {
   const old = before?.tail ?? []
   let from = 0
@@ -294,7 +294,7 @@ function difference(before, { accepted, tail }) {
 }
 const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Rozmowa z urządzenia: bierzemy tylko znane pola. */
+/** A chat from a device: only known fields are taken. */
 function readChat(raw, spare) {
   const { id, agent, title, updatedAt, unread, messages } = raw ?? {}
   if (!ID.test(id) || typeof title !== 'string' || !Array.isArray(messages)) throw invalid()

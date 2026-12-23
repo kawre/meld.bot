@@ -6,5 +6,5 @@ const subscribe = (notify: () => void) => {
   return () => query.removeEventListener('change', notify)
 }
 
-/** Telefon albo wąskie okno: historia jest wysuwanym panelem, nie paskiem. */
+/** A phone or a narrow window: the history is a slide-out panel, not a sidebar. */
 export const useNarrow = () => useSyncExternalStore(subscribe, () => query.matches)

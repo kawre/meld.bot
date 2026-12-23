@@ -6,11 +6,11 @@ import { type FlowHandle, ServersFlow } from '../../connect/Servers'
 import { useInsets } from '../../ui/insets'
 import { barGap, Page } from '../../ui/Page'
 
-/** Lista serwerów i łączenie z nowym. Po zmianie serwera widać od razu jego agentów. */
+/** The server list and connecting to a new one. After switching servers its agents show right away. */
 export default function Servers() {
   const { top } = useInsets()
   const flow = useRef<FlowHandle>(null)
-  // Przycisk wstecz na Androidzie najpierw cofa o krok w łączeniu.
+  // The back button on Android first goes back a step in connecting.
   useFocusEffect(useCallback(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => flow.current?.back() ?? false)
     return () => listener.remove()

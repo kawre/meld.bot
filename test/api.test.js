@@ -9,19 +9,19 @@ import { createGrok } from './grok.js'
 import { createApi, guard, isPrivate, toMiddleware } from '../server/api.js'
 import { createSettings, plainVault } from '../server/settings.js'
 
-const grok = { apiKey: 'xai-tajny', baseUrl: 'https://api.example/v1', model: 'grok-test' }
+const grok = { apiKey: 'xai-secret', baseUrl: 'https://api.example/v1', model: 'grok-test' }
 const memory = (state) => ({ state, load: () => state, save: (next) => void (state = next) })
-/** Całe API na atrapie sieci; `save` tylko tam, gdzie ustawienia są edytowalne. */
+/** The whole API on a fake network; `save` only where settings are editable. */
 function setup({ fetch, password, settings = memory({ provider: 'grok', values: { grok } }), more = [], asks = createAsks() } = {}) {
   const chat = createChat({ providers: [createGrok({ fetch }), ...more], settings })
   const hub = createHub({ chat, store: memoryStore(), asks })
   return Object.assign(guard(createApi({ hub, chat }), { password }), { hub })
 }
-/** Baza w pamięci. */
+/** An in-memory database. */
 function memoryStore(docs = new Map()) {
   const rows = new Map()
   return {
-    id: 'baza', rows, readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row),
+    id: 'base', rows, readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row),
     readDoc: (name) => docs.get(name), writeDoc: (name, data) => void docs.set(name, data), close() {},
   }
 }
@@ -32,8 +32,8 @@ const post = (path, body, headers = {}, host = 'localhost') =>
     body: JSON.stringify(body),
   })
 let count = 0
-const message = (text = 'Cześć') => ({ id: `m${++count}`, text })
-/** Wysyła wiadomość i czeka na koniec odpowiedzi. Oddaje ostatnią wiadomość rozmowy. */
+const message = (text = 'Hello') => ({ id: `m${++count}`, text })
+/** Sends a message and waits for the reply to end. Returns the last message of the chat. */
 async function talk(api, body = {}) {
   const chat = body.chat ?? `r${++count}`
   const response = await api(post('/api/send', { chat, message: message(), ...body }))
@@ -45,7 +45,7 @@ async function talk(api, body = {}) {
   }
 }
 
-test('profil wybiera instrukcję, nieznane i starsze rozmowy używają Meld Bota', async () => {
+test('the profile picks the instruction; unknown and older chats use Meld Bot', async () => {
   let instructions
   const api = setup({
     fetch: async (_, init) => {
@@ -54,28 +54,28 @@ test('profil wybiera instrukcję, nieznane i starsze rozmowy używają Meld Bota
     },
   })
   for (const [agent, expected] of [
-    ['byte', /Byte.*programować/], ['luna', /Luna.*redagować/], ['atlas', /Atlas.*planować/],
-    ['meldbot', /Meld Botem[\s\S]*byte: programowanie/], ['szef', /Meld Botem/], [undefined, /Meld Botem/],
+    ['byte', /Byte.*programming/], ['luna', /Luna.*editing/], ['atlas', /Atlas.*planning/],
+    ['meldbot', /Meld Bot[\s\S]*byte: programming/], ['lead', /Meld Bot/], [undefined, /Meld Bot/],
   ]) {
     await talk(api, { agent })
     assert.match(instructions, expected)
   }
 })
 
-test('Grok: przekazuje rozmowę do modelu i tekst z powrotem', async () => {
+test('Grok: passes the chat to the model and the text back', async () => {
   let sent
   const api = setup({
     fetch: async (url, init) => {
       sent = { url, headers: init.headers, body: JSON.parse(init.body) }
-      return new Response('data: {"type":"response.output_text.delta","delta":"Tak"}\n\ndata: {"type":"response.completed"}\n\n')
+      return new Response('data: {"type":"response.output_text.delta","delta":"Yes"}\n\ndata: {"type":"response.completed"}\n\n')
     },
   })
   const image = 'data:image/jpeg;base64,AAAA'
-  const files = [{ name: 'a.jpg', kind: 'image', data: image }, { name: 'b.txt', kind: 'text', data: 'treść' }]
-  assert.equal((await talk(api, { chat: 'k', message: { id: 'p1', text: 'Co to?', files } })).text, 'Tak')
-  await talk(api, { chat: 'k', think: true, message: { id: 'p2', text: 'Na pewno?' } })
+  const files = [{ name: 'a.jpg', kind: 'image', data: image }, { name: 'b.txt', kind: 'text', data: 'content' }]
+  assert.equal((await talk(api, { chat: 'k', message: { id: 'p1', text: 'Co to?', files } })).text, 'Yes')
+  await talk(api, { chat: 'k', think: true, message: { id: 'p2', text: 'Are you sure?' } })
   assert.equal(sent.url, 'https://api.example/v1/responses')
-  assert.equal(sent.headers.authorization, 'Bearer xai-tajny')
+  assert.equal(sent.headers.authorization, 'Bearer xai-secret')
   assert.equal(sent.body.store, false)
   assert.equal(sent.body.reasoning.effort, 'high')
   assert.deepEqual(sent.body.input, [
@@ -83,52 +83,52 @@ test('Grok: przekazuje rozmowę do modelu i tekst z powrotem', async () => {
       role: 'user',
       content: [
         { type: 'input_image', image_url: image, detail: 'auto' },
-        { type: 'input_text', text: 'Plik „b.txt”:\n\ntreść' },
+        { type: 'input_text', text: 'File "b.txt":\n\ncontent' },
         { type: 'input_text', text: 'Co to?' },
       ],
     },
-    { role: 'assistant', content: 'Tak' },
-    { role: 'user', content: [{ type: 'input_text', text: 'Na pewno?' }] },
+    { role: 'assistant', content: 'Yes' },
+    { role: 'user', content: [{ type: 'input_text', text: 'Are you sure?' }] },
   ])
 })
 
-test('Grok: urwany strumień to błąd, nie pełna odpowiedź', async () => {
-  const api = setup({ fetch: async () => new Response('data: {"type":"response.output_text.delta","delta":"Ta"}\n\n') })
+test('Grok: a cut-off stream is an error, not a complete reply', async () => {
+  const api = setup({ fetch: async () => new Response('data: {"type":"response.output_text.delta","delta":"Ye"}\n\n') })
   const { text, error } = await talk(api)
-  assert.equal(text, 'Ta')
-  assert.match(error, /przerwan/)
+  assert.equal(text, 'Ye')
+  assert.match(error, /interrupted/)
 })
 
-test('bez hasła działa tylko na localhost, z hasłem wymaga go wszędzie', async () => {
+test('without a password it works only on localhost, with one it requires it everywhere', async () => {
   const status = (host, headers) => new Request(`http://${host}/api/status`, { headers })
   const open = setup()
   assert.equal((await open(status('localhost'))).status, 200)
-  assert.equal((await open(status('czat.example.com'))).status, 403)
+  assert.equal((await open(status('chat.example.com'))).status, 403)
 
   const locked = setup({ password: 'zażółć gęślą jaźń' })
   assert.equal((await locked(status('localhost'))).status, 401)
-  assert.equal((await locked(status('localhost', { authorization: 'Bearer zle' }))).status, 401)
+  assert.equal((await locked(status('localhost', { authorization: 'Bearer wrong' }))).status, 401)
   const good = { authorization: `Bearer ${encodeURIComponent('zażółć gęślą jaźń')}` }
-  assert.equal((await locked(status('czat.example.com', good))).status, 200)
+  assert.equal((await locked(status('chat.example.com', good))).status, 200)
   assert.equal((await locked(post('/api/send', {}))).status, 401)
-  assert.equal((await (await locked(new Request('http://czat.example.com/api/info'))).json()).app, 'meldbot')
+  assert.equal((await (await locked(new Request('http://chat.example.com/api/info'))).json()).app, 'meldbot')
 })
 
-test('odrzuca żądania, które obca strona wyśle bez CORS', async () => {
+test('rejects requests a foreign page sends without CORS', async () => {
   const api = setup({ fetch: () => assert.fail() })
   assert.equal((await api(post('/api/send', { chat: 'c', message: message() }, { 'content-type': 'text/plain' }))).status, 415)
 })
 
-test('Grok: tłumaczy błędy modelu', async () => {
+test("Grok: translates the model's errors", async () => {
   const reply = async (status, body) =>
     (await talk(setup({ fetch: async () => Response.json(body, { status }) }))).error
-  // Dokładny kształt odpowiedzi api.grok.com na zły klucz.
-  assert.match(await reply(400, { code: 'invalid-argument', error: 'Incorrect API key provided. You can obtain…' }), /klucz/i)
+  // The exact shape of api.grok.com's response to a bad key.
+  assert.match(await reply(400, { code: 'invalid-argument', error: 'Incorrect API key provided. You can obtain…' }), /key/i)
   assert.match(await reply(429, {}), /limit/i)
-  assert.match(await reply(400, { error: { message: 'zły model' } }), /zły model/)
+  assert.match(await reply(400, { error: { message: 'bad model' } }), /bad model/)
 })
 
-test('ustawienia nie zwracają klucza ani nie wysyłają go do innego dostawcy', async () => {
+test('settings neither return the key nor send it to another provider', async () => {
   const settings = memory({ provider: 'grok', values: { grok } })
   const api = setup({ settings })
   const save = (values) => api(post('/api/settings', { provider: 'grok', values }))
@@ -136,12 +136,12 @@ test('ustawienia nie zwracają klucza ani nie wysyłają go do innego dostawcy',
   assert.equal((await save({ apiKey: 'k', baseUrl: 'http://inny.example/v1' })).status, 400)
   assert.deepEqual(settings.load().values.grok, grok)
 
-  const kept = await save({ apiKey: '', baseUrl: 'https://api.example/v1/', model: 'nowy' })
-  assert.ok(!(await kept.text()).includes('xai-tajny'))
-  assert.deepEqual(settings.load().values.grok, { ...grok, model: 'nowy' })
+  const kept = await save({ apiKey: '', baseUrl: 'https://api.example/v1/', model: 'new' })
+  assert.ok(!(await kept.text()).includes('xai-secret'))
+  assert.deepEqual(settings.load().values.grok, { ...grok, model: 'new' })
 })
 
-test('nowy dostawca działa po dopisaniu do listy, a dane poprzedniego zostają', async () => {
+test("a new provider works once added to the list, and the previous one's data stays", async () => {
   const echo = {
     id: 'echo',
     label: 'Echo',
@@ -160,10 +160,10 @@ test('nowy dostawca działa po dopisaniu do listy, a dane poprzedniego zostają'
   const status = await (await api(post('/api/settings', { agents: { meldbot: { provider: 'echo', model: 'a' } } }))).json()
   assert.equal(status.agents.meldbot.provider, 'echo')
   assert.deepEqual(settings.load().values.grok, grok)
-  assert.equal((await talk(api)).text, 'a: Cześć')
+  assert.equal((await talk(api)).text, 'a: Hello')
 })
 
-test('ustawienia: środowisko uzupełnia braki, a klucze trafiają do bazy tylko przez sejf', () => {
+test('settings: the environment fills the gaps, and keys reach the database only through the vault', () => {
   const providers = [createGrok()]
   const open = (options) => createSettings({ providers, ...options })
   const env = { XAI_API_KEY: 'ze-srodowiska', MELDBOT_MODEL: 'm' }
@@ -172,48 +172,48 @@ test('ustawienia: środowisko uzupełnia braki, a klucze trafiają do bazy tylko
   const fromEnv = open({ store, env, vault: plainVault })
   assert.deepEqual(fromEnv.load().values.grok, { apiKey: 'ze-srodowiska', model: 'm', baseUrl: '' })
 
-  // Zmiana agentów nie przepisuje klucza ze środowiska do bazy.
+  // Changing agents does not copy the key from the environment to the database.
   fromEnv.save({ ...fromEnv.load(), agents: { byte: {} } })
   assert.equal(JSON.stringify([...docs]).includes('ze-srodowiska'), false)
 
-  const locked = { kind: 'okno', seal: (text) => Buffer.from(text).toString('base64'), open: (text) => Buffer.from(text, 'base64').toString() }
+  const locked = { kind: 'window', seal: (text) => Buffer.from(text).toString('base64'), open: (text) => Buffer.from(text, 'base64').toString() }
   const window = open({ store, vault: locked })
   window.save({ ...window.load(), values: { ...window.load().values, grok } })
-  assert.equal(JSON.stringify([...docs]).includes('xai-tajny'), false)
+  assert.equal(JSON.stringify([...docs]).includes('xai-secret'), false)
   assert.deepEqual(open({ store, vault: locked }).load().values.grok, grok)
 
-  // Serwer bez sejfu nie widzi klucza, ale też go nie niszczy.
+  // A server without a vault cannot see the key, but does not destroy it either.
   const blind = open({ store })
-  assert.notEqual(blind.load().values.grok.apiKey, 'xai-tajny')
+  assert.notEqual(blind.load().values.grok.apiKey, 'xai-secret')
   assert.throws(() => blind.save({ ...blind.load(), values: { grok } }), { code: 'invalid' })
   blind.save({ ...blind.load(), agents: {} })
   assert.deepEqual(open({ store, vault: locked }).load().values.grok, grok)
 })
 
-test('zapis na starej wersji agenta albo konta jest odrzucany, zamiast nadpisać cudzą zmianę', async () => {
+test("saving over an old version of an agent or account is rejected instead of overwriting someone's change", async () => {
   const api = setup()
   const save = async (body) => {
     const response = await api(post('/api/settings', body))
     return [response.status, await response.json()]
   }
   const job = { provider: 'grok', model: '' }
-  const [, first] = await save({ agents: { byte: { ...job, notes: 'komputer', rev: 0 } } })
+  const [, first] = await save({ agents: { byte: { ...job, notes: 'computer', rev: 0 } } })
   assert.equal(first.agents.byte.rev, 1)
-  const [status, { code }] = await save({ agents: { byte: { ...job, notes: 'telefon', rev: 0 } } })
+  const [status, { code }] = await save({ agents: { byte: { ...job, notes: 'phone', rev: 0 } } })
   assert.deepEqual([status, code], [409, 'conflict'])
-  // Inny agent to osobna wersja.
+  // Another agent is a separate version.
   assert.equal((await save({ agents: { luna: { ...job, rev: 0 } } }))[0], 200)
 
-  const custom = { name: 'Iskra', role: 'Nauka', shape: 'ghost', color: '#ffffff' }
+  const custom = { name: 'Spark', role: 'Learning', shape: 'ghost', color: '#ffffff' }
   await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 0 } } })
   await save({ agents: { 'agent-iskra1': null } })
-  assert.equal((await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 1 } } }))[0], 409, 'zapis nie przywraca usuniętego agenta')
+  assert.equal((await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 1 } } }))[0], 409, 'saving does not bring back a removed agent')
 
   assert.equal((await save({ provider: 'grok', values: { model: 'x' }, rev: 0 }))[0], 200)
   assert.equal((await save({ provider: 'grok', values: { model: 'y' }, rev: 0 }))[0], 409)
 })
 
-test('na polecenie można się zgodzić tylko przez bezpieczne połączenie, odmówić zawsze', async () => {
+test('a command can be allowed only over a safe connection, and refused always', async () => {
   const asks = createAsks({ newId: () => 'z' })
   const api = setup({ asks })
   const { signal } = new AbortController()
@@ -223,7 +223,7 @@ test('na polecenie można się zgodzić tylko przez bezpieczne połączenie, odm
   assert.equal(asks.list.length, 1)
   assert.equal((await answer('once', true)).status, 200)
   assert.equal(await first, 'once')
-  assert.equal((await answer(false, false)).status, 409, 'druga odpowiedź niczego nie zmienia')
+  assert.equal((await answer(false, false)).status, 409, 'a second answer changes nothing')
   const second = asks.ask({ title: 'Claude', detail: 'rm' }, signal)
   await answer(false, false)
   assert.equal(await second, false)
@@ -232,7 +232,7 @@ test('na polecenie można się zgodzić tylko przez bezpieczne połączenie, odm
   for (const address of ['192.168.1.5', '100.20.1.1', '10.0.0.1', '0.0.0.0', undefined]) assert.ok(!isPrivate(address), address)
 })
 
-test('rozłączenie urządzenia nie przerywa odpowiedzi', { timeout: 10_000 }, async () => {
+test('disconnecting a device does not interrupt the reply', { timeout: 10_000 }, async () => {
   let stream
   const api = setup({
     fetch: async () => new Response(new ReadableStream({ start: (controller) => void (stream = controller) })),
@@ -243,14 +243,14 @@ test('rozłączenie urządzenia nie przerywa odpowiedzi', { timeout: 10_000 }, a
   const client = new AbortController()
   const events = await fetch(`${base}/api/events`, { signal: client.signal })
   await events.body.getReader().read()
-  await fetch(`${base}/api/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat: 'c', message: { id: 'a', text: 'Hej' } }) })
+  await fetch(`${base}/api/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat: 'c', message: { id: 'a', text: 'Hey' } }) })
   while (!stream) await new Promise((resolve) => setTimeout(resolve, 5))
   client.abort()
   await new Promise((resolve) => setTimeout(resolve, 50))
-  stream.enqueue(new TextEncoder().encode('data: {"type":"response.output_text.delta","delta":"Jestem"}\n\ndata: {"type":"response.completed"}\n\n'))
+  stream.enqueue(new TextEncoder().encode('data: {"type":"response.output_text.delta","delta":"Here"}\n\ndata: {"type":"response.completed"}\n\n'))
   while (api.hub.working) await new Promise((resolve) => setTimeout(resolve, 5))
   const [chat] = api.hub.snapshot().chats
-  assert.equal(chat.messages.at(-1).text, 'Jestem')
+  assert.equal(chat.messages.at(-1).text, 'Here')
   assert.equal(chat.unread, true)
   server.closeAllConnections()
   server.close()

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 
-// Stały i nietypowy port: historia rozmów jest przypisana do adresu, a 5173 może być u Ciebie zajęty.
+// A fixed and unusual port: chat history is tied to the address, and 5173 may be taken on your machine.
 const LOCAL_PORT = 47173
 export const REMOTE_URL = `http://localhost:${LOCAL_PORT}`
 
@@ -14,8 +14,8 @@ let quitting = false
 function readConfig() {
   const file = path.join(import.meta.dirname, 'remote.json')
   const { ssh, port } = JSON.parse(readFileSync(file, 'utf8'))
-  if (!ssh || ssh.startsWith('-') || ssh.includes('ADRES')) {
-    throw new Error(`Wpisz adres VPS-a w polu "ssh" w pliku:\n${file}`)
+  if (!ssh || ssh.startsWith('-') || ssh.includes('ADDRESS')) {
+    throw new Error(`Enter the VPS address in the "ssh" field of the file:\n${file}`)
   }
   return { ssh, port }
 }
@@ -50,17 +50,17 @@ async function answers() {
 async function tryConnect() {
   const config = readConfig()
   openTunnel(config)
-  // Minuta zostawia czas na hasło klucza albo potwierdzenie hosta w terminalu.
+  // A minute leaves time for a key passphrase or a host confirmation in the terminal.
   for (const end = Date.now() + 60_000; Date.now() < end; await wait(400)) {
-    if (!tunnel) throw new Error(`Połączenie SSH z ${config.ssh} nie powiodło się. Szczegóły są w terminalu.`)
+    if (!tunnel) throw new Error(`The SSH connection to ${config.ssh} failed. The details are in the terminal.`)
     if (await answers()) return config
-    // Tunel stoi, ale po drugiej stronie nikt nie słucha.
+    // The tunnel is up, but nobody is listening on the other side.
   }
   tunnel?.kill()
-  throw new Error(`Na VPS-ie nic nie odpowiada na porcie ${config.port}. Uruchom tam: npm start`)
+  throw new Error(`Nothing responds on port ${config.port} of the VPS. Run there: npm start`)
 }
 
-/** Zestawia tunel. Zwraca false, gdy użytkownik zrezygnował. */
+/** Sets up the tunnel. Returns false when the user gave up. */
 export async function connect() {
   for (;;) {
     try {
@@ -71,9 +71,9 @@ export async function connect() {
       const { response } = await dialog.showMessageBox({
         type: 'error',
         title: 'Meldbot',
-        message: 'Brak połączenia z VPS-em',
+        message: 'No connection to the VPS',
         detail: error.message,
-        buttons: ['Połącz ponownie', 'Zamknij'],
+        buttons: ['Reconnect', 'Close'],
         cancelId: 1,
       })
       if (response === 1) return false
@@ -81,7 +81,7 @@ export async function connect() {
   }
 }
 
-/** Po zerwaniu sieci wznawia tunel w tle, bez ruszania okna. */
+/** After a network drop it restores the tunnel in the background, without touching the window. */
 async function keepAlive(config) {
   while (!quitting) {
     await wait(2000)

@@ -1,17 +1,17 @@
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
 
-/** Drobne fragmenty łączymy, bo każda zmiana idzie do wszystkich urządzeń. */
+/** Small pieces are merged, because every change goes to all devices. */
 const PACE = 64
 
 /**
- * Jedna odpowiedź od pytania do końca. Nie zależy od tego, czy ktoś ją ogląda.
- * `done` oddaje null, gdy ktoś ją zatrzymał; `again` znaczy, że na końcu są dopiski, których agent nie zdążył uwzględnić.
+ * One reply from the question to the end. It does not depend on anyone watching.
+ * `done` resolves to null when someone stopped it; `again` means there are follow-ups at the end that the agent did not get to.
  * @param {object} options
  * @param {ReturnType<import('./chat.js').createChat>} options.chat
- * @param {string} options.id rozmowa
+ * @param {string} options.id the chat
  * @param {string} [options.agent]
- * @param {import('../src/types.ts').Message[]} options.history rozmowa razem z pytaniem
+ * @param {import('../src/types.ts').Message[]} options.history the chat including the question
  * @param {boolean} options.think
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
@@ -36,12 +36,12 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
     onChange({ accepted, tail: timeline.tail })
   }
 
-  // Nieudane dopisanie nie jest błędem: bez potwierdzenia wiadomość stanie się następnym pytaniem.
+  // A failed follow-up is not an error: without a receipt the message becomes the next question.
   function deliver(message) {
     try {
       chat.steer({ chat: id, message })
     } catch {
-      // jw.
+      // As above.
     }
   }
 
@@ -54,13 +54,13 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
     }
-    // Po błędzie nie pytamy dalej sami; „Ponów” wyśle wszystko, łącznie z dopiskami.
+    // After an error we do not keep asking on our own; "Retry" sends everything, follow-ups included.
     const late = missed.map((message) => ({ ...message, delivery: 'failed' }))
     return { messages: [...earlier, sent, ...messages.slice(0, -1), ...late, messages.at(-1)], again: false }
   }
 
   async function follow() {
-    // Zatrzymany dostawca nie musi już nic oddać, więc na niego nie czekamy.
+    // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files }))
@@ -80,12 +80,12 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
         if (wait <= 0) publish()
         else timer = setTimeout(publish, wait)
       }
-      return complete(timeline.answered ? undefined : new ChatError('model', 'Model nie zwrócił odpowiedzi. Ponów.'))
+      return complete(timeline.answered ? undefined : new ChatError('model', 'The model returned no reply. Try again.'))
     } catch (error) {
       if (signal.aborted) return null
       if (error instanceof ChatError) return complete(error)
       console.error(error)
-      return complete(new ChatError('network', 'Połączenie z modelem zostało przerwane. Ponów odpowiedź.'))
+      return complete(new ChatError('network', 'The connection to the model was interrupted. Retry the reply.'))
     } finally {
       clearTimeout(timer)
     }
@@ -94,14 +94,14 @@ export function startRun({ chat, id, agent, history, think, newId, now, onChange
   publish()
   return {
     done: follow(),
-    /** Dopisuje wiadomość do trwającej odpowiedzi. */
+    /** Adds a message to the reply in progress. */
     steer(message) {
       timeline.add(message)
       publish()
       if (accepted) deliver(message)
     },
-    /** Przerywa i oddaje rozmowę z tym, co już przyszło. */
-    stop(reason = 'Odpowiedź zatrzymana.') {
+    /** Aborts and returns the chat with what has arrived so far. */
+    stop(reason = 'Reply stopped.') {
       clearTimeout(timer)
       controller.abort()
       const said = timeline.tail.some(({ role }) => role === 'assistant')

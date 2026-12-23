@@ -1,4 +1,4 @@
-// Pliki dla polecenia instalacyjnego: na serwer jedzie tylko to, z czego buduje on obrazy.
+// Files for the install command: only what the images are built from goes to the server.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { collect, pack } from '../docker/pack.js'
 
-test('paczka na serwer nie ma ustawień, kluczy ani niczego spoza listy', async (t) => {
+test('the server package has no settings, keys or anything not on the list', async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
   t.after(() => rmSync(root, { recursive: true }))
   const put = (name) => {

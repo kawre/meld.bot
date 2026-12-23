@@ -1,16 +1,17 @@
 import { useEffect } from 'react'
+import { fromServer, t } from '../i18n'
 import type { Answer, Ask } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
 type Props = {
   asks: Ask[]
-  /** Na niezabezpieczonym połączeniu można tylko odmówić. */
+  /** On an insecure connection you can only refuse. */
   safe: boolean
   onAnswer(id: string, answer: Answer): void
 }
 
-/** Prośba agenta o zgodę na polecenie. Nie zabiera fokusu, żeby pisanie nie zatwierdziło jej przypadkiem. */
+/** An agent's request for permission for a command. It does not take focus, so typing cannot approve it by accident. */
 export function Consent({ asks, safe, onAnswer }: Props) {
   const [ask] = asks
   useEffect(() => {
@@ -21,20 +22,20 @@ export function Consent({ asks, safe, onAnswer }: Props) {
   return (
     <section className="consent" key={id} role="alertdialog" aria-labelledby="consent-title" aria-describedby="consent-detail">
       <h2 id="consent-title">
-        <Icon name="consent" /> Prośba o zgodę
+        <Icon name="consent" /> {t('Permission request')}
         <small>
-          {title}
-          {asks.length > 1 && ` · jeszcze ${asks.length - 1}`}
+          {fromServer(title)}
+          {asks.length > 1 && ` · ${t('{count} more', { count: asks.length - 1 })}`}
         </small>
       </h2>
       <pre id="consent-detail" tabIndex={0}>{detail}</pre>
-      {!safe && <p>Ta sieć nie jest szyfrowana, więc zgodę dasz w aplikacji na komputerze.</p>}
+      {!safe && <p>{t('This network is not encrypted, so allow it in the app on your computer.')}</p>}
       <div className="consent-actions">
-        <Button kind="soft" size="small" label="Odmów" onPress={() => onAnswer(id, false)} />
+        <Button kind="soft" size="small" label={t('Refuse')} onPress={() => onAnswer(id, false)} />
         {safe && (
           <>
-            <Button kind="soft" size="small" label="Zezwalaj do końca odpowiedzi" onPress={() => onAnswer(id, 'all')} />
-            <Button size="small" label="Zezwól raz" onPress={() => onAnswer(id, 'once')} />
+            <Button kind="soft" size="small" label={t('Allow until the reply ends')} onPress={() => onAnswer(id, 'all')} />
+            <Button size="small" label={t('Allow once')} onPress={() => onAnswer(id, 'once')} />
           </>
         )}
       </div>

@@ -3,7 +3,7 @@
   "productName": "Meldbot",
   "version": "0.1.0",
   "private": true,
-  "description": "Okno Meldbota działającego na VPS-ie",
+  "description": "A window for Meldbot running on a VPS",
   "type": "module",
   "main": "main.js",
   "scripts": {

@@ -10,7 +10,7 @@ export type PressExtras = Omit<PressableProps, keyof PressProps | 'style' | 'acc
   selected?: boolean
   expanded?: boolean
   busy?: boolean
-  /** Naciśnięty przygasa, wiersz dostaje tło, a szkło reaguje samo (starszy system bez szkła też przygasa). */
+  /** Dims when pressed; a row gets a background, and glass reacts by itself (an older system without glass dims too). */
   feedback?: 'dim' | 'fill' | 'glass' | 'none'
 }
 
