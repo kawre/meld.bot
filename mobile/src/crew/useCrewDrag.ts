@@ -5,7 +5,7 @@ import Animated, {
   measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useFrameCallback, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { scheduleOnRN } from 'react-native-worklets'
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { row } from '../../../src/design/tokens'
 import type { Layout } from '../../../src/lib/layout'
 import { haptics } from '../haptics'
@@ -58,13 +58,14 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const rest = drag && restOf(lines, drag.held)
   const held = drag && lines.find(({ key }) => key === keyOf(drag.held))
   const target = drag && rest && placeAt(rest, drag.index, drag.held)
-  const latest = useRef({ layout, change, lines, drag, lift, release })
+  const latest = useRef({ layout, change, lines, drag, lift, release, settle })
   useLayoutEffect(() => {
-    latest.current = { layout, change, lines, drag, lift, release }
+    latest.current = { layout, change, lines, drag, lift, release, settle }
   })
   // Stałe funkcje, więc gest nie powstaje od nowa w trakcie przeciągania.
   const onLift = useCallback((y: number, at: number, screen: number) => latest.current.lift(y, at, screen), [])
   const onRelease = useCallback((canceled: boolean) => latest.current.release(canceled), [])
+  const onSettle = useCallback((canceled: boolean, reach: number, base: number) => latest.current.settle(canceled, reach, base), [])
 
   /** Podniesiony jest już tam, gdzie wyląduje. */
   const shown = held && rest ? withHeld(rest, drag.index, held) : lines
@@ -83,6 +84,15 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const start = useSharedValue({ y: 0, finger: 0 })
   const slots = useSharedValue<Slot[]>([])
   const size = useSharedValue({ view: 0, list: 0 })
+  /**
+   * To samo po stronie Reacta. Zapis do `size` telefon wykonuje później, a odczyt od razu, więc dopisanie
+   * jednego pomiaru do `size.value` gubiło drugi i lista myślała, że ekran ma zerową wysokość.
+   */
+  const sizes = useRef({ view: 0, list: 0 })
+  const measured = (next: Partial<typeof sizes.current>) => {
+    sizes.current = { ...sizes.current, ...next }
+    size.value = sizes.current
+  }
   const blank = useSharedValue(0)
   const lowest = isIOS ? -safeTop : 0
   // Na iPhonie lista sięga pod dolny pasek, a ten odstęp już go zawiera. Android odsuwa ją sam.
@@ -111,7 +121,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     offset.value = top - y - screen
     blank.value = pad
     active.value = true
-    const next = { held, from, index: from, pad, tall: size.value.list }
+    const next = { held, from, index: from, pad, tall: sizes.current.list }
     latest.current.drag = next
     setDrag(next)
   }
@@ -121,14 +131,22 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     latest.current.drag = { ...now, index }
     setDrag(latest.current.drag)
   }
+  /** Pyta wątek interfejsu, gdzie jest karta. Tak przy szybkim ruchu odpowiedź przychodzi już po zapisach z `lift`. */
   function release(canceled: boolean) {
+    scheduleOnUI(() => {
+      'worklet'
+      active.value = false
+      scheduleOnRN(onSettle, canceled, offset.value, finger.value + scrolled.value - head)
+    })
+  }
+  /** `base` to palec na liście, a `reach` odległość od niego do góry karty. */
+  function settle(canceled: boolean, reach: number, base: number) {
     const { drag: now, change, layout, lines } = latest.current
     if (!now || now.landing) return
-    active.value = false
     const without = restOf(lines, now.held)
     // Liczone od nowa, bo ostatni ruch palca mógł jeszcze nie dotrzeć do Reacta.
     const spots = slotsOf(without, now.held, heightOf, now.pad)
-    const { index, top } = nearest(spots, canceled ? now.pad + heightAbove(without, now.from) : finger.value + offset.value + scrolled.value - head)
+    const { index, top } = nearest(spots, canceled ? now.pad + heightAbove(without, now.from) : base + reach)
     const landed = { ...now, index, landing: true }
     latest.current.drag = landed
     setDrag(landed)
@@ -138,7 +156,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
       if (JSON.stringify(drop(layout, now.held, to)) !== JSON.stringify(layout)) change((fresh) => drop(fresh, now.held, to))
     }
     haptics.dropped()
-    offset.value = withTiming(top + head - scrolled.value - finger.value, SETTLE, (done) => {
+    offset.value = withTiming(top - base, SETTLE, (done) => {
       if (done) scheduleOnRN(land, now.held)
     })
   }
@@ -149,7 +167,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const { lines } = latest.current
     const at = lines.findIndex(({ key }) => key === keyOf(held))
     if (held.kind !== 'group' || at < 0) return
-    const { view } = size.value
+    const { view } = sizes.current
     const top = head + heightAbove(lines, at)
     const shown = top - scrolled.value
     if (shown >= safeTop + barHeight && shown <= view - under - EDGE) return
@@ -186,6 +204,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const at = finger.value - origin.value
     const from = start.value.finger - origin.value
     const { view, list } = size.value
+    if (view === 0) return
     const above = Math.min(safeTop + barHeight + NEAR, from - TOWARDS) - at
     const below = at - Math.max(view - under - NEAR, from + TOWARDS)
     const pull = above > 0 ? -above : below > 0 ? below : 0
@@ -238,7 +257,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     lines: shown,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),
     onLine: (key: string, height: number) => void heights.current.set(key, height),
-    onView: (view: number) => void (size.value = { ...size.value, view }),
-    onList: (list: number) => void (size.value = { ...size.value, list }),
+    onView: (view: number) => measured({ view }),
+    onList: (list: number) => measured({ list }),
   }
 }
