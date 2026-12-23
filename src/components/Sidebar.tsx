@@ -383,14 +383,6 @@ export function Sidebar(props: Props) {
   const sections = (
     <>
       <section className="crew-section" data-place="main" data-flow="main">
-        {wide && (
-          <div className="section">
-            <h2>Zespół</h2>
-            <button className="icon" {...adding}>
-              <Plus size={17} />
-            </button>
-          </div>
-        )}
         <ul className="crew-list">{crew(shown.main)}</ul>
       </section>
       {shown.groups.map(groupSection)}
