@@ -12,7 +12,7 @@ import { Sheet } from '../ui/Sheet'
 import { Switch } from '../ui/Switch'
 import { Face } from './Agents'
 import { ModelPicker } from './ModelPicker'
-import { SaveForm } from './ServerSettings'
+import { SaveForm } from './SaveForm'
 import { Skills } from './Skills'
 
 type Props = {

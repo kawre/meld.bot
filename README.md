@@ -16,7 +16,7 @@ You can edit a message you sent. The last question is asked again and its reply 
 
 ## Skills and instructions
 
-Instructions and skills under "For all agents" in the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
+Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
 
 A skill is a name, when to use it and what to do. An agent reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`; on the computer and in the browser, typing "/" lists them. "From a file" imports a `SKILL.md` from another agent program, or any text file.
 
@@ -45,9 +45,9 @@ Every device has a copy of the chats, so you can read the history offline too. A
 
 You connect to another server in the "Servers" window (Ctrl/Cmd+Shift+S, or "Add server" in the panel at the bottom of the sidebar). It also shows the command that installs Meldbot on a new server. To connect, scan a QR code, which holds the address and the access code, or type both in. After a scan the camera turns off right away, the data goes into the fields and Meldbot checks the connection. A server gets on the list only once the code matches. While open, the panel at the bottom of the sidebar measures every 5 seconds how fast the servers respond: three bars mean less than 100 ms, two less than 300 ms, one more than that.
 
-The QR code is shown by a device that is already connected (Server settings → "Connect a device") or by the server, with `npm run code`. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
+The QR code is shown by a device that is already connected (Server settings → "Devices" → "Connect a device") or by the server, with `npm run code`. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
 
-The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (agents, accounts, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
+The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
 
 Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one).
 
@@ -71,7 +71,7 @@ Meldbot runs the provider's official program, signed in to your account. This wo
 | Claude | [Claude Code](https://code.claude.com/docs/en/setup) | `claude auth login` | search and commands, asks for permission |
 | Google | [Antigravity CLI](https://antigravity.google) | `agy login` | search and commands, asks for permission |
 
-To return to the selection screen, choose "See all accounts" in the server settings.
+Later, the same accounts are connected on the "Accounts" page of the server settings.
 
 ### Commands
 

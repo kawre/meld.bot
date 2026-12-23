@@ -1,207 +1,153 @@
-import { useState, type ReactNode } from 'react'
-import { fromServer, t } from '../i18n'
-import { useAgents } from '../lib/agents'
-import { getPassword, saveSettings } from '../lib/api'
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react'
+import { t, type Text } from '../i18n'
+import { getPassword } from '../lib/api'
+import type { Account } from '../lib/useAccounts'
 import type { Provider, Status } from '../types'
 import { Button } from '../ui/Button'
-import { Field } from '../ui/Field'
-import { Icon } from '../ui/Icon'
+import { Dot } from '../ui/Dot'
+import type { IconName } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
-import { Avatar } from './Agents'
+import { AccountsSettings } from './AccountsSettings'
+import { SharedSettings } from './SharedSettings'
 import { Update } from './Update'
 
+export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'devices'
+
+const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
+  { id: 'general', label: 'General', icon: 'server' },
+  { id: 'accounts', label: 'Accounts', icon: 'user' },
+  { id: 'instructions', label: 'Instructions and skills', icon: 'skill' },
+  { id: 'devices', label: 'Devices', icon: 'qr' },
+]
+
+/** No other device finds the server at such an address. */
+const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+
 type Props = {
+  /** The page to open on. */
+  page: SettingsPage
   /** Name of the open server. */
   name: string
   status: Status | null
   /** Whether the server is responding now. */
   online: boolean
+  accounts: Account[]
+  check(id: string): void
   onStatus(status: Status): void
-  /** Opens the welcome screen with accounts. */
-  onAccounts(): void
   /** Shows a QR code for another device. */
   onPair(): void
-  /** Without an agent: a new one. */
-  onAgent(id?: string): void
-  /** Instructions and skills of all agents. */
-  onShared(): void
   onClose(): void
 }
 
-/** Agents, accounts and access: shared by all devices connected to this server. */
-export function ServerSettings({ name: server, status, online, onStatus, onAccounts, onPair, onAgent, onShared, onClose }: Props) {
-  const agents = useAgents()
-  const provider = status?.providers.find(({ id }) => id === status.provider)
-  // The version from when the window was opened: a later change on another device will not be silently overwritten.
-  const [seen, setSeen] = useState(status?.rev)
-  if (seen === undefined && status) setSeen(status.rev)
+/** Settings of the server itself, shared by all devices connected to it. Agents are edited where they are used. */
+export function ServerSettings({ page, name, status, online, accounts, check, onStatus, onPair, onClose }: Props) {
+  const [picked, pick] = useState(page)
+  const id = useId()
+  const offered = pages.filter((one) =>
+    one.id === 'accounts' ? status?.editable : one.id === 'instructions' ? status?.editable && status.shared : true,
+  )
+  const shown = offered.some((one) => one.id === picked) ? picked : 'general'
+
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const at = offered.findIndex((one) => one.id === shown)
+    const to = {
+      ArrowUp: at - 1,
+      ArrowLeft: at - 1,
+      ArrowDown: at + 1,
+      ArrowRight: at + 1,
+      Home: 0,
+      End: offered.length - 1,
+    }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    const next = (to + offered.length) % offered.length
+    pick(offered[next].id)
+    event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next].focus()
+  }
+
+  const content: Record<SettingsPage, () => ReactNode> = {
+    general: () => <General name={name} status={status} online={online} />,
+    accounts: () => <AccountsSettings status={status!} accounts={accounts} check={check} online={online} onStatus={onStatus} />,
+    instructions: () => <SharedSettings shared={status!.shared!} online={online} onStatus={onStatus} />,
+    devices: () => <Devices status={status} online={online} onPair={onPair} />,
+  }
 
   return (
     <Sheet title={t('Server settings')} onClose={onClose}>
-      <div className="ui-sheet-content">
-        <p>{t('{name} · shared by all devices.', { name: server })}</p>
-        {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
-
-        {status?.editable && (
-          <>
-            <ul className="roster" aria-label={t('Agents')}>
-              {Object.entries(agents).map(([id, { name, role }]) => {
-                const job = status.agents[id]
-                if (!job) return null
-                return (
-                  <li key={id}>
-                    <Row
-                      label={t('Edit: {name}', { name })}
-                      lead={<Avatar agent={id} size={34} />}
-                      title={name}
-                      note={role}
-                      trail={
-                        <>
-                          {!job.ready && <small>{t('No account')}</small>}
-                          <Icon name="chevronRight" size={15} />
-                        </>
-                      }
-                      onPress={() => onAgent(id)}
-                    />
-                  </li>
-                )
-              })}
-              <li>
-                <Row lead={<span className="roster-new"><Icon name="add" size={17} /></span>} title={t('New agent')} onPress={() => onAgent()} />
-              </li>
-              {status.shared && (
-                <li>
-                  <Row
-                    lead={<span className="roster-new"><Icon name="skill" size={17} /></span>}
-                    title={t('For all agents')}
-                    note={t('Shared instructions and skills')}
-                    trail={<Icon name="chevronRight" size={15} />}
-                    onPress={onShared}
-                  />
-                </li>
-              )}
-            </ul>
-            <p>{t('Replies use up the limits of the chosen accounts. Meld Bot also uses the accounts of the agents it delegates work to.')}</p>
-            {status.providers
-              .filter(({ login }) => !login)
-              .map((item) => (
-                <KeyForm
-                  key={item.id}
-                  provider={item}
-                  used={Object.values(status.agents).some((agent) => agent.provider === item.id)}
-                  onSave={async (values) => {
-                    onStatus(await saveSettings(item.id, values, seen!))
-                    onClose()
-                  }}
-                />
-              ))}
-          </>
-        )}
-
-        {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
-        {status?.updates && online && <Update />}
-      </div>
-      {(status?.editable || status?.protected) && (
-        <div className="ui-sheet-actions">
-          {/* No other device will find the server at a "localhost" address. */}
-          {status?.protected && getPassword() && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
-            <Button kind="quiet" size="small" icon="qr" label={t('Connect a device')} onPress={onPair} />
-          )}
-          {status?.editable && status.providers.some(({ login }) => login) && (
-            <Button kind="quiet" size="small" label={t('See all accounts')} onPress={onAccounts} />
-          )}
+      <div className="settings">
+        <div className="settings-nav" role="tablist" aria-label={t('Server settings')} onKeyDown={move}>
+          {offered.map((one) => (
+            <Row
+              key={one.id}
+              id={`${id}-${one.id}`}
+              role="tab"
+              aria-selected={shown === one.id}
+              aria-controls={`${id}-${one.id}-page`}
+              tabIndex={shown === one.id ? 0 : -1}
+              // Otherwise the window would focus a field on a hidden page.
+              data-autofocus={shown === one.id || undefined}
+              selected={shown === one.id}
+              icon={one.icon}
+              title={t(one.label)}
+              onPress={() => pick(one.id)}
+            />
+          ))}
         </div>
-      )}
+        {/* All pages stay mounted, so that switching keeps what was typed. */}
+        {offered.map((one) => (
+          <div key={one.id} className="settings-page" id={`${id}-${one.id}-page`} role="tabpanel" aria-labelledby={`${id}-${one.id}`} hidden={shown !== one.id}>
+            {content[one.id]()}
+          </div>
+        ))}
+      </div>
     </Sheet>
   )
 }
 
-type SaveFormProps = {
-  action: string
-  children: ReactNode
-  /** A form inside the window's content, with the button right below the fields. */
-  inline?: boolean
-  /** An extra button at the bottom of the window. */
-  extra?: ReactNode
-  onSave(field: (name: string) => string): Promise<void>
-}
-
-export function SaveForm({ action, children, inline, extra, onSave }: SaveFormProps) {
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  async function submit(form: FormData) {
-    setSaving(true)
-    setError('')
-    try {
-      await onSave((name) => String(form.get(name) ?? ''))
-    } catch (reason) {
-      setError((reason as Error).message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
+function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'online'>) {
+  const provider = status?.providers.find(({ id }) => id === status.provider)
+  // The app's own address and a local one say nothing.
+  const host = location.protocol === 'app:' || isLocal() || location.host === name ? '' : location.host
   return (
-    <form
-      className={inline ? undefined : 'ui-sheet-form'}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit(new FormData(event.currentTarget))
-      }}
-    >
-      {inline ? children : <div className="ui-sheet-content">{children}</div>}
-      <div className={inline ? 'inline-actions' : 'ui-sheet-actions'}>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <Button submit label={action} busy={saving} />
-        {extra}
+    <div className="ui-sheet-content">
+      <div className="settings-server">
+        <strong>{name}</strong>
+        <small role="status">
+          <Dot color={online ? 'var(--good)' : 'var(--error)'} />
+          {[online ? t('Connected') : t('No connection'), host].filter(Boolean).join(' · ')}
+        </small>
       </div>
-    </form>
+      <p>{t('Everything here applies to all devices connected to this server.')}</p>
+      {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
+      {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
+      {status?.updates && online && <Update />}
+    </div>
   )
 }
 
-type KeyFormProps = { provider: Provider; used: boolean; onSave(values: Record<string, string>): Promise<void> }
-
-function KeyForm({ provider, used, onSave }: KeyFormProps) {
-  const { label, note, link, fields } = provider
-  // A later state change should not fold the form while typing.
-  const [open] = useState(used)
+function Devices({ status, online, onPair }: Pick<Props, 'status' | 'online' | 'onPair'>) {
+  const code = status?.protected && getPassword()
   return (
-    <details open={open}>
-      <summary>
-        <Icon name="chevronRight" size={15} /> {t('{name} with an API key', { name: label })}
-      </summary>
-      <SaveForm inline action={t('Save')} onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
-        {fields.map(({ name, label, type, required, placeholder, filled, value }) => (
-          <Field
-            key={name}
-            above
-            label={fromServer(label)}
-            name={name}
-            type={type === 'secret' ? 'password' : type}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            defaultValue={value}
-            placeholder={type === 'secret' && filled ? t('Saved. Enter a new one to change it') : placeholder}
-            required={required && !filled}
-          />
-        ))}
-        <p>
-          {note && fromServer(note)}{' '}
-          {link && (
-            <a href={link.url} target="_blank" rel="noreferrer">
-              {link.label}
-            </a>
-          )}
-        </p>
-      </SaveForm>
-    </details>
+    <div className="ui-sheet-content">
+      {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
+      {code && !isLocal() ? (
+        <>
+          <p>{t('Connect a phone or another computer by scanning a QR code. A device with the code has access to all chats.')}</p>
+          <div>
+            <Button kind="soft" size="small" icon="qr" label={t('Connect a device')} onPress={onPair} />
+          </div>
+        </>
+      ) : (
+        status && (
+          <p>
+            {code
+              ? t('You opened Meldbot at a localhost address, which other devices cannot reach. To connect one, open Meldbot at the network address of the server.')
+              : t('This server has no access code, so there is no code to connect another device with.')}
+          </p>
+        )
+      )}
+    </div>
   )
 }
 

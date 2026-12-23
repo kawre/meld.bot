@@ -236,9 +236,6 @@ ul { list-style: none; }
 .sign-in { display: contents; }
 .sign-in .ui-input { flex: 1 1 160px; width: auto; background: var(--soft); }
 .command { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
-/* Agents in the server settings */
-.roster { display: grid; margin-inline: -10px; }
-.roster-new { display: grid; place-items: center; width: 34px; color: var(--muted); }
 .model-icon { flex: none; }
 
 /* Model picker */
@@ -949,6 +946,25 @@ ul { list-style: none; }
 .ui-sheet p:not(.error) { color: var(--muted); }
 .ui-sheet a { color: var(--ink); text-underline-offset: 3px; }
 
+/* Server settings: pages beside a quiet navigation, at a fixed height so the window does not jump between them. */
+.ui-sheet:has(.settings) { width: min(720px, calc(100vw - 28px)); height: min(560px, calc(100dvh - 28px)); }
+[data-desktop] .ui-sheet:has(.settings) { height: min(560px, calc(100dvh - var(--titlebar) - 14px)); }
+.settings { flex: 1; min-height: 0; display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; border-right: 1px solid var(--line); overflow-y: auto; }
+.settings-nav .ui-row { flex: none; }
+.settings-nav .ui-row-title { white-space: normal; }
+.settings-page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.settings-page[hidden] { display: none; }
+.settings-page .ui-sheet-content { padding-block: 18px; }
+.settings .ui-sheet-actions { justify-items: end; }
+.settings .ui-sheet-actions .ui-button { min-width: 140px; }
+.settings-server strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.settings-server small { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--text-footnote); }
+.settings .update { padding-top: 16px; border-top: 1px solid var(--line); }
+.settings .accounts { margin: 0; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: none; }
+.settings .accounts li { padding: 12px 0; }
+.settings .sign-in .ui-input { background: var(--raised); }
+
 /* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }
 .toast { display: flex; gap: 16px; padding: 9px 18px; border-radius: 20px; color: var(--paper); background: var(--ink); width: max-content; max-width: calc(100vw - 28px); font-size: var(--text-subheadline); }
@@ -987,6 +1003,12 @@ ul { list-style: none; }
   [data-aside='true'] .aside { width: min(84vw, 320px); margin: 0; border: 0; transform: none; visibility: visible; }
   .aside-content { flex: 1; width: 100%; min-height: 0; padding: 14px 0 0; }
   .main { margin: 0; border: 0; border-radius: 0; }
+  /* The server settings' navigation becomes a strip of equal tabs above the page. */
+  .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-nav { flex-direction: row; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-nav .ui-row { flex: 1 1 0; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; padding: 8px 2px; font-size: var(--text-caption1); text-align: center; }
+  .settings-nav .ui-row-text { flex: none; max-width: 100%; }
+  .settings .ui-sheet-actions { justify-items: stretch; }
   .elsewhere { right: 12px; }
   .topbar { padding-inline: 12px; }
   .themes svg { display: none; }
