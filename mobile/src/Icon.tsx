@@ -11,6 +11,7 @@ const names = {
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   file: { ios: 'doc.text', android: 'description', web: 'description' },
+  filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list', web: 'filter_list' },
   plus: { ios: 'plus', android: 'add', web: 'add' },
   qr: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
   retry: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },

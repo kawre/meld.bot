@@ -7,7 +7,7 @@ export function Pairing({ link, code, onClose }: { link: string; code: string; o
     <Modal title="Połącz urządzenie" onClose={onClose}>
       <div className="modal-content pairing">
         <img alt="Kod QR do połączenia" src={`data:image/svg+xml,${encodeURIComponent(encodeQR(link, 'svg'))}`} />
-        <p>Zeskanuj go aparatem telefonu albo w Meldbocie na innym komputerze. Kto ma ten kod, ma dostęp do wszystkich rozmów.</p>
+        <p>Zeskanuj go aparatem telefonu albo w Meldbocie na innym komputerze. Jest w nim adres i kod dostępu, więc nic nie trzeba wpisywać. Kto ma ten kod, ma dostęp do wszystkich rozmów.</p>
         <dl>
           <dt>Adres</dt>
           <dd>{location.host}</dd>

@@ -8,7 +8,7 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createEntrance } from '../core/entrance.js'
 import { createHub } from '../core/hub.js'
-import { codeFor, makeLink, readLink } from '../core/link.js'
+import { makeLink, readLink } from '../core/link.js'
 import { createCache, HERE } from '../mobile/src/cache.ts'
 import { createServers } from '../mobile/src/servers.ts'
 import { createSession } from '../mobile/src/session.ts'
@@ -118,12 +118,25 @@ test('serwer trafia na listę dopiero, gdy kod pasuje', async (t) => {
   assert.doesNotMatch([...docs.values()].join(), /żółw/, 'kod jest tylko w sejfie')
 })
 
-test('kod z QR innego serwera nie pójdzie pod sprawdzony adres', () => {
-  assert.equal(codeFor(makeLink(VPS, 'żółw 1'), VPS), 'żółw 1')
-  assert.throws(() => codeFor(makeLink('https://inna.example.pl', 'x'), VPS), /innego serwera: inna\.example\.pl/)
-  for (const text of ['https://example.pl', 'dowolny tekst', 'exp://192.168.1.5:8081/--/?code=abcd', makeLink('http://192.168.1.5', 'x')]) {
-    assert.throws(() => codeFor(text, VPS), /nie jest kod QR Meldbota/)
+test('kod QR ma w sobie adres i kod, więc nic nie trzeba wpisywać', async (t) => {
+  const net = network({ [VPS]: serve(t, 'vps', 'żółw 1').handle, [COMPUTER]: serve(t, 'komputer', 'abcd-1').handle })
+  const { servers } = phone(t, net)
+  await servers.load()
+  const found = await servers.scan(makeLink(VPS, 'żółw 1'))
+  assert.deepEqual(found, { url: VPS, name: '100.64.0.7:5173', open: false, code: 'żółw 1' })
+  await servers.connect(found.url, found.code)
+  assert.equal(servers.current().url, VPS)
+  assert.ok(net.sent.every(({ origin, code }) => origin === VPS || code === null), 'kod idzie tylko do serwera z tego samego kodu QR')
+
+  // Kod QR z `npm run phone` wskazuje serwer, z którego przyszła aplikacja.
+  const own = await servers.scan('exp://192.168.1.5:8081/--/?code=abcd-1')
+  assert.deepEqual([own.url, own.code], [COMPUTER, 'abcd-1'])
+
+  for (const text of ['https://example.pl', 'dowolny tekst', 'exp://192.168.1.6:8081/--/?code=abcd', 'https://example.pl/#kod=']) {
+    await assert.rejects(servers.scan(text), /nie jest kod QR Meldbota/)
   }
+  await assert.rejects(servers.scan(makeLink('http://192.168.1.9', 'x')), /HTTPS/)
+  await assert.rejects(servers.scan(makeLink('https://nie-ma.example.pl', 'x')), /nie odpowiada/)
 })
 
 test('kod QR z komputera paruje jak dotąd, a zwykłe otwarcie nie zmienia wybranego serwera', async (t) => {

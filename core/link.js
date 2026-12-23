@@ -32,20 +32,10 @@ export function readLink(text) {
 }
 
 /**
- * Kod z zeskanowanego linku. Kodu od innego serwera nie wysyłamy pod wpisany adres.
+ * Link z zeskanowanego kodu QR: jest w nim i adres, i kod dostępu.
  * @param {string} text
- * @param {string} origin serwer, z którym jest połączenie
  */
-export function codeFor(text, origin) {
-  let link
-  try {
-    link = readLink(text)
-  } catch {
-    // Pusty kod niżej daje ten sam komunikat.
-  }
-  if (!link?.code) throw invalid('To nie jest kod QR Meldbota.')
-  if (!link.origins.includes(origin)) {
-    throw invalid(`Ten kod QR jest od innego serwera: ${new URL(link.origins[0]).host}. Aby się z nim połączyć, zmień adres.`)
-  }
-  return link.code
+export function readQr(text) {
+  if (!/^https?:\/\/\S+#kod=./i.test(text.trim())) throw invalid('To nie jest kod QR Meldbota.')
+  return readLink(text)
 }

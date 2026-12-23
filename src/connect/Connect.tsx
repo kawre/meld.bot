@@ -1,13 +1,12 @@
 import { ArrowLeft, Check, Monitor, Plus, QrCode, Server as ServerIcon, X } from 'lucide-react'
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
-import { codeFor } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { Scanner } from './Scanner'
-import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer } from './servers'
+import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer, scanServer } from './servers'
 
-type Step = { name: 'list' } | { name: 'address' } | { name: 'code' | 'scan'; server: Found }
+type Step = { name: 'list' } | { name: 'address' } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
 
-/** Łączenie z serwerem: lista → adres i sprawdzenie połączenia → kod QR albo wpisany → otwarcie. */
+/** Łączenie z serwerem: lista → kod QR z adresem i kodem albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
 export function Connect({ initial }: { initial: List }) {
   const [list, setList] = useState(initial)
   const here = list.servers.find(({ id }) => id === list.current)!
@@ -18,6 +17,7 @@ export function Connect({ initial }: { initial: List }) {
   const [error, setError] = useState(initial.problem ?? '')
 
   async function run(job: () => Promise<unknown>) {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -50,22 +50,11 @@ export function Connect({ initial }: { initial: List }) {
     if (initial.renew) renew()
   }, [initial])
 
-  function onScan(server: Found, text: string) {
-    let code: string
-    try {
-      code = codeFor(text, server.url)
-    } catch (reason) {
-      return setError((reason as Error).message)
-    }
-    void run(async () => {
-      try {
-        await connectTo(server.url, code)
-      } catch (reason) {
-        setStep({ name: 'code', server })
-        throw reason
-      }
+  const scan = (text: string) =>
+    run(async () => {
+      const server = await scanServer(text)
+      await connectTo(server.url, server.code)
     })
-  }
 
   const problem = error && (
     <p className="error" role="alert">
@@ -122,7 +111,11 @@ export function Connect({ initial }: { initial: List }) {
       <Frame onBack={() => go({ name: 'list' })} back="Lista serwerów">
         <Avatar size={112} plush />
         <h1>Połącz z serwerem</h1>
-        <p>Wpisz adres, pod którym działa Twój Meldbot.</p>
+        <p>W kodzie QR jest adres i kod dostępu. Pokaże go połączone urządzenie: Ustawienia serwera → Połącz urządzenie.</p>
+        <button className="scan" disabled={busy} onClick={() => go({ name: 'scan', from: step })}>
+          <QrCode size={19} /> Zeskanuj kod QR
+        </button>
+        <div className="or">albo wpisz adres</div>
         <form
           onSubmit={(event) => {
             event.preventDefault()
@@ -149,64 +142,64 @@ export function Connect({ initial }: { initial: List }) {
     )
   }
 
+  if (step.name === 'scan') {
+    return (
+      <Frame onBack={() => go(step.from)} back="Wróć">
+        <h1>Zeskanuj kod QR</h1>
+        <Scanner
+          onText={(text) => void scan(text)}
+          onProblem={(message) => {
+            setStep(step.from)
+            setError(message)
+          }}
+        />
+        {problem || <p role="status">{busy ? 'Łączę…' : 'Pokaż kod kamerze tego komputera.'}</p>}
+      </Frame>
+    )
+  }
+
   const { server } = step
   return (
-    <Frame onBack={() => go(step.name === 'scan' ? { name: 'code', server } : { name: 'address' })} back={step.name === 'scan' ? 'Wróć' : 'Zmień adres'}>
+    <Frame onBack={() => go({ name: 'address' })} back="Zmień adres">
       <p className="connected" role="status">
         <Check size={15} /> Połączono z {server.name}
       </p>
-      {step.name === 'scan' ? (
-        <>
-          <h1>Zeskanuj kod QR</h1>
-          <Scanner
-            onText={(text) => onScan(server, text)}
-            onProblem={(message) => {
-              setStep({ name: 'code', server })
-              setError(message)
-            }}
-          />
-          {problem || <p>{busy ? 'Sprawdzam kod…' : 'Pokaż kod kamerze tego komputera.'}</p>}
-        </>
-      ) : (
-        <>
-          <h1>Podaj kod dostępu</h1>
-          <button className="scan" disabled={busy} onClick={() => go({ name: 'scan', server })}>
-            <QrCode size={19} /> Zeskanuj kod QR
-          </button>
-          <div className="or">albo</div>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              const text = code.trim()
-              // Ktoś może wkleić tu cały link spod kodu QR.
-              if (/^https?:\/\//i.test(text)) onScan(server, text)
-              else void run(() => connectTo(server.url, text))
-            }}
-          >
-            <input
-              aria-label="Kod dostępu"
-              placeholder="Wpisz kod"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              autoCapitalize="off"
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              required
-            />
-            {problem}
-            <button className="primary" disabled={busy}>
-              {busy ? 'Łączę…' : 'Połącz'}
-            </button>
-          </form>
-          <details>
-            <summary>Gdzie znajdę kod?</summary>
-            <p>
-              Na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem <code>npm run code</code>.
-            </p>
-          </details>
-        </>
-      )}
+      <h1>Podaj kod dostępu</h1>
+      <button className="scan" disabled={busy} onClick={() => go({ name: 'scan', from: step })}>
+        <QrCode size={19} /> Zeskanuj kod QR
+      </button>
+      <div className="or">albo</div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          const text = code.trim()
+          // Ktoś może wkleić tu cały link spod kodu QR.
+          if (/^https?:\/\//i.test(text)) void scan(text)
+          else void run(() => connectTo(server.url, text))
+        }}
+      >
+        <input
+          aria-label="Kod dostępu"
+          placeholder="Wpisz kod"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          autoCapitalize="off"
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          required
+        />
+        {problem}
+        <button className="primary" disabled={busy}>
+          {busy ? 'Łączę…' : 'Połącz'}
+        </button>
+      </form>
+      <details>
+        <summary>Gdzie znajdę kod?</summary>
+        <p>
+          Na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem <code>npm run code</code>.
+        </p>
+      </details>
     </Frame>
   )
 }

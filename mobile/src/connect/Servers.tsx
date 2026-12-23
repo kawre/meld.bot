@@ -1,18 +1,17 @@
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { codeFor } from '../../../core/link.js'
 import { Button } from '../Button'
 import { servers, session } from '../connection'
 import { Face } from '../Face'
 import { Field } from '../Field'
-import { Glass } from '../Glass'
 import { haptics } from '../haptics'
-import { Icon, type IconName } from '../Icon'
+import { Icon } from '../Icon'
 import { Label } from '../Label'
+import { Round } from '../Round'
 import type { Found, Server } from '../servers'
-import { colors, isIOS } from '../theme'
+import { colors, isIOS, SIDE } from '../theme'
 import { onOpenServers, type Reason } from './open'
 import { askCamera, Scanner } from './Scanner'
 
@@ -58,7 +57,7 @@ export function ServersHost() {
   )
 }
 
-type Step = { name: 'list' } | { name: 'address' } | { name: 'code' | 'scan'; server: Found }
+type Step = { name: 'list' } | { name: 'address' } | { name: 'code'; server: Found } | { name: 'scan'; from: Step }
 
 /** Cofa o krok; fałsz, gdy to już lista. */
 export type FlowHandle = { back(): boolean }
@@ -74,7 +73,7 @@ type FlowProps = {
   onOpen(): void
 }
 
-/** Te same kroki co na komputerze: lista → adres i sprawdzenie połączenia → kod QR albo wpisany → otwarcie. */
+/** Te same kroki co na komputerze: lista → kod QR z adresem i kodem albo adres, a po sprawdzeniu połączenia kod → otwarcie. */
 export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
@@ -124,27 +123,24 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     if (renew) void check(renew)
   }, [renew])
 
-  const connect = (server: Found, given: () => string) =>
+  const connect = (find: () => Promise<{ url: string; code: string }>) =>
     run(async () => {
-      try {
-        await servers.connect(server.url, given())
-      } catch (reason) {
-        // Zły kod QR nie zamyka aparatu: można od razu pokazać następny.
-        if (step.name === 'scan' && (reason as { code?: string }).code !== 'invalid') setStep({ name: 'code', server })
-        throw reason
-      }
+      const { url, code } = await find()
+      await servers.connect(url, code)
       finish()
     })
-  function submit(server: Found) {
+  const scan = (text: string) => connect(() => servers.scan(text))
+  function submit({ url }: Found) {
     const text = code.trim()
     // Ktoś może wkleić tu cały link spod kodu QR.
-    if (text) void connect(server, () => (/^https?:\/\//i.test(text) ? codeFor(text, server.url) : text))
+    if (text) void (/^https?:\/\//i.test(text) ? scan(text) : connect(async () => ({ url, code: text })))
   }
-  async function scan(server: Found) {
+  async function openScanner() {
+    Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
-    if (granted) return go({ name: 'scan', server })
+    if (granted) return go({ name: 'scan', from: step })
     setBlocked(blocked)
-    setError(blocked ? 'Telefon nie pozwala użyć aparatu. Włącz go dla Expo Go w ustawieniach albo wpisz kod ręcznie.' : 'Bez zgody na aparat wpisz kod ręcznie.')
+    setError(blocked ? 'Telefon nie pozwala użyć aparatu. Włącz go dla Expo Go w ustawieniach albo wpisz dane ręcznie.' : 'Bez zgody na aparat wpisz dane ręcznie.')
   }
   function pick({ id }: Server) {
     if (id === servers.current().id) return onClose?.()
@@ -164,7 +160,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     ])
   }
 
-  const back = step.name === 'list' ? null : (): void => go(step.name === 'scan' ? { name: 'code', server: step.server } : step.name === 'code' ? { name: 'address' } : { name: 'list' })
+  const back = step.name === 'list' ? null : (): void => go(step.name === 'scan' ? step.from : step.name === 'code' ? { name: 'address' } : { name: 'list' })
   useImperativeHandle(ref, () => ({
     back() {
       back?.()
@@ -172,6 +168,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     },
   }))
   const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Label>
+  const settings = blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
@@ -214,21 +211,26 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               <Face size={112} />
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Połącz z serwerem</Label>
-              <Label muted style={styles.center}>Wpisz adres, pod którym działa Twój Meldbot.</Label>
+              <Label muted style={styles.center}>W kodzie QR jest adres i kod dostępu, więc nic nie trzeba wpisywać.</Label>
+              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
+              <Label kind="subheadline" muted>albo</Label>
               <Field
                 label="Adres serwera"
                 placeholder="meldbot.twoja-siec.ts.net"
                 keyboardType="url"
-                autoFocus={!renew}
                 value={address}
                 onChangeText={setAddress}
                 onSubmitEditing={() => void check(address)}
               />
               {problem}
-              <Button label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} disabled={!address.trim()} onPress={() => void check(address)} />
+              {settings}
+              {address.trim() !== '' && <Button label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} onPress={() => void check(address)} />}
+              <Label kind="footnote" muted style={styles.center}>
+                Kod QR pokaże urządzenie, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Na serwerze: polecenie npm run code.
+              </Label>
             </>
           )}
-          {(step.name === 'code' || step.name === 'scan') && (
+          {step.name === 'code' && (
             <View style={styles.connected} accessible>
               <Icon name="check" size={14} color={colors.muted} />
               <Label kind="subheadline" muted style={styles.shrink}>Połączono z {step.server.name}</Label>
@@ -237,11 +239,11 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
           {step.name === 'code' && (
             <>
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Podaj kod dostępu</Label>
-              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void scan(step.server)} />
+              <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
               <Label kind="subheadline" muted>albo</Label>
               <Field label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
               {problem}
-              {blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />}
+              {settings}
               {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
               <Label kind="footnote" muted style={styles.center}>
                 Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze: poleceniem npm run code, a w domowej sieci pod kodem QR z npm run phone.
@@ -252,28 +254,19 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Zeskanuj kod QR</Label>
               <Scanner
-                onText={(text) => void connect(step.server, () => codeFor(text, step.server.url))}
+                onText={(text) => void scan(text)}
                 onProblem={() => {
-                  setStep({ name: 'code', server: step.server })
-                  setError('Nie udało się włączyć aparatu. Wpisz kod ręcznie.')
+                  setStep(step.from)
+                  setError('Nie udało się włączyć aparatu. Wpisz dane ręcznie.')
                 }}
               />
-              {problem || <Label muted style={styles.center}>{busy ? 'Sprawdzam kod…' : 'Skieruj aparat na kod QR.'}</Label>}
-              <Button quiet label="Wpisz kod ręcznie" onPress={() => go({ name: 'code', server: step.server })} />
+              {problem || <Label muted style={styles.center}>{busy ? 'Łączę…' : 'Skieruj aparat na kod QR.'}</Label>}
+              <Button quiet label="Wpisz ręcznie" onPress={() => go(step.from)} />
             </>
           )}
         </Animated.View>
       </ScrollView>
     </View>
-  )
-}
-
-/** Okrągły przycisk w rogu arkusza, jak w systemie. */
-function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress(): void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress}>
-      <Glass style={styles.round}><Icon name={icon} size={17} fixed /></Glass>
-    </Pressable>
   )
 }
 
@@ -302,8 +295,7 @@ function Row({ server: { id, name, url }, first, current, onPick, onRemove }: Ro
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16 },
-  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SIDE },
   scroll: { flex: 1 },
   content: { paddingTop: 16, paddingHorizontal: 24 },
   step: { alignItems: 'center', gap: 14 },

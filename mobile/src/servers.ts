@@ -68,6 +68,7 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       if (saved.gone || saved.current !== HERE) await save({ current: HERE, list: saved.gone ? [here, ...saved.list] : saved.list })
     },
     check: entrance.check,
+    scan: entrance.scan,
     /** Zapisuje i wybiera serwer dopiero wtedy, gdy kod pasuje. */
     async connect(url: string, code: string) {
       const origin = await entrance.enter(url, code)

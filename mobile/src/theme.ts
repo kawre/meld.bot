@@ -2,6 +2,9 @@ import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-ef
 import { Platform, type TextStyle } from 'react-native'
 
 /** Ta sama ciemna paleta co na komputerze (src/styles.css). */
+/** Odstęp pływających przycisków od boku ekranu. */
+export const SIDE = 16
+
 export const colors = {
   paper: '#121212',
   ink: '#f5f5f5',

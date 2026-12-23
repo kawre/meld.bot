@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 type Props = {
-  /** Treść kodu, raz na każdy nowy kod przed kamerą. */
+  /** Treść kodu przed kamerą; ten sam kod wraca dopiero po chwili. */
   onText(text: string): void
   /** Kamery nie ma albo nie wolno jej użyć. */
   onProblem(message: string): void
 }
 
 const PAUSE = 150
+/** Po tylu ms próbujemy ponownie z tym samym kodem, np. gdy serwer nie odpowiedział. */
+const AGAIN = 4000
 /** Większy obraz nie pomaga w czytaniu, a trwa dłużej. */
 const SIDE = 640
 
@@ -22,7 +24,7 @@ export function Scanner({ onText, onProblem }: Props) {
     let stream: MediaStream | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let gone = false
-    let last = ''
+    let last = { text: '', at: 0 }
     const canvas = new OffscreenCanvas(SIDE, SIDE)
     const context = canvas.getContext('2d', { willReadFrequently: true })!
 
@@ -48,8 +50,8 @@ export function Scanner({ onText, onProblem }: Props) {
         } catch {
           // W tej klatce nie ma czytelnego kodu.
         }
-        if (text && text !== last) {
-          last = text
+        if (text && (text !== last.text || Date.now() - last.at > AGAIN)) {
+          last = { text, at: Date.now() }
           found(text)
         }
         timer = setTimeout(look, PAUSE)
@@ -66,10 +68,10 @@ export function Scanner({ onText, onProblem }: Props) {
       if (gone) return
       failed(
         name === 'NotFoundError'
-          ? 'Ten komputer nie ma kamery. Wpisz kod ręcznie.'
+          ? 'Ten komputer nie ma kamery. Wpisz dane ręcznie.'
           : name === 'NotAllowedError'
-            ? 'System nie pozwala Meldbotowi użyć kamery. Zmień to w ustawieniach prywatności albo wpisz kod ręcznie.'
-            : 'Nie udało się włączyć kamery. Może używa jej inny program. Wpisz kod ręcznie.',
+            ? 'System nie pozwala Meldbotowi użyć kamery. Zmień to w ustawieniach prywatności albo wpisz dane ręcznie.'
+            : 'Nie udało się włączyć kamery. Może używa jej inny program. Wpisz dane ręcznie.',
       )
     })
     return () => {

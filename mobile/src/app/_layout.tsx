@@ -26,6 +26,15 @@ const header = isIOS && !hasGlass
   ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterialDark', headerLargeStyle: { backgroundColor: 'transparent' } } as const
   : {}
 
+/** Arkusz od dołu, wysoki na tyle, ile ma treści. */
+const sheet = {
+  presentation: 'formSheet',
+  headerShown: false,
+  sheetGrabberVisible: true,
+  sheetAllowedDetents: 'fitToContents',
+  contentStyle: { backgroundColor: hasGlass ? 'transparent' : colors.raised },
+} as const
+
 export default function Layout() {
   const opened = useSyncExternalStore(session.subscribe, session.read)
   useEffect(() => {
@@ -101,16 +110,8 @@ function Screens() {
           scrollEdgeEffects: { top: 'soft' },
         }}
       />
-      <Stack.Screen
-        name="agents"
-        options={{
-          presentation: 'formSheet',
-          headerShown: false,
-          sheetGrabberVisible: true,
-          sheetAllowedDetents: 'fitToContents',
-          contentStyle: { backgroundColor: hasGlass ? 'transparent' : colors.raised },
-        }}
-      />
+      <Stack.Screen name="agents" options={sheet} />
+      <Stack.Screen name="filter" options={sheet} />
     </Stack>
   )
 }

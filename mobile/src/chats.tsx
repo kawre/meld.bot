@@ -9,6 +9,9 @@ import type { Command } from './held-types'
 import type { Server } from './servers'
 import { useConsent } from './useConsent'
 
+/** Co pokazuje zakładka „Rozmowy”. */
+export type Filter = { /** Tylko z tym agentem. */ agent?: string; unread: boolean }
+
 type Value = ReturnType<typeof useChats> & {
   /** Otwarty serwer. */
   server: Server
@@ -16,6 +19,8 @@ type Value = ReturnType<typeof useChats> & {
   arranged: ReturnType<typeof useLayout>
   /** Agent, z którym zacznie się nowa rozmowa. */
   picked: string
+  filter: Filter
+  setFilter(filter: Filter): void
   /** Agenci, którzy teraz coś robią. */
   working: string[]
   start(agent: string): void
@@ -52,6 +57,7 @@ export function ChatsProvider({ server, mirror, children }: { server: Server; mi
   })
   useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []))
   const [picked, setPicked] = useState(LEAD)
+  const [filter, setFilter] = useState<Filter>({ unread: false })
   const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
 
   function start(agent: string) {
@@ -84,7 +90,7 @@ export function ChatsProvider({ server, mirror, children }: { server: Server; mi
     { title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
-  return <Context value={{ ...state, server, arranged, picked, working, start, askRemove, actionsOf }}>{children}</Context>
+  return <Context value={{ ...state, server, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {
