@@ -71,7 +71,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const empty = !active && (loaded || online === false)
+  const known = loaded || online === false
   const showAccounts = !welcomed || tuning || online !== false
   const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
   const agents = useAgents()
@@ -85,6 +85,20 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
   }
   const agent = active ? owner(active) : selected
+  /** The start screen is for an agent the user has not talked to yet. */
+  const first = known && !active && !latest.has(agent)
+
+  // The app opens where the user left off.
+  const [last, setLast] = useStored<string | null>('meldbot.openChat', null)
+  const [begun, setBegun] = useState(false)
+  if (!begun && loaded) {
+    setBegun(true)
+    const resumed = chats.find(({ id }) => id === last) ?? chats.toSorted((a, b) => b.updatedAt - a.updatedAt)[0]
+    if (!active && resumed) open(resumed.id)
+  }
+  useEffect(() => {
+    if (begun) setLast(active?.id ?? null)
+  }, [begun, active?.id])
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
@@ -273,7 +287,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         {sidebar && !narrow && <PanelResize side="left" />}
         <div className="scrim" onClick={closePanels} />
 
-        <main className="main" data-empty={empty || undefined}>
+        <main className="main" data-empty={first || undefined}>
           <header className="topbar">
             {narrow && (
               <>
@@ -297,13 +311,13 @@ export function App({ mirror }: { mirror: Mirror }) {
             </div>
           </header>
 
-          {active ? (
-            <Thread key={active.id} chat={active} turn={turn} goal={goal} onRetry={() => retry(think)}
-              changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
-          ) : !empty ? (
-            <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
-          ) : (
+          {first ? (
             <Welcome agent={agent} />
+          ) : known || active ? (
+            <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)}
+              changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+          ) : (
+            <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           )}
           <div className="column dock">
             <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
@@ -341,7 +355,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             />
             <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
           </div>
-          {empty && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}
+          {first && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}
         </main>
         {aside && !narrow && <PanelResize side="right" />}
         <Aside open={aside} narrow={narrow} onClose={closePanels}>

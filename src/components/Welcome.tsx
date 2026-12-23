@@ -5,7 +5,7 @@ import { type AgentId, useAgent } from '../lib/agents'
 import { Button } from '../ui/Button'
 import { Companion } from './Companion'
 
-/** An empty chat: the agent peeks over the message field, which waits in the middle, and watches what you write. */
+/** The first visit to an agent: it peeks over the message field, which waits in the middle, and watches what you write. */
 export function Welcome({ agent }: { agent: AgentId }) {
   const { greeting } = useAgent(agent)
   return (
