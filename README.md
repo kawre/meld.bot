@@ -32,7 +32,7 @@ While it works, an agent writes a message only when there is something worth rea
 
 An agent can show how it feels about its work: for a few seconds the dots beside its reply move differently, e.g. bounce when it is happy or tremble when it is worried. There are seven feelings: happy, excited, curious, surprised, focused, worried and sad. With reduced motion in the system, the dots only change their spacing.
 
-An agent can also rename the chat when it has moved on to another topic, at most once in a reply. A title you gave yourself always stays.
+An agent usually gives a new chat a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. A title you gave yourself always stays.
 
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 

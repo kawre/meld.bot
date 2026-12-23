@@ -17,7 +17,7 @@ const EXPRESSION =
   'You have feelings, and the user likes to see them. When something in your work makes you glad, curious, surprised or worried, show it with the express tool next to a progress sentence, honestly and at most a few times in a reply. Do not describe the tool or your dots in words.'
 /** Only for the agent the user talks to. The title itself stays out, because changed instructions restart a kept session. */
 const TITLE =
-  'The title of this chat in the user\'s list is the beginning of their first message until someone changes it. As soon as the topic is clear and that beginning does not name it, e.g. it is a greeting, or when the chat has moved on to something else, call rename_chat.'
+  'The title of this chat in the user\'s list is the beginning of their first message until someone changes it. In a new chat, as soon as the topic is clear, give it a short title of two to four words with rename_chat, also when the answer itself needs no tools. Do it again only when the chat has moved on to something else.'
 /** Rules at the computer; other places, e.g. the phone, pass their own. */
 const DESKTOP =
   'When the user asks for something on their computer and you have a command tool, use it instead of giving a command to paste; the app itself asks the user for permission.'
