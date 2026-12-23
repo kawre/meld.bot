@@ -114,7 +114,16 @@ export function createServers({ onPick, look }) {
   return {
     host: HOST,
     current,
-    /** @param {{ problem?: string, renew?: boolean }} [why] */
+    pick,
+    /** Lista dla panelu w aplikacji, bez adresów. */
+    names: () => all().map(({ id, name }) => ({ id, name, here: id === HERE.id, current: id === current().id })),
+    /** Otwarty serwer przedstawia się sam. */
+    rename(name) {
+      const server = current()
+      if (typeof name !== 'string' || !name.trim() || server === HERE || server.name === name.trim().slice(0, 60)) return
+      save({ ...saved, list: saved.list.map((one) => (one.id === server.id ? { ...one, name: name.trim().slice(0, 60) } : one)) })
+    },
+    /** @param {{ problem?: string, renew?: boolean, add?: boolean }} [why] */
     open(why = {}) {
       reason = why
       if (win) {

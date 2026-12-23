@@ -1,5 +1,6 @@
 // Adapter HTTP: tłumaczy żądania interfejsu na polecenia wspólnego serwera, a jego zmiany na strumień zdarzeń.
 import { createHash, timingSafeEqual } from 'node:crypto'
+import os from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { isLocal } from '../core/chat.js'
 import { ChatError } from '../core/ports.js'
@@ -28,7 +29,7 @@ const fail = (status, code, error) => json({ code, error }, status)
 /** @returns {Handle} */
 export function createApi({ hub, chat }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), editable: chat.editable, locked: false, protected: locked, safe })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe })
 
   const commands = {
     send: hub.send,

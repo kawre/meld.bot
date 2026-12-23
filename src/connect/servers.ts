@@ -6,6 +6,8 @@ export type List = {
   problem?: string
   /** Otwarty serwer nie przyjmuje już zapisanego kodu. */
   renew?: boolean
+  /** Od razu dodawanie nowego. */
+  add?: boolean
 }
 /** Serwer, z którym jest połączenie. */
 export type Found = {

@@ -21,9 +21,11 @@ Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyc
 
 Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
 
-Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Zmień serwer” w ustawieniach): wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer trafia na listę dopiero, gdy kod pasuje.
+Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Dodaj serwer” w panelu na dole paska): wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer trafia na listę dopiero, gdy kod pasuje.
 
 Kod QR pokaże urządzenie, które już jest połączone (Ustawienia → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
+
+Ikona na dole paska pokazuje, gdzie działa otwarty serwer: komputer albo chmura. Po najechaniu rozwija się w panel, w którym przełączysz serwer i otworzysz ustawienia.
 
 Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
 

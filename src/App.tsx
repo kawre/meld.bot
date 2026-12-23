@@ -10,6 +10,7 @@ import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
 import { Pairing } from './components/Pairing'
+import { ServerIsland } from './components/ServerIsland'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
@@ -231,7 +232,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onCreate={status?.editable ? () => setTuning({}) : undefined}
           onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-          onSettings={openSettings}
+          foot={<ServerIsland name={status?.name} online={online !== false} onSettings={openSettings} />}
         />
         <div className="scrim" onClick={() => setSidebar(false)} />
 

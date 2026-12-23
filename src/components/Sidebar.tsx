@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowUp, ChevronDown, ChevronUp, FolderInput, FolderMinus, FolderPlus, MessageCircle, PanelLeft, Pencil, Plus, Search,
-  Settings2, SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
+  SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, agentOf, LEAD, useAgents } from '../lib/agents'
@@ -38,7 +38,8 @@ type Props = {
   onCreate?(): void
   onEdit?(id: AgentId): void
   onDelete?(id: AgentId): void
-  onSettings(): void
+  /** Serwer i ustawienia na dole paska. */
+  foot: ReactNode
 }
 
 type Menu = {
@@ -63,7 +64,7 @@ const itemOf = (target: Element): Dragged | null => {
 /** Szef z gwiazdką, pod nim zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
   const { open, narrow, chats, latest, agent, layout, onLayout: change, busy, helping } = props
-  const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, onSettings } = props
+  const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
   const agents = useAgents()
 
   const [tip, setTip] = useState<Tip | null>(null)
@@ -438,12 +439,7 @@ export function Sidebar(props: Props) {
             {sections}
           </nav>
           <div className="sidebar-foot">
-            <button className="account" onClick={onSettings}>
-              <span className="icon outlined">
-                <Settings2 size={16} />
-              </span>
-              Ustawienia
-            </button>
+            {foot}
             {newButton}
           </div>
         </>
@@ -467,9 +463,7 @@ export function Sidebar(props: Props) {
             </button>
           </nav>
           {newButton}
-          <button className="icon outlined" aria-label="Ustawienia" title="Ustawienia" onClick={onSettings}>
-            <Settings2 size={16} />
-          </button>
+          {foot}
         </>
       )}
 

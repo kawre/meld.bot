@@ -34,7 +34,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
         <h1>Podaj kod dostępu</h1>
         <p>{connect ? `Serwer ${location.host} czeka na kod.` : 'Kod pokaże połączone już urządzenie: Ustawienia → Połącz urządzenie. Zeskanowany aparatem otworzy Meldbota od razu.'}</p>
         {connect ? (
-          <button className="primary unlock" onClick={() => connect(true)}>
+          <button className="primary unlock" onClick={() => connect('renew')}>
             Połącz
           </button>
         ) : (

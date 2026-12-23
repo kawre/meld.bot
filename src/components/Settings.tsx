@@ -1,4 +1,4 @@
-import { ChevronRight, Monitor, Moon, Plus, QrCode, Server, Sun } from 'lucide-react'
+import { ChevronRight, Monitor, Moon, Plus, QrCode, Sun } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
 import { getPassword, saveSettings, setPassword } from '../lib/api'
@@ -97,13 +97,8 @@ export function Settings({ status, online, theme, onTheme, onStatus, onAccounts,
 
         {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
       </div>
-      {(status?.editable || status?.protected || window.desktop?.openServers) && (
+      {(status?.editable || status?.protected) && (
         <div className="modal-actions">
-          {window.desktop?.openServers && (
-            <button type="button" className="quiet" onClick={() => window.desktop!.openServers!()}>
-              <Server size={15} /> Zmień serwer
-            </button>
-          )}
           {/* Pod adresem „localhost” nie znajdzie serwera żadne inne urządzenie. */}
           {status?.protected && getPassword() && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
             <button type="button" className="quiet" onClick={onPair}>

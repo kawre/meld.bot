@@ -108,7 +108,11 @@ ipcMain.on('theme', (_event, theme) => {
 ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
-ipcMain.on('open-servers', (_event, renew) => servers?.open({ renew: renew === true && !servers.current().url.startsWith('app:') }))
+// Strona serwera zna nazwy pozostałych i może przełączyć okno, ale nie widzi adresów ani kodów i niczego nie doda.
+ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && !servers.current().url.startsWith('app:') }))
+ipcMain.handle('list-servers', () => servers?.names() ?? [])
+ipcMain.on('pick-server', (_event, id) => servers?.pick(id))
+ipcMain.on('name-server', (event, name) => event.sender === main?.webContents && servers?.rename(name))
 
 const isFirst = app.requestSingleInstanceLock()
 if (!isFirst) app.quit()

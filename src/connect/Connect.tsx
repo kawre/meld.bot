@@ -11,7 +11,7 @@ type Step = { name: 'list' } | { name: 'address' } | { name: 'code' | 'scan'; se
 export function Connect({ initial }: { initial: List }) {
   const [list, setList] = useState(initial)
   const here = list.servers.find(({ id }) => id === list.current)!
-  const [step, setStep] = useState<Step>(initial.servers.length > 1 ? { name: 'list' } : { name: 'address' })
+  const [step, setStep] = useState<Step>(initial.servers.length > 1 && !initial.add ? { name: 'list' } : { name: 'address' })
   const [address, setAddress] = useState(initial.renew ? here.url : '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)

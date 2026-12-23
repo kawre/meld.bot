@@ -92,6 +92,8 @@ export type Status = {
   protected: boolean
   /** Na tym połączeniu można zgodzić się na polecenie agenta. */
   safe: boolean
+  /** Nazwa komputera, na którym działa serwer. */
+  name?: string
   /** Wersja ustawień kont. */
   rev: number
   /** Konta i modele agentów. */
@@ -157,8 +159,21 @@ declare global {
       setTheme(theme: Theme): void
       /** Miga ikoną na pasku, gdy okno jest w tle. */
       callUser?(): void
-      /** Brak, gdy okno zna tylko jeden serwer. `renew` pyta o nowy kod do otwartego. */
-      openServers?(renew?: boolean): void
+      /** Okno serwerów: lista, dodawanie nowego (`add`) albo nowy kod do otwartego (`renew`). Tego i niższych brak, gdy okno zna tylko jeden serwer. */
+      openServers?(why?: 'add' | 'renew'): void
+      listServers?(): Promise<DesktopServer[]>
+      pickServer?(id: string): void
+      /** Nazwa otwartego serwera na liście, zamiast samego adresu. */
+      nameServer?(name: string): void
     }
   }
+}
+
+/** Serwer z listy aplikacji na komputer. */
+export type DesktopServer = {
+  id: string
+  name: string
+  /** Wbudowany w tę aplikację. */
+  here: boolean
+  current: boolean
 }
