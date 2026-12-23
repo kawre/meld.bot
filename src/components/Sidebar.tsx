@@ -467,6 +467,7 @@ export function Sidebar(props: Props) {
           </nav>
           <div className="sidebar-foot">
             {foot}
+            {onCreate && <Round kind="floating" size="large" icon="newAgent" label={t('New agent')} hint={t('New agent')} onPress={onCreate} />}
           </div>
         </>
       ) : (

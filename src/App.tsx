@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Activity } from './components/Activity'
 import { Aside, AsideButton } from './components/Aside'
-import { SidebarResize } from './components/SidebarResize'
+import { PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
 import { Consent } from './components/Consent'
@@ -268,7 +268,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
           foot={<ServerIsland name={server} online={online !== false} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
         />
-        {sidebar && !narrow && <SidebarResize />}
+        {sidebar && !narrow && <PanelResize side="left" />}
         <div className="scrim" onClick={closePanels} />
 
         <main className="main">
@@ -340,6 +340,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
           </div>
         </main>
+        {aside && !narrow && <PanelResize side="right" />}
         <Aside open={aside} narrow={narrow} onClose={closePanels}>
           <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
         </Aside>
