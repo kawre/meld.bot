@@ -38,6 +38,10 @@ const steps: Record<string, Text> = {
 }
 export const stepText = ({ tool }: BrowserStep) => t(Object.hasOwn(steps, tool) ? steps[tool] : 'Works in the browser')
 
+/** Nothing has come yet: neither who has a browser open nor, later, the picture. */
+export const isComing = (view: BrowserEvent | null | undefined) =>
+  !view || (view.image === undefined && view.screens.some(({ agent }) => agent === view.agent))
+
 /**
  * The agents' browser in one chat, live. It is watched only while `on`, because the pictures cost data;
  * after that the last one stays. Give the component a `key` with the chat.
@@ -101,7 +105,6 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
   } as const
   const notice = token ? (failure?.token === token ? failure.message : t('Enlarge the page to click. Return control when done.'))
     : screen?.challenge && t(warnings[screen.challenge])
-  /** Nothing has come yet: neither who has a browser open nor, later, the picture. */
-  const loading = Boolean(chat) && on && !lost && (!view || (screen !== undefined && view.image === undefined))
+  const loading = Boolean(chat) && on && !lost && isComing(view)
   return { screens, screen, loading, image: view?.image ? `data:image/jpeg;base64,${view.image}` : null, lost, pick, control, notice }
 }
