@@ -79,16 +79,10 @@ export function useDrag(
     let frame = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let areas: Area[] = []
-    let centerOffset = 0
 
     const swallow = (event: Event) => {
       event.preventDefault()
       event.stopPropagation()
-    }
-    const pick = () => {
-      areas = survey(root.current!.querySelector('nav')!)
-      const { top, height } = target.closest('[data-agent], [data-head]')!.getBoundingClientRect()
-      centerOffset = top + height / 2 - press.y
     }
     /** Poza panelem nie ma miejsca, więc element wraca tam, skąd go podniesiono. */
     const spot = () => {
@@ -96,9 +90,7 @@ export function useDrag(
       if (x < area.left || x > area.right + EDGE || y < area.top || y > area.bottom) return null
       const nav = root.current!.querySelector('nav')!
       const view = nav.getBoundingClientRect()
-      // Liczy się środek podniesionego agenta, a nie to, za który brzeg się go trzyma.
-      const middle = item!.kind === 'agent' ? y + centerOffset : y
-      return spotAt(areas, item!, Math.min(view.bottom, Math.max(view.top, middle)) - view.top + nav.scrollTop)
+      return spotAt(areas, item!, Math.min(view.bottom, Math.max(view.top, y)) - view.top + nav.scrollTop)
     }
     const update = () => setDrag({ ...item!, x, y, spot: spot() })
     // Przy krawędzi listy przewija się ona sama, tym szybciej, im bliżej brzegu.
@@ -127,7 +119,7 @@ export function useDrag(
         if (!far) return
         if (touch || !item) return setPress(null)
         state = 'dragging'
-        pick()
+        areas = survey(root.current!.querySelector('nav')!)
         document.documentElement.dataset.dragging = ''
         addEventListener('click', swallow, true)
         frame = requestAnimationFrame(scroll)

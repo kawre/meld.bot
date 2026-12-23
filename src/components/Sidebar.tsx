@@ -260,10 +260,9 @@ export function Sidebar(props: Props) {
   const lift = ({ id, kind, x, y }: Drag) => {
     const group = kind === 'group' ? layout.groups.find((one) => one.id === id) : undefined
     const target = spot?.onto ? 'Nowa grupa' : spot?.into ? layout.groups.find((one) => one.id === spot.place)?.name : undefined
-    const left = Math.min(Math.max(wide ? 154 : 70, x + 16), Math.max(8, window.innerWidth - 234))
-    const top = Math.max(32, Math.min(y, window.innerHeight - 32))
+    const position = { '--drag-x': `${x + 8}px`, '--drag-y': `${y}px` } as CSSProperties
     return (
-      <div className="lift" style={{ left, top }} aria-hidden="true">
+      <div className="lift" style={position} aria-hidden="true">
         {group ? facesOf(group, 26) : member(id, 34).face}
         <span className="lift-label">
           <strong>{group?.name ?? agents[id].name}</strong>
