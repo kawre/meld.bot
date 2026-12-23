@@ -11,13 +11,15 @@ import type { Layout } from '../../../src/lib/layout'
 import { haptics } from '../haptics'
 import { isIOS } from '../theme'
 import { barHeight, listTop } from '../ui/Page'
-import { drop, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
+import { drop, groupSpan, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
 
 /** Szerokość uchwytu przy prawym brzegu. */
 export const GRIP = 60
 /** Resztę wiersza trzeba przytrzymać, żeby lista dalej dała się przewijać. */
 const HOLD = 260
-/** Tak blisko krawędzi lista sama się przewija, tym szybciej, im bliżej (punkty na sekundę). */
+/** Lista sama się przewija dopiero, gdy palec dotrze tak blisko górnego rzędu albo dolnego paska. */
+const NEAR = 20
+/** Tyle dalej przewija się najszybciej, z prędkością SPEED punktów na sekundę. */
 const EDGE = 80
 /** Dopiero taki ruch w stronę krawędzi przewija listę, gdy wiersz złapano już przy niej. */
 const TOWARDS = 16
@@ -63,6 +65,11 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   // Stałe funkcje, więc gest nie powstaje od nowa w trakcie przeciągania.
   const onLift = useCallback((y: number, at: number, screen: number) => latest.current.lift(y, at, screen), [])
   const onRelease = useCallback((canceled: boolean) => latest.current.release(canceled), [])
+
+  /** Podniesiony jest już tam, gdzie wyląduje. */
+  const shown = held && rest ? withHeld(rest, drag.index, held) : lines
+  /** Grupa, do której trafi agent. */
+  const aim = drag?.held.kind === 'agent' && target ? groupSpan(shown, target.place, heightOf) : null
 
   const active = useSharedValue(false)
   /** Palec na ekranie, a `offset` to odległość od niego do góry karty. */
@@ -179,8 +186,8 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     const at = finger.value - origin.value
     const from = start.value.finger - origin.value
     const { view, list } = size.value
-    const above = Math.min(safeTop + barHeight + EDGE, from - TOWARDS) - at
-    const below = at - Math.max(view - under - EDGE, from + TOWARDS)
+    const above = Math.min(safeTop + barHeight + NEAR, from - TOWARDS) - at
+    const below = at - Math.max(view - under - NEAR, from + TOWARDS)
     const pull = above > 0 ? -above : below > 0 ? below : 0
     if (pull === 0) return
     // Do ostatniego miejsca, a nie do końca listy: pod zwiniętymi grupami jest pusto, a nad nimi czasem też.
@@ -226,9 +233,9 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const gesture = useCompetingGestures(grip, whole)
 
   return {
-    root, scroller, onScroll, gesture, finger, offset, drag, target,
-    /** Wiersze do narysowania; podniesiony jest już tam, gdzie wyląduje. */
-    lines: held && rest ? withHeld(rest, drag.index, held) : lines,
+    root, scroller, onScroll, gesture, finger, offset, drag, target, aim,
+    /** Wiersze do narysowania. */
+    lines: shown,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),
     onLine: (key: string, height: number) => void heights.current.set(key, height),
     onView: (view: number) => void (size.value = { ...size.value, view }),

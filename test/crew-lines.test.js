@@ -1,7 +1,7 @@
 // Edycja grup na telefonie: wiersze listy, miejsca do upuszczenia i to, co z nich wynika w układzie.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { drop, linesOf, nearest, placeAt, restOf, slotsOf, withHeld } from '../mobile/src/crew/lines.ts'
+import { drop, groupSpan, linesOf, nearest, placeAt, restOf, slotsOf, withHeld } from '../mobile/src/crew/lines.ts'
 import { arrange } from '../src/lib/layout.ts'
 
 const team = ['byte', 'luna', 'atlas', 'iskra']
@@ -105,6 +105,19 @@ test('po ostatnim agencie zostaje pusta grupa, a wracający zajmuje jej miejsce'
   assert.ok(keys(rest).includes('hole:g1'))
   const held = lines.find(({ key }) => key === 'agent:atlas')
   assert.deepEqual(keys(withHeld(rest, keys(rest).indexOf('hole:g1'), held)), keys(lines))
+})
+
+test('podświetlenie obejmuje nazwę grupy i wszystkich jej agentów razem z podniesionym', () => {
+  const lines = linesOf(layout, true)
+  assert.deepEqual(groupSpan(lines, 'g1', heightOf), { top: 78 + 48 + 2 * 78, height: 48 + 78 })
+  assert.equal(groupSpan(lines, 'main', heightOf), null)
+  const luna = agent('luna')
+  const rest = restOf(lines, luna)
+  const held = lines.find(({ key }) => key === 'agent:luna')
+  const heightIn = (id, before) => groupSpan(withHeld(rest, keys(rest).indexOf(before), held), id, heightOf).height
+  assert.equal(heightIn('g1', 'agent:atlas'), 48 + 2 * 78)
+  assert.equal(heightIn('g2', 'hole:g2'), 48 + 78)
+  assert.equal(heightIn('g3', 'add'), 48 + 78)
 })
 
 test('cel, który zniknął na innym urządzeniu, nie gubi agenta', () => {

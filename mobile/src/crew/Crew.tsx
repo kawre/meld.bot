@@ -51,7 +51,7 @@ type Props = {
 export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
   const agents = useAgents()
   const list = usePageList()
-  const { root, scroller, onScroll, gesture, finger, offset, drag, target, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
+  const { root, scroller, onScroll, gesture, finger, offset, drag, target, aim, lines, topOf, onLine, onView, onList } = useCrewDrag(layout, change, editing)
   const [naming, setNaming] = useState<string | null>(null)
   if (!editing && naming) setNaming(null)
 
@@ -155,6 +155,8 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
       >
         <GestureDetector gesture={gesture}>
           <View collapsable={false} style={drag && { paddingTop: drag.pad, minHeight: drag.tall }} onLayout={({ nativeEvent }) => onList(nativeEvent.layout.height)}>
+            {/* Jedno tło na całą grupę: przesuwa się razem z agentem do następnej. */}
+            {aim && <Animated.View layout={flow} entering={appear} exiting={vanish} pointerEvents="none" style={[styles.aim, { top: aim.top + 10, height: aim.height - 6 }]} />}
             <LayoutAnimationConfig skipEntering>
               {lines.map((line) => (
                 <Animated.View
@@ -225,5 +227,6 @@ const styles = StyleSheet.create({
   hole: { paddingHorizontal: 20, paddingVertical: 8, opacity: 0.6 },
   covered: { opacity: 0 },
   add: { marginTop: 8 },
+  aim: { position: 'absolute', left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: fade(colors.ink, veil.soft) },
   mark: { position: 'absolute', top: 2, bottom: 2, left: 8, right: 8, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: fade(colors.ink, veil.hover) },
 })

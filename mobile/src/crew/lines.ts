@@ -57,6 +57,15 @@ export function withHeld(rest: Line[], index: number, held: Line): Line[] {
   return rest.toSpliced(at, held.kind === 'agent' && rest[at]?.kind === 'hole' ? 1 : 0, held)
 }
 
+/** Od nazwy grupy do jej ostatniego wiersza. */
+export function groupSpan(lines: Line[], id: string, heightOf: (line: Line) => number) {
+  const at = lines.findIndex((line) => line.kind === 'group' && line.group.id === id)
+  if (at < 0) return null
+  const next = lines.findIndex(({ kind }, index) => index > at && (kind === 'group' || kind === 'add'))
+  const sum = (some: Line[]) => some.reduce((all, line) => all + heightOf(line), 0)
+  return { top: sum(lines.slice(0, at)), height: sum(lines.slice(at, next < 0 ? undefined : next)) }
+}
+
 /** Miejsce do upuszczenia: przed którym wierszem listy i na jakiej wysokości. */
 export type Slot = { index: number; top: number }
 
