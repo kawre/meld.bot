@@ -82,8 +82,16 @@ export type TokenUse = { at: number; agent: string; asker?: string; token: strin
 /** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
 export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
 
-/** An agent asks for permission for a command. */
-export type Ask = { id: string; title: string; detail: string }
+/**
+ * One thing that will be different in the app: `value` only says what it is about, `before` alone disappears and `after` alone is new.
+ * `label` is a text of the interface.
+ */
+export type Change = { label: string; value?: string; before?: string | boolean; after?: string | boolean }
+/**
+ * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
+ * With `once` it cannot be allowed until the reply ends.
+ */
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 

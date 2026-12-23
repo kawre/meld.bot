@@ -1,8 +1,10 @@
 // Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
+import { createControl, reach } from '../core/control.js'
 import { createFiles } from '../core/files.js'
 import { createHub } from '../core/hub.js'
+import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
 import { openShelf } from './files.js'
@@ -37,7 +39,10 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
   const vaulted = openTokens({ folder, vault, env })
-  const chat = createChat({ providers, tools, files, tokens: vaulted.tokens, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
+  const facts = () => ({ version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
+  const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
+  const chat = createChat({ providers, tools, files, tokens: vaulted.tokens, control, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const hub = createHub({ chat, store, asks, files })
   return {
     hub,
@@ -45,7 +50,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
     api: createApi({
       hub, chat, files, vaulted,
       view: computer ? createViewer({ address: computer }) : undefined,
-      updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
+      updates,
     }),
     close() {
       hub.close()

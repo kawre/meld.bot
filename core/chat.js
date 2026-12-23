@@ -1,15 +1,15 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
 import { GUIDE } from './files.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
 import { createMask } from './secrets.js'
-import { calledSkill, findSkill, readSkills } from './skills.js'
+import { calledSkill, findSkill, MAX_NOTES, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
 import { describeTokens } from './tokens.js'
 
-const MAX_NOTES = 4000
 const STEPS = 'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know.'
 /** Only for agents that have Meldbot's tools. */
 const STEPS_AND_STATUS =
@@ -53,9 +53,10 @@ const skills = {
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').TokenVault} [ports.tokens]
+ * @param {ReturnType<import('./control.js').createControl>} [ports.control] what agents can do in the app itself
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, files, tokens, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, files, tokens, control, setting = DESKTOP }) {
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
   // Replies in progress that can still take a follow-up.
@@ -72,6 +73,8 @@ export function createChat({ providers, settings, tools, files, tokens, setting 
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
   const customOf = (id) => settings.load().agents?.[id]?.custom
+  /** Why this agent cannot be removed now. */
+  const kept = (id) => (files?.holds(id) ? `${customOf(id).name} still has files. Download the ones you need and delete them first.` : undefined)
   const agentIds = () => [...profiles.keys(), ...Object.keys(settings.load().agents ?? {}).filter(customOf)]
   const profileOf = (id) => {
     const { name, role } = customOf(id) ?? {}
@@ -115,6 +118,7 @@ export function createChat({ providers, settings, tools, files, tokens, setting 
   return {
     editable: Boolean(settings.save),
     agents: agentIds,
+    kept,
     /** Replaces tokens known to agents in anything that people will see or that will be saved. */
     hide: mask.hide,
 
@@ -207,7 +211,8 @@ export function createChat({ providers, settings, tools, files, tokens, setting 
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
         if (job === null && customOf(agent)) {
-          if (files?.holds(agent)) throw new ChatError('conflict', `${customOf(agent).name} still has files. Download the ones you need and delete them first.`)
+          const reason = kept(agent)
+          if (reason) throw new ChatError('conflict', reason)
           return [agent, undefined]
         }
         const { think, notes, skills, rev } = jobOf(agent)
@@ -258,6 +263,7 @@ export function createChat({ providers, settings, tools, files, tokens, setting 
           desk && EXPRESSION,
           desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
+          desk && app && chain.length === 1 && APP,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
         ].filter(Boolean).join('\n')
@@ -281,12 +287,17 @@ export function createChat({ providers, settings, tools, files, tokens, setting 
         return createTalk(ask, messages, stop)
       }
       const cabinet = files?.state() === 'on' ? files : undefined
+      // A question outside a chat has no one to show a request to.
+      const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, app, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,
-        ask: (who, messages, chain, stop) => talk(who, messages, { profile: `${who}-message`, chain, stop }),
+        ask(who, messages, chain, stop) {
+          if (!agentIds().includes(who)) throw new ChatError('not-found', 'This agent no longer exists.')
+          return talk(who, messages, { profile: `${who}-message`, chain, stop })
+        },
       })
       const start = (work) => track(thread, desk ? desk.join(work) : work, signal)
       if (id !== LEAD) return start(talk(id, history, { chat: thread }))

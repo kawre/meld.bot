@@ -1,4 +1,5 @@
 // What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling or a status and name the chat.
+// What they can do to Meldbot itself is in control.js.
 import { createChannel } from './channel.js'
 import { run } from './lead.js'
 import { ChatError } from './ports.js'
@@ -91,9 +92,10 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {import('./ports.js').TokenVault} [options.tokens]
  * @param {(value: string) => void} [options.onSecret] a token whose text an agent has just been given
  * @param {(text: string) => string} [options.hide] takes such tokens out of what one agent answers another
+ * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself, only for the agent the user talks to
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, files, tokens, onSecret, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, app, files, tokens, onSecret, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -234,8 +236,9 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
      * `held` are the tokens this agent may use.
      */
     async open(chain, held = []) {
+      const own = chain.length === 1 && app ? app.tools : []
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held)],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held), ...own],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
@@ -244,6 +247,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
           if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
           if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
+          // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
+          if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
           throw refuse('There is no such tool.')
         },
       })

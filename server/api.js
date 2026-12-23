@@ -96,7 +96,7 @@ export function createApi({ hub, chat, view, updates, files, vaulted }) {
     },
   }
 
-  return async function handle(req, door = {}) {
+  async function handle(req, door = {}) {
     const url = new URL(req.url)
     const [, , name, id, item] = url.pathname.split('/')
     try {
@@ -125,6 +125,8 @@ export function createApi({ hub, chat, view, updates, files, vaulted }) {
       return fail(500, 'server', 'Application error. Try again.')
     }
   }
+  // A test checks that core/access.js knows each of them.
+  return Object.assign(handle, { commands: Object.keys(commands) })
 }
 
 /** Always as a download: a file may hold a page or a script, and it must never run at the app's address. */
