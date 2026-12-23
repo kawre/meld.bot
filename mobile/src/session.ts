@@ -4,8 +4,8 @@ import type { ServerCache } from './cache.ts'
 import type { createServers, Server } from './servers.ts'
 
 /** `visit` rośnie z każdym otwarciem, także tego samego serwera. */
-export type Session = { visit: number; server: Server; mirror: Mirror }
-type Open = Session & { cache: ServerCache; connection: Connection }
+export type Session = { visit: number; server: Server; mirror: Mirror; connection: Connection }
+type Open = Session & { cache: ServerCache }
 
 type Options = {
   servers: ReturnType<typeof createServers>

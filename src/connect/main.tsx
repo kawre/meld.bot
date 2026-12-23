@@ -2,6 +2,8 @@
 import '@fontsource-variable/onest'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import 'virtual:design.css'
+import '../ui/ui.css'
 import '../styles.css'
 import './connect.css'
 import { Connect } from './Connect'

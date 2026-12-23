@@ -1,9 +1,10 @@
 import { type ReactNode, useRef } from 'react'
-import { Pressable, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable'
+import { colors } from '../theme'
 import { Icon } from './Icon'
 import { Label } from './Label'
-import { colors } from './theme'
+import { Press } from './Press'
 
 /** Jak na iPhonie, odsłonięty jest najwyżej jeden wiersz. */
 let revealed: SwipeableMethods | null = null
@@ -25,18 +26,17 @@ export function Swipe({ onDelete, children }: { onDelete(): void; children: Reac
         if (revealed === row.current) revealed = null
       }}
       renderRightActions={(_progress, _translation, { close }) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Usuń rozmowę"
-          style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
+        <Press
+          label="Usuń rozmowę"
+          style={styles.remove}
           onPress={() => {
             close()
             onDelete()
           }}
         >
-          <Icon name="trash" size={20} />
+          <Icon name="remove" size={20} />
           <Label kind="caption1" maxFontSizeMultiplier={1.4}>Usuń</Label>
-        </Pressable>
+        </Press>
       )}
     >
       {children}
@@ -46,5 +46,4 @@ export function Swipe({ onDelete, children }: { onDelete(): void; children: Reac
 
 const styles = StyleSheet.create({
   remove: { width: 82, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.danger },
-  pressed: { opacity: 0.7 },
 })

@@ -1,12 +1,16 @@
-import { ArrowLeft, ArrowRight, PanelLeft, Search } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Round } from '../ui/Round'
+import { AsideButton } from './Aside'
 
 type Props = {
   narrow: boolean
   sidebar: boolean
+  /** Panel po prawej stronie rozmowy. */
+  aside: boolean
   /** Tytuł otwartej rozmowy; na ekranie startowym pusto. */
   children?: ReactNode
   onSidebar(open: boolean): void
+  onAside(open: boolean): void
   onSearch(): void
   /** Brak funkcji oznacza, że nie ma dokąd przejść. */
   back?: () => void
@@ -14,33 +18,31 @@ type Props = {
 }
 
 /** Górny pasek: nawigacja, tytuł rozmowy i miejsce na przyciski okna. */
-export function Titlebar({ narrow, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
+export function Titlebar({ narrow, sidebar, aside, children, onSidebar, onAside, onSearch, back, forward }: Props) {
   return (
     <div className="titlebar">
       {!narrow && (
         <div className="titlebar-left">
-          <button
-            className="tool"
-            aria-label="Panel agentów"
-            title="Panel agentów (Ctrl+B)"
+          <Round
+            size="small"
+            icon="panel"
+            label="Panel agentów"
+            hint="Panel agentów (Ctrl+B)"
             aria-expanded={sidebar}
             aria-controls="history"
-            onClick={() => onSidebar(!sidebar)}
-          >
-            <PanelLeft size={15} />
-          </button>
-          <button className="tool" aria-label="Wstecz" title="Wstecz" disabled={!back} onClick={back}>
-            <ArrowLeft size={15} />
-          </button>
-          <button className="tool" aria-label="Dalej" title="Dalej" disabled={!forward} onClick={forward}>
-            <ArrowRight size={15} />
-          </button>
-          <button className="tool" aria-label="Szukaj" title="Szukaj rozmów" onClick={onSearch}>
-            <Search size={15} />
-          </button>
+            onPress={() => onSidebar(!sidebar)}
+          />
+          <Round size="small" icon="back" label="Wstecz" disabled={!back} onPress={back} />
+          <Round size="small" icon="forward" label="Dalej" disabled={!forward} onPress={forward} />
+          <Round size="small" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
         </div>
       )}
       {children}
+      {!narrow && (
+        <div className="titlebar-right">
+          <AsideButton size="small" open={aside} onPress={() => onAside(!aside)} />
+        </div>
+      )}
     </div>
   )
 }

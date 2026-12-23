@@ -4,39 +4,23 @@
 [data-desktop='darwin'] .connect .titlebar { padding-left: 78px; }
 .connect main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; padding: 8px 32px calc(var(--titlebar) + 8px); overflow-y: auto; text-align: center; }
 .connect main:has(.servers) { padding-bottom: 28px; }
-.connect h1 { font-size: 24px; font-weight: 550; line-height: 1.2; letter-spacing: -0.035em; }
+.connect h1 { font-size: var(--text-title2); font-weight: 550; line-height: 1.2; letter-spacing: -0.035em; }
 .connect .agent-face { align-self: center; margin-block: -10px -12px; }
-.connect p { color: var(--muted); font-size: 14px; text-wrap: balance; }
+.connect p { color: var(--muted); font-size: var(--text-subheadline); text-wrap: balance; }
 .connect p.error { color: var(--error); }
 .connect form { display: grid; gap: 12px; }
-.connect input { width: 100%; height: 46px; padding: 0 18px; border: 1px solid var(--line); border-radius: 23px; background: var(--raised); text-align: center; }
-.connect input::placeholder { color: var(--muted); opacity: 1; }
-.connect :is(.primary, .scan) { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 46px; border-radius: 23px; font-weight: 500; }
-.scan { border: 1px solid var(--edge); background: var(--raised); }
-.connect :is(input:focus-visible, .server:focus-visible) { outline-offset: -1px; }
-.connect button:disabled { cursor: default; }
-@media (hover: hover) {
-  .scan:hover, .server:hover, .connect .icon:hover { background: var(--active); }
-  .connect .icon:hover { color: var(--ink); }
-  .connect .primary:hover:enabled { opacity: 0.88; }
-}
-.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.connect main > .ui-button { flex: none; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--text-footnote); }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.connect .connected { display: inline-flex; align-self: center; align-items: center; gap: 6px; max-width: 100%; padding: 5px 13px 5px 10px; border-radius: 15px; color: var(--ink); background: var(--raised); font-size: 13px; overflow-wrap: anywhere; }
-.connected svg { flex: none; color: #4fbf7f; }
-.connect details { margin-top: 6px; font-size: 14px; }
+.connect .connected { display: inline-flex; align-self: center; align-items: center; gap: 6px; max-width: 100%; padding: 5px 13px 5px 10px; border-radius: 15px; color: var(--ink); background: var(--raised); font-size: var(--text-footnote); overflow-wrap: anywhere; }
+.connected svg { flex: none; color: var(--good); }
+.connect details { margin-top: 6px; font-size: var(--text-subheadline); }
 .connect summary { color: var(--muted); list-style: none; cursor: pointer; }
 .connect summary:hover { color: var(--ink); }
 .connect details p { margin-top: 8px; }
-.connect code { color: var(--ink); font-size: 13px; }
+.connect code { color: var(--ink); font-size: var(--text-footnote); }
 .servers { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; margin-inline: -10px; overflow-y: auto; text-align: left; }
 .servers li { display: flex; align-items: center; gap: 4px; }
-.server { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 11px 14px; border-radius: 18px; text-align: left; }
-.server svg { flex: none; }
-.server span { flex: 1; min-width: 0; }
-.server :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.server strong { font-weight: 500; }
-.server small { color: var(--muted); font-size: 13px; }
 .scanner { align-self: center; width: min(100%, 320px); aspect-ratio: 1; border-radius: 28px; overflow: hidden; background: var(--raised); }
 .scanner video { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s; }
 .scanner[data-ready='true'] video { opacity: 1; }

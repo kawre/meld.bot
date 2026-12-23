@@ -1,16 +1,19 @@
 import { Link } from 'expo-router'
 import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewProps, type ViewStyle } from 'react-native'
+import { opacity } from '../../../src/design/tokens'
+import { colors } from '../theme'
 import { accessOf, type HeldAction, type HeldProps } from './held-types'
-import { colors } from './theme'
+import { symbolOf } from './Icon'
 
 /** Expo Router rozpoznaje pozycje menu po typie elementu, więc to zwykła funkcja, a nie komponent. */
 function item(action: HeldAction, index: number) {
-  const { title, symbol } = action
+  const { title } = action
+  const icon = action.icon && symbolOf(action.icon)
   // Dwie grupy mogą nazywać się tak samo.
   const key = `${index}-${title}`
-  if (action.items) return <Link.Menu key={key} title={title} icon={symbol}>{action.items.map(item)}</Link.Menu>
+  if (action.items) return <Link.Menu key={key} title={title} icon={icon}>{action.items.map(item)}</Link.Menu>
   return (
-    <Link.MenuAction key={key} icon={symbol} isOn={action.checked} destructive={action.destructive} onPress={action.onPress}>{title}</Link.MenuAction>
+    <Link.MenuAction key={key} icon={icon} isOn={action.checked} destructive={action.destructive} onPress={action.onPress}>{title}</Link.MenuAction>
   )
 }
 
@@ -54,4 +57,4 @@ function Still({ look, onTap, children, accessible, accessibilityLabel, accessib
   )
 }
 
-const styles = StyleSheet.create({ pressed: { opacity: 0.5 } })
+const styles = StyleSheet.create({ pressed: { opacity: opacity.pressed } })

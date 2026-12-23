@@ -43,7 +43,7 @@ export function useIsland() {
     /** Dla przycisku, który widać zawsze. */
     head: {
       'aria-expanded': open,
-      onClick({ nativeEvent, detail }: React.MouseEvent) {
+      onPress({ nativeEvent, detail }: React.MouseEvent) {
         clearTimeout(timer.current)
         // Mysz już rozwinęła kartę samym najechaniem, więc klik jej nie zwija.
         const mouse = detail > 0 && (nativeEvent as globalThis.PointerEvent).pointerType === 'mouse'

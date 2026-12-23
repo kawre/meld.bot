@@ -6,6 +6,8 @@ import { App } from './App'
 import { setPassword } from './lib/api'
 import { storage } from './lib/db'
 import { openMirror } from './lib/mirror'
+import 'virtual:design.css'
+import './ui/ui.css'
 import './styles.css'
 
 if (window.desktop) document.documentElement.dataset.desktop = window.desktop.platform

@@ -1,6 +1,6 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
 import type { Theme } from '../types'
-import { Modal } from './Modal'
+import { Button } from '../ui/Button'
+import { Sheet } from '../ui/Sheet'
 
 type Props = {
   theme: Theme
@@ -11,32 +11,28 @@ type Props = {
 }
 
 const themes = [
-  { value: 'system', label: 'Systemowy', Icon: Monitor },
-  { value: 'light', label: 'Jasny', Icon: Sun },
-  { value: 'dark', label: 'Ciemny', Icon: Moon },
+  { value: 'system', label: 'Systemowy', icon: 'computer' },
+  { value: 'light', label: 'Jasny', icon: 'light' },
+  { value: 'dark', label: 'Ciemny', icon: 'dark' },
 ] as const
 
 /** To, co dotyczy tylko osoby przy tym urządzeniu. Resztę zmienia się w ustawieniach serwera. */
 export function UserSettings({ theme, onTheme, onLock, onClose }: Props) {
   return (
-    <Modal title="Ustawienia użytkownika" onClose={onClose}>
-      <div className="modal-content">
+    <Sheet title="Ustawienia użytkownika" onClose={onClose}>
+      <div className="ui-sheet-content">
         <p>Tylko na tym urządzeniu.</p>
         <div className="themes" role="group" aria-label="Motyw">
-          {themes.map(({ value, label, Icon }) => (
-            <button key={value} type="button" aria-pressed={theme === value} onClick={() => onTheme(value)}>
-              <Icon size={15} /> {label}
-            </button>
+          {themes.map(({ value, label, icon }) => (
+            <Button key={value} kind="quiet" size="tiny" icon={icon} label={label} pressed={theme === value} onPress={() => onTheme(value)} />
           ))}
         </div>
       </div>
       {onLock && (
-        <div className="modal-actions">
-          <button type="button" className="primary" onClick={onLock}>
-            Zablokuj na tym urządzeniu
-          </button>
+        <div className="ui-sheet-actions">
+          <Button label="Zablokuj na tym urządzeniu" onPress={onLock} />
         </div>
       )}
-    </Modal>
+    </Sheet>
   )
 }

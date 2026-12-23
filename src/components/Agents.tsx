@@ -1,8 +1,8 @@
-import { ArrowUpLeft } from 'lucide-react'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
+import { Button } from '../ui/Button'
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const subscribe = (update: () => void) => {
@@ -84,9 +84,7 @@ export function Welcome({ agent, insert }: { agent: AgentId; insert(text: string
         <p>{role}</p>
         <div className="starters" role="group" aria-label={`Podpowiedzi · ${name}`}>
           {prompts.map(([title, text]) => (
-            <button type="button" key={title} onClick={() => insert(text)}>
-              <ArrowUpLeft size={15} />{title}
-            </button>
+            <Button key={title} kind="raised" size="small" icon="insert" label={title} onPress={() => insert(text)} />
           ))}
         </div>
       </section>

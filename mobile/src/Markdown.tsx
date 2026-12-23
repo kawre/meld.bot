@@ -1,8 +1,8 @@
 import { marked, type Token, type Tokens } from 'marked'
 import { Fragment, memo, type ReactNode } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Label } from './Label'
-import { colors } from './theme'
+import { Label } from './ui/Label'
+import { colors, type } from './theme'
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
@@ -114,10 +114,10 @@ const styles = StyleSheet.create({
   italic: { fontStyle: 'italic' },
   struck: { textDecorationLine: 'line-through' },
   link: { textDecorationLine: 'underline' },
-  code: { fontFamily: mono, fontSize: 15, backgroundColor: colors.pressed },
+  code: { fontFamily: mono, fontSize: type.subheadline.fontSize, backgroundColor: colors.pressed },
   block: { flexGrow: 0, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed },
   blockBody: { padding: 12 },
-  blockText: { color: colors.ink, fontFamily: mono, fontSize: 13, lineHeight: 20 },
+  blockText: { color: colors.ink, fontFamily: mono, fontSize: type.footnote.fontSize, lineHeight: 20 },
   list: { gap: 5 },
   item: { flexDirection: 'row', gap: 8 },
   itemBody: { flexShrink: 1, gap: 6 },

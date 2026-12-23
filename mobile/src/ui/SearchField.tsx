@@ -1,9 +1,13 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { Keyboard, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native'
+import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import { round, side } from '../../../src/design/tokens'
+import { Field } from './Field'
 import { Glass } from './Glass'
-import { ROUND, RoundIcon } from './Round'
-import { colors, SIDE, type } from './theme'
+import { BarIcon } from './Icon'
+import { Press } from './Press'
+
+const ROUND = round.float.box
 
 type Props = { label: string; value: string; onChange(text: string): void; /** Przycisk po lewej; rozwinięte pole go zastępuje. */ children?: ReactNode }
 
@@ -15,7 +19,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
   useEffect(() => {
     spread.value = withSpring(open ? 1 : 0, { duration: 380, dampingRatio: 0.86 })
   }, [open])
-  const full = width - 2 * SIDE
+  const full = width - 2 * side
   const shape = useAnimatedStyle(() => ({ width: ROUND + (full - ROUND) * spread.value }))
   function close() {
     Keyboard.dismiss()
@@ -27,27 +31,18 @@ export function SearchField({ label, value, onChange, children }: Props) {
       <View>{!open && children}</View>
       <Animated.View style={[styles.root, shape]}>
         <Glass style={styles.glass}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ expanded: open }}
-            hitSlop={open ? 0 : 6}
-            style={styles.button}
-            onPress={() => setOpen(true)}
-          >
-            <RoundIcon name="search" />
-          </Pressable>
+          <Press label={label} expanded={open} feedback="none" hitSlop={open ? 0 : 6} style={styles.button} onPress={() => setOpen(true)}>
+            <BarIcon name="search" />
+          </Press>
           {open && (
             <View style={styles.field}>
-              <TextInput
+              <Field
+                bare
                 autoFocus
-                accessibilityLabel={label}
+                label={label}
                 placeholder="Szukaj"
-                placeholderTextColor={colors.muted}
-                selectionColor={colors.ink}
                 autoCapitalize="none"
                 autoCorrect={false}
-                keyboardAppearance="dark"
                 returnKeyType="search"
                 maxFontSizeMultiplier={1.4}
                 style={styles.input}
@@ -58,9 +53,9 @@ export function SearchField({ label, value, onChange, children }: Props) {
                   if (!value.trim()) close()
                 }}
               />
-              <Pressable accessibilityRole="button" accessibilityLabel="Zamknij szukanie" style={styles.button} onPress={close}>
-                <RoundIcon name="close" />
-              </Pressable>
+              <Press label="Zamknij szukanie" feedback="none" style={styles.button} onPress={close}>
+                <BarIcon name="close" />
+              </Press>
             </View>
           )}
         </Glass>
@@ -76,5 +71,5 @@ const styles = StyleSheet.create({
   glass: { flex: 1, flexDirection: 'row', overflow: 'hidden', borderRadius: ROUND / 2 },
   button: { width: ROUND, alignItems: 'center', justifyContent: 'center' },
   field: { flex: 1, flexDirection: 'row' },
-  input: { flex: 1, paddingVertical: 0, color: colors.ink, fontSize: type.body.fontSize },
+  input: { flex: 1, paddingVertical: 0 },
 })

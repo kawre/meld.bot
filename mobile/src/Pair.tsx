@@ -1,9 +1,9 @@
 import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button } from './Button'
+import { Button } from './ui/Button'
 import { openServers } from './connect/open'
 import { Face } from './Face'
-import { Label } from './Label'
+import { Label } from './ui/Label'
 import type { Server } from './servers'
 import { colors } from './theme'
 
@@ -39,7 +39,7 @@ export function Pair({ server, problem, onRetry }: Props) {
           <Button label="Połącz" onPress={() => openServers({ renew: server?.url })} />
         </>
       )}
-      {server && <Button quiet label="Zmień serwer" onPress={() => openServers()} />}
+      {server && <Button kind="quiet" label="Zmień serwer" onPress={() => openServers()} />}
     </ScrollView>
   )
 }

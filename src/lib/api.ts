@@ -71,8 +71,8 @@ export async function getStatus(to?: Connection): Promise<Status> {
   }
 }
 
-export async function getProviderDetails(id: string): Promise<ProviderDetails> {
-  return (await call(`/api/providers/${id}`)).json()
+export async function getProviderDetails(id: string, to?: Connection): Promise<ProviderDetails> {
+  return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
 
 /** `rev` to wersja ustawień, na której pracował użytkownik; nowsza na serwerze odrzuca zapis. */
@@ -81,8 +81,8 @@ export async function saveSettings(provider: string, values: Record<string, stri
 }
 
 /** Zapisuje podanych agentów; `null` usuwa własnego. */
-export async function saveTeam(agents: Record<string, Assignment | null>): Promise<Status> {
-  return (await call('/api/settings', { agents })).json()
+export async function saveTeam(agents: Record<string, Assignment | null>, to?: Connection): Promise<Status> {
+  return (await call('/api/settings', { agents }, undefined, to)).json()
 }
 
 /** Polecenie dla wspólnego serwera, np. `send` albo `rename`. */

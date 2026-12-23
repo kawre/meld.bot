@@ -1,10 +1,13 @@
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useDismiss } from '../lib/useDismiss'
+import { Field } from '../ui/Field'
+import { Icon, type IconName } from '../ui/Icon'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 
 export type MenuItem = {
   label: string
-  icon: ReactNode
+  icon: IconName
   run(): void
   /** Menu zostaje otwarte: pokazuje dalszy ciąg albo pozwala powtórzyć ruch. */
   stay?: boolean
@@ -97,7 +100,7 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
   return (
     <div
       ref={box}
-      className="menu context-menu"
+      className="ui-menu context-menu"
       role={naming ? 'dialog' : 'menu'}
       aria-label={label}
       tabIndex={-1}
@@ -117,36 +120,29 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
             naming.save(name)
           }}
         >
-          <input name="name" aria-label="Nazwa grupy" placeholder="Nazwa grupy" defaultValue={naming.value} maxLength={32} autoComplete="off" />
-          <button aria-label={naming.action} title={naming.action}>
-            <Check size={16} />
-          </button>
+          <Field size="small" name="name" label="Nazwa grupy" placeholder="Nazwa grupy" defaultValue={naming.value} maxLength={32} autoComplete="off" />
+          <Round submit icon="check" label={naming.action} />
         </form>
       ) : (
         <>
           {onBack && (
-            <button type="button" role="menuitem" className="menu-back" onClick={onBack}>
-              <ChevronLeft size={16} />
-              {label}
-            </button>
+            <Row size="small" role="menuitem" className="menu-back" icon="chevronLeft" title={label} onPress={onBack} />
           )}
           {items.map((item) => (
             <Fragment key={item.label}>
               {item.apart && <hr />}
-              <button
-                type="button"
+              <Row
+                size="small"
                 role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
                 aria-checked={item.checked}
                 aria-disabled={item.off}
                 data-more={item.more}
-                className={item.danger ? 'danger' : undefined}
-                onClick={() => choose(item)}
-              >
-                {item.icon}
-                <span>{asked === item.label ? item.sure : item.label}</span>
-                {item.more && <ChevronRight size={15} />}
-                {item.checked && <Check size={15} />}
-              </button>
+                danger={item.danger}
+                icon={item.icon}
+                title={asked === item.label ? item.sure : item.label}
+                trail={item.more ? <Icon name="chevronRight" size={15} /> : item.checked && <Icon name="check" size={15} />}
+                onPress={() => choose(item)}
+              />
             </Fragment>
           ))}
         </>

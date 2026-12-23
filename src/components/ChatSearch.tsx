@@ -1,8 +1,13 @@
-import { Trash2 } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import type { Chat } from '../types'
+import { Button } from '../ui/Button'
+import { Dot } from '../ui/Dot'
+import { Empty } from '../ui/Empty'
+import { Field } from '../ui/Field'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
+import { Sheet } from '../ui/Sheet'
 import { LiveAvatar } from './LiveAvatar'
-import { Modal } from './Modal'
 
 type Props = {
   chats: Chat[]
@@ -63,13 +68,13 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
   }
 
   return (
-    <Modal title="Szukaj rozmów" onClose={onClose}>
+    <Sheet title="Szukaj rozmów" onClose={onClose}>
       <div className="search">
-        <input
+        <Field
           ref={input}
           data-autofocus
           placeholder="Wpisz fragment tytułu"
-          aria-label="Szukaj rozmów"
+          label="Szukaj rozmów"
           autoComplete="off"
           value={query}
           onChange={(event) => {
@@ -84,25 +89,24 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
           gone.includes(chat) ? (
             <li key={chat.id} id={`found-${chat.id}`} className="gone">
               <span>Usunięto rozmowę</span>
-              <button
-                onClick={() => {
+              <Button
+                kind="link"
+                label="Cofnij"
+                onPress={() => {
                   onRestore(chat)
                   input.current?.focus()
                 }}
-              >
-                Cofnij
-              </button>
+              />
             </li>
           ) : (
             <li key={chat.id} id={`found-${chat.id}`}>
-              <button
-                className="chat-link"
-                aria-label={chat.unread ? `${chat.title}, nowa odpowiedź` : chat.title}
+              <Row
+                label={chat.unread ? `${chat.title}, nowa odpowiedź` : chat.title}
                 aria-current={chat.id === activeId ? 'page' : undefined}
-                data-selected={index === at}
-                onClick={() => pick(chat)}
+                selected={index === at || chat.id === activeId}
+                onPress={() => pick(chat)}
+                lead={<LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />}
               >
-                <LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />
                 <span>
                   <span className="line">
                     <strong>{chat.title}</strong>
@@ -110,26 +114,26 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                   </span>
                   <span className="line">
                     <small>{busy.includes(chat.id) ? 'Pisze…' : preview(chat)}</small>
-                    {chat.unread && <i className="dot" />}
+                    {chat.unread && <Dot />}
                   </span>
                 </span>
-              </button>
-              <button
-                className="icon remove"
-                aria-label={`Usuń: ${chat.title}`}
-                onClick={() => {
+              </Row>
+              <Round
+                className="remove"
+                kind="floating"
+                icon="remove"
+                label={`Usuń: ${chat.title}`}
+                onPress={() => {
                   setRemoved((all) => [...all.filter(({ id }) => id !== chat.id), chat])
                   onRemove(chat)
                   input.current?.focus()
                 }}
-              >
-                <Trash2 size={15} />
-              </button>
+              />
             </li>
           ),
         )}
-        {found.length === 0 && <li className="empty">{needle ? 'Brak pasujących rozmów.' : 'Nie masz jeszcze żadnych rozmów.'}</li>}
+        {found.length === 0 && <li>{needle ? <Empty icon="search" text="Brak wyników" /> : <Empty icon="chats" text="Brak rozmów" />}</li>}
       </ul>
-    </Modal>
+    </Sheet>
   )
 }

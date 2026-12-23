@@ -1,7 +1,9 @@
-import { Check, ChevronDown } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { modelsOf } from '../lib/models'
 import type { Account } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
+import { Icon } from '../ui/Icon'
+import { Row } from '../ui/Row'
 import { ModelIcon } from './ModelIcon'
 
 type Props = {
@@ -20,36 +22,20 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
     const chosen = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (open && chosen) list.current!.scrollTop = chosen.offsetTop - 84
   }, [open])
-  const groups = status.providers.flatMap((provider) => {
-    const account = accounts.find((item) => item.provider.id === provider.id)
-    if (account) return account.details ? [{ provider, models: account.details.fields.model?.options ?? [] }] : []
-    // Dostawca na klucz: jeden model z formularza, dostępny po wpisaniu klucza.
-    const model = provider.fields.find(({ name }) => name === 'model')?.value ?? ''
-    const ready = provider.fields.every(({ required, filled }) => !required || filled)
-    return ready ? [{ provider, models: [{ value: model, name: model }] }] : []
-  })
-  const account = accounts.find(({ provider }) => provider.id === value.provider)
-  const model = value.model || account?.details?.fields.model?.value || ''
-  const found = groups.find(({ provider }) => provider.id === value.provider)?.models.find((item) => item.value === model)
-  const label = status.providers.find(({ id }) => id === value.provider)?.label
-  const state = !account || account.details ? 'Wybierz model' : account.error ? 'Konto niedostępne' : 'Sprawdzam…'
+  const { groups, model, name, provider } = modelsOf(status, accounts, value)
 
   return (
     <div className="picker">
-      <button
-        type="button"
+      <Row
         className="picker-current"
-        aria-label={`Model: ${found?.name ?? state}`}
+        label={`Model: ${name}`}
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <ModelIcon provider={value.provider} model={model} size={20} />
-        <span>
-          {found?.name ?? state}
-          <small>{label}</small>
-        </span>
-        <ChevronDown size={16} />
-      </button>
+        lead={<ModelIcon provider={value.provider} model={model} size={20} />}
+        title={name}
+        note={provider}
+        trail={<Icon name="chevronDown" />}
+        onPress={() => setOpen(!open)}
+      />
       {open && (
         <div className="picker-list" ref={list}>
           {groups.map(({ provider, models }) => (
@@ -58,19 +44,19 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               {models.map((item) => {
                 const chosen = provider.id === value.provider && item.value === model
                 return (
-                  <button
-                    type="button"
+                  <Row
                     key={item.value}
-                    aria-pressed={chosen}
-                    onClick={() => {
+                    size="small"
+                    pressed={chosen}
+                    selected={chosen}
+                    lead={<ModelIcon provider={provider.id} model={item.value} size={17} />}
+                    title={item.name}
+                    trail={chosen && <Icon name="check" size={15} />}
+                    onPress={() => {
                       onChange({ provider: provider.id, model: item.value })
                       setOpen(false)
                     }}
-                  >
-                    <ModelIcon provider={provider.id} model={item.value} size={17} />
-                    <span>{item.name}</span>
-                    {chosen && <Check size={15} />}
-                  </button>
+                  />
                 )
               })}
             </div>

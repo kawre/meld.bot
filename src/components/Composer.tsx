@@ -1,10 +1,14 @@
-import { ArrowUp, Lightbulb, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { readAttachment } from '../lib/files'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import type { Attachment } from '../types'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 import { Files } from './Files'
 
 type Props = {
@@ -101,17 +105,17 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
       )}
       <div className="composer-row">
         <div className="menu-area" ref={menuArea}>
-          <button type="button" className="round" aria-label="Dodaj" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            <Plus size={19} />
-          </button>
+          <Round kind="soft" icon="add" label="Dodaj" aria-expanded={menu} onPress={() => setMenu(!menu)} />
           {menu && (
-            <div className="menu">
-              <button type="button" onClick={() => pick(() => picker.current?.click())}>
-                <Paperclip size={16} /> Dodaj pliki
-              </button>
-              <button type="button" aria-pressed={think} onClick={() => pick(() => onThink(!think))}>
-                <Lightbulb size={16} /> {think ? 'Wyłącz przemyślenie' : 'Przemyśl'}
-              </button>
+            <div className="ui-menu">
+              <Row size="small" icon="attach" title="Dodaj pliki" onPress={() => pick(() => picker.current?.click())} />
+              <Row
+                size="small"
+                icon="think"
+                title={think ? 'Wyłącz przemyślenie' : 'Przemyśl'}
+                pressed={think}
+                onPress={() => pick(() => onThink(!think))}
+              />
             </div>
           )}
         </div>
@@ -126,16 +130,23 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
           }}
         />
         {think && (
-          <button type="button" className="chip" aria-label="Wyłącz przemyślenie" onClick={() => onThink(false)}>
-            Przemyśl <X size={13} />
-          </button>
+          <Button
+            kind="soft"
+            size="tiny"
+            label="Przemyśl"
+            about="Wyłącz przemyślenie"
+            trail={<Icon name="close" size={12} />}
+            onPress={() => onThink(false)}
+          />
         )}
-        <textarea
+        <Field
+          bare
+          multiline
           ref={input}
           rows={1}
           value={text}
           placeholder={dictation.listening ? 'Słucham…' : busy ? `${name} pracuje · Dopisz…` : `${name} · Napisz…`}
-          aria-label="Wiadomość"
+          label="Wiadomość"
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
           onPaste={(event) => {
@@ -150,25 +161,19 @@ export function Composer({ busy, input, agent, insertRef, think, onThink, onSend
           }}
         />
         {dictation.supported && (
-          <button
-            type="button"
-            className="round"
-            aria-label={dictation.listening ? 'Zakończ dyktowanie' : 'Dyktuj'}
-            aria-pressed={dictation.listening}
-            onClick={dictation.toggle}
-          >
-            <Mic size={16} />
-          </button>
+          <Round
+            kind={dictation.listening ? 'strong' : 'soft'}
+            icon="mic"
+            label={dictation.listening ? 'Zakończ dyktowanie' : 'Dyktuj'}
+            pressed={dictation.listening}
+            onPress={dictation.toggle}
+          />
         )}
         {busy && (
-          <button key="stop" type="button" className={canSend ? 'round' : 'round send'} aria-label="Zatrzymaj" title="Zatrzymaj" onClick={onStop}>
-            <Square size={12} fill="currentColor" />
-          </button>
+          <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label="Zatrzymaj" onPress={onStop} />
         )}
         {(!busy || canSend) && (
-          <button key="send" type="submit" className="round send" aria-label={busy ? 'Dopisz' : 'Wyślij'} disabled={!canSend}>
-            <ArrowUp size={18} strokeWidth={2.25} />
-          </button>
+          <Round key="send" submit kind="accent" icon="send" label={busy ? 'Dopisz' : 'Wyślij'} disabled={!canSend} />
         )}
       </div>
     </form>

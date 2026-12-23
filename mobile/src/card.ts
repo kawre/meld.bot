@@ -1,7 +1,8 @@
 import { useWindowDimensions } from 'react-native'
+import { round } from '../../src/design/tokens'
 
 /** Okrągły przycisk z odstępem od krawędzi karty. */
-export const BUTTON = 36
+export const BUTTON = round.large.box
 export const EDGE = 8
 /** Miejsce nad tekstem i pod nim. */
 export const ABOVE = 14

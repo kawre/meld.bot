@@ -1,7 +1,3 @@
-import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronUp, FolderInput, FolderMinus, FolderPlus, MessageCircle, PanelLeft, Pencil, Plus, Search,
-  SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
-} from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
@@ -11,6 +7,11 @@ import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
 import { useFlow } from '../lib/useFlow'
 
 import type { Chat } from '../types'
+import { Dot } from '../ui/Dot'
+import { Icon, type IconName } from '../ui/Icon'
+import { Press } from '../ui/Press'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 import { Avatar } from './Agents'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { LiveAvatar } from './LiveAvatar'
@@ -155,8 +156,8 @@ export function Sidebar(props: Props) {
       face: (
         <span className="member-face">
           <LiveAvatar size={size} agent={id} />
-          {id === LEAD && <i className="star"><Star size={9} fill="currentColor" strokeWidth={0} /></i>}
-          {unread && <i className="dot" />}
+          {id === LEAD && <i className="star"><Icon name="star" size={9} /></i>}
+          {unread && <Dot ring />}
         </span>
       ),
     }
@@ -172,25 +173,24 @@ export function Sidebar(props: Props) {
         ...workStyle(stateOf(id).working ? id : undefined),
         'data-agent': id,
         'data-menu': marked(id),
-        'aria-label': member(id, 0).label,
+        label: member(id, 0).label,
         'aria-current': agent === id ? ('true' as const) : undefined,
-        onClick: () => choose(id),
+        onPress: () => choose(id),
       }
       return (
         <li key={id} data-flow={id} data-held={held === id || undefined} data-onto={(held && spot?.onto === id) || undefined}>
           {wide ? (
-            <button {...common}>{rowOf(id)}</button>
+            <Row {...common} selected={agent === id} lead={faceOf(id)}>{summaryOf(id)}</Row>
           ) : (
-            <button className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
+            <Press className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
               {member(id, 44).face}
-            </button>
+            </Press>
           )}
         </li>
       )
     })
-  const rowOf = (id: AgentId) => (
-    <>
-      {member(id, id === LEAD ? 64 : 40).face}
+  const faceOf = (id: AgentId) => member(id, id === LEAD ? 64 : 40).face
+  const summaryOf = (id: AgentId) => (
       <span className="agent-summary">
         <span className="agent-name">
           <strong>{agents[id].name}</strong>
@@ -198,7 +198,6 @@ export function Sidebar(props: Props) {
         </span>
         <small title={topic(id)}>{topic(id)}</small>
       </span>
-    </>
   )
 
   /** Kilka twarzy z grupy, a wśród nich zawsze ktoś, kto pracuje. */
@@ -209,7 +208,7 @@ export function Sidebar(props: Props) {
     return (
       <span className="faces">
         {few.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} />)}
-        {few.length === 0 && <UsersRound size={16} />}
+        {few.length === 0 && <Icon name="group" />}
       </span>
     )
   }
@@ -226,9 +225,9 @@ export function Sidebar(props: Props) {
       'data-menu': marked(id),
       // Zwinięta grupa pokazuje, że w środku jest otwarta rozmowa.
       'data-current': (collapsed && group.agents.includes(agent)) || undefined,
-      'aria-label': [`Grupa ${name}`, working && 'ktoś pracuje', unread && 'nowa odpowiedź'].filter(Boolean).join(', '),
+      label: [`Grupa ${name}`, working && 'ktoś pracuje', unread && 'nowa odpowiedź'].filter(Boolean).join(', '),
       'aria-expanded': !collapsed,
-      onClick: () => {
+      onPress: () => {
         setTip(null)
         change((now) => editGroup(now, id, { collapsed: !collapsed }))
       },
@@ -244,14 +243,14 @@ export function Sidebar(props: Props) {
         data-into={(held && spot?.into && spot.place === id) || undefined}
       >
         <i className="group-back" />
-        <button className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
-          {wide ? <><span>{name}</span><ChevronDown size={14} /></> : !collapsed && <i className="grip" />}
+        <Press className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
+          {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : !collapsed && <i className="grip" />}
           {collapsed && facesOf(group, wide ? 24 : 19)}
-          {unread && <i className="dot" />}
-        </button>
+          {unread && <Dot ring />}
+        </Press>
         {!collapsed && group.agents.length > 0 && <ul className="crew-list">{crew(group.agents)}</ul>}
         {!collapsed && group.agents.length === 0 && !(held && placeOf(layout, held) === id) && (
-          <p className="hole">{wide ? 'Przeciągnij tu agenta' : <Plus size={15} />}</p>
+          <p className="hole">{wide ? 'Przeciągnij tu agenta' : <Icon name="add" size={14} />}</p>
         )}
       </section>
     )
@@ -274,54 +273,54 @@ export function Sidebar(props: Props) {
   }
 
   const show = (view: Menu['view']) => () => setMenu((now) => now && { ...now, view, keyboard: true })
-  const create = (icon: ReactNode, apart?: boolean): MenuItem => ({ label: 'Nowa grupa', icon, stay: true, apart, run: show('name') })
+  const create = (icon: IconName, apart?: boolean): MenuItem => ({ label: 'Nowa grupa', icon, stay: true, apart, run: show('name') })
 
   function agentItems(id: AgentId): MenuItem[] {
     const place = placeOf(layout, id)
     return [
-      { label: 'Otwórz', icon: <MessageCircle size={16} />, run: () => choose(id) },
-      { label: 'Nowa rozmowa', icon: <SquarePen size={16} />, run: () => onNew(id) },
+      { label: 'Otwórz', icon: 'chat', run: () => choose(id) },
+      { label: 'Nowa rozmowa', icon: 'newChat', run: () => onNew(id) },
       ...(place
         ? [
-            { label: 'Przenieś do grupy', icon: <FolderInput size={16} />, stay: true, more: true, apart: true, run: show('move') },
+            { label: 'Przenieś do grupy', icon: 'moveToGroup' as const, stay: true, more: true, apart: true, run: show('move') },
             ...steps((step) => shift(layout, id, step), (step) => change((now) => shift(now, id, step))),
           ]
         : []),
-      ...(onEdit ? [{ label: 'Ustawienia agenta', icon: <SlidersHorizontal size={16} />, apart: true, run: () => onEdit(id) }] : []),
+      ...(onEdit ? [{ label: 'Ustawienia agenta', icon: 'settings' as const, apart: true, run: () => onEdit(id) }] : []),
       ...(onDelete && agents[id].custom
-        ? [{ label: 'Usuń agenta', icon: <Trash2 size={16} />, danger: true, sure: 'Na pewno? Jego rozmowy przejmie Meld Bot', run: () => onDelete(id) }]
+        ? [{ label: 'Usuń agenta', icon: 'remove' as const, danger: true, sure: 'Na pewno? Jego rozmowy przejmie Meld Bot', run: () => onDelete(id) }]
         : []),
     ]
   }
   /** Zostawiają menu otwarte, żeby dało się przejść o kilka miejsc. */
   function steps(preview: (step: 1 | -1) => Layout, run: (step: 1 | -1) => void): MenuItem[] {
     return [
-      { label: 'Przesuń wyżej', icon: <ArrowUp size={16} />, stay: true, off: preview(-1) === layout, run: () => run(-1) },
-      { label: 'Przesuń niżej', icon: <ArrowDown size={16} />, stay: true, off: preview(1) === layout, run: () => run(1) },
+      { label: 'Przesuń wyżej', icon: 'up', stay: true, off: preview(-1) === layout, run: () => run(-1) },
+      { label: 'Przesuń niżej', icon: 'down', stay: true, off: preview(1) === layout, run: () => run(1) },
     ]
   }
   function moveItems(id: AgentId): MenuItem[] {
     const place = placeOf(layout, id)
     return [
       ...layout.groups.map((group) => ({
-        label: group.name, icon: <UsersRound size={16} />, checked: place === group.id, run: () => change((now) => move(now, id, group.id)),
+        label: group.name, icon: 'group' as const, checked: place === group.id, run: () => change((now) => move(now, id, group.id)),
       })),
       ...(layout.groups.some((group) => group.id === place)
-        ? [{ label: 'Wyjmij z grupy', icon: <FolderMinus size={16} />, apart: true, run: () => change((now) => move(now, id, 'main')) }]
+        ? [{ label: 'Wyjmij z grupy', icon: 'leaveGroup' as const, apart: true, run: () => change((now) => move(now, id, 'main')) }]
         : []),
-      create(<FolderPlus size={16} />, layout.groups.length > 0 && !layout.groups.some((group) => group.id === place)),
+      create('addGroup', layout.groups.length > 0 && !layout.groups.some((group) => group.id === place)),
     ]
   }
   function groupItems({ id, collapsed }: Group): MenuItem[] {
     return [
-      { label: 'Zmień nazwę', icon: <Pencil size={16} />, stay: true, run: show('name') },
+      { label: 'Zmień nazwę', icon: 'rename', stay: true, run: show('name') },
       {
         label: collapsed ? 'Rozwiń' : 'Zwiń',
-        icon: collapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />,
+        icon: collapsed ? 'chevronDown' : 'chevronUp',
         run: () => change((now) => editGroup(now, id, { collapsed: !collapsed })),
       },
       ...steps((step) => shiftGroup(layout, id, step), (step) => change((now) => shiftGroup(now, id, step))),
-      { label: 'Usuń grupę', icon: <Trash2 size={16} />, apart: true, run: () => change((now) => removeGroup(now, id)) },
+      { label: 'Usuń grupę', icon: 'remove' as const, apart: true, run: () => change((now) => removeGroup(now, id)) },
     ]
   }
 
@@ -350,20 +349,20 @@ export function Sidebar(props: Props) {
       ? groupItems(group)
       : id
         ? agentItems(id)
-        : [...(onCreate ? [{ label: 'Nowy agent', icon: <UserPlus size={16} />, run: onCreate }] : []), create(<FolderPlus size={16} />)]
+        : [...(onCreate ? [{ label: 'Nowy agent', icon: 'newAgent' as const, run: onCreate }] : []), create('addGroup')]
     const label = group ? `Grupa ${group.name}` : id ? agents[id].name : 'Panel agentów'
     return <ContextMenu key={`${x} ${y} ${item?.id}`} {...common} label={label} items={items} />
   }
 
   /** Plus otwiera to samo menu, co prawy przycisk na pustym miejscu. */
   const adding = {
-    'aria-label': 'Dodaj agenta albo grupę',
-    title: 'Dodaj',
+    label: 'Dodaj agenta albo grupę',
+    hint: 'Dodaj',
     'aria-haspopup': 'menu' as const,
     'aria-expanded': menu !== null && !menu.item,
     // Drugie kliknięcie ma zamknąć to menu, a nie zamknąć i otworzyć od nowa.
     onPointerDown: (event: PointerEvent) => menu && !menu.item && event.stopPropagation(),
-    onClick: ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
+    onPress: ({ currentTarget, detail }: MouseEvent<HTMLElement>) => {
       if (menu) return closeMenu(true)
       const { left, bottom } = currentTarget.getBoundingClientRect()
       openMenu(currentTarget, left, bottom + 4, detail === 0)
@@ -371,21 +370,17 @@ export function Sidebar(props: Props) {
   }
 
   const toggle = (
-    <button
-      className="icon outlined"
-      aria-label="Panel agentów"
-      title="Panel agentów (Ctrl+B)"
+    <Round
+      kind="floating"
+      size="large"
+      icon="panel"
+      label="Panel agentów"
+      hint="Panel agentów (Ctrl+B)"
       aria-expanded={open}
-      onClick={() => onToggle(!open)}
-    >
-      <PanelLeft size={17} />
-    </button>
+      onPress={() => onToggle(!open)}
+    />
   )
-  const searchButton = (
-    <button className="icon outlined" aria-label="Szukaj" title="Szukaj rozmów" onClick={onSearch}>
-      <Search size={16} />
-    </button>
-  )
+  const searchButton = <Round kind="floating" size="large" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
   const leadWork = workStyle(stateOf(LEAD).working ? LEAD : undefined)
   const sections = (
     <>
@@ -426,9 +421,18 @@ export function Sidebar(props: Props) {
               {searchButton}
             </div>
           )}
-          <button className="home" {...leadWork} data-agent={LEAD} aria-label={member(LEAD, 0).label} aria-current={agent === LEAD ? 'true' : undefined} onClick={() => choose(LEAD)}>
-            {rowOf(LEAD)}
-          </button>
+          <Press
+            className="home"
+            {...leadWork}
+            data-agent={LEAD}
+            data-menu={marked(LEAD)}
+            label={member(LEAD, 0).label}
+            aria-current={agent === LEAD ? 'true' : undefined}
+            onPress={() => choose(LEAD)}
+          >
+            {faceOf(LEAD)}
+            {summaryOf(LEAD)}
+          </Press>
           <nav aria-label="Agenci" onScroll={() => setTip(null)}>
             {sections}
           </nav>
@@ -439,21 +443,19 @@ export function Sidebar(props: Props) {
       ) : (
         <>
           <nav className="tiles" aria-label="Agenci" onScroll={() => setTip(null)}>
-            <button
+            <Press
               className="tile"
               {...leadWork}
               data-agent={LEAD}
-              aria-label={member(LEAD, 0).label}
+              label={member(LEAD, 0).label}
               aria-current={agent === LEAD ? 'true' : undefined}
-              onClick={() => choose(LEAD)}
+              onPress={() => choose(LEAD)}
               {...hover({ agent: LEAD, title: agents[LEAD].name, text: agents[LEAD].role })}
             >
               {member(LEAD, 44).face}
-            </button>
+            </Press>
             {sections}
-            <button className="icon add" data-flow="add" {...adding}>
-              <Plus size={18} />
-            </button>
+            <Round kind="floating" size="large" icon="add" data-flow="add" {...adding} />
           </nav>
           {foot}
         </>

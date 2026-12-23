@@ -1,10 +1,11 @@
 import { StyleSheet, View } from 'react-native'
+import type { EmptyProps } from '../../../src/design/contract'
 import { Icon, type IconName } from './Icon'
 import { Label } from './Label'
-import { colors } from './theme'
+import { colors } from '../theme'
 
 /** Pusta lista: ikona i jedno zdanie. */
-export function Empty({ icon, text }: { icon: IconName; text: string }) {
+export function Empty({ icon, text }: EmptyProps<IconName>) {
   return (
     <View style={styles.root}>
       <Icon name={icon} size={34} color={colors.muted} />

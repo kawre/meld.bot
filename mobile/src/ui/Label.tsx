@@ -1,5 +1,5 @@
 import { Text, type TextProps } from 'react-native'
-import { colors, type } from './theme'
+import { colors, type } from '../theme'
 
 type Props = TextProps & { kind?: keyof typeof type; muted?: boolean }
 

@@ -1,7 +1,8 @@
-import { Image, Pressable, StyleSheet, View } from 'react-native'
+import { Image, StyleSheet, View } from 'react-native'
 import type { Attachment } from '../../src/types'
-import { Icon } from './Icon'
-import { Label } from './Label'
+import { Icon } from './ui/Icon'
+import { Label } from './ui/Label'
+import { Round } from './ui/Round'
 import { colors } from './theme'
 
 /** Załączniki: miniatury zdjęć i nazwy plików. `onRemove` tylko przed wysłaniem. */
@@ -17,9 +18,7 @@ export function Files({ files, size, onRemove }: { files: Attachment[]; size: nu
         </View>
       )}
       {onRemove && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Usuń plik ${name}`} hitSlop={10} style={styles.remove} onPress={() => onRemove(index)}>
-          <Icon name="close" size={10} color={colors.paper} bold />
-        </Pressable>
+        <Round kind="strong" size="tiny" icon="close" label={`Usuń plik ${name}`} style={styles.remove} onPress={() => onRemove(index)} />
       )}
     </View>
   ))
@@ -29,5 +28,5 @@ const styles = StyleSheet.create({
   item: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pressed },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: 240, paddingHorizontal: 14 },
   name: { flexShrink: 1 },
-  remove: { position: 'absolute', top: 5, right: 5, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
+  remove: { position: 'absolute', top: 4, right: 4 },
 })

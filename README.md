@@ -125,8 +125,16 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
 - `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`, a sprawdza go `core/entrance.js`, wspólny z telefonem
-- `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
+- `src/design/`: kolory, rozmiary i nazwy ikon, wspólne dla komputera i telefonu
+- `src/ui/`, `mobile/src/ui/`: podstawowe komponenty komputera i telefonu
+- `src/components/`, `src/styles.css`: ekrany i ich układ
 - `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
+
+### Wspólny wygląd ekranów
+
+Kolory, rozmiary i czasy animacji są w `src/design/tokens.ts`: komputer dostaje je jako zmienne CSS (`css.ts`), a telefon przez `mobile/src/theme.ts`. Ekrany składają się z komponentów o tych samych nazwach (`Round`, `Button`, `Field`, `Row`, `Sheet`…) z `src/ui/` i `mobile/src/ui/`; właściwości, które na obu znaczą to samo, opisuje `src/design/contract.ts`. Zmiana w jednym z tych miejsc zmienia wszystkie ekrany.
+
+Nowa ikona to nazwa w `src/design/icons.ts` i jej rysunek w `Icon.tsx` każdej platformy, która jej używa. Nowy komponent dodaj dopiero wtedy, gdy potrzebują go dwa ekrany: plik w `ui/`, a wspólne właściwości w `contract.ts`. `test/design.test.js` nie przepuści ekranu z własnym kolorem, przyciskiem albo polem.
 
 ### Inny wygląd agentów
 

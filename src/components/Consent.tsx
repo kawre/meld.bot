@@ -1,6 +1,7 @@
-import { ShieldQuestion } from 'lucide-react'
 import { useEffect } from 'react'
 import type { Answer, Ask } from '../types'
+import { Button } from '../ui/Button'
+import { Icon } from '../ui/Icon'
 
 type Props = {
   asks: Ask[]
@@ -20,7 +21,7 @@ export function Consent({ asks, safe, onAnswer }: Props) {
   return (
     <section className="consent" key={id} role="alertdialog" aria-labelledby="consent-title" aria-describedby="consent-detail">
       <h2 id="consent-title">
-        <ShieldQuestion size={16} /> Prośba o zgodę
+        <Icon name="consent" /> Prośba o zgodę
         <small>
           {title}
           {asks.length > 1 && ` · jeszcze ${asks.length - 1}`}
@@ -29,11 +30,11 @@ export function Consent({ asks, safe, onAnswer }: Props) {
       <pre id="consent-detail" tabIndex={0}>{detail}</pre>
       {!safe && <p>Ta sieć nie jest szyfrowana, więc zgodę dasz w aplikacji na komputerze.</p>}
       <div className="consent-actions">
-        <button onClick={() => onAnswer(id, false)}>Odmów</button>
+        <Button kind="soft" size="small" label="Odmów" onPress={() => onAnswer(id, false)} />
         {safe && (
           <>
-            <button onClick={() => onAnswer(id, 'all')}>Zezwalaj do końca odpowiedzi</button>
-            <button className="primary" onClick={() => onAnswer(id, 'once')}>Zezwól raz</button>
+            <Button kind="soft" size="small" label="Zezwalaj do końca odpowiedzi" onPress={() => onAnswer(id, 'all')} />
+            <Button size="small" label="Zezwól raz" onPress={() => onAnswer(id, 'once')} />
           </>
         )}
       </div>

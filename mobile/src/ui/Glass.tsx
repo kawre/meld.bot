@@ -1,7 +1,7 @@
 import { GlassView } from 'expo-glass-effect'
 import type { ReactNode } from 'react'
 import { StyleSheet, View, type ViewStyle } from 'react-native'
-import { colors, hasGlass } from './theme'
+import { colors, hasGlass } from '../theme'
 
 /** Pływająca powierzchnia: Liquid Glass albo, na starszych systemach, zwykłe uniesione tło. */
 export function Glass({ style, children }: { style: ViewStyle; children: ReactNode }) {

@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { FlatList, StyleSheet } from 'react-native'
 import { LEAD, useAgents } from '../../../src/lib/agents'
 import { chatsOf, useConversations } from '../chats'
-import { Label } from '../Label'
+import { Empty } from '../ui/Empty'
 import { ChatRow } from '../Rows'
 import { colors } from '../theme'
 
@@ -23,7 +23,7 @@ export default function History() {
         contentInsetAdjustmentBehavior="automatic"
         style={styles.list}
         contentContainerStyle={styles.content}
-        ListEmptyComponent={<Label muted style={styles.empty}>Brak rozmów</Label>}
+        ListEmptyComponent={<Empty icon="chats" text="Brak rozmów" />}
         renderItem={({ item }) => <ChatRow chat={item} working={inFlight.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
       <Stack.Screen options={{ title: agents[agent].name }} />
@@ -34,5 +34,4 @@ export default function History() {
 const styles = StyleSheet.create({
   list: { flex: 1, backgroundColor: colors.paper },
   content: { paddingVertical: 8 },
-  empty: { marginTop: 48, textAlign: 'center' },
 })

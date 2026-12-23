@@ -1,0 +1,41 @@
+import { StyleSheet, View } from 'react-native'
+import type { RoundProps } from '../../../src/design/contract'
+import { fade, round, veil } from '../../../src/design/tokens'
+import { colors } from '../theme'
+import { Dot } from './Dot'
+import { Glass } from './Glass'
+import { BarIcon, Icon, type IconName } from './Icon'
+import { Press, type PressExtras } from './Press'
+
+type Props = RoundProps<IconName> & PressExtras & {
+  /** Coś jest włączone: przycisk ma kropkę. */
+  marked?: boolean
+}
+
+/** Okrągły przycisk z samą ikoną. `floating` jest ze szkła, jak systemowe przyciski w rozmowie. */
+export function Round({ icon, label, kind = 'floating', size = kind === 'floating' ? 'float' : 'large', marked, style, ...rest }: Props) {
+  const { box, icon: glyph } = round[size]
+  const shape = { width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center' } as const
+  if (kind === 'floating') {
+    return (
+      <Press label={label} selected={marked} hitSlop={6} feedback="glass" style={style} {...rest}>
+        <Glass style={shape}>
+          {size === 'float' ? <BarIcon name={icon} /> : <Icon name={icon} size={glyph} fixed />}
+          {marked && <View style={styles.mark}><Dot /></View>}
+        </Glass>
+      </Press>
+    )
+  }
+  return (
+    <Press label={label} hitSlop={6} style={[shape, styles[kind], style]} {...rest}>
+      <Icon name={icon} size={glyph} color={kind === 'strong' ? colors.paper : kind === 'plain' ? colors.muted : colors.ink} bold={kind === 'strong'} />
+    </Press>
+  )
+}
+
+const styles = StyleSheet.create({
+  plain: {},
+  soft: { backgroundColor: fade(colors.ink, veil.firm) },
+  strong: { backgroundColor: colors.ink },
+  mark: { position: 'absolute', top: 9, right: 9 },
+})

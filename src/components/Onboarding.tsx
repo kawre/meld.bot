@@ -1,8 +1,12 @@
-import { ArrowUpRight, Check, Copy, RotateCw } from 'lucide-react'
-import { useState } from 'react'
+import { type CSSProperties, useState } from 'react'
+import { LEAD, useAgent } from '../lib/agents'
 import { saveTeam } from '../lib/api'
 import { type Account, problemOf, useAccounts } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
+import { Button } from '../ui/Button'
+import { Dot } from '../ui/Dot'
+import { Icon } from '../ui/Icon'
+import { Round } from '../ui/Round'
 import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
 
@@ -37,7 +41,7 @@ export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
   }
 
   return (
-    <main className="onboarding">
+    <main className="onboarding" style={{ '--tint': useAgent(LEAD).color } as CSSProperties}>
       <div className="onboarding-column">
         <Avatar size={168} plush />
         <h1>Cześć, jestem Meld Bot</h1>
@@ -52,12 +56,10 @@ export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
             {error}
           </p>
         )}
-        <button className="primary" disabled={connected.length === 0} onClick={() => void next()}>
-          Zacznij
-        </button>
+        <Button label="Zacznij" disabled={connected.length === 0} onPress={() => void next()} />
         <div className="onboarding-more">
-          <button onClick={onKey}>Mam klucz API Groka</button>
-          <button onClick={onDone}>Pomiń na razie</button>
+          <Button kind="quiet" size="small" label="Mam klucz API Groka" onPress={onKey} />
+          <Button kind="quiet" size="small" label="Pomiń na razie" onPress={onDone} />
         </div>
       </div>
     </main>
@@ -66,26 +68,25 @@ export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
 
 function AccountRow({ provider, details, error, onCheck }: Account & { onCheck(): void }) {
   return (
-    <li data-state={details ? 'ready' : error ? 'off' : 'checking'}>
+    <li>
       <div className="account">
         <ModelIcon provider={provider.id} size={24} />
         <div>
           <strong>{provider.label}</strong> <span>przez {provider.via}</span>
           <small role="status">
+            <Dot color={details ? 'var(--good)' : error ? undefined : 'var(--edge)'} />
             {details ? `Połączono${details.plan ? ` · ${details.plan}` : ''}` : error ? problemOf(error, provider) : 'Sprawdzam…'}
           </small>
         </div>
         {error && (
-          <button className="icon" aria-label={`Sprawdź ponownie: ${provider.label}`} title="Sprawdź ponownie" onClick={onCheck}>
-            <RotateCw size={15} />
-          </button>
+          <Round icon="retry" label={`Sprawdź ponownie: ${provider.label}`} hint="Sprawdź ponownie" onPress={onCheck} />
         )}
       </div>
       {error && (
         <div className="account-help">
           {error.code === 'missing' ? (
             <a href={provider.install} target="_blank" rel="noreferrer">
-              Zainstaluj {provider.via} <ArrowUpRight size={14} />
+              Zainstaluj {provider.via} <Icon name="openLink" size={14} />
             </a>
           ) : error.code === 'setup' ? (
             <>
@@ -103,13 +104,14 @@ function AccountRow({ provider, details, error, onCheck }: Account & { onCheck()
 function Command({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <button
+    <Button
       className="command"
-      aria-label={`Kopiuj polecenie ${text}`}
-      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
-    >
-      <code>{text}</code>
-      {copied ? <Check size={13} /> : <Copy size={13} />}
-    </button>
+      kind="soft"
+      size="tiny"
+      label={text}
+      about={`Kopiuj polecenie ${text}`}
+      trail={<Icon name={copied ? 'check' : 'copy'} size={13} />}
+      onPress={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
+    />
   )
 }

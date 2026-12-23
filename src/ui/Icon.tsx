@@ -1,0 +1,73 @@
+import {
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FolderInput, FolderMinus, FolderPlus, Lightbulb, type LucideProps, MessageCircle, Mic,
+  Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, Square,
+  SquarePen, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, X,
+} from 'lucide-react'
+import type { ComponentType } from 'react'
+import type { IconName as AnyIcon } from '../design/icons'
+
+const Stop = (props: LucideProps) => <Square {...props} fill="currentColor" />
+const FullStar = (props: LucideProps) => <Star {...props} fill="currentColor" strokeWidth={0} />
+
+/** Druga wartość wyrównuje wzrokowo rysunki, które wypełniają mniej albo więcej swojego pola niż pozostałe. */
+const glyphs = {
+  back: [ArrowLeft],
+  forward: [ArrowRight],
+  up: [ArrowUp],
+  down: [ArrowDown],
+  close: [X, 1.1],
+  more: [Ellipsis],
+  panel: [PanelLeft],
+  aside: [PanelRight],
+  openLink: [ArrowUpRight],
+  chevronLeft: [ChevronLeft],
+  chevronRight: [ChevronRight],
+  chevronUp: [ChevronUp],
+  chevronDown: [ChevronDown],
+  chat: [MessageCircle],
+  chats: [MessageCircle],
+  newChat: [SquarePen],
+  send: [ArrowUp, 1.12],
+  stop: [Stop, 0.75],
+  insert: [ArrowUpLeft],
+  attach: [Paperclip],
+  mic: [Mic],
+  think: [Lightbulb],
+  copy: [Copy],
+  retry: [RotateCw],
+  share: [Share],
+  check: [Check],
+  received: [CheckCheck],
+  clock: [Clock3],
+  cancelled: [Square],
+  warning: [CircleAlert],
+  consent: [ShieldQuestion],
+  star: [FullStar],
+  newAgent: [UserPlus],
+  group: [UsersRound],
+  moveToGroup: [FolderInput],
+  addGroup: [FolderPlus],
+  leaveGroup: [FolderMinus],
+  settings: [SlidersHorizontal],
+  server: [Cloud],
+  serverOff: [CloudOff],
+  computer: [Monitor],
+  serverSettings: [Settings2],
+  user: [UserRound],
+  qr: [QrCode],
+  light: [Sun],
+  dark: [Moon],
+  add: [Plus, 1.12],
+  search: [Search],
+  rename: [Pencil],
+  remove: [Trash2],
+} satisfies Partial<Record<AnyIcon, [ComponentType<LucideProps>, number?]>>
+
+export type IconName = keyof typeof glyphs
+type Props = { name: IconName; size?: number; /** Grubsza kreska małych znaków. */ bold?: boolean; label?: string }
+
+export function Icon({ name, size = 16, bold, label }: Props) {
+  const [Glyph, scale = 1]: [ComponentType<LucideProps>, number?] = glyphs[name]
+  return <Glyph size={Math.round(size * scale)} strokeWidth={bold ? 2.25 : 2} aria-label={label} />
+}

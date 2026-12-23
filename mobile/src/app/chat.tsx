@@ -1,22 +1,27 @@
+import asideIcon from '@expo/material-symbols/dock_to_left.xml'
 import moreIcon from '@expo/material-symbols/more_vert.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { round } from '../../../src/design/tokens'
 import { LEAD, useAgent } from '../../../src/lib/agents'
+import { Aside } from '../Aside'
 import { useConversations } from '../chats'
 import { Dock, type DockHandle, hasDraft } from '../Dock'
 import { Face } from '../Face'
-import { Glass } from '../Glass'
+import { Glass } from '../ui/Glass'
 import { haptics } from '../haptics'
-import { Icon } from '../Icon'
-import { Label } from '../Label'
-import { Shade } from '../Shade'
+import { symbolOf } from '../ui/Icon'
+import { Press } from '../ui/Press'
+import { Round } from '../ui/Round'
+import { Label } from '../ui/Label'
+import { Shade } from '../ui/Shade'
 import { Thread, type ThreadHandle } from '../Thread'
-import { colors, hasGlass, isIOS } from '../theme'
+import { colors, isIOS } from '../theme'
 import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
 
@@ -81,7 +86,9 @@ export default function ChatScreen() {
   const { floor, full } = rise
   const above = useAnimatedStyle(() => ({ transform: [{ translateY: -floor.value - 2 }] }))
 
-  const title = useMemo(() => () => <Title agent={agent} />, [agent])
+  const [aside, setAside] = useState(false)
+  const wide = !chat
+  const title = useMemo(() => () => <Title agent={agent} wide={wide} />, [agent, wide])
 
   if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
@@ -101,9 +108,7 @@ export default function ChatScreen() {
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Szkło nie znosi przezroczystości, więc przycisk rośnie, zamiast się rozjaśniać. */}
             <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Przewiń na koniec" hitSlop={8} onPress={() => thread.current?.toEnd()}>
-                <Glass style={styles.jumpGlass}><Icon name="chevronDown" size={15} /></Glass>
-              </Pressable>
+              <Round size="large" icon="chevronDown" label="Przewiń na koniec" onPress={() => thread.current?.toEnd()} />
             </Animated.View>
           </Animated.View>
         )}
@@ -130,14 +135,23 @@ export default function ChatScreen() {
       </KeyboardGestureArea>
       <Stack.Screen options={{ title: name, headerTitle: title }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu hidden={!chat} icon={isIOS ? 'ellipsis' : moreIcon} accessibilityLabel="Akcje rozmowy">
-          <Stack.Toolbar.MenuAction icon={isIOS ? 'square.and.pencil' : undefined} onPress={() => start(agent)}>Nowa rozmowa</Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon={isIOS ? 'clock' : undefined} onPress={() => router.dismissTo({ pathname: '/history', params: { agent } })}>Poprzednie rozmowy</Stack.Toolbar.MenuAction>
-          {chat && actionsOf(chat, () => router.back()).map(({ title, symbol, destructive, onPress }) => (
-            <Stack.Toolbar.MenuAction key={title} icon={isIOS ? symbol : undefined} destructive={destructive} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.Menu hidden={!chat} icon={isIOS ? symbolOf('more') : moreIcon} accessibilityLabel="Akcje rozmowy">
+          <Stack.Toolbar.MenuAction icon={isIOS ? symbolOf('newChat') : undefined} onPress={() => start(agent)}>Nowa rozmowa</Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon={isIOS ? symbolOf('clock') : undefined} onPress={() => router.dismissTo({ pathname: '/history', params: { agent } })}>Poprzednie rozmowy</Stack.Toolbar.MenuAction>
+          {chat && actionsOf(chat, () => router.back()).map(({ title, icon, destructive, onPress }) => (
+            <Stack.Toolbar.MenuAction key={title} icon={isIOS && icon ? symbolOf(icon) : undefined} destructive={destructive} onPress={onPress}>{title}</Stack.Toolbar.MenuAction>
           ))}
         </Stack.Toolbar.Menu>
+        <Stack.Toolbar.Button
+          icon={isIOS ? symbolOf('aside') : asideIcon}
+          accessibilityLabel="Panel rozmowy"
+          onPress={() => {
+            Keyboard.dismiss()
+            setAside(true)
+          }}
+        />
       </Stack.Toolbar>
+      <Aside open={aside} onClose={() => setAside(false)} />
     </>
   )
 }
@@ -148,32 +162,28 @@ function Fade() {
   return <Shade height={height + 20} />
 }
 
-/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera wybór innego. */
-function Title({ agent }: { agent: string }) {
+/** Kapsuła z agentem w pasku nawigacji; dotknięcie otwiera okno jego edycji. */
+function Title({ agent, wide }: { agent: string; /** Po prawej jest tylko jeden przycisk. */ wide: boolean }) {
   const { name } = useAgent(agent)
   const { width } = useWindowDimensions()
+  function edit() {
+    Keyboard.dismiss()
+    router.push({ pathname: '/agent', params: { id: agent } })
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, zmień agenta`}
-      hitSlop={8}
-      style={({ pressed }) => pressed && !hasGlass && styles.dimmed}
-      onPress={pickAgent}
-    >
-      <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
+    <Press label={`${name}, ustawienia agenta`} hitSlop={8} feedback="glass" onPress={edit}>
+      <Glass style={{ ...styles.title, maxWidth: width - (wide ? 150 : 224) }}>
         <Face agent={agent} size={26} variant="flat" />
         {/* Pasek nawigacji nie rośnie, więc jak w systemie ogranicza powiększanie tekstu. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>
-    </Pressable>
+    </Press>
   )
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
-  jumpGlass: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingLeft: 6, paddingRight: 16, borderRadius: 22, borderCurve: 'continuous' },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
   name: { flexShrink: 1 },
-  dimmed: { opacity: 0.5 },
 })

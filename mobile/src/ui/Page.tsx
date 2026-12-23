@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { side } from '../../../src/design/tokens'
+import { colors, isIOS } from '../theme'
 import { Shade } from './Shade'
-import { colors, isIOS, SIDE } from './theme'
 
 type Props = { children: ReactNode; /** Pływa nad treścią przy górnej krawędzi i nie zabiera jej miejsca. */ floating?: ReactNode }
 
@@ -29,5 +30,5 @@ export function usePageList() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
-  floating: { position: 'absolute', left: SIDE, right: SIDE },
+  floating: { position: 'absolute', left: side, right: side },
 })

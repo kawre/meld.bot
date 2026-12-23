@@ -1,5 +1,5 @@
-import { PanelLeft, Share, SquarePen } from 'lucide-react'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Aside, AsideButton } from './components/Aside'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
 import { Consent } from './components/Consent'
@@ -17,6 +17,7 @@ import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
+import { palette } from './design/tokens'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { makeLink } from '../core/link.js'
 import { getPassword, saveTeam, setPassword } from './lib/api'
@@ -28,6 +29,8 @@ import { useStored } from './lib/useStored'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import type { Chat, Theme } from './types'
+import { Button } from './ui/Button'
+import { Round } from './ui/Round'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
@@ -45,6 +48,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
+  const [aside, setAside] = useStored('meldbot.aside', false)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
@@ -99,6 +103,12 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (narrow) setSidebar(false)
   }
 
+  /** W wąskim oknie panele leżą nad rozmową. */
+  function closePanels() {
+    setSidebar(false)
+    setAside(false)
+  }
+
   function visit(id: AgentId) {
     go(latest.get(id)?.id ?? null, id)
   }
@@ -127,7 +137,7 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     // Esc zamyka najpierw okno nad panelem.
-    if (event.key === 'Escape' && sidebar && narrow && !document.querySelector('dialog[open]')) return setSidebar(false)
+    if (event.key === 'Escape' && narrow && (sidebar || aside) && !document.querySelector('dialog[open]')) return closePanels()
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
     const key = event.key.toLowerCase()
     if (key !== 'k' && key !== 'b') return
@@ -207,13 +217,15 @@ export function App({ mirror }: { mirror: Mirror }) {
   }
 
   return (
-    <div className="app" data-sidebar={sidebar}>
+    <div className="app" data-sidebar={sidebar} data-aside={aside}>
       <MarkFilter />
       {titlebar && (
         <Titlebar
           narrow={narrow}
           sidebar={sidebar}
           onSidebar={setSidebar}
+          aside={aside}
+          onAside={setAside}
           onSearch={() => setSearching(true)}
           back={back}
           forward={forward}
@@ -253,35 +265,30 @@ export function App({ mirror }: { mirror: Mirror }) {
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
           foot={<ServerIsland name={server} online={online !== false} onServer={openServerSettings} onUser={() => setSettings('user')} />}
         />
-        <div className="scrim" onClick={() => setSidebar(false)} />
+        <div className="scrim" onClick={closePanels} />
 
         <main className="main">
           <header className="topbar">
             {narrow && (
               <>
-                <button
-                  className="icon outlined"
-                  aria-label="Panel agentów"
+                <Round
+                  kind="floating"
+                  size="large"
+                  icon="panel"
+                  label="Panel agentów"
                   aria-expanded={sidebar}
                   aria-controls="history"
-                  onClick={() => setSidebar(true)}
-                >
-                  <PanelLeft size={17} />
-                </button>
-                {active && (
-                  <button className="icon outlined" aria-label="Nowa rozmowa" onClick={() => go(null, agent)}>
-                    <SquarePen size={16} />
-                  </button>
-                )}
+                  onPress={() => setSidebar(true)}
+                />
+                {active && <Round kind="floating" size="large" icon="newChat" label="Nowa rozmowa" onPress={() => go(null, agent)} />}
               </>
             )}
             <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
             {/* W przeglądarce na telefonie nie ma górnego paska z menu rozmowy. */}
-            {active && !titlebar && (
-              <button className="icon outlined share" aria-label="Udostępnij" onClick={() => void share(active)}>
-                <Share size={16} />
-              </button>
-            )}
+            <div className="topbar-end">
+              {active && !titlebar && <Round kind="floating" size="large" icon="share" label="Udostępnij" onPress={() => void share(active)} />}
+              {narrow && <AsideButton size="large" open={aside} onPress={() => setAside(true)} />}
+            </div>
           </header>
 
           {active ? (
@@ -292,11 +299,15 @@ export function App({ mirror }: { mirror: Mirror }) {
           <div className="column dock">
             <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
             {elsewhere && (
-              <button className="elsewhere" onClick={() => go(elsewhere.id)}>
-                <Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />
-                <strong>{elsewhere.title}</strong>
-                {elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}
-              </button>
+              <Button
+                className="elsewhere"
+                kind="raised"
+                size="tiny"
+                lead={<Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />}
+                label={elsewhere.title}
+                trail={<small>{elsewhere.unread ? 'nowa odpowiedź' : 'pisze…'}</small>}
+                onPress={() => go(elsewhere.id)}
+              />
             )}
             <Composer
               busy={Boolean(turn)}
@@ -318,6 +329,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             />
           </div>
         </main>
+        <Aside open={aside} narrow={narrow} onClose={closePanels} />
       </div>
 
       <div className="toast-area" role="status">
@@ -325,14 +337,14 @@ export function App({ mirror }: { mirror: Mirror }) {
           <div className="toast">
             {shown.text}
             {shown.action && (
-              <button
-                onClick={() => {
+              <Button
+                kind="link"
+                label={shown.action}
+                onPress={() => {
                   shown.run?.()
                   setToast(null)
                 }}
-              >
-                {shown.action}
-              </button>
+              />
             )}
           </div>
         )}
@@ -369,7 +381,7 @@ function useTheme(theme: Theme) {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && systemDark.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e0e0e' : '#fafafa')
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palette[dark ? 'dark' : 'light'].rail)
     }
     window.desktop?.setTheme(theme)
     apply()

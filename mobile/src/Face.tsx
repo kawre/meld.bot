@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { G, Path } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
+import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, up } from '../../src/skin/bloub/values'
 
 const BOX = HALF_VIEWBOX * 2
@@ -13,14 +14,15 @@ const GLANCE = 1100
 /** Bez samodzielnego mrugania i rozglądania się. */
 const STILL = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 0, blink: 0 }
 
-type Props = { agent?: AgentId; size: number; variant?: 'flat' | 'companion' }
+type Props = { agent?: AgentId; /** Wygląd, którego jeszcze nikt nie zapisał. */ look?: Appearance; size: number; variant?: 'flat' | 'companion' }
 
 /**
  * Postać agenta: ten sam silnik co na komputerze, narysowany przez react-native-svg.
  * Stoi nieruchomo; dotknięta na chwilę zmienia wyraz oczu na losowy i wraca do swojego.
  */
-export const Face = memo(function Face({ agent, size, variant }: Props) {
-  const { shape, color, expression } = dress(useAgent(agent))
+export const Face = memo(function Face({ agent, look, size, variant }: Props) {
+  const own = useAgent(agent)
+  const { shape, color, expression } = dress(look ?? own)
   const fit = variant && fits.get(shape)
   const span = BOX / (fit?.scale ?? 1)
   const viewBox = `${-span * (0.5 + (fit?.x ?? 0))} ${-span * (0.5 + (fit?.y ?? 0))} ${span} ${span}`

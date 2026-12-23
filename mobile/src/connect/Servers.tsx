@@ -1,17 +1,19 @@
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button } from '../Button'
+import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
 import { Face } from '../Face'
-import { Field } from '../Field'
+import { Field } from '../ui/Field'
 import { haptics } from '../haptics'
-import { Icon } from '../Icon'
-import { Label } from '../Label'
-import { Round } from '../Round'
+import { Icon } from '../ui/Icon'
+import { Label } from '../ui/Label'
+import { Round } from '../ui/Round'
 import type { Found, Server } from '../servers'
-import { colors, isIOS, SIDE } from '../theme'
+import { colors, isIOS } from '../theme'
+import { radius, side } from '../../../src/design/tokens'
+import { Row } from '../ui/Row'
 import { onOpenServers, type Reason } from './open'
 import { askCamera, Scanner } from './Scanner'
 
@@ -168,7 +170,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
     },
   }))
   const problem = error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Label>
-  const settings = blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />
+  const settings = blocked && <Button kind="quiet" label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
@@ -194,7 +196,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               {problem}
               <View style={styles.list}>
                 {list.map((server, index) => (
-                  <Row
+                  <ServerRow
                     key={server.id}
                     server={server}
                     first={index === 0}
@@ -204,7 +206,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                   />
                 ))}
               </View>
-              <Button icon="plus" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />
+              <Button icon="add" label="Połącz z innym serwerem" onPress={() => go({ name: 'address' })} />
             </>
           )}
           {step.name === 'address' && (
@@ -215,6 +217,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
               <Label kind="subheadline" muted>albo</Label>
               <Field
+                code
                 label="Adres serwera"
                 placeholder="meldbot.twoja-siec.ts.net"
                 keyboardType="url"
@@ -241,7 +244,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               <Label kind="title1" accessibilityRole="header" style={styles.center}>Podaj kod dostępu</Label>
               <Button icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => void openScanner()} />
               <Label kind="subheadline" muted>albo</Label>
-              <Field label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
+              <Field code label="Kod dostępu" placeholder="Wpisz kod" value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
               {problem}
               {settings}
               {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
@@ -261,7 +264,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                 }}
               />
               {problem || <Label muted style={styles.center}>{busy ? 'Łączę…' : 'Skieruj aparat na kod QR.'}</Label>}
-              <Button quiet label="Wpisz ręcznie" onPress={() => go(step.from)} />
+              <Button kind="quiet" label="Wpisz ręcznie" onPress={() => go(step.from)} />
             </>
           )}
         </Animated.View>
@@ -272,22 +275,11 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
 
 type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRemove(): void }
 
-function Row({ server: { id, name, url }, first, current, onPick, onRemove }: RowProps) {
+function ServerRow({ server: { id, name, url }, first, current, onPick, onRemove }: RowProps) {
   return (
     <View style={[styles.row, !first && styles.line]}>
-      <Pressable accessibilityRole="button" accessibilityState={{ selected: current }} style={({ pressed }) => [styles.pick, pressed && styles.pressed]} onPress={onPick}>
-        <Icon name="server" size={20} color={colors.muted} />
-        <View style={styles.name}>
-          <Label numberOfLines={1}>{name}</Label>
-          <Label kind="footnote" muted numberOfLines={2}>{url}</Label>
-        </View>
-        {current && <Icon name="check" size={17} />}
-      </Pressable>
-      {!current && (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Usuń z listy: ${name}`} style={({ pressed }) => [styles.remove, pressed && styles.pressed]} onPress={onRemove}>
-          <Icon name="close" size={14} color={colors.muted} />
-        </Pressable>
-      )}
+      <Row icon="server" title={name} note={url} selected={current} style={styles.pick} onPress={onPick} />
+      {!current && <Round kind="plain" icon="close" label={`Usuń z listy: ${name}`} style={styles.remove} onPress={onRemove} />}
     </View>
   )
 }
@@ -295,7 +287,7 @@ function Row({ server: { id, name, url }, first, current, onPick, onRemove }: Ro
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SIDE },
+  bar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: side },
   scroll: { flex: 1 },
   content: { paddingTop: 16, paddingHorizontal: 24 },
   step: { alignItems: 'center', gap: 14 },
@@ -304,11 +296,9 @@ const styles = StyleSheet.create({
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
-  list: { alignSelf: 'stretch', overflow: 'hidden', marginVertical: 4, borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.raised },
-  row: { flexDirection: 'row' },
+  list: { alignSelf: 'stretch', overflow: 'hidden', marginVertical: 4, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: colors.raised },
+  row: { flexDirection: 'row', alignItems: 'center' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
-  pick: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingHorizontal: 18, paddingVertical: 10 },
-  name: { flex: 1, gap: 1 },
-  remove: { width: 52, alignItems: 'center', justifyContent: 'center' },
-  pressed: { backgroundColor: colors.pressed },
+  pick: { flex: 1, paddingHorizontal: side },
+  remove: { marginRight: 8 },
 })

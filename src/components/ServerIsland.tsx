@@ -1,7 +1,10 @@
-import { Cloud, CloudOff, Monitor, Plus, Settings2, UserRound } from 'lucide-react'
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
+import { Icon } from '../ui/Icon'
+import { Press } from '../ui/Press'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 
 type Props = {
   name: string
@@ -29,8 +32,6 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
     return () => observer.disconnect()
   }, [])
 
-  const Icon = isHere ? Monitor : online ? Cloud : CloudOff
-
   useEffect(() => {
     void desktop?.listServers?.().then(setServers)
   }, [desktop, open])
@@ -48,35 +49,29 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   return (
     <div className="server-spot" style={room ? ({ '--name': `${room}px` } as CSSProperties) : undefined}>
       <div className="server-island" {...area}>
-        <button className="server-row server-head" aria-label="Serwer i ustawienia" aria-controls="server-card" {...head}>
-          <Icon size={17} />
+        <Press className="server-head" label="Serwer i ustawienia" aria-controls="server-card" {...head}>
+          <Icon name={isHere ? 'computer' : online ? 'server' : 'serverOff'} size={17} />
           <span>
             <strong ref={label}>{name}</strong>
             <small>{online ? 'Połączono' : 'Brak połączenia'}</small>
           </span>
-        </button>
-        <button className="icon server-more" aria-label="Ustawienia serwera" title="Ustawienia serwera" inert={!open} onClick={then(onServer)}>
-          <Settings2 size={17} />
-        </button>
+        </Press>
+        <Round className="server-more" size="large" icon="serverSettings" label="Ustawienia serwera" inert={!open} onPress={then(onServer)} />
         <div className="island-card" id="server-card" inert={!open}>
           <div>
             <div className="server-card">
-              <button className="server-row" onClick={then(onUser)}>
-                <UserRound size={17} />
-                <span>Ustawienia użytkownika</span>
-              </button>
+              <Row icon="user" title="Ustawienia użytkownika" onPress={then(onUser)} />
               {(others.length > 0 || desktop?.openServers) && <hr />}
               {others.map((server) => (
-                <button key={server.id} className="server-row" onClick={then(() => desktop!.pickServer!(server.id))}>
-                  {server.here ? <Monitor size={17} /> : <Cloud size={17} />}
-                  <span>{server.name}</span>
-                </button>
+                <Row
+                  key={server.id}
+                  icon={server.here ? 'computer' : 'server'}
+                  title={server.name}
+                  onPress={then(() => desktop!.pickServer!(server.id))}
+                />
               ))}
               {desktop?.openServers && (
-                <button className="server-row" onClick={then(() => desktop.openServers!('add'))}>
-                  <Plus size={17} />
-                  <span>Dodaj serwer</span>
-                </button>
+                <Row icon="add" title="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
               )}
             </div>
           </div>

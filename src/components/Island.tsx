@@ -1,9 +1,10 @@
-import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { cachedDetails, problemOf, useDetails } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
 import type { Status } from '../types'
+import { Button } from '../ui/Button'
+import { Press } from '../ui/Press'
 import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
 
@@ -38,13 +39,13 @@ export function Island({ agent, status, onSettings }: Props) {
 
   return (
     <div className="island" {...area}>
-      <button className="island-head" aria-controls="island-card" {...head}>
+      <Press className="island-head" aria-controls="island-card" {...head}>
         <Avatar size={26} agent={agent} glance={open && expanded ? 'avatar' : 'off'} />
         <span>
           {name}
           <small>{role}</small>
         </span>
-      </button>
+      </Press>
       <div className="island-card" id="island-card" inert={!open}>
         <div>
           <dl>
@@ -65,15 +66,16 @@ export function Island({ agent, status, onSettings }: Props) {
             )}
           </dl>
           {status?.editable && (
-            <button
-              className="island-more"
-              onClick={() => {
+            <Button
+              kind="soft"
+              size="small"
+              icon="settings"
+              label="Ustawienia agenta"
+              onPress={() => {
                 close()
                 onSettings()
               }}
-            >
-              <SlidersHorizontal size={15} /> Ustawienia agenta
-            </button>
+            />
           )}
         </div>
       </div>

@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { FlatList } from 'react-native'
 import { agentOf, useAgents } from '../../../../src/lib/agents'
 import { chatsOf, useConversations } from '../../chats'
-import { Empty } from '../../Empty'
-import { Page, usePageList } from '../../Page'
-import { Round } from '../../Round'
+import { Empty } from '../../ui/Empty'
+import { Page, usePageList } from '../../ui/Page'
+import { Round } from '../../ui/Round'
 import { ChatRow } from '../../Rows'
-import { SearchField } from '../../SearchField'
+import { SearchField } from '../../ui/SearchField'
 
 /** Rozmowy ze wszystkimi agentami, od najnowszej. Szukanie obejmuje całą ich treść i imię agenta. */
 export default function Chats() {

@@ -1,9 +1,12 @@
-import { ChevronRight, Plus, QrCode } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
 import { getPassword, saveSettings } from '../lib/api'
 import type { Provider, Status } from '../types'
-import { Modal } from './Modal'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
+import { Row } from '../ui/Row'
+import { Sheet } from '../ui/Sheet'
 import { Avatar } from './Agents'
 
 type Props = {
@@ -31,8 +34,8 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
   if (seen === undefined && status) setSeen(status.rev)
 
   return (
-    <Modal title="Ustawienia serwera" onClose={onClose}>
-      <div className="modal-content">
+    <Sheet title="Ustawienia serwera" onClose={onClose}>
+      <div className="ui-sheet-content">
         <p>{server} · wspólne dla wszystkich urządzeń.</p>
         {!online && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
 
@@ -44,25 +47,24 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
                 if (!job) return null
                 return (
                   <li key={id}>
-                    <button type="button" aria-label={`Edytuj: ${name}`} onClick={() => onAgent(id)}>
-                      <Avatar agent={id} size={34} />
-                      <span className="roster-name">
-                        <strong>{name}</strong>
-                        <small>{role}</small>
-                      </span>
-                      {!job.ready && <span className="roster-model">Brak konta</span>}
-                      <ChevronRight size={15} />
-                    </button>
+                    <Row
+                      label={`Edytuj: ${name}`}
+                      lead={<Avatar agent={id} size={34} />}
+                      title={name}
+                      note={role}
+                      trail={
+                        <>
+                          {!job.ready && <small>Brak konta</small>}
+                          <Icon name="chevronRight" size={15} />
+                        </>
+                      }
+                      onPress={() => onAgent(id)}
+                    />
                   </li>
                 )
               })}
               <li>
-                <button type="button" onClick={() => onAgent()}>
-                  <span className="roster-new">
-                    <Plus size={17} />
-                  </span>
-                  <strong>Nowy agent</strong>
-                </button>
+                <Row lead={<span className="roster-new"><Icon name="add" size={17} /></span>} title="Nowy agent" onPress={() => onAgent()} />
               </li>
             </ul>
             <p>Odpowiedzi zużywają limity wybranych kont. Meld Bot korzysta też z kont agentów, którym zleca pracę.</p>
@@ -85,21 +87,17 @@ export function ServerSettings({ name: server, status, online, onStatus, onAccou
         {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
       </div>
       {(status?.editable || status?.protected) && (
-        <div className="modal-actions">
+        <div className="ui-sheet-actions">
           {/* Pod adresem „localhost” nie znajdzie serwera żadne inne urządzenie. */}
           {status?.protected && getPassword() && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
-            <button type="button" className="quiet" onClick={onPair}>
-              <QrCode size={15} /> Połącz urządzenie
-            </button>
+            <Button kind="quiet" size="small" icon="qr" label="Połącz urządzenie" onPress={onPair} />
           )}
           {status?.editable && status.providers.some(({ login }) => login) && (
-            <button type="button" className="quiet" onClick={onAccounts}>
-              Zobacz wszystkie konta
-            </button>
+            <Button kind="quiet" size="small" label="Zobacz wszystkie konta" onPress={onAccounts} />
           )}
         </div>
       )}
-    </Modal>
+    </Sheet>
   )
 }
 
@@ -131,22 +129,20 @@ export function SaveForm({ action, children, inline, extra, onSave }: SaveFormPr
 
   return (
     <form
-      className={inline ? undefined : 'modal-form'}
+      className={inline ? undefined : 'ui-sheet-form'}
       onSubmit={(event) => {
         event.preventDefault()
         void submit(new FormData(event.currentTarget))
       }}
     >
-      {inline ? children : <div className="modal-content">{children}</div>}
-      <div className={inline ? 'inline-actions' : 'modal-actions'}>
+      {inline ? children : <div className="ui-sheet-content">{children}</div>}
+      <div className={inline ? 'inline-actions' : 'ui-sheet-actions'}>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <button className="primary" disabled={saving}>
-          {action}
-        </button>
+        <Button submit label={action} busy={saving} />
         {extra}
       </div>
     </form>
@@ -162,23 +158,23 @@ function KeyForm({ provider, used, onSave }: KeyFormProps) {
   return (
     <details open={open}>
       <summary>
-        <ChevronRight size={15} /> {label} na klucz API
+        <Icon name="chevronRight" size={15} /> {label} na klucz API
       </summary>
       <SaveForm inline action="Zapisz" onSave={(field) => onSave(Object.fromEntries(fields.map(({ name }) => [name, field(name)])))}>
         {fields.map(({ name, label, type, required, placeholder, filled, value }) => (
-          <label key={name}>
-            {label}
-            <input
-              name={name}
-              type={type === 'secret' ? 'password' : type}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              defaultValue={value}
-              placeholder={type === 'secret' && filled ? 'Zapisany. Wpisz nowy, aby zmienić' : placeholder}
-              required={required && !filled}
-            />
-          </label>
+          <Field
+            key={name}
+            above
+            label={label}
+            name={name}
+            type={type === 'secret' ? 'password' : type}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            defaultValue={value}
+            placeholder={type === 'secret' && filled ? 'Zapisany. Wpisz nowy, aby zmienić' : placeholder}
+            required={required && !filled}
+          />
         ))}
         <p>
           {note}{' '}

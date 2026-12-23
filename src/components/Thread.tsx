@@ -1,8 +1,10 @@
-import { Check, CheckCheck, ChevronRight, CircleAlert, Clock3, Copy, RotateCw, Square } from 'lucide-react'
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { bezier, motion } from '../design/tokens'
 import type { Chat, Member, Message, Turn } from '../types'
+import { Icon } from '../ui/Icon'
+import { Round } from '../ui/Round'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
@@ -20,14 +22,13 @@ function stamp(time: number) {
   return `${date.toLocaleDateString('pl', { day: 'numeric', month: 'long' })}, ${hour}`
 }
 
-const receipts = { pending: Clock3, received: CheckCheck, failed: CircleAlert, cancelled: Square }
+const receipts = { pending: 'clock', received: 'received', failed: 'warning', cancelled: 'cancelled' } as const
 
 function Receipt({ status }: { status: Delivery }) {
-  const Icon = receipts[status]
   const text = receiptText[status]
   return (
     <span className="receipt" data-delivery={status} role="img" aria-label={text} title={text}>
-      <Icon size={15} strokeWidth={2.25} />
+      <Icon name={receipts[status]} size={15} bold />
     </span>
   )
 }
@@ -77,13 +78,13 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
         row.animate([
           { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)' },
           { marginTop: getComputedStyle(row).marginTop, height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
-        ], { duration: 255, easing: 'cubic-bezier(.36,.05,.22,1)' })
+        ], { duration: motion.open.duration, easing: bezier(motion.open.curve) })
       } else if (tail.role === 'assistant' && before.height !== height) {
         const [growing] = row.getAnimations()
         const from = growing ? row.offsetHeight : before.height
         growing?.cancel()
         row.animate({ height: [from + 'px', height + 'px'], clipPath: ['inset(0)', 'inset(0)'] },
-          { duration: 180, easing: 'ease-out' })
+          { duration: motion.grow.duration, easing: 'ease-out' })
       }
     }
     if (pinned.current) panel.scrollTop = panel.scrollHeight
@@ -127,9 +128,7 @@ export function Thread({ chat, turn, onRetry }: ThreadProps) {
           {canRetry && tail && (
             <div className="actions">
               {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
-              <button className="icon" aria-label="Ponów odpowiedź" title="Ponów odpowiedź" onClick={onRetry}>
-                <RotateCw size={15} />
-              </button>
+              <Round icon="retry" label="Ponów odpowiedź" onPress={onRetry} />
             </div>
           )}
         </div>
@@ -200,7 +199,7 @@ function Crew({ team }: { team: Member[] }) {
               <Avatar agent={agent} size={26} busy={state === 'working'} />
               <strong>{agentOf(agents, agent).name}</strong>
               <small>{(state === 'working' && notes.at(-1)) || states[state]}</small>
-              <ChevronRight size={15} />
+              <Icon name="chevronRight" size={15} />
             </summary>
             <div className="crew-work">
               <p>{task}</p>
@@ -227,15 +226,11 @@ function CopyButton({ text }: { text: string }) {
     const timer = setTimeout(() => setCopied(false), 1600)
     return () => clearTimeout(timer)
   }, [copied])
-  const label = copied ? 'Skopiowano' : 'Kopiuj'
   return (
-    <button
-      className="icon"
-      aria-label={label}
-      title={label}
-      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
-    >
-      {copied ? <Check size={15} /> : <Copy size={15} />}
-    </button>
+    <Round
+      icon={copied ? 'check' : 'copy'}
+      label={copied ? 'Skopiowano' : 'Kopiuj'}
+      onPress={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
+    />
   )
 }

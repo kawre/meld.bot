@@ -1,6 +1,10 @@
-import { ArrowLeft, Check, Monitor, Plus, QrCode, Server as ServerIcon, X } from 'lucide-react'
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
 import { Avatar } from '../components/Agents'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 import { Scanner } from './Scanner'
 import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer, scanServer } from './servers'
 
@@ -71,37 +75,32 @@ export function Connect({ initial }: { initial: List }) {
         <ul className="servers">
           {list.servers.map(({ id, name, url }) => {
             const local = url.startsWith('app:')
-            const Icon = local ? Monitor : ServerIcon
             return (
               <li key={id}>
-                <button className="server" disabled={busy} onClick={() => void run(() => pickServer(id))}>
-                  <Icon size={18} />
-                  <span>
-                    <strong>{name}</strong>
-                    <small>{local ? 'Działa, gdy aplikacja jest otwarta' : url}</small>
-                  </span>
-                  {id === list.current && <Check size={17} aria-label="Otwarty" />}
-                </button>
+                <Row
+                  disabled={busy}
+                  icon={local ? 'computer' : 'server'}
+                  title={name}
+                  note={local ? 'Działa, gdy aplikacja jest otwarta' : url}
+                  trail={id === list.current && <Icon name="check" size={17} label="Otwarty" />}
+                  onPress={() => void run(() => pickServer(id))}
+                />
                 {!local && id !== list.current && (
-                  <button
-                    className="icon"
-                    aria-label={`Usuń z listy: ${name}`}
-                    title="Usuń z listy"
-                    onClick={() => void run(async () => {
+                  <Round
+                    icon="close"
+                    label={`Usuń z listy: ${name}`}
+                    hint="Usuń z listy"
+                    onPress={() => void run(async () => {
                       await removeServer(id)
                       setList(await listServers())
                     })}
-                  >
-                    <X size={16} />
-                  </button>
+                  />
                 )}
               </li>
             )
           })}
         </ul>
-        <button className="primary" onClick={() => go({ name: 'address' })}>
-          <Plus size={17} /> Dodaj serwer
-        </button>
+        <Button icon="add" label="Dodaj serwer" onPress={() => go({ name: 'address' })} />
       </Frame>
     )
   }
@@ -112,9 +111,7 @@ export function Connect({ initial }: { initial: List }) {
         <Avatar size={112} plush />
         <h1>Połącz z serwerem</h1>
         <p>W kodzie QR jest adres i kod dostępu. Pokaże go połączone urządzenie: Ustawienia serwera → Połącz urządzenie.</p>
-        <button className="scan" disabled={busy} onClick={() => go({ name: 'scan', from: step })}>
-          <QrCode size={19} /> Zeskanuj kod QR
-        </button>
+        <Button kind="raised" icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => go({ name: 'scan', from: step })} />
         <div className="or">albo wpisz adres</div>
         <form
           onSubmit={(event) => {
@@ -122,8 +119,8 @@ export function Connect({ initial }: { initial: List }) {
             void check(address)
           }}
         >
-          <input
-            aria-label="Adres serwera"
+          <Field
+            label="Adres serwera"
             placeholder="meldbot.twoja-siec.ts.net"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
@@ -134,9 +131,7 @@ export function Connect({ initial }: { initial: List }) {
             required
           />
           {problem}
-          <button className="primary" disabled={busy}>
-            {busy ? 'Sprawdzam połączenie…' : 'Dalej'}
-          </button>
+          <Button submit label={busy ? 'Sprawdzam połączenie…' : 'Dalej'} busy={busy} />
         </form>
       </Frame>
     )
@@ -144,7 +139,7 @@ export function Connect({ initial }: { initial: List }) {
 
   if (step.name === 'scan') {
     return (
-      <Frame onBack={() => go(step.from)} back="Wróć">
+      <Frame onBack={() => go(step.from)}>
         <h1>Zeskanuj kod QR</h1>
         <Scanner
           onText={(text) => void scan(text)}
@@ -162,12 +157,10 @@ export function Connect({ initial }: { initial: List }) {
   return (
     <Frame onBack={() => go({ name: 'address' })} back="Zmień adres">
       <p className="connected" role="status">
-        <Check size={15} /> Połączono z {server.name}
+        <Icon name="check" size={15} /> Połączono z {server.name}
       </p>
       <h1>Podaj kod dostępu</h1>
-      <button className="scan" disabled={busy} onClick={() => go({ name: 'scan', from: step })}>
-        <QrCode size={19} /> Zeskanuj kod QR
-      </button>
+      <Button kind="raised" icon="qr" label="Zeskanuj kod QR" disabled={busy} onPress={() => go({ name: 'scan', from: step })} />
       <div className="or">albo</div>
       <form
         onSubmit={(event) => {
@@ -178,8 +171,8 @@ export function Connect({ initial }: { initial: List }) {
           else void run(() => connectTo(server.url, text))
         }}
       >
-        <input
-          aria-label="Kod dostępu"
+        <Field
+          label="Kod dostępu"
           placeholder="Wpisz kod"
           value={code}
           onChange={(event) => setCode(event.target.value)}
@@ -190,9 +183,7 @@ export function Connect({ initial }: { initial: List }) {
           required
         />
         {problem}
-        <button className="primary" disabled={busy}>
-          {busy ? 'Łączę…' : 'Połącz'}
-        </button>
+        <Button submit label={busy ? 'Łączę…' : 'Połącz'} busy={busy} />
       </form>
       <details>
         <summary>Gdzie znajdę kod?</summary>
@@ -204,14 +195,12 @@ export function Connect({ initial }: { initial: List }) {
   )
 }
 
-function Frame({ onBack, back, children }: { onBack?(): void; back?: string; children: ReactNode }) {
+function Frame({ onBack, back = 'Wróć', children }: { onBack?(): void; back?: string; children: ReactNode }) {
   return (
     <div className="connect">
       <div className="titlebar">
         {onBack && (
-          <button className="icon" aria-label={back} title={back} onClick={onBack}>
-            <ArrowLeft size={17} />
-          </button>
+          <Round icon="back" label={back} onPress={onBack} />
         )}
       </div>
       <main>{children}</main>

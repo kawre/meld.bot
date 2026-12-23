@@ -38,6 +38,9 @@ const builtIn: Agents = {
   },
 }
 
+/** Kolory do wyboru dla własnego agenta. */
+export const agentColors = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
+
 /** Szef zespołu: ekran początkowy i rozmowy bez agenta należą do niego. */
 export const LEAD = 'meldbot'
 const STORE = 'meldbot.agents'

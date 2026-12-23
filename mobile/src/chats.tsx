@@ -1,11 +1,12 @@
 import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, AppState, Share } from 'react-native'
 import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
+import type { Connection } from '../../src/lib/api'
 import type { Mirror } from '../../src/lib/mirror'
 import { useChats, useLayout } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
 import { ask } from './ask'
-import type { Command } from './held-types'
+import type { Command } from './ui/held-types'
 import type { Server } from './servers'
 import { useConsent } from './useConsent'
 
@@ -13,8 +14,11 @@ import { useConsent } from './useConsent'
 export type Filter = { /** Tylko z tym agentem. */ agent?: string; unread: boolean }
 
 type Value = ReturnType<typeof useChats> & {
+  setStatus: Mirror['setStatus']
   /** Otwarty serwer. */
   server: Server
+  /** Adres i kod otwartego serwera, dla zapytań spoza lustra. */
+  connection: Connection
   /** Kolejność agentów i grupy, te same co na komputerze. */
   arranged: ReturnType<typeof useLayout>
   /** Agent, z którym zacznie się nowa rozmowa. */
@@ -46,7 +50,7 @@ const subscribe = (listener: () => void) => {
 const isPresent = () => AppState.currentState === 'active'
 
 /** Rozmowy wspólne dla listy, czatu i wyboru agenta. */
-export function ChatsProvider({ server, mirror, children }: { server: Server; mirror: Mirror; children: ReactNode }) {
+export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
   // Brak konta albo limit opisuje sama odpowiedź, więc nie przerywamy rozmowy innym ekranem.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
   const { chats, inFlight, helping, asks, status, open, rename, remove, answer } = state
@@ -56,7 +60,7 @@ export function ChatsProvider({ server, mirror, children }: { server: Server; mi
     reply.current = answer
   })
   useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []))
-  const [picked, setPicked] = useState(LEAD)
+  const [choice, setPicked] = useState(LEAD)
   const [filter, setFilter] = useState<Filter>({ unread: false })
   const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
 
@@ -67,6 +71,8 @@ export function ChatsProvider({ server, mirror, children }: { server: Server; mi
 
   // Stałe funkcje: wiersze listy nie rysują się od nowa z każdym słowem odpowiedzi.
   const agents = useAgents()
+  // Agenta można tymczasem usunąć.
+  const picked = agents[choice] ? choice : LEAD
   const latest = useRef({ remove, rename, agents })
   useEffect(() => {
     latest.current = { remove, rename, agents }
@@ -85,12 +91,12 @@ export function ChatsProvider({ server, mirror, children }: { server: Server; mi
     ])
   }, [])
   const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): Command[] => [
-    { title: 'Zmień nazwę', symbol: 'pencil', onPress: () => askName(chat, latest.current.rename) },
-    { title: 'Udostępnij', symbol: 'square.and.arrow.up', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
-    { title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => askRemove(chat, onRemoved) },
+    { title: 'Zmień nazwę', icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
+    { title: 'Udostępnij', icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
+    { title: 'Usuń', icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
-  return <Context value={{ ...state, server, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
+  return <Context value={{ ...state, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {

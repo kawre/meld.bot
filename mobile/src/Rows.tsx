@@ -3,12 +3,13 @@ import { StyleSheet, View } from 'react-native'
 import { LEAD, useAgent } from '../../src/lib/agents'
 import type { Chat } from '../../src/types'
 import { Face } from './Face'
-import { Held } from './Held'
-import type { HeldAction, HeldProps } from './held-types'
-import { Icon } from './Icon'
-import { Label } from './Label'
+import { Held } from './ui/Held'
+import type { HeldAction, HeldProps } from './ui/held-types'
+import { Icon } from './ui/Icon'
+import { Dot } from './ui/Dot'
+import { Label } from './ui/Label'
 import { preview, when } from './summary'
-import { Swipe } from './Swipe'
+import { Swipe } from './ui/Swipe'
 import { colors } from './theme'
 
 const WORKING = 'pracuje…'
@@ -35,7 +36,7 @@ function Row({ agent, title, about, chat, text, lines = 1, unread, working, star
   const line = working ? WORKING : text
   return (
     <Held href={href} style={styles.row} label={[unread && 'Nieprzeczytane', title, about, time, line].filter(Boolean).join(', ')} actions={actions}>
-      {unread && <View style={[styles.dot, { backgroundColor: color }]} />}
+      {unread && <View style={styles.dot}><Dot color={color} /></View>}
       <View>
         <Face agent={agent} size={70} />
         {star && <View style={styles.star}><Icon name="star" size={9} fixed /></View>}
@@ -104,7 +105,7 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 4, backgroundColor: colors.paper },
-  dot: { position: 'absolute', left: 6, width: 9, height: 9, borderRadius: 5 },
+  dot: { position: 'absolute', left: 6 },
   star: {
     position: 'absolute',
     right: 10,
@@ -116,7 +117,7 @@ const styles = StyleSheet.create({
     borderColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.star,
+    backgroundColor: colors.accent,
   },
   body: { flex: 1, gap: 1, marginLeft: 4 },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },

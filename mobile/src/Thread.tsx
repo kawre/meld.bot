@@ -1,22 +1,25 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, Pressable, type ScrollViewProps, StyleSheet, View } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
+import { motion } from '../../src/design/tokens'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, Member, Message, Turn } from '../../src/types'
 import { Companion } from './Companion'
 import { Drops } from './Drops'
 import { Face } from './Face'
 import { Files } from './Files'
-import { Held } from './Held'
-import type { HeldAction } from './held-types'
-import { Icon } from './Icon'
-import { Label } from './Label'
+import { Held } from './ui/Held'
+import type { HeldAction } from './ui/held-types'
+import { Button } from './ui/Button'
+import { Icon } from './ui/Icon'
+import { Press } from './ui/Press'
+import { Label } from './ui/Label'
 import { Markdown } from './Markdown'
 import { Receipt } from './Receipt'
-import { easeOut } from './replyMotion'
+import { easeOut, opening } from './replyMotion'
 import { Scroller } from './Scroller'
 import type { ScrollHandle } from './scroller-types'
 import { stamp } from './summary'
@@ -156,16 +159,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry }: Props) {
             <Companion agent={chat.agent} working={working} />
           </View>
           {failed && retry && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ponów odpowiedź"
-              hitSlop={6}
-              style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-              onPress={retry}
-            >
-              <Icon name="retry" size={14} />
-              <Label kind="subheadline" style={styles.strong}>Ponów</Label>
-            </Pressable>
+            <Button kind="raised" size="small" icon="retry" label="Ponów" about="Ponów odpowiedź" hitSlop={6} onPress={retry} />
           )}
           {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
         </View>
@@ -186,8 +180,8 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
   // Wiersz, który już był w historii przy otwarciu, nie potrzebuje zegara ani pomiarów.
   const [enter] = useState(animate)
   const actions: HeldAction[] = []
-  if (text) actions.push({ title: 'Kopiuj', symbol: 'doc.on.doc', onPress: () => void Clipboard.setStringAsync(text) })
-  if (onRetry) actions.push({ title: 'Ponów', symbol: 'arrow.clockwise', onPress: onRetry })
+  if (text) actions.push({ title: 'Kopiuj', icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onRetry) actions.push({ title: 'Ponów', icon: 'retry', onPress: onRetry })
   const [top, bottom] = [above ? TIGHT : ROUND, below ? TIGHT : ROUND]
   const corners = mine
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
@@ -228,8 +222,6 @@ const Bubble = memo(function Bubble({ message, pending, animate, time, above, be
   )
 })
 
-const opening = { duration: 255, easing: Easing.bezier(0.36, 0.05, 0.22, 1) }
-
 /**
  * Mierzymy treść bez przycinania. Przy kolejnych fragmentach rośnie tylko jej okno.
  * Treść leży poza układem okna, bo telefon w oknie o wysokości 0 w ogóle by jej nie zmierzył.
@@ -238,7 +230,7 @@ function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
   const measured = useRef(0)
   const height = useSharedValue(0)
   const scale = useSharedValue(0.9)
-  const motion = useAnimatedStyle(() => ({
+  const window = useAnimatedStyle(() => ({
     height: height.value,
     transform: [{ scale: scale.value }],
   }))
@@ -249,13 +241,13 @@ function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
       height.value = withTiming(next, opening)
       scale.value = withTiming(1, opening)
     } else {
-      height.value = mine ? next : withTiming(next, { duration: 180, easing: easeOut })
+      height.value = mine ? next : withTiming(next, { duration: motion.grow.duration, easing: easeOut })
     }
     measured.current = next
   }
 
   return (
-    <Animated.View style={[styles.clip, mine ? styles.fromRight : styles.fromLeft, motion]}>
+    <Animated.View style={[styles.clip, mine ? styles.fromRight : styles.fromLeft, window]}>
       <View style={styles.inner} onLayout={({ nativeEvent }) => resize(nativeEvent.layout.height)}>
         {children}
       </View>
@@ -276,10 +268,9 @@ function Crew({ team }: { team: Member[] }) {
         const expanded = open === agent
         return (
           <View key={agent}>
-            <Pressable
-              style={({ pressed }) => [styles.member, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityState={{ expanded }}
+            <Press
+              style={styles.member}
+              expanded={expanded}
               onPress={() => setOpen(expanded ? null : agent)}
             >
               <View style={styles.memberFace}>
@@ -290,7 +281,7 @@ function Crew({ team }: { team: Member[] }) {
                 {(state === 'working' && notes.at(-1)) || states[state]}
               </Label>
               <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
-            </Pressable>
+            </Press>
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
@@ -325,10 +316,7 @@ const styles = StyleSheet.create({
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
-  strong: { fontWeight: '600' },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
-  retry: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.raised },
-  pressed: { opacity: 0.6 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
   memberFace: { width: 32, alignItems: 'center' },
   status: { flex: 1 },

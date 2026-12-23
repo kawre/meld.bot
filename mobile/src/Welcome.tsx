@@ -1,12 +1,13 @@
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
 import { Face } from './Face'
-import { Label } from './Label'
-import { colors, isIOS } from './theme'
+import { Button } from './ui/Button'
+import { Label } from './ui/Label'
+import { isIOS } from './theme'
 
 type Props = {
   agent: string
@@ -38,14 +39,7 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
           <Label muted style={styles.role}>{role}</Label>
           <View style={styles.prompts}>
             {prompts.map(([title, prompt]) => (
-              <Pressable
-                key={title}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.prompt, pressed && styles.pressed]}
-                onPress={() => onPick(prompt)}
-              >
-                <Label kind="subheadline" style={styles.promptText}>{title}</Label>
-              </Pressable>
+              <Button key={title} kind="raised" size="medium" label={title} onPress={() => onPick(prompt)} />
             ))}
           </View>
         </Animated.View>
@@ -60,7 +54,4 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   role: { marginTop: 2 },
   prompts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 22 },
-  prompt: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22, backgroundColor: colors.raised },
-  pressed: { backgroundColor: colors.pressed },
-  promptText: { fontWeight: '500' },
 })

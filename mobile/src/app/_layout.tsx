@@ -55,7 +55,7 @@ export default function Layout() {
   )
 }
 
-function Main({ server, mirror }: Session) {
+function Main({ server, mirror, connection }: Session) {
   const { status, online } = useSyncExternalStore(mirror.subscribe, mirror.read)
   // Przed pierwszym rysowaniem, żeby nie mignęli agenci z innego serwera.
   useLayoutEffect(() => {
@@ -67,7 +67,7 @@ function Main({ server, mirror }: Session) {
   // Kto był już połączony, widzi swoje rozmowy także bez sieci.
   if (status && !status.locked) {
     return (
-      <ChatsProvider server={server} mirror={mirror}>
+      <ChatsProvider server={server} mirror={mirror} connection={connection}>
         <Screens />
         <AskHost />
       </ChatsProvider>
@@ -111,6 +111,8 @@ function Screens() {
         }}
       />
       <Stack.Screen name="agents" options={sheet} />
+      {/* Dłuższy formularz, więc od razu wysoki; na iPhonie zamyka go też przeciągnięcie w dół. */}
+      <Stack.Screen name="agent" options={{ presentation: 'modal', animation: isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />
       <Stack.Screen name="filter" options={sheet} />
     </Stack>
   )

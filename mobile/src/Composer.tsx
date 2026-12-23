@@ -1,5 +1,5 @@
-import { type ComponentRef, type ReactNode, useEffect, useRef } from 'react'
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
@@ -8,10 +8,12 @@ import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { Face } from './Face'
 import { Files } from './Files'
-import { Glass } from './Glass'
-import { Icon } from './Icon'
-import { Label } from './Label'
-import { colors, isIOS, type } from './theme'
+import { Glass } from './ui/Glass'
+import { Button } from './ui/Button'
+import { Field, type FieldHandle } from './ui/Field'
+import { Round } from './ui/Round'
+import { Shade } from './ui/Shade'
+import { isIOS } from './theme'
 
 export type Draft = { text: string; files: Attachment[] }
 
@@ -50,7 +52,7 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
   const { name, color } = useAgent(agent)
   const ready = text.trim() !== '' || files.length > 0
   const { field, row, above, below } = useCard()
-  const input = useRef<ComponentRef<typeof TextInput>>(null)
+  const input = useRef<FieldHandle>(null)
   const typed = useRef(field)
   const strip = files.length > 0 ? FILES : 0
   const measured = () => {
@@ -77,7 +79,8 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
   const reveal = useAnimatedStyle(() => ({ opacity: interpolate(spread.value, [0.5, 1], [0, 1], 'clamp') }))
   return (
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
-      <View style={styles.fade} pointerEvents="none" />
+      {/* Tekst rozmowy gaśnie pod kartą, ale zostaje pod szkłem widoczny. */}
+      <Shade at="bottom" />
       <Glass style={{ ...styles.box, borderRadius: row / 2 }}>
         {files.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>
@@ -85,7 +88,8 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
           </ScrollView>
         )}
         <Animated.View style={place}>
-          <TextInput
+          <Field
+            bare
             ref={input}
             multiline
             nativeID={inputId}
@@ -101,82 +105,42 @@ export function Composer({ agent, busy, draft: { text, files }, inputId, bottom,
               measured()
             }}
             placeholder={busy ? 'Dopisz…' : `Zapytaj ${name}`}
-            placeholderTextColor={colors.muted}
-            keyboardAppearance="dark"
             selectionColor={color}
-            accessibilityLabel={`Wiadomość do ${name}`}
+            label={`Wiadomość do ${name}`}
             style={[styles.input, { minHeight: field }]}
           />
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
-          <Round label="Dodaj zdjęcie albo plik" quiet onPress={() => attach((added) => onFiles((all) => [...all, ...added]))}>
-            <Icon name="plus" size={17} />
-          </Round>
+          <Round kind="soft" icon="add" label="Dodaj zdjęcie albo plik" onPress={() => attach((added) => onFiles((all) => [...all, ...added]))} />
           <Animated.View
             style={[styles.agent, reveal]}
             pointerEvents={open ? 'auto' : 'none'}
             accessibilityElementsHidden={!open}
             importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={name}
+            <Button
+              kind="soft"
+              size="small"
+              lead={<Face agent={agent} size={28} />}
+              label={name}
               accessibilityHint="Zaczyna rozmowę z innym agentem"
               hitSlop={4}
-              style={({ pressed }) => [styles.pill, styles.quiet, pressed && styles.pressed]}
               onPress={onAgent}
-            >
-              <Face agent={agent} size={28} />
-              <Label kind="subheadline" numberOfLines={1} maxFontSizeMultiplier={1.4} style={styles.name}>{name}</Label>
-            </Pressable>
+            />
           </Animated.View>
-          {busy && (
-            <Round label="Zatrzymaj" quiet onPress={onStop}>
-              <Icon name="stop" size={15} />
-            </Round>
-          )}
-          {(!busy || ready) && (
-            <Round label={busy ? 'Dopisz' : 'Wyślij'} disabled={!ready} onPress={onSend}>
-              <Icon name="send" size={17} color={colors.paper} bold />
-            </Round>
-          )}
+          {busy && <Round kind="soft" icon="stop" label="Zatrzymaj" onPress={onStop} />}
+          {(!busy || ready) && <Round kind="strong" icon="send" label={busy ? 'Dopisz' : 'Wyślij'} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
     </View>
   )
 }
 
-type RoundProps = { label: string; quiet?: boolean; disabled?: boolean; onPress(): void; children: ReactNode }
-
-function Round({ label, quiet, disabled, onPress, children }: RoundProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [styles.round, quiet && styles.quiet, disabled && styles.disabled, pressed && styles.pressed]}
-    >
-      {children}
-    </Pressable>
-  )
-}
-
 const styles = StyleSheet.create({
   root: { paddingHorizontal: 9, paddingTop: 8 },
-  // Tekst rozmowy gaśnie pod kartą, ale zostaje pod szkłem widoczny.
-  fade: { ...StyleSheet.absoluteFill, backgroundImage: 'linear-gradient(to bottom, rgba(18, 18, 18, 0), rgba(18, 18, 18, 0.9))' },
   box: { borderCurve: 'continuous' },
   files: { gap: 8, paddingHorizontal: 10, paddingTop: 10 },
-  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: ABOVE, paddingBottom: BELOW, color: colors.ink, fontSize: type.body.fontSize },
+  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   agent: { flex: 1, flexDirection: 'row' },
-  pill: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 4, height: 36, paddingLeft: 6, paddingRight: 14, borderRadius: 18 },
-  name: { flexShrink: 1, fontWeight: '500' },
-  round: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
-  quiet: { backgroundColor: 'rgba(255, 255, 255, 0.12)' },
-  disabled: { opacity: 0.35 },
-  pressed: { opacity: 0.6 },
 })

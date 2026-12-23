@@ -1,5 +1,5 @@
-import { X } from 'lucide-react'
 import type { Attachment } from '../types'
+import { Round } from '../ui/Round'
 
 export function Files({ files, onRemove }: { files: Attachment[]; onRemove?(index: number): void }) {
   return (
@@ -8,9 +8,13 @@ export function Files({ files, onRemove }: { files: Attachment[]; onRemove?(inde
         <li key={index} className={file.kind}>
           {file.kind === 'image' ? <img src={file.data} alt={file.name} /> : <span>{file.name}</span>}
           {onRemove && (
-            <button type="button" aria-label={`Usuń plik ${file.name}`} onClick={() => onRemove(index)}>
-              <X size={14} />
-            </button>
+            <Round
+              kind={file.kind === 'image' ? 'strong' : 'plain'}
+              size={file.kind === 'image' ? 'tiny' : 'small'}
+              icon="close"
+              label={`Usuń plik ${file.name}`}
+              onPress={() => onRemove(index)}
+            />
           )}
         </li>
       ))}

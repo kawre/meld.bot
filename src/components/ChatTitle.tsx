@@ -1,6 +1,8 @@
-import { Ellipsis, Pencil, Share, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useDismiss } from '../lib/useDismiss'
+import { Field } from '../ui/Field'
+import { Round } from '../ui/Round'
+import { Row } from '../ui/Row'
 
 type Props = { title: string; onRename(title: string): void; onShare(): void; onRemove(): void }
 
@@ -19,9 +21,10 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
 
   if (draft !== null) {
     return (
-      <input
+      <Field
         className="chat-title-edit"
-        aria-label="Nazwa rozmowy"
+        size="small"
+        label="Nazwa rozmowy"
         autoFocus
         maxLength={80}
         value={draft}
@@ -39,30 +42,28 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
     <div className="chat-title">
       <h1>{title}</h1>
       <div className="menu-area" ref={area}>
-        <button className="tool" aria-label="Akcje rozmowy" title="Akcje rozmowy" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          <Ellipsis size={16} />
-        </button>
+        <Round size="small" icon="more" label="Akcje rozmowy" aria-expanded={menu} onPress={() => setMenu(!menu)} />
         {menu && (
-          <div className="menu">
-            <button
-              onClick={() => {
+          <div className="ui-menu">
+            <Row
+              size="small"
+              icon="rename"
+              title="Zmień nazwę"
+              onPress={() => {
                 setMenu(false)
                 setDraft(title)
               }}
-            >
-              <Pencil size={15} /> Zmień nazwę
-            </button>
-            <button
-              onClick={() => {
+            />
+            <Row
+              size="small"
+              icon="share"
+              title="Udostępnij"
+              onPress={() => {
                 setMenu(false)
                 onShare()
               }}
-            >
-              <Share size={15} /> Udostępnij
-            </button>
-            <button className="danger" onClick={onRemove}>
-              <Trash2 size={15} /> Usuń rozmowę
-            </button>
+            />
+            <Row size="small" danger icon="remove" title="Usuń rozmowę" onPress={onRemove} />
           </div>
         )}
       </div>

@@ -1,8 +1,9 @@
-import type { Href, LinkMenuActionProps } from 'expo-router'
+import type { Href } from 'expo-router'
 import type { ReactNode } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
+import type { IconName } from './Icon'
 
-type Named = { title: string; symbol?: LinkMenuActionProps['icon'] }
+type Named = { title: string; icon?: IconName }
 export type Command = Named & { destructive?: boolean; checked?: boolean; onPress(): void; items?: undefined }
 /** Jedno polecenie albo podmenu z kolejnymi. */
 export type HeldAction = Command | Named & { items: HeldAction[] }
