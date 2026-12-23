@@ -247,7 +247,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           helping={helping}
           onToggle={setSidebar}
           onAgent={visit}
-          onNew={(id = agent) => go(null, id)}
+          onNew={(id) => go(null, id)}
           onCreate={status?.editable ? () => setTuning({}) : undefined}
           onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
           onDelete={status?.editable ? (id) => void dismiss(id) : undefined}

@@ -3,7 +3,7 @@ import {
   SlidersHorizontal, SquarePen, Star, Trash2, UserPlus, UsersRound,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
-import { type AgentId, agentOf, LEAD, useAgents } from '../lib/agents'
+import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
   addGroup, editGroup, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
 } from '../lib/layout'
@@ -32,8 +32,7 @@ type Props = {
   onToggle(open: boolean): void
   /** Ostatnia rozmowa agenta albo nowa, jeśli jeszcze żadnej nie było. */
   onAgent(id: AgentId): void
-  /** Nowa rozmowa, domyślnie z bieżącym agentem. */
-  onNew(id?: AgentId): void
+  onNew(id: AgentId): void
   /** Brak, gdy agentów nie można tu tworzyć, zmieniać ani usuwać. */
   onCreate?(): void
   onEdit?(id: AgentId): void
@@ -387,11 +386,6 @@ export function Sidebar(props: Props) {
       <Search size={16} />
     </button>
   )
-  const newButton = (
-    <button className="icon outlined" aria-label="Nowa rozmowa" title={`Nowa rozmowa: ${agentOf(agents, agent).name}`} onClick={() => { setTip(null); onNew() }}>
-      <SquarePen size={16} />
-    </button>
-  )
   const leadWork = workStyle(stateOf(LEAD).working ? LEAD : undefined)
   const sections = (
     <>
@@ -440,7 +434,6 @@ export function Sidebar(props: Props) {
           </nav>
           <div className="sidebar-foot">
             {foot}
-            {newButton}
           </div>
         </>
       ) : (
@@ -462,7 +455,6 @@ export function Sidebar(props: Props) {
               <Plus size={18} />
             </button>
           </nav>
-          {newButton}
           {foot}
         </>
       )}

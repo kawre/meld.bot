@@ -15,7 +15,7 @@ const isHere = location.protocol === 'app:'
 /** @param own jak przedstawia się serwer; starsze wersje tego nie robią */
 export const serverName = (own?: string) => (isHere ? 'Ten komputer' : own || location.hostname)
 
-/** Ikona serwera na dole paska, zza której po najechaniu wysuwa się panel z wyborem serwera i ustawieniami. */
+/** Ikona serwera na dole paska, która po najechaniu rozwija się w panel z wyborem serwera i ustawieniami. */
 export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const { open, close, area, head } = useIsland()
   const [servers, setServers] = useState<DesktopServer[]>([])
@@ -38,39 +38,44 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   }
 
   return (
-    <div className="server-spot" {...area}>
-      <button className="server-head" aria-label="Serwer i ustawienia" aria-controls="server-panel" {...head}>
-        <Icon size={17} />
-        <span>{name}</span>
-      </button>
-      <div className="server-panel" id="server-panel" inert={!open}>
-        <div>
-          <p>
-            <strong>{name}</strong>
+    <div className="server-spot">
+      <div className="server-island" {...area}>
+        <button className="server-row server-head" aria-label="Serwer i ustawienia" aria-controls="server-card" {...head}>
+          <Icon size={17} />
+          <span>
+            {name}
             <small>{online ? 'Połączono' : 'Brak połączenia'}</small>
-          </p>
-          <button onClick={then(onServer)}>
-            <Settings2 size={17} />
-            <span>Ustawienia serwera</span>
-          </button>
-          {(others.length > 0 || desktop?.openServers) && <hr />}
-          {others.map((server) => (
-            <button key={server.id} onClick={then(() => desktop!.pickServer!(server.id))}>
-              {server.here ? <Monitor size={17} /> : <Cloud size={17} />}
-              <span>{server.name}</span>
-            </button>
-          ))}
-          {desktop?.openServers && (
-            <button onClick={then(() => desktop.openServers!('add'))}>
-              <Plus size={17} />
-              <span>Dodaj serwer</span>
-            </button>
-          )}
-          <hr />
-          <button onClick={then(onUser)}>
-            <UserRound size={17} />
-            <span>Ustawienia użytkownika</span>
-          </button>
+          </span>
+        </button>
+        <div className="island-card" id="server-card" inert={!open}>
+          <div>
+            <div className="server-card">
+              <button className="server-row" onClick={then(onUser)}>
+                <UserRound size={17} />
+                <span>Ustawienia użytkownika</span>
+              </button>
+              <hr />
+              {others.map((server) => (
+                <button key={server.id} className="server-row" onClick={then(() => desktop!.pickServer!(server.id))}>
+                  {server.here ? <Monitor size={17} /> : <Cloud size={17} />}
+                  <span>{server.name}</span>
+                </button>
+              ))}
+              {desktop?.openServers && (
+                <>
+                  <button className="server-row" onClick={then(() => desktop.openServers!('add'))}>
+                    <Plus size={17} />
+                    <span>Dodaj serwer</span>
+                  </button>
+                  <hr />
+                </>
+              )}
+              <button className="server-row" onClick={then(onServer)}>
+                <Settings2 size={17} />
+                <span>Ustawienia serwera</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
