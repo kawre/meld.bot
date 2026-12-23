@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { round, side } from '../../../src/design/tokens'
 import { colors, isIOS } from '../theme'
+import { useInsets } from './insets'
 import { Shade } from './Shade'
 
 /** Odstęp górnego rzędu od zegara. */
@@ -16,7 +16,7 @@ type Props = { children: ReactNode; /** Rząd z nazwą i przyciskami. Lista zacz
 
 /** Zakładka. Górny rząd rysuje sama, bo systemowy pasek nie umie rozciągnąć szukania. */
 export function Page({ children, bar }: Props) {
-  const { top } = useSafeAreaInsets()
+  const { top } = useInsets()
   return (
     <View style={styles.root}>
       {children}
@@ -28,7 +28,7 @@ export function Page({ children, bar }: Props) {
 
 /** Wspólne ustawienia list pod górnym rzędem. Od dolnego paska odsuwa treść system. */
 export function usePageList() {
-  const { top } = useSafeAreaInsets()
+  const { top } = useInsets()
   return {
     contentInsetAdjustmentBehavior: 'automatic',
     contentContainerStyle: { paddingTop: listTop(top), paddingBottom: 8 },
