@@ -5,11 +5,11 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, agentOf, LEAD, useAgents } from '../lib/agents'
 import {
-  addGroup, arrange, editGroup, emptyLayout, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
+  addGroup, editGroup, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
 } from '../lib/layout'
 import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
 import { useFlow } from '../lib/useFlow'
-import { useStored } from '../lib/useStored'
+
 import type { Chat } from '../types'
 import { Avatar } from './Agents'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -23,6 +23,9 @@ type Props = {
   latest: ReadonlyMap<AgentId, Chat>
   /** Agent otwartej rozmowy. */
   agent: AgentId
+  /** Kolejność agentów i grupy, wspólne dla wszystkich urządzeń. */
+  layout: Layout
+  onLayout(edit: (layout: Layout) => Layout): void
   busy: string[]
   /** Agenci zajęci zadaniem od szefa. */
   helping: AgentId[]
@@ -59,13 +62,10 @@ const itemOf = (target: Element): Dragged | null => {
 
 /** Szef z gwiazdką, pod nim zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
-  const { open, narrow, chats, latest, agent, busy, helping } = props
+  const { open, narrow, chats, latest, agent, layout, onLayout: change, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, onSettings } = props
   const agents = useAgents()
-  const team = Object.keys(agents).filter((id) => id !== LEAD)
-  const [saved, save] = useStored<Layout>('meldbot.layout', emptyLayout)
-  const layout = arrange(saved, team)
-  const change = (edit: (layout: Layout) => Layout) => save((now) => edit(arrange(now, team)))
+
   const [tip, setTip] = useState<Tip | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const root = useRef<HTMLElement>(null)

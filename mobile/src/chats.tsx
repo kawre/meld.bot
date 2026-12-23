@@ -1,13 +1,16 @@
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Share } from 'react-native'
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Alert, AppState, Share } from 'react-native'
 import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
-import { useChats } from '../../src/lib/useChats'
+import type { Mirror } from '../../src/lib/mirror'
+import { useChats, useLayout } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
 import { ask } from './ask'
 import type { Command } from './held-types'
-import { usePersisted } from './storage'
+import { useConsent } from './useConsent'
 
 type Value = ReturnType<typeof useChats> & {
+  /** Kolejność agentów i grupy, te same co na komputerze. */
+  arranged: ReturnType<typeof useLayout>
   /** Agent, z którym zacznie się nowa rozmowa. */
   picked: string
   /** Agenci, którzy teraz coś robią. */
@@ -27,12 +30,24 @@ export const chatsOf = (chats: Chat[], agents: Record<string, Agent>, id: string
 
 const Context = createContext<Value | null>(null)
 
+const onProblem = (message: string) => Alert.alert('Nie udało się', message)
+const subscribe = (listener: () => void) => {
+  const change = AppState.addEventListener('change', listener)
+  return () => change.remove()
+}
+const isPresent = () => AppState.currentState === 'active'
+
 /** Rozmowy wspólne dla listy, czatu i wyboru agenta. */
-export function ChatsProvider({ initial, children }: { initial: Chat[]; children: ReactNode }) {
+export function ChatsProvider({ mirror, children }: { mirror: Mirror; children: ReactNode }) {
   // Brak konta albo limit opisuje sama odpowiedź, więc nie przerywamy rozmowy innym ekranem.
-  const state = useChats(initial, () => {})
-  const { chats, inFlight, helping, open, rename, remove } = state
-  usePersisted(chats)
+  const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
+  const { chats, inFlight, helping, asks, status, open, rename, remove, answer } = state
+  const arranged = useLayout(mirror, onProblem)
+  const reply = useRef(answer)
+  useEffect(() => {
+    reply.current = answer
+  })
+  useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []))
   const [picked, setPicked] = useState(LEAD)
   const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
 
@@ -66,7 +81,7 @@ export function ChatsProvider({ initial, children }: { initial: Chat[]; children
     { title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
-  return <Context value={{ ...state, picked, working, start, askRemove, actionsOf }}>{children}</Context>
+  return <Context value={{ ...state, arranged, picked, working, start, askRemove, actionsOf }}>{children}</Context>
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {

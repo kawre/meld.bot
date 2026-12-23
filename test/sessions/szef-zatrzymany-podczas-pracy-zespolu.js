@@ -15,7 +15,7 @@ export default {
   async play(app) {
     app.ask('Zaplanuj')
     await app.sees('Czytam.')
-    app.stop()
+    await app.stop()
     assert.deepEqual(app.screen, ['> Zaplanuj', '[atlas: failed]', '! Odpowiedź zatrzymana.'])
   },
 }

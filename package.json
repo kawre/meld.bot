@@ -28,8 +28,7 @@
       "electron",
       "core",
       "providers",
-      "server/api.js",
-      "server/csp.js",
+      "server",
       "!electron/node_modules",
       "!electron/package.json"
     ],

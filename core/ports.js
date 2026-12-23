@@ -24,7 +24,7 @@
 
 /**
  * Port dostawcy modelu. Nowa subskrypcja to jeden taki obiekt dopisany do listy
- * w providers/index.js (wszędzie) albo electron/local.js (tylko desktop).
+ * w providers/index.js (wszędzie) albo providers/accounts.js (konta na komputerze).
  * @typedef {object} Provider
  * @property {string} id
  * @property {string} label
@@ -59,8 +59,9 @@
 /**
  * @typedef {object} SavedSettings
  * @property {string} [provider] konto domyślne
+ * @property {number} [rev] rośnie z każdą zmianą konta; agenci mają własne
  * @property {Record<string, Record<string, string>>} values
- * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] ustawienia agentów; `custom` mają utworzeni przez użytkownika
+ * @property {Record<string, {provider: string, model: string, think: boolean, notes: string, rev?: number, custom?: {name: string, role: string, shape: string, color: string}}>} [agents] ustawienia agentów; `custom` mają utworzeni przez użytkownika
  */
 
 /**
@@ -70,10 +71,31 @@
  * @property {(next: SavedSettings) => void} [save]
  */
 
+/**
+ * Port trwałej pamięci wspólnego serwera. `rev` rośnie z każdą zmianą dowolnej rozmowy, więc urządzenie pyta tylko o nowsze.
+ * @typedef {object} Store
+ * @property {string} id rozpoznaje bazę; inna baza to inny identyfikator
+ * @property {() => ChatRow[]} readChats
+ * @property {(row: ChatRow) => void} writeChat
+ * @property {(name: string) => any} readDoc `undefined`, gdy nic nie zapisano
+ * @property {(name: string, data: any) => void} writeDoc
+ * @property {() => void} close
+ */
+
+/**
+ * `removed` to czas usunięcia. Sama treść znika później, żeby dało się ją jeszcze przywrócić.
+ * @typedef {{id: string, rev: number, removed: number | null, chat: import('../src/types.ts').Chat | null}} ChatRow
+ */
+
+/**
+ * Port sejfu na klucze API. Bez niego kluczy nie da się ani odczytać, ani zapisać.
+ * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault
+ */
+
 /** Błąd zrozumiały dla użytkownika. */
 export class ChatError extends Error {
   /**
-   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found'} code `setup` i `missing` otwierają ustawienia
+   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden'} code
    * @param {string} message
    */
   constructor(code, message) {

@@ -1,16 +1,20 @@
-// Scena dla scenariuszy: prawdziwe adaptery, rdzeń, API i stan czatu; atrapą jest tylko program z kontem.
+// Scena dla scenariuszy: prawdziwe adaptery, rdzeń, baza, API i stan czatu na urządzeniu; atrapą jest tylko program z kontem.
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { createAsks } from '../../core/asks.js'
 import { createChat } from '../../core/chat.js'
+import { createHub } from '../../core/hub.js'
 import { createAntigravity } from '../../providers/antigravity.js'
 import { createChatGPT } from '../../providers/chatgpt.js'
 import { createClaude } from '../../providers/claude.js'
 import { createGrok } from '../../providers/grok.js'
 import { createApi } from '../../server/api.js'
-import { startRun } from '../../src/lib/run.ts'
+import { openStore } from '../../server/store.js'
+import { command } from '../../src/lib/api.ts'
+import { openMirror } from '../../src/lib/mirror.ts'
 
 /**
  * Znana problematyczna sesja. Nowa to nowy plik w tym folderze z takim obiektem jako `export default`.
@@ -103,7 +107,7 @@ lines.on('line', (line) => {
 const node = () => process.execPath
 
 /** Buduje całą aplikację bez okna i podstawia ją pod `fetch` czatu. */
-export function openStage(t, { accounts, team = {}, agent = 'byte', permission = () => assert.fail('nieoczekiwane pytanie o zgodę') }) {
+export async function openStage(t, { accounts, team = {}, agent = 'byte', permission = () => assert.fail('nieoczekiwane pytanie o zgodę') }) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-sesja-'))
   const build = {
     chatgpt: (play) => createChatGPT({ folder, ask: permission, command: node, before: ['-e', codex(play), '--'] }),
@@ -117,54 +121,61 @@ export function openStage(t, { accounts, team = {}, agent = 'byte', permission =
     agents: Object.fromEntries(Object.entries(team).map(([id, provider]) => [id, { provider, model: '', think: false, notes: '' }])),
   }
   const chat = createChat({ providers, settings: { load: () => settings } })
-  const handle = createApi({ chat, trusted: true })
+  const hub = createHub({ chat, store: openStore(folder), asks: createAsks() })
+  const handle = createApi({ hub, chat })
   t.mock.method(globalThis, 'fetch', (url, init) => handle(new Request(new URL(url, 'http://localhost'), init)))
+  const mirror = await openMirror({ load: async () => ({}), save() {} })
+  mirror.start()
   t.after(() => {
+    mirror.close()
+    hub.close()
     providers.forEach((provider) => provider.stop?.())
     // Windows zwalnia folder roboczy dopiero po zakończeniu procesu.
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
 
   let ids = 0
-  const newId = () => `w${++ids}`
-  const listeners = new Set()
   const sent = []
+  const until = async (ready) => {
+    while (!ready()) {
+      await new Promise((resolve) => {
+        const leave = mirror.subscribe(() => {
+          leave()
+          resolve()
+        })
+      })
+    }
+  }
+  await until(() => mirror.read().online)
+  const post = (text) => {
+    sent.push(text)
+    mirror.send({ chat: 'rozmowa', agent, think: false, message: { id: `w${++ids}`, role: 'user', text, at: 0 } })
+  }
   const app = {
-    messages: [],
-    turn: null,
-    run: null,
-
+    get messages() {
+      return mirror.read().chats[0]?.messages ?? []
+    },
+    get turn() {
+      return mirror.read().turns.rozmowa ?? null
+    },
     /** Nowe pytanie. Nie czeka na odpowiedź. */
-    ask(text) {
-      const message = { id: newId(), role: 'user', text, at: 0 }
-      sent.push(text)
-      app.messages = [...app.messages, message]
-      start()
-    },
+    ask: post,
     /** Dopisek w trakcie odpowiedzi. */
-    steer(text) {
-      sent.push(text)
-      app.run.steer({ id: newId(), role: 'user', text, at: 0 })
-    },
-    stop() {
-      app.messages = app.run.stop()
-      app.run = app.turn = null
+    steer: post,
+    /** Przerywa odpowiedź i czeka, aż urządzenie to zobaczy. */
+    async stop() {
+      await mirror.stop('rozmowa')
+      await app.finished()
     },
     /** Ponawia od ostatniej wiadomości użytkownika, jak przycisk pod odpowiedzią. */
-    retry() {
-      const last = app.messages.findLastIndex(({ role }) => role === 'user')
-      app.messages = app.messages.slice(0, last + 1)
-      start()
+    async retry() {
+      await command('retry', { chat: 'rozmowa', after: app.messages.at(-1).id })
+      await until(() => app.turn)
     },
     /** Czeka, aż na ekranie pojawi się tekst, także w pracy zespołu. */
-    async sees(text) {
-      const visible = () => JSON.stringify([app.messages, app.turn?.tail ?? []]).includes(text)
-      while (!visible()) await new Promise((resolve) => listeners.add(resolve))
-    },
+    sees: (text) => until(() => JSON.stringify([app.messages, app.turn?.tail ?? []]).includes(text)),
     /** Czeka na koniec odpowiedzi, razem z tą na niedoczytane dopiski. */
-    async finished() {
-      while (app.run) await new Promise((resolve) => listeners.add(resolve))
-    },
+    finished: () => until(() => !app.turn),
     /** Rozmowa w skrócie: `>` użytkownik, `~` komunikat z pracy, `!` błąd, reszta to odpowiedzi. */
     get screen() {
       return app.messages.flatMap(({ role, text, step, team, error }) => [
@@ -174,31 +185,10 @@ export function openStage(t, { accounts, team = {}, agent = 'byte', permission =
       ])
     },
   }
-  const notify = () => {
-    for (const resolve of listeners) resolve()
-    listeners.clear()
-  }
-  function start() {
-    const run = startRun({
-      chat: 'rozmowa', agent, history: app.messages, think: false, newId,
-      onChange(turn) {
-        app.turn = turn
-        notify()
-      },
-    })
-    app.run = run
-    void run.done.then((outcome) => {
-      if (!outcome) return
-      app.messages = outcome.messages
-      app.run = app.turn = null
-      if (outcome.again) start()
-      notify()
-    })
-  }
 
   /** Zasady, które muszą obowiązywać po każdej sesji. */
-  async function check() {
-    assert.equal(app.run, null, 'scenariusz powinien poczekać na koniec odpowiedzi')
+  function check() {
+    assert.equal(app.turn, null, 'scenariusz powinien poczekać na koniec odpowiedzi')
     const said = app.messages.filter(({ role }) => role === 'user')
     assert.deepEqual(said.map(({ text }) => text).sort(), [...sent].sort(), 'żadna wiadomość użytkownika nie ginie ani się nie powtarza')
     for (const { text, delivery } of said) assert.ok(delivery, `wiadomość „${text}” nie może wiecznie czekać`)
@@ -206,12 +196,9 @@ export function openStage(t, { accounts, team = {}, agent = 'byte', permission =
       assert.doesNotMatch(text, /"zadania"|"wiadomosc"|\[object Object\]/, 'użytkownik nie widzi wewnętrznych danych')
       for (const { state } of team) assert.notEqual(state, 'working', 'po końcu nikt już nie pracuje')
     }
-    const late = await fetch('/api/steer', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat: 'rozmowa', message: { id: 'x', role: 'user', text: 'x' } }),
-    })
-    assert.equal(late.status, 404, 'skończona odpowiedź nie przyjmuje dopisków')
+    // To, co urządzenie złożyło ze zmian, musi być tym samym, co ma serwer.
+    assert.deepEqual(app.messages, hub.snapshot().chats[0].messages)
+    assert.throws(() => chat.steer({ chat: 'rozmowa', message: { id: 'x', role: 'user', text: 'x' } }), { code: 'not-found' }, 'skończona odpowiedź nie przyjmuje dopisków')
   }
   return { app, check }
 }

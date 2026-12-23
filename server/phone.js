@@ -1,4 +1,4 @@
-// `npm run phone`: API z Twoimi kontami dla telefonu w tej samej sieci i serwer Expo, a na koniec kod QR.
+// `npm run phone`: drzwi do wspólnego serwera dla telefonu w tej samej sieci i serwer Expo, a na koniec kod QR.
 import { spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -6,13 +6,10 @@ import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import qr from 'qrcode-terminal'
-import { createChat } from '../core/chat.js'
-import { createAntigravity } from '../providers/antigravity.js'
-import { createChatGPT } from '../providers/chatgpt.js'
-import { createClaude } from '../providers/claude.js'
-import { createProviders } from '../providers/index.js'
-import { createApi, toMiddleware } from './api.js'
-import { createEnvSettings } from './env.js'
+import { createAccounts } from '../providers/accounts.js'
+import { guard, toMiddleware } from './api.js'
+import { createHost, homeFolder } from './host.js'
+import { readLegacy } from './legacy.js'
 
 const API_PORT = 5190
 const EXPO_PORT = 8081
@@ -38,39 +35,16 @@ function findHost() {
   return process.env.MELDBOT_HOST || (all.find(isHome) ?? all[0])?.address
 }
 
-/** Agenci i ich konta z aplikacji na komputerze. Zaszyfrowanych kluczy nie czytamy. */
-function desktopSettings() {
-  const folder = { win32: process.env.APPDATA, darwin: path.join(os.homedir(), 'Library', 'Application Support') }[process.platform]
-  try {
-    const { provider, agents } = JSON.parse(readFileSync(path.join(folder ?? path.join(os.homedir(), '.config'), 'Meldbot', 'settings.json'), 'utf8'))
-    return { provider, agents }
-  } catch {
-    return { provider: 'claude' }
-  }
-}
-
 const host = findHost()
 if (!host) {
   console.error('Ten komputer nie jest w żadnej sieci. Połącz go z tym samym Wi-Fi co telefon.')
   process.exit(1)
 }
 const code = readCode()
-// Telefon nie ma okna zgody, a jego sieć nie jest szyfrowana, więc na każde polecenie odpowiadamy odmową.
-const ask = async () => false
-const accounts = [
-  createClaude({ folder: path.join(home, 'claude'), ask }),
-  createChatGPT({ folder: path.join(home, 'chatgpt'), ask }),
-  createAntigravity({ folder: path.join(home, 'antigravity'), ask }),
-]
-const providers = [...accounts, ...createProviders()]
-const env = createEnvSettings(process.env, providers)
-const chat = createChat({
-  providers,
-  settings: { load: () => ({ ...env.load(), ...desktopSettings() }) },
-  setting: 'Użytkownik pisze z telefonu. Uruchamianie poleceń i zmiany w plikach są tu wyłączone; gdy o nie prosi, powiedz, że zrobisz to w aplikacji na komputerze.',
-})
-
-const api = toMiddleware(createApi({ chat, password: code }))
+const folder = homeFolder()
+// Gdy okno Meldbota jest otwarte, serwer działa w nim, a tu tylko przekazujemy żądania.
+const meldbot = createHost({ folder, env: process.env, accounts: (ask) => createAccounts({ folder, ask }), legacy: readLegacy })
+const api = toMiddleware(guard(meldbot.handle, { password: code }))
 const server = createServer((req, res) => void api(req, res, () => res.writeHead(404).end()))
 server.on('error', ({ message }) => {
   console.error(`Nie udało się uruchomić serwera dla telefonu: ${message}`)
@@ -79,7 +53,7 @@ server.on('error', ({ message }) => {
 
 let expo
 function stop(status = 0) {
-  accounts.forEach((account) => account.stop?.())
+  meldbot.close()
   expo?.kill()
   process.exit(status)
 }

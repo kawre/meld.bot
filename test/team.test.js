@@ -39,8 +39,8 @@ test('każdy agent korzysta ze swojego konta i modelu, reszta z domyślnego', as
   assert.deepEqual(b.calls.map(({ model }) => model), ['b2', 'b1'])
   assert.equal(a.calls[0].model, 'a1')
   const { agents } = chat.status()
-  assert.deepEqual(agents.byte, { provider: 'b', model: 'b2', ready: true, assigned: true, think: false, notes: '', custom: undefined })
-  assert.deepEqual(agents.atlas, { provider: 'a', model: 'a1', ready: true, assigned: false, think: false, notes: '', custom: undefined })
+  assert.deepEqual(agents.byte, { provider: 'b', model: 'b2', ready: true, assigned: true, think: false, notes: '', custom: undefined, rev: 1 })
+  assert.deepEqual(agents.atlas, { provider: 'a', model: 'a1', ready: true, assigned: false, think: false, notes: '', custom: undefined, rev: 0 })
 
   chat.configure({ provider: 'b', values: { model: 'b3' } })
   assert.equal(chat.status().agents.byte.model, 'b2')

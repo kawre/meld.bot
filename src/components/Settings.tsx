@@ -1,4 +1,4 @@
-import { ChevronRight, Monitor, Moon, Plus, Sun } from 'lucide-react'
+import { ChevronRight, Monitor, Moon, Plus, Server, Sun } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
 import { getStatus, saveSettings, setPassword } from '../lib/api'
@@ -8,6 +8,8 @@ import { Avatar } from './Agents'
 
 type Props = {
   status: Status | null
+  /** Czy serwer teraz odpowiada. */
+  online: boolean
   theme: Theme
   onTheme(theme: Theme): void
   onStatus(status: Status): void
@@ -24,9 +26,12 @@ const themes = [
   { value: 'dark', label: 'Ciemny', Icon: Moon },
 ] as const
 
-export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent, onClose }: Props) {
+export function Settings({ status, online, theme, onTheme, onStatus, onAccounts, onAgent, onClose }: Props) {
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
+  // Wersja z chwili otwarcia okna: późniejsza zmiana na innym urządzeniu nie zostanie po cichu nadpisana.
+  const [seen, setSeen] = useState(status?.rev)
+  if (seen === undefined && status) setSeen(status.rev)
 
   if (status?.locked) {
     return (
@@ -64,7 +69,7 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
           ))}
         </div>
 
-        {!status && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
+        {!online && <p>Brak połączenia z serwerem. Zapisane rozmowy są nadal dostępne.</p>}
 
         {status?.editable && (
           <>
@@ -104,7 +109,7 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
                   provider={item}
                   used={Object.values(status.agents).some((agent) => agent.provider === item.id)}
                   onSave={async (values) => {
-                    onStatus(await saveSettings(item.id, values))
+                    onStatus(await saveSettings(item.id, values, seen!))
                     onClose()
                   }}
                 />
@@ -114,14 +119,19 @@ export function Settings({ status, theme, onTheme, onStatus, onAccounts, onAgent
 
         {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
       </div>
-      {(status?.editable || status?.protected) && (
+      {(status?.editable || status?.protected || window.desktop?.openServers) && (
         <div className="modal-actions">
-          {status.editable && (
+          {window.desktop?.openServers && (
+            <button type="button" className="quiet" onClick={window.desktop.openServers}>
+              <Server size={15} /> Zmień serwer
+            </button>
+          )}
+          {status?.editable && status.providers.some(({ login }) => login) && (
             <button type="button" className="quiet" onClick={onAccounts}>
               Zobacz wszystkie konta
             </button>
           )}
-          {status.protected && (
+          {status?.protected && (
             <button
               type="button"
               className="primary"

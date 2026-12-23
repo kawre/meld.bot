@@ -24,7 +24,8 @@ type Props = {
 export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Props) {
   const agents = useAgents()
   const { accounts } = useAccounts(status)
-  const saved = agent ? status.agents[agent] : undefined
+  // Stan z chwili otwarcia okna. Gdy ktoś zmieni agenta na innym urządzeniu, serwer odrzuci zapis, zamiast zgubić tamtą zmianę.
+  const [saved] = useState(() => (agent ? status.agents[agent] : undefined))
   const [job, setJob] = useState<Assignment>(() => {
     const { provider, model } = saved ?? status.agents[LEAD]
     return { provider, model }
@@ -42,7 +43,7 @@ export function AgentEditor({ agent, status, onStatus, onCreated, onClose }: Pro
     const id = agent ?? `agent-${crypto.randomUUID().slice(0, 8)}`
     const { name, role, shape, color } = look
     const custom = own ? { custom: { name, role, shape, color } } : {}
-    onStatus(await saveTeam({ [id]: { ...job, ...custom, think: field('think') === 'on', notes: field('notes') } }))
+    onStatus(await saveTeam({ [id]: { ...job, ...custom, think: field('think') === 'on', notes: field('notes'), rev: saved?.rev ?? 0 } }))
     if (!agent) onCreated(id)
     onClose()
   }

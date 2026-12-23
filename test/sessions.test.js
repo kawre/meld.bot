@@ -13,8 +13,8 @@ for (const file of readdirSync(folder).filter((name) => name !== 'stage.js').sor
   // Zawieszenie to też porażka, dlatego każda sesja ma limit czasu.
   test(`sesja ${path.basename(file, '.js')}: ${scenario.name}`, { timeout: 15_000 }, async (t) => {
     assert.ok(scenario.seen, 'opisz, skąd wziął się ten scenariusz')
-    const { app, check } = openStage(t, scenario)
+    const { app, check } = await openStage(t, scenario)
     await scenario.play(app)
-    await check()
+    check()
   })
 }

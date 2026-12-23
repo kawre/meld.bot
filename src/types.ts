@@ -20,6 +20,8 @@ export type Message = {
   team?: Member[]
   /** Komunikat o nieudanej odpowiedzi, nie trafia do modelu. */
   error?: string
+  /** Zabrakło klucza albo logowania, więc pomoże tylko zmiana ustawień. */
+  refused?: boolean
 }
 
 export type Member = {
@@ -37,17 +39,36 @@ export type Member = {
 }
 
 /**
- * Trwa tylko w czasie żądania. `tail` to wszystko po pytaniu: komunikaty z pracy, zespół, odpowiedź
+ * Odpowiedź w toku. `tail` to wszystko po pytaniu: komunikaty z pracy, zespół, odpowiedź
  * i dopiski użytkownika. Dopisek bez `delivery` czeka, aż agent go uwzględni.
  */
 export type Turn = { accepted: boolean; tail: Message[] }
 
-/** Zdarzenie ze strumienia odpowiedzi. */
-export type Part =
-  | { type: 'text'; text: string }
-  | { type: 'step' }
-  | { type: 'steered'; steered: string }
-  | { type: 'team'; team: Member[] }
+/** Agent prosi o zgodę na polecenie. */
+export type Ask = { id: string; title: string; detail: string }
+/** `once` to zgoda na to jedno, `all` na wszystkie do końca odpowiedzi. */
+export type Answer = 'once' | 'all' | false
+
+/** Dane z numerem wersji, który rośnie z każdą zmianą. */
+export type Versioned<T> = { rev: number; data: T }
+
+/**
+ * Zmiana we wspólnym serwerze. Pierwsza po połączeniu ma `store` i zawiera wszystko, czego urządzenie nie ma,
+ * a przy `full` zastępuje całą jego pamięć. Rozmowy i odpowiedzi podają tylko końcówkę od pozycji `from`.
+ */
+export type HubEvent = {
+  store?: string
+  full?: boolean
+  seq: number
+  chats?: (Chat & { from?: number })[]
+  removed?: string[]
+  /** `more` to tekst dopisany do ostatniej wiadomości, null koniec odpowiedzi. */
+  turns?: Record<string, { accepted: boolean; from: number; tail: Message[] } | { accepted: boolean; more: string } | null>
+  layout?: Versioned<unknown>
+  asks?: Ask[]
+  /** Zmienili się agenci albo konta: trzeba pobrać stan. */
+  status?: true
+}
 
 export type Chat = {
   agent?: import('./lib/agents').AgentId
@@ -69,8 +90,12 @@ export type Status = {
   /** Serwer czeka na hasło dostępu. */
   locked: boolean
   protected: boolean
+  /** Na tym połączeniu można zgodzić się na polecenie agenta. */
+  safe: boolean
+  /** Wersja ustawień kont. */
+  rev: number
   /** Konta i modele agentów. */
-  agents: Record<string, Assignment & { ready: boolean; assigned: boolean }>
+  agents: Record<string, Assignment & { ready: boolean; assigned: boolean; rev: number }>
   /** Dostawca domyślny. */
   provider: string
   providers: Provider[]
@@ -83,6 +108,8 @@ export type Assignment = {
   think?: boolean
   /** Własne wskazówki użytkownika dla agenta. */
   notes?: string
+  /** Wersja, na której pracował użytkownik. */
+  rev?: number
   /** Nazwa i wygląd agenta utworzonego przez użytkownika. */
   custom?: import('./lib/agents').Look
 }
@@ -125,6 +152,13 @@ export type ProviderDetails = {
 declare global {
   interface Window {
     /** Wystawiane przez electron/preload.cjs, w przeglądarce niezdefiniowane. */
-    desktop?: { platform: string; setTheme(theme: Theme): void }
+    desktop?: {
+      platform: string
+      setTheme(theme: Theme): void
+      /** Miga ikoną na pasku, gdy okno jest w tle. */
+      callUser?(): void
+      /** Brak, gdy okno zna tylko jeden serwer. */
+      openServers?(): void
+    }
   }
 }

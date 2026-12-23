@@ -9,7 +9,7 @@ import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup 
 import type { Chat } from '../../../src/types'
 import { ask } from '../ask'
 import { chatsOf, useConversations } from '../chats'
-import { useLayout } from '../groups'
+
 import { haptics } from '../haptics'
 import { Held } from '../Held'
 import type { HeldAction } from '../held-types'
@@ -27,8 +27,7 @@ const items = (ids: string[]): Item[] => ids.map((id) => ({ id }))
 /** Jeden wiersz na agenta: szef, zespół i grupy. Wszystkie rozmowy znajduje szukanie. */
 export default function List() {
   const agents = useAgents()
-  const { chats, inFlight, working, open, askRemove, actionsOf } = useConversations()
-  const [layout, change] = useLayout()
+  const { chats, inFlight, working, open, askRemove, actionsOf, arranged: [layout, change] } = useConversations()
   const still = useReducedMotion()
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')

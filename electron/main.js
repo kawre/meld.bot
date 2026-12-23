@@ -1,13 +1,14 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
 import path from 'node:path'
 import { connect, REMOTE_URL } from './remote.js'
+import { createServers, HERE } from './servers.js'
 
 const DEV_URL = 'http://localhost:5173'
-const APP_URL = 'app://meldbot'
 const isDev = process.argv.includes('--dev')
 // Nakładka: okno lokalnie, aplikacja serwowana z VPS-a (patrz remote.js).
 const isRemote = process.argv.includes('--remote')
-const baseUrl = isRemote ? REMOTE_URL : isDev ? DEV_URL : APP_URL
+/** Jeden stały adres; bez niego serwer wybiera się z listy. */
+const fixed = isRemote ? { id: 'tunel', url: REMOTE_URL } : isDev ? { id: 'dev', url: DEV_URL } : null
 
 // Własny protokół zamiast file://, żeby localStorage i ścieżki działały jak w przeglądarce.
 protocol.registerSchemesAsPrivileged([
@@ -25,7 +26,12 @@ const colors = () =>
 // Przyciski okna leżą na górnym pasku obok kart (ta sama wysokość co --titlebar w styles.css).
 const overlay = () => ({ ...colors(), height: 40 })
 
-function createWindow() {
+/** Okno aplikacji, tylko jedno naraz. */
+let main = null
+let servers = null
+
+function openWindow(server) {
+  const previous = main
   const win = new BrowserWindow({
     width: 1080,
     height: 760,
@@ -37,15 +43,37 @@ function createWindow() {
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 16, y: 13 },
     ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
-    webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: {
+      preload: path.join(import.meta.dirname, 'preload.cjs'),
+      // Każdy serwer ma osobne logowanie i pamięć, więc jeden nie zobaczy danych drugiego.
+      ...(!fixed && server !== HERE && { partition: `persist:${server.id}` }),
+      ...(!fixed && { additionalArguments: ['--meldbot-servers'] }),
+    },
   })
+  main = win
+  protect(win.webContents.session)
 
   const onTheme = () => {
     win.setBackgroundColor(colors().color)
     if (process.platform !== 'darwin') win.setTitleBarOverlay(overlay())
   }
   nativeTheme.on('updated', onTheme)
-  win.on('closed', () => nativeTheme.off('updated', onTheme))
+  win.on('closed', () => {
+    nativeTheme.off('updated', onTheme)
+    if (main === win) main = null
+  })
+  win.on('focus', () => win.flashFrame(false))
+  win.webContents.on('before-input-event', (event, { type, key, control, meta, shift }) => {
+    if (type !== 'keyDown' || !(control || meta) || !shift || key.toLowerCase() !== 's') return
+    event.preventDefault()
+    servers?.open()
+  })
+  win.webContents.on('did-fail-load', (_event, code, _text, _url, isMain) => {
+    // -3 to przerwane wczytywanie, np. po szybkim odświeżeniu.
+    if (!isMain || code === -3 || !servers) return
+    servers.open(`Nie udało się połączyć z serwerem „${server.name}”.`)
+    win.destroy()
+  })
 
   // Linki otwierają się w przeglądarce, a okno nigdy nie opuszcza aplikacji.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -53,41 +81,63 @@ function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(`${baseUrl}/`)) event.preventDefault()
+    if (!url.startsWith(`${server.url}/`)) event.preventDefault()
   })
 
   win.once('ready-to-show', () => win.show())
-  win.loadURL(`${baseUrl}/`)
+  win.loadURL(`${server.url}/`)
+  previous?.close()
 }
+
+/** Aplikacja potrzebuje tylko kopiowania do schowka. */
+const protect = (session) =>
+  session.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'clipboard-sanitized-write'))
 
 ipcMain.on('theme', (_event, theme) => {
   if (['system', 'light', 'dark'].includes(theme)) nativeTheme.themeSource = theme
 })
 
+ipcMain.on('call-user', () => {
+  if (main && !main.isFocused()) main.flashFrame(true)
+})
+ipcMain.on('open-servers', () => servers?.open())
+
 const isFirst = app.requestSingleInstanceLock()
 if (!isFirst) app.quit()
 
 app.on('second-instance', () => {
-  const [win] = BrowserWindow.getAllWindows()
-  if (win?.isMinimized()) win.restore()
-  win?.focus()
+  // Zamknięte okno mogło zostawić pracujących agentów; wracamy do nich.
+  if (!main) return reopen()
+  if (main.isMinimized()) main.restore()
+  main.focus()
 })
+
+const reopen = () => app.isReady() && openWindow(fixed ?? servers.current())
+let local = null
 
 app.whenReady().then(async () => {
   if (!isFirst) return
-  // Aplikacja potrzebuje tylko kopiowania do schowka.
-  session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) =>
-    allow(permission === 'clipboard-sanitized-write'),
-  )
-  // Import warunkowy, bo tryb zdalny używa samego folderu electron/.
-  if (!isRemote && !isDev) (await import('./local.js')).serveLocal()
+  protect(session.defaultSession)
+  if (!fixed) {
+    // Import warunkowy, bo tryb zdalny używa samego folderu electron/.
+    local = (await import('./local.js')).serveLocal()
+    servers = createServers(openWindow)
+    protocol.handle('app', (request) => {
+      const { host } = new URL(request.url)
+      if (host === 'serwery') return servers.serve(request)
+      return host === 'meldbot' ? local.handle(request) : new Response(null, { status: 404 })
+    })
+  }
   if (isRemote && !(await connect())) return app.quit()
-  createWindow()
+  reopen()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) reopen()
   })
 })
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+app.on('window-all-closed', async () => {
+  if (process.platform === 'darwin') return
+  // Agenci kończą to, co zaczęli; dopiero potem program się zamyka.
+  await local?.idle()
+  if (BrowserWindow.getAllWindows().length === 0) app.quit()
 })

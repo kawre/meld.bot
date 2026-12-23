@@ -21,7 +21,7 @@ export default {
     app.ask('Pierwsze')
     await app.sees('Pracuję.')
     app.steer('Dopisek')
-    app.stop()
+    await app.stop()
     assert.deepEqual(app.screen, ['> Pierwsze', '~ Pracuję.', '! Odpowiedź zatrzymana.', '> Dopisek'])
     app.ask('Drugie')
     await app.finished()

@@ -1,12 +1,27 @@
 # Meldbot
 
-Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA.
+Minimalistyczny czat z Grokiem (na klucz API) albo modelami z subskrypcji ChatGPT, Claude i Google Antigravity. Jeden kod React działa jako aplikacja desktopowa (Electron) i PWA, a do tego jest aplikacja na telefon.
 
-Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli między agentów i składa z ich wyników jedną odpowiedź. W zespole ma Byte'a (programowanie), Lunę (teksty), Atlasa (planowanie) i agentów, których sam dodasz. Z każdym możesz też porozmawiać bezpośrednio: są w pasku po lewej, pod szefem. Agentów ułożysz i połączysz w grupy przeciąganiem (upuszczenie jednego na drugiego tworzy grupę) albo z menu pod prawym przyciskiem myszy (Shift+F10, a na dotyku przytrzymanie palcem). Układ jest zapisany na urządzeniu.
+Wszystko trzyma jeden serwer Meldbota: rozmowy, agentów, ustawienia i pracę w toku. Komputer, przeglądarka i telefon pokazują jego stan na żywo, więc na każdym ekranie widać to samo.
+
+Szefem jest Meld Bot. Na proste pytania odpowiada sam, a większe zadania dzieli między agentów i składa z ich wyników jedną odpowiedź. W zespole ma Byte'a (programowanie), Lunę (teksty), Atlasa (planowanie) i agentów, których sam dodasz. Z każdym możesz też porozmawiać bezpośrednio: są w pasku po lewej, pod szefem. Agentów ułożysz i połączysz w grupy przeciąganiem (upuszczenie jednego na drugiego tworzy grupę) albo z menu pod prawym przyciskiem myszy (Shift+F10, a na dotyku przytrzymanie palcem). Układ jest wspólny dla wszystkich urządzeń.
 
 Na desktopie każdy agent ma własne konto i model, więc subskrypcje działają jednocześnie. Model wybierasz przy tworzeniu agenta albo w jego oknie edycji. Własnych agentów, z imieniem, wyglądem i wskazówkami, dodasz plusem w pasku („Nowy agent”); Meld Bot też może zlecać im pracę. Po najechaniu na nazwę agenta nad rozmową zobaczysz jego konto i model, a pod „Ustawienia agenta” dodasz własne wskazówki. Zadanie zlecone przez Meld Bota zużywa limity kont wszystkich, którzy nad nim pracują.
 
 Podczas pracy agenci piszą, co właśnie robią, np. czego szukają. Możesz im wtedy coś dopisać: agent uwzględni to od razu, bez zaczynania od nowa. Dopisek do Meld Bota dostaje cały pracujący zespół. Jeśli odpowiedź zdążyła się skończyć, dopisek staje się następnym pytaniem.
+
+## Wspólny serwer
+
+- **Na komputerze** serwer działa w samej aplikacji. Bazę ma w `~/.meldbot/meldbot.db` i używają jej razem okno oraz `npm run phone`. Prowadzi ją ten program, który wystartował pierwszy; gdy się zamknie, przejmuje ją drugi.
+- **Gdzie indziej**, np. na VPS-ie, uruchamia go `npm start` (niżej: „Serwer”). Bazę ma wtedy w `data/`.
+
+Agent pracuje dalej, gdy rozłączysz telefon albo zamkniesz kartę. Po zamknięciu okna na komputerze aplikacja najpierw dokańcza odpowiedzi w toku i dopiero wtedy się wyłącza. Dopisać coś, zatrzymać odpowiedź albo zgodzić się na polecenie możesz z dowolnego ekranu.
+
+Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyczasie zmienił to samo na innym urządzeniu, zapis zostanie odrzucony z wyjaśnieniem, zamiast skasować tamtą zmianę.
+
+Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
+
+Serwer wybierasz w ustawieniach okna: „Zmień serwer” (Ctrl/Cmd+Shift+S). Każdy ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
 
 ## Desktop
 
@@ -32,13 +47,15 @@ Do ekranu wyboru wrócisz w ustawieniach: „Zobacz wszystkie konta”.
 
 ### Polecenia
 
-Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę, chyba że pozwolisz agentowi na wszystko do końca tej odpowiedzi; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
+Agenci mogą uruchamiać polecenia na Twoim komputerze. Przed każdym Meldbot pokazuje jego treść i pyta o zgodę na wszystkich otwartych ekranach, chyba że pozwolisz agentowi na wszystko do końca tej odpowiedzi; Codex i `agy` tak samo pytają o zmiany w plikach. Po zatrzymaniu odpowiedzi jej polecenia też się kończą.
+
+Zgodzić się można tylko przez połączenie, którego nikt nie podejrzy ani nie podmieni: w oknie na komputerze, przez HTTPS albo Tailscale. Na telefonie w domowym Wi-Fi zobaczysz prośbę i możesz odmówić, a zgodę dasz na komputerze.
 
 Bez pytania działa to, na co pozwalają Twoje własne reguły w `~/.codex/rules`. `agy` bez pytania zapisuje w folderze tymczasowym i robi to, na co pozwalają reguły w `~/.gemini/antigravity-cli/settings.json`.
 
 Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje instalator i może zablokować także `Meldbot.exe`. Wtedy uruchamiaj aplikację przez `npm run desktop`, zainstaluj PWA albo podpisz paczkę.
 
-## PWA
+## Serwer (PWA)
 
 1. Skopiuj `.env.example` do `.env`, wpisz `XAI_API_KEY` i `MELDBOT_PASSWORD`.
 2. `npm install`, `npm run build`, `npm start`. Serwer działa na `http://localhost:5173`.
@@ -52,6 +69,8 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
 
 4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj hasło.
 
+Klucz i agentów zmienisz też w ustawieniach aplikacji; mają pierwszeństwo przed `.env`. Na serwerze działa na razie tylko Grok.
+
 Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem prowadzi `server/`.
 
 ## Telefon (Expo Go)
@@ -60,7 +79,7 @@ Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem 
 2. Raz: `npm install` oraz `npm install --prefix mobile`.
 3. `npm run phone`, a potem zeskanuj kod QR (iPhone: aparatem, Android: w Expo Go).
 
-Kod QR od razu paruje telefon. Aplikacja korzysta z agentów i kont z komputera, więc musi on być włączony. Rozmowy z telefonu zostają na telefonie. Polecenia i zmiany w plikach są stąd wyłączone.
+Kod QR od razu paruje telefon. Telefon łączy się z serwerem na komputerze, więc widzi te same rozmowy, agentów i układ, a komputer musi być włączony. Rozmowy zapisane wcześniej tylko na telefonie trafią na serwer przy pierwszym połączeniu.
 
 Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
 
@@ -70,7 +89,9 @@ Aplikacja jest w `mobile/`, a logikę czatu bierze z `src/lib/`, wspólnej z wer
 
 Potrzebny jest tylko folder `electron/`, Node.js i działający klucz SSH.
 
-1. Na VPS-ie: kroki 1 i 2 z sekcji PWA
+To prostszy sposób bez HTTPS: samo okno, które łączy się tunelem SSH.
+
+1. Na VPS-ie: kroki 1 i 2 z sekcji „Serwer (PWA)”
 2. U siebie: `scp -r kawre@ADRES-VPS:meldbot/electron meldbot-okno`
 3. W `meldbot-okno/remote.json` wpisz ten sam adres (albo alias z `~/.ssh/config`, np. gdy SSH ma inny port)
 4. W `meldbot-okno`: `npm install`, potem `npm start`
@@ -80,7 +101,7 @@ Nakładka sama zestawia tunel SSH i wznawia go po zerwaniu sieci.
 ## Praca nad kodem
 
 ```bash
-npm run dev           # wersja webowa, klucz z .env
+npm run dev           # wersja webowa, klucz z .env, osobna baza w node_modules/.meldbot
 npm run dev:desktop   # okno Electrona z podglądem zmian, klucz z .env
 npm run desktop       # Electron na zbudowanych plikach
 npm test
@@ -88,11 +109,11 @@ npm test
 
 Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, reszta to adaptery.
 
-- `core/`: rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy i zapisu ustawień (`ports.js`)
-- `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów
-- `server/`: API HTTP (`api.js`), ustawienia z `.env` (`env.js`) i serwer PWA (`index.js`)
-- `electron/`: okno, protokół `app://` i pytania o zgodę (`local.js`), szyfrowane ustawienia (`settings.js`), tryb zdalny (`remote.js`)
-- `src/lib/`: klient API, rozmowy, układ panelu (`layout.ts`), zapis w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
+- `core/`: wspólny stan wszystkich urządzeń (`hub.js`), jedna odpowiedź od początku do końca (`run.js`, `timeline.js`), prośby o zgodę (`asks.js`), rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy, bazy, ustawień i sejfu na klucze (`ports.js`)
+- `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
+- `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
+- `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers*`), tunel SSH (`remote.js`)
+- `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
 - `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
 
@@ -102,17 +123,17 @@ Napisz skórkę zgodną z typem `Skin` z `src/skin/contract.ts` i wskaż ją w `
 
 ### Problematyczne sesje
 
-`test/sessions/` odtwarza rozmowy, które kiedyś się zepsuły: atrapa zastępuje tylko program z kontem, reszta (adapter, rdzeń, API, stan czatu) jest prawdziwa. Nowy przypadek to nowy plik z polami `seen` (co się stało), `accounts` (jak zachował się program) i `play` (co robi użytkownik i co ma zobaczyć). Po każdej sesji test sprawdza też wspólne zasady: nic nie wisi, żadna wiadomość nie ginie, a plan szefa nie trafia na ekran.
+`test/sessions/` odtwarza rozmowy, które kiedyś się zepsuły: atrapa zastępuje tylko program z kontem, reszta (adapter, rdzeń, baza, API, stan na urządzeniu) jest prawdziwa. Nowy przypadek to nowy plik z polami `seen` (co się stało), `accounts` (jak zachował się program) i `play` (co robi użytkownik i co ma zobaczyć). Po każdej sesji test sprawdza też wspólne zasady: nic nie wisi, żadna wiadomość nie ginie, a plan szefa nie trafia na ekran.
 
 ### Nowa subskrypcja
 
 1. Dodaj plik w `providers/`. Agent z ACP to sama konfiguracja, jak `antigravity.js`; inne API implementuje `reply()`, jak `grok.js`.
-2. Dopisz go do listy w `providers/index.js` (wszędzie) albo `electron/local.js` (tylko desktop).
+2. Dopisz go do listy w `providers/index.js` (wszędzie) albo `providers/accounts.js` (konta na komputerze).
 
 Formularz w ustawieniach, walidacja i szyfrowanie powstają z opisu pól (`fields`). Przed podłączeniem subskrypcji sprawdź, czy jej regulamin pozwala na użycie w innych aplikacjach.
 
-Kliknięcie agenta otwiera ostatnią rozmowę z nim; starsze znajdziesz, otworzysz i usuniesz w oknie wyszukiwania (lupa). Rozmowy są zapisywane tylko na urządzeniu i nie synchronizują się między nimi. Załączniki: obrazy i pliki tekstowe do 400 kB.
+Kliknięcie agenta otwiera ostatnią rozmowę z nim; starsze znajdziesz, otworzysz i usuniesz w oknie wyszukiwania (lupa). Załączniki: obrazy i pliki tekstowe do 400 kB.
 
 Dyktowanie działa tylko w przeglądarce i PWA; mowę rozpoznaje dostawca przeglądarki (np. Google lub Apple).
 
-Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B panel agentów, Shift+Enter nowa linia.
+Skróty: Ctrl/Cmd+K nowa rozmowa, Ctrl/Cmd+B panel agentów, Ctrl/Cmd+Shift+S zmiana serwera, Shift+Enter nowa linia.

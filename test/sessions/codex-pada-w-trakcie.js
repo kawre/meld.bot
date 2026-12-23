@@ -17,7 +17,7 @@ export default {
     app.steer('Dodaj wykres')
     await app.finished()
     assert.deepEqual(app.screen, ['> Zacznij', '~ Pracuję.', '> Dodaj wykres', '! ChatGPT przestało działać. Ponów.'])
-    app.retry()
+    await app.retry()
     await app.finished()
     assert.deepEqual(app.screen, ['> Zacznij', '~ Pracuję.', '> Dodaj wykres', 'Odpowiedź na: Dodaj wykres'])
   },

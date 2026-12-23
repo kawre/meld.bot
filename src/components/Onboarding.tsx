@@ -25,7 +25,7 @@ export function Onboarding({ status, onStatus, onDone, onKey }: Props) {
     const free = Object.keys(status!.agents).filter((id) => !status!.agents[id].assigned)
     const team = free.map((id, index): [string, Assignment] => {
       const { provider, details } = connected[index % connected.length]
-      return [id, { provider: provider.id, model: details!.fields.model?.value ?? '' }]
+      return [id, { provider: provider.id, model: details!.fields.model?.value ?? '', rev: status!.agents[id].rev }]
     })
     setError('')
     try {

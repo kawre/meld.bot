@@ -1,19 +1,19 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { createChat } from './core/chat.js'
-import { createProviders } from './providers/index.js'
-import { createApi, toMiddleware } from './server/api.js'
-import { createEnvSettings } from './server/env.js'
+import { guard, toMiddleware } from './server/api.js'
+import { createBackend } from './server/backend.js'
+import { plainVault } from './server/settings.js'
 
-/** To samo API co na serwerze, dostępne podczas pracy z `npm run dev`. */
+/** To samo API co na serwerze, z osobną bazą na czas pracy z `npm run dev`. */
 const chatApi = (): Plugin => ({
   name: 'meldbot-api',
   configureServer(server) {
     const env = loadEnv(server.config.mode, server.config.root, '')
-    const providers = createProviders()
-    const chat = createChat({ providers, settings: createEnvSettings(env, providers) })
-    server.middlewares.use(toMiddleware(createApi({ chat, password: env.MELDBOT_PASSWORD })))
+    if (server.config.server.middlewareMode) return
+    const backend = createBackend({ folder: 'node_modules/.meldbot', env, vault: plainVault })
+    server.httpServer?.on('close', backend.close)
+    server.middlewares.use(toMiddleware(guard(backend.api, { password: env.MELDBOT_PASSWORD })))
   },
 })
 

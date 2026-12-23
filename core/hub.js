@@ -1,0 +1,322 @@
+// Wspólny stan wszystkich urządzeń: rozmowy, trwające odpowiedzi, układ panelu i prośby o zgodę.
+// Zmienia go tylko ten obiekt, po kolei, a urządzenia dostają różnice.
+import { readMessages } from './chat.js'
+import { ChatError } from './ports.js'
+import { startRun } from './run.js'
+
+const KEEP_REMOVED = 60 * 60 * 1000
+const ID = /^[\w-]{1,64}$/
+const invalid = () => new ChatError('invalid', 'Nieprawidłowe dane.')
+
+/**
+ * @param {object} ports
+ * @param {ReturnType<import('./chat.js').createChat>} ports.chat
+ * @param {import('./ports.js').Store} ports.store
+ * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
+ */
+export function createHub({ chat, store, asks, newId = () => crypto.randomUUID(), now = Date.now }) {
+  /** Usunięta rozmowa zostawia ślad, żeby zniknęła też z urządzeń, które były wyłączone. */
+  const rows = new Map()
+  const runs = new Map()
+  /** Trwające odpowiedzi w postaci, którą mają już urządzenia (`shown`), i najnowszej (`turns`). */
+  const turns = new Map()
+  const shown = new Map()
+  /** Rozmowy w postaci, którą mają już urządzenia. */
+  const sent = new Map()
+  const listeners = new Set()
+  let layout = store.readDoc('layout') ?? { rev: 0, data: null }
+  let seq = 0
+
+  for (const row of store.readChats()) {
+    rows.set(row.id, row)
+    seq = Math.max(seq, row.rev)
+  }
+  for (const { chat, removed } of [...rows.values()]) {
+    // Poprzednie uruchomienie skończyło się w trakcie odpowiedzi.
+    if (chat && !removed && isDangling(chat)) write(settle(chat, newId()))
+  }
+  for (const [id, { chat }] of rows) sent.set(id, chat)
+  purge()
+
+  /** Co się zmieniło od ostatniego wysłania. */
+  let dirty = null
+  function touch(part, id) {
+    if (!dirty) {
+      dirty = { chats: new Set(), turns: new Set() }
+      queueMicrotask(flush)
+    }
+    if (id === undefined) dirty[part] = true
+    else dirty[part].add(id)
+  }
+  /** Zmiany z jednej chwili wysyłamy razem, żeby na ekranie nie mignął stan pośredni. */
+  function flush() {
+    if (!dirty) return
+    const { chats, turns: moved, ...rest } = dirty
+    dirty = null
+    const event = { seq }
+    const touched = [...chats].map((id) => rows.get(id))
+    if (touched.length > 0) {
+      event.chats = touched.filter(({ removed }) => !removed).map(({ id, chat }) => trim(sent.get(id), chat))
+      event.removed = touched.filter(({ removed }) => removed).map(({ id }) => id)
+      for (const { id, chat, removed } of touched) sent.set(id, removed ? null : chat)
+    }
+    const changes = [...moved].flatMap((id) => {
+      const before = shown.get(id)
+      const after = turns.get(id)
+      if (before === after) return []
+      if (after) shown.set(id, after)
+      else shown.delete(id)
+      return [[id, after ? difference(before, after) : null]]
+    })
+    if (changes.length > 0) event.turns = Object.fromEntries(changes)
+    if (rest.layout) event.layout = layout
+    if (rest.asks) event.asks = asks.list
+    if (rest.status) event.status = true
+    for (const listener of listeners) listener(event)
+  }
+  asks.onChange = () => touch('asks')
+
+  function write(chat, removed = null) {
+    const row = { id: chat.id, rev: ++seq, removed, chat }
+    store.writeChat(row)
+    rows.set(row.id, row)
+    return row
+  }
+  function save(chat, removed) {
+    write(chat, removed)
+    touch('chats', chat.id)
+  }
+  function purge() {
+    for (const row of rows.values()) {
+      if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
+      const empty = { ...row, chat: null }
+      store.writeChat(empty)
+      rows.set(row.id, empty)
+    }
+  }
+
+  const find = (id) => {
+    const row = rows.get(id)
+    return row && !row.removed ? row.chat : null
+  }
+  function get(id) {
+    const chat = find(id)
+    if (!chat) throw new ChatError('not-found', 'Tej rozmowy już nie ma. Mogła zostać usunięta na innym urządzeniu.')
+    return chat
+  }
+
+  function answer(id, history, think) {
+    const run = startRun({
+      chat, id, agent: get(id).agent, history, think, newId, now,
+      onChange(turn) {
+        turns.set(id, turn)
+        touch('turns', id)
+      },
+    })
+    runs.set(id, run)
+    void run.done.then((outcome) => {
+      if (!outcome || runs.get(id) !== run) return
+      const { messages, again } = outcome
+      finish(id, messages, !again)
+      if (again) answer(id, messages, think)
+    })
+  }
+  function finish(id, messages, unread = false) {
+    runs.delete(id)
+    turns.delete(id)
+    touch('turns', id)
+    const chat = { ...get(id), messages, updatedAt: now(), ...(unread && { unread }) }
+    try {
+      save(chat)
+    } catch (error) {
+      // Np. brak miejsca na dysku: odpowiedź zostaje w pamięci i zapisze się przy następnej zmianie.
+      console.error(error)
+      rows.set(id, { id, rev: ++seq, removed: null, chat })
+      touch('chats', id)
+    }
+  }
+  function stop(id, reason) {
+    const run = runs.get(id)
+    if (run) finish(id, run.stop(reason))
+  }
+
+  return {
+    /** Wszystko, czego urządzenie jeszcze nie ma. Potem wystarczą mu zdarzenia z `subscribe`. */
+    snapshot(known, since) {
+      flush()
+      const full = known !== store.id || !(since >= 0 && since <= seq)
+      const fresh = [...rows.values()].filter(({ rev, removed }) => (full ? !removed : rev > since))
+      return {
+        store: store.id,
+        seq,
+        full,
+        chats: fresh.filter(({ removed }) => !removed).map(({ chat }) => chat),
+        removed: fresh.filter(({ removed }) => removed).map(({ id }) => id),
+        turns: Object.fromEntries([...shown].map(([id, { accepted, tail }]) => [id, { accepted, from: 0, tail }])),
+        layout,
+        asks: asks.list,
+        status: true,
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    /** Czy ktoś pracuje i nie czeka przy tym na zgodę. */
+    get working() {
+      return runs.size > 0 && asks.list.length === 0
+    },
+
+    /** Nowe pytanie, a w trakcie odpowiedzi dopisek. Powtórzone żądanie nic nie zmienia. */
+    send({ chat: id, agent, message, think }) {
+      if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
+      const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
+      if (!text && files.length === 0) throw invalid()
+      const same = (other) => other.id === message.id
+      const known = find(id)
+      if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
+      const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files }) }
+      const run = runs.get(id)
+      if (run) return run.steer(next)
+      if (rows.has(id)) get(id)
+      const title = (text || files[0].name).replace(/\s+/g, ' ').trim().slice(0, 80)
+      const chat = known ?? { id, agent, title, messages: [] }
+      const messages = [...chat.messages, next]
+      save({ ...chat, messages, updatedAt: now() })
+      answer(id, messages, Boolean(think))
+    },
+    /** `after` to ostatnia wiadomość, którą widzi użytkownik: dwa urządzenia nie ponowią naraz. */
+    retry({ chat: id, after, think }) {
+      const chat = get(id)
+      if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw new ChatError('conflict', 'Ta rozmowa poszła już dalej na innym urządzeniu.')
+      const last = chat.messages.findLastIndex(({ role }) => role === 'user')
+      if (last < 0) throw invalid()
+      const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
+      save({ ...chat, messages })
+      answer(id, messages, Boolean(think))
+    },
+    stop: ({ chat }) => stop(chat),
+    rename({ chat: id, title }) {
+      const name = typeof title === 'string' && title.replace(/\s+/g, ' ').trim().slice(0, 80)
+      if (!name) throw invalid()
+      save({ ...get(id), title: name })
+    },
+    read({ chat: id }) {
+      const { unread, ...chat } = get(id)
+      if (unread) save(chat)
+    },
+    remove({ chat: id }) {
+      stop(id)
+      if (find(id)) save(find(id), now())
+      purge()
+    },
+    restore({ chat: id }) {
+      const row = rows.get(id)
+      if (!row?.chat) throw new ChatError('not-found', 'Tej rozmowy nie da się już przywrócić.')
+      if (row.removed) save(row.chat)
+    },
+    /** Układ panelu. Zmianę opartą na starej wersji odrzuca i oddaje nową, żeby urządzenie naniosło ją jeszcze raz. */
+    arrange({ base, data }) {
+      if (typeof data !== 'object' || !data) throw invalid()
+      const saved = base === layout.rev
+      if (saved) {
+        const next = { rev: layout.rev + 1, data }
+        store.writeDoc('layout', next)
+        layout = next
+        touch('layout')
+      }
+      return { saved, layout }
+    },
+    /** Przyjmuje rozmowy zapisane kiedyś na samym urządzeniu. Znanych nie rusza, więc można to powtórzyć. */
+    adopt({ chats = [], layout: saved }) {
+      if (!Array.isArray(chats)) throw invalid()
+      for (const chat of chats.map((raw) => readChat(raw, newId()))) if (!rows.has(chat.id)) save(chat)
+      if (saved && layout.rev === 0) this.arrange({ base: 0, data: saved })
+    },
+    approve({ id, answer }) {
+      if (!asks.answer(id, answer)) throw new ChatError('conflict', 'Na tę prośbę ktoś już odpowiedział.')
+    },
+    configure(change) {
+      chat.configure(change)
+      touch('status')
+    },
+    assign(team) {
+      chat.assign(team)
+      touch('status')
+    },
+
+    /** Przerywa pracę i zapisuje to, co już powstało. */
+    close() {
+      for (const id of [...runs.keys()]) stop(id, 'Praca przerwana, bo Meldbot został zamknięty.')
+      flush()
+      // Pusty znak końca: urządzenia łączą się wtedy od nowa, już z następnym serwerem.
+      for (const listener of listeners) listener(null)
+      listeners.clear()
+      store.close()
+    },
+  }
+}
+
+/** Odpowiedź urwana razem z programem: po pytaniu nie ma nic, nawet informacji o zatrzymaniu. */
+const isDangling = ({ messages }) => {
+  const last = messages.at(-1)
+  return last?.role === 'user' && !['failed', 'cancelled'].includes(last.delivery)
+}
+const settle = (chat, id) => ({
+  ...chat,
+  messages: [
+    ...chat.messages.slice(0, -1),
+    { ...chat.messages.at(-1), delivery: 'failed' },
+    { id, role: 'assistant', text: '', error: 'Meldbot został zamknięty w trakcie odpowiedzi. Ponów.' },
+  ],
+})
+/** Pytanie zadane od nowa nie ma jeszcze potwierdzenia. */
+const ask = ({ delivery: _, ...message }) => message
+
+/** Rozmowa bez wiadomości, które urządzenia już mają. */
+function trim(before, chat) {
+  const old = before?.messages ?? []
+  let from = 0
+  while (from < old.length && old[from] === chat.messages[from]) from++
+  return { ...chat, from, messages: chat.messages.slice(from) }
+}
+
+/** Najmniejsza zmiana: zwykle to tylko kilka słów na końcu ostatniej wiadomości. */
+function difference(before, { accepted, tail }) {
+  const old = before?.tail ?? []
+  let from = 0
+  while (from < old.length && old[from] === tail[from]) from++
+  const grown = from === old.length - 1 && from === tail.length - 1
+  if (grown && tail[from].text.startsWith(old[from].text) && same(old[from], tail[from])) {
+    return { accepted, more: tail[from].text.slice(old[from].text.length) }
+  }
+  return { accepted, from, tail: tail.slice(from) }
+}
+const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Rozmowa z urządzenia: bierzemy tylko znane pola. */
+function readChat(raw, spare) {
+  const { id, agent, title, updatedAt, unread, messages } = raw ?? {}
+  if (!ID.test(id) || typeof title !== 'string' || !Array.isArray(messages)) throw invalid()
+  const chat = {
+    id,
+    ...(ID.test(agent ?? '') && { agent }),
+    title: title.slice(0, 80),
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
+    ...(unread === true && { unread }),
+    messages: messages.map(readSaved),
+  }
+  return isDangling(chat) ? settle(chat, spare) : chat
+}
+function readSaved({ id, role, text, at, files, delivery, step, team, error }) {
+  if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
+  return {
+    id, role, text,
+    ...(Number.isFinite(at) && { at }),
+    ...(Array.isArray(files) && { files: files.map(({ name, kind, data }) => ({ name: String(name), kind: kind === 'image' ? kind : 'text', data: String(data ?? '') })) }),
+    ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
+    ...(step === true && { step }),
+    ...(Array.isArray(team) && { team }),
+    ...(typeof error === 'string' && { error }),
+  }
+}

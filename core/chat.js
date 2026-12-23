@@ -59,7 +59,7 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     const provider = own ?? active()
     const config = configOf(provider)
     if (own && saved.model) config.model = saved.model
-    return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', custom: saved?.custom }
+    return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: saved?.notes ?? '', custom: saved?.custom, rev: saved?.rev ?? 0 }
   }
 
   /** Otwiera odpowiedź i przyjmuje do niej dopiski, dopóki trwa. */
@@ -91,6 +91,7 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
       return {
         ready: isReady(current),
         provider: current.id,
+        rev: settings.load().rev ?? 0,
         agents: Object.fromEntries(
           agentIds().map((id) => {
             const { provider, config, ...rest } = jobOf(id)
@@ -130,13 +131,17 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
       return provider.describe()
     },
 
-    configure({ provider: id, values }) {
+    /** `rev` to wersja, którą widział użytkownik. Starsza od zapisanej znaczy, że ktoś zmienił ją na innym urządzeniu. */
+    configure({ provider: id, values, rev }) {
+      const now = settings.load().rev ?? 0
+      if (rev !== undefined && rev !== now) throw changed('Te ustawienia zmieniły się')
       const provider = find(id)
       if (!provider || typeof values !== 'object' || !values) throw new ChatError('invalid', 'Nieprawidłowe ustawienia.')
       const next = readValues(provider.fields, values, configOf(provider))
       const current = active()
       settings.save({
         ...settings.load(),
+        rev: now + 1,
         // Nowe konto nie przejmuje agentów, którzy mają już działające.
         provider: isReady(current) ? current.id : id,
         values: { ...settings.load().values, [id]: next },
@@ -147,13 +152,14 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
         if (job === null && customOf(agent)) return [agent, undefined]
+        const { think, notes, rev } = jobOf(agent)
+        if (job?.rev !== undefined && job.rev !== rev) throw changed('Ten agent zmienił się')
         const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
         if (!find(job?.provider) || typeof job.model !== 'string') {
           throw new ChatError('invalid', 'Nieprawidłowy przydział konta.')
         }
-        const { think, notes } = jobOf(agent)
         const text = typeof job.notes === 'string' ? job.notes.trim().slice(0, MAX_NOTES) : notes
-        return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, custom }]
+        return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, custom, rev: rev + 1 }]
       })
       settings.save({ ...settings.load(), agents: { ...settings.load().agents, ...Object.fromEntries(valid) } })
     },
@@ -200,6 +206,9 @@ export function createChat({ providers, settings, setting = DESKTOP }) {
   }
 }
 
+const changed = (what) =>
+  new ChatError('conflict', `${what} na innym urządzeniu. Zamknij to okno i otwórz je ponownie, żeby zobaczyć nową wersję.`)
+
 /** Agent użytkownika. Identyfikator staje się nazwą folderu, więc ma ścisły format. */
 function readLook(id, look) {
   const { name, role, shape, color } = look ?? {}
@@ -239,7 +248,7 @@ function readValues(fields, values, current) {
   return next
 }
 
-function readMessages(messages) {
+export function readMessages(messages) {
   const check = (condition) => {
     if (!condition) throw new ChatError('invalid', 'Nieprawidłowa wiadomość.')
   }

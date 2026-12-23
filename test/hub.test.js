@@ -1,0 +1,306 @@
+// Wspólny serwer: baza, kilka urządzeń naraz, zerwane połączenia i dwa programy na jednej bazie.
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { createAsks } from '../core/asks.js'
+import { createChat } from '../core/chat.js'
+import { createHub } from '../core/hub.js'
+import { createApi } from '../server/api.js'
+import { createHost } from '../server/host.js'
+import { openStore, StoreBusy } from '../server/store.js'
+import { command } from '../src/lib/api.ts'
+import { openMirror } from '../src/lib/mirror.ts'
+
+const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
+async function until(ready, what = String(ready)) {
+  for (let left = 1000; !ready(); left--) {
+    assert.ok(left > 0, `nie doczekano: ${what}`)
+    await pause()
+  }
+}
+
+/** Folder z bazą. Sprząta dopiero po zamknięciu wszystkiego, co podano w `use`. */
+function temp(t) {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-baza-'))
+  const open = []
+  t.after(async () => {
+    for (const one of open.reverse()) one.close()
+    await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  return { folder, use: (one) => (open.push(one), one) }
+}
+
+/** Dostawca, któremu odpowiedź dyktuje test. */
+function dictated() {
+  const talks = []
+  return {
+    talks,
+    provider: {
+      id: 'a', label: 'A', fields: [],
+      async reply(request, _config, signal) {
+        const queue = []
+        let wake = () => {}
+        const push = (part) => {
+          queue.push(part)
+          wake()
+        }
+        talks.push({ request, say: push, end: () => push(null), signal })
+        signal.addEventListener('abort', () => push(null))
+        return (async function* () {
+          for (;;) {
+            while (queue.length === 0) await new Promise((resolve) => (wake = resolve))
+            const part = queue.shift()
+            if (part === null) return
+            yield part
+          }
+        })()
+      },
+    },
+  }
+}
+
+function serve({ folder, use }, { provider } = dictated()) {
+  let ids = 0
+  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
+  const hub = use(createHub({ chat, store: openStore(folder), asks: createAsks(), newId: () => `s${++ids}` }))
+  return { hub, api: createApi({ hub, chat }) }
+}
+
+/** Urządzenie z własną pamięcią; `net.api` to serwer, a null brak sieci. */
+async function device(use, cache = {}) {
+  const memory = { cache }
+  const mirror = use(await openMirror({ load: async () => memory.cache, save: (next) => void (memory.cache = next) }))
+  mirror.start()
+  return { mirror, memory, see: () => mirror.read(), texts: () => mirror.read().chats.flatMap(({ messages }) => messages.map(({ text, error }) => error ?? text)) }
+}
+function network(t, api) {
+  const net = { api }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!net.api) throw new TypeError('brak sieci')
+    return net.api(new Request(new URL(url, 'http://localhost'), init))
+  })
+  return net
+}
+const say = (mirror, text, { chat = 'c', id = text.replaceAll(' ', '-') } = {}) => mirror.send({ chat, think: false, message: { id, role: 'user', text, at: 1 } })
+
+test('dwa urządzenia widzą to samo, a dopisać i zatrzymać można z każdego', async (t) => {
+  const space = temp(t)
+  const model = dictated()
+  const { hub, api } = serve(space, model)
+  network(t, api)
+  const phone = await device(space.use)
+  const pc = await device(space.use)
+  await until(() => phone.see().online && pc.see().online)
+
+  say(phone.mirror, 'Pytanie')
+  await until(() => model.talks.length === 1 && pc.see().turns.c?.accepted)
+  model.talks[0].say('Raz ')
+  model.talks[0].say('dwa')
+  await until(() => pc.see().turns.c.tail[0]?.text === 'Raz dwa')
+  say(pc.mirror, 'Dopisek')
+  await until(() => phone.see().turns.c.tail.at(-1).text === 'Dopisek')
+  assert.deepEqual(phone.see().turns.c.tail, pc.see().turns.c.tail)
+
+  await pc.mirror.stop('c')
+  await until(() => !phone.see().turns.c)
+  assert.deepEqual(phone.see().chats, pc.see().chats)
+  // Pola bez wartości nie przechodzą przez sieć.
+  assert.deepEqual(phone.see().chats, JSON.parse(JSON.stringify(hub.snapshot().chats)))
+  assert.ok(model.talks.at(-1).signal.aborted)
+})
+
+test('układ zmieniony naraz na dwóch urządzeniach zachowuje obie zmiany', async (t) => {
+  const space = temp(t)
+  network(t, serve(space).api)
+  const a = await device(space.use)
+  const b = await device(space.use)
+  await until(() => a.see().online && b.see().online)
+  const add = (what) => (layout) => ({ list: [...(layout?.list ?? []), what] })
+  await Promise.all([a.mirror.arrange(add('a1')), b.mirror.arrange(add('b1')), a.mirror.arrange(add('a2')), b.mirror.arrange(add('b2'))])
+  await until(() => a.see().layout.list.length === 4 && b.see().layout.list.length === 4)
+  assert.deepEqual(a.see().layout, b.see().layout)
+  assert.deepEqual([...a.see().layout.list].sort(), ['a1', 'a2', 'b1', 'b2'])
+})
+
+test('bez sieci historia jest widoczna, a niewysłana wiadomość czeka na „Ponów” i nie dubluje się', async (t) => {
+  const space = temp(t)
+  const model = dictated()
+  const { api } = serve(space, model)
+  const net = network(t, api)
+  const first = await device(space.use)
+  await until(() => first.see().online)
+  say(first.mirror, 'Pytanie')
+  await until(() => model.talks.length === 1)
+  model.talks[0].say('Odpowiedź')
+  model.talks[0].end()
+  await until(() => first.texts().includes('Odpowiedź') && !first.see().turns.c)
+
+  net.api = null
+  say(first.mirror, 'Bez sieci')
+  assert.deepEqual(first.see().turns.c, { accepted: false, tail: [] }, 'agent reaguje od razu po wysłaniu')
+  await until(() => first.texts().some((text) => /połączyć/.test(text)))
+  assert.equal(first.see().chats[0].messages.at(-2).delivery, 'failed')
+  first.mirror.close()
+
+  // Aplikacja uruchomiona ponownie, nadal bez sieci.
+  const second = await device(space.use, structuredClone(first.memory.cache))
+  assert.deepEqual(second.texts().slice(0, 3), ['Pytanie', 'Odpowiedź', 'Bez sieci'])
+  // Wiadomość dotarła, ale potwierdzenie już nie wróciło.
+  net.api = async (request) => {
+    const response = await api(request)
+    if (request.url.endsWith('/send')) throw new TypeError('zerwane')
+    return response
+  }
+  await until(() => second.see().online, 'połączenie')
+  assert.ok(second.mirror.resend('c'))
+  await until(() => model.talks.length === 2 && second.see().turns.c?.accepted)
+  net.api = api
+  second.mirror.resend('c')
+  say(second.mirror, 'Bez sieci')
+  await pause(50)
+  assert.equal(second.texts().filter((text) => text === 'Bez sieci').length, 1)
+  assert.equal(model.talks.length, 2)
+})
+
+test('urządzenie po przerwie dostaje tylko to, czego nie ma, także usunięcia', async (t) => {
+  const space = temp(t)
+  const { hub, api } = serve(space)
+  const net = network(t, api)
+  hub.adopt({ chats: ['a', 'b', 'c'].map((id) => ({ id, title: id, updatedAt: 1, messages: [{ id: `w${id}`, role: 'assistant', text: id }] })) })
+  const one = await device(space.use)
+  await until(() => one.see().chats.length === 3)
+  one.mirror.close()
+  hub.remove({ chat: 'a' })
+  hub.rename({ chat: 'b', title: 'Nowy' })
+
+  let first
+  net.api = async (request) => {
+    const response = await api(request)
+    if (!request.url.includes('/events')) return response
+    const [mine, theirs] = response.body.tee()
+    first ??= mine.getReader().read().then(({ value }) => JSON.parse(new TextDecoder().decode(value).slice(5)))
+    return new Response(theirs, response)
+  }
+  const back = await device(space.use, structuredClone(one.memory.cache))
+  await until(() => back.see().online)
+  const { full, chats, removed } = await first
+  assert.deepEqual([full, chats.map(({ id }) => id), removed], [false, ['b'], ['a']])
+  assert.deepEqual(back.see().chats.map(({ title }) => title), ['Nowy', 'c'])
+
+  hub.restore({ chat: 'a' })
+  await until(() => back.see().chats.length === 3)
+})
+
+test('stare rozmowy z urządzenia trafiają na serwer raz, a nowa baza odzyskuje je z kopii', async (t) => {
+  const space = temp(t)
+  const before = serve(space)
+  const net = network(t, before.api)
+  const old = { chats: [{ id: 'stara', title: 'Stara', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hej' }] }], layout: { main: ['luna'] } }
+  const pc = await device(space.use, old)
+  await until(() => pc.see().online && pc.see().chats.length === 1)
+  assert.match(pc.see().chats[0].messages.at(-1).error, /Ponów/, 'urwane pytanie da się ponowić')
+  assert.deepEqual(before.hub.snapshot().layout, { rev: 1, data: old.layout })
+  // Drugie urządzenie z własnym układem niczego nie nadpisuje.
+  const phone = await device(space.use, { ...old, layout: { main: ['atlas'] } })
+  await until(() => phone.see().online)
+  assert.deepEqual(phone.see().layout, old.layout)
+  assert.equal(phone.see().chats.length, 1)
+  before.hub.remove({ chat: 'stara' })
+  await until(() => pc.see().chats.length === 0)
+  before.hub.restore({ chat: 'stara' })
+  await until(() => pc.see().chats.length === 1 && phone.see().chats.length === 1)
+
+  // Baza przepadła, a pod tym samym adresem działa już pusta.
+  const fresh = serve(temp(t))
+  net.api = fresh.api
+  before.hub.close()
+  await until(() => fresh.hub.snapshot().chats.length === 1 && pc.see().online && phone.see().online)
+  assert.equal(pc.see().chats[0].title, 'Stara')
+})
+
+test('po awarii w trakcie odpowiedzi rozmowa mówi, co się stało, i da się ją ponowić raz', async (t) => {
+  const space = temp(t)
+  const store = openStore(space.folder)
+  store.writeChat({ id: 'c', rev: 7, removed: null, chat: { id: 'c', title: 'C', updatedAt: 1, messages: [{ id: 'p', role: 'user', text: 'Pytanie' }] } })
+  store.close()
+  const model = dictated()
+  const { hub } = serve(space, model)
+  const { seq, chats } = hub.snapshot()
+  assert.equal(seq, 8)
+  const [asked, broken] = chats[0].messages
+  assert.equal(asked.delivery, 'failed')
+  assert.match(broken.error, /zamknięty/)
+  hub.retry({ chat: 'c', after: broken.id })
+  assert.throws(() => hub.retry({ chat: 'c', after: broken.id }), { code: 'conflict' })
+  await until(() => model.talks.length === 1)
+  // Zamknięcie w trakcie zapisuje to, co już powstało.
+  model.talks[0].say('Połowa')
+  await until(() => hub.snapshot().turns.c.tail.length === 1)
+  hub.close()
+  const again = openStore(space.folder)
+  const { chat } = again.readChats()[0]
+  again.close()
+  assert.equal(chat.messages.at(-1).text, 'Połowa')
+  assert.match(chat.messages.at(-1).error, /przerwana/)
+})
+
+test('usunięta rozmowa znika z bazy dopiero po czasie na cofnięcie', (t) => {
+  const space = temp(t)
+  let now = 0
+  const chat = createChat({ providers: [dictated().provider], settings: { load: () => ({ values: {} }) } })
+  const store = openStore(space.folder)
+  const hub = space.use(createHub({ chat, store, asks: createAsks(), now: () => now }))
+  hub.adopt({ chats: ['a', 'b'].map((id) => ({ id, title: id, updatedAt: 1, messages: [] })) })
+  now = 1
+  hub.remove({ chat: 'a' })
+  hub.restore({ chat: 'a' })
+  hub.remove({ chat: 'a' })
+  now += 2 * 3600e3
+  hub.remove({ chat: 'b' })
+  assert.deepEqual(store.readChats().map(({ id, chat }) => [id, Boolean(chat)]).sort(), [['a', false], ['b', true]])
+  assert.throws(() => hub.restore({ chat: 'a' }), { code: 'not-found' })
+  assert.throws(() => hub.send({ chat: 'a', message: { id: 'x', text: 'x' } }), { code: 'not-found' })
+})
+
+test('bazę otwiera naraz tylko jeden program', (t) => {
+  const { folder, use } = temp(t)
+  const store = openStore(folder)
+  assert.throws(() => openStore(folder), StoreBusy)
+  store.close()
+  use(openStore(folder))
+})
+
+test('drugi program przekazuje żądania pierwszemu, a po jego zamknięciu przejmuje serwer', { timeout: 20_000 }, async (t) => {
+  const { folder, use } = temp(t)
+  const window = use(createHost({ folder }))
+  const phone = use(createHost({ folder }))
+  const ask = (host, name, body, door) =>
+    host.handle(new Request(`http://localhost/api/${name}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)
+  await window.start()
+  await phone.start()
+  const chats = [{ id: 'a', title: 'A', updatedAt: 1, messages: [] }]
+  assert.equal((await ask(phone, 'adopt', { chats }, { safe: false })).status, 200)
+  const { safe, protected: guarded } = await (await ask(phone, 'status', undefined, { safe: false, locked: true })).json()
+  assert.deepEqual([safe, guarded], [false, true], 'bezpieczeństwo ocenia program, do którego przyszło żądanie')
+
+  const events = (await ask(phone, 'events')).body.getReader()
+  const read = async () => JSON.parse(new TextDecoder().decode((await events.read()).value).slice(5))
+  assert.equal((await read()).chats.length, 1)
+  await ask(window, 'rename', { chat: 'a', title: 'B' })
+  assert.equal((await read()).chats[0].title, 'B')
+
+  window.close()
+  assert.equal((await events.read().catch(() => ({ done: true }))).done, true)
+  assert.equal((await ask(phone, 'rename', { chat: 'a', title: 'C' })).status, 200)
+  const third = use(createHost({ folder }))
+  const first = await (await ask(third, 'events')).body.getReader().read()
+  assert.match(new TextDecoder().decode(first.value), /"title":"C"/)
+})
+
+test('polecenie bez połączenia kończy się zrozumiałym błędem', async (t) => {
+  network(t, null)
+  await assert.rejects(command('rename', { chat: 'a', title: 'b' }), { code: 'network', message: /połączyć/ })
+})

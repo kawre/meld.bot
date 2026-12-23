@@ -1,18 +1,16 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback, useEffect, useState } from 'react'
-import { StyleSheet } from 'react-native'
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
+import { AppState, StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { syncAgents } from '../../../src/lib/agents'
-import { getStatus } from '../../../src/lib/api'
-import type { Chat } from '../../../src/types'
+import { type Mirror, openMirror } from '../../../src/lib/mirror'
 import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { restoreCode, saveCode } from '../connection'
-import { loadLayout } from '../groups'
 import { Pair } from '../Pair'
-import { loadChats } from '../storage'
+import { storage } from '../storage'
 import { colors, hasGlass, isIOS } from '../theme'
 
 /** Lista jest pod każdym ekranem, więc z rozmowy zawsze da się cofnąć gestem. */
@@ -29,63 +27,93 @@ const header = isIOS && !hasGlass
   : {}
 
 export default function Layout() {
-  const [chats, setChats] = useState<Chat[] | null>(null)
-  const [state, setState] = useState<'loading' | 'code' | 'network' | 'open'>('loading')
-
-  const check = useCallback(async () => {
-    setState('loading')
-    try {
-      const status = await getStatus()
-      syncAgents(status)
-      setState(status.locked ? 'code' : 'open')
-    } catch {
-      setState('network')
+  const [mirror, setMirror] = useState<Mirror | null>(null)
+  useEffect(() => {
+    let opened: Mirror | null = null
+    let gone = false
+    void Promise.all([openMirror(storage), restoreCode()]).then(([mirror]) => {
+      if (gone) return
+      opened = mirror
+      mirror.start()
+      setMirror(mirror)
+    })
+    // System zrywa połączenie aplikacji w tle, więc po powrocie łączymy się od razu.
+    const listener = AppState.addEventListener('change', (state) => state === 'active' && opened?.wake())
+    return () => {
+      gone = true
+      listener.remove()
+      opened?.close()
     }
   }, [])
-  useEffect(() => {
-    void Promise.all([loadChats(), loadLayout()]).then(([chats]) => setChats(chats))
-    void restoreCode().then(check)
-  }, [check])
+  return mirror ? <Main mirror={mirror} /> : <Frame><Pair problem={null} onCode={() => {}} onRetry={() => {}} /></Frame>
+}
 
+function Main({ mirror }: { mirror: Mirror }) {
+  const { status, online } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  useEffect(() => {
+    if (status) syncAgents(status)
+  }, [status])
+  // Kto był już połączony, widzi swoje rozmowy także bez sieci.
+  if (status && !status.locked) {
+    return (
+      <Frame>
+        <ChatsProvider mirror={mirror}>
+          <Screens />
+          <AskHost />
+        </ChatsProvider>
+      </Frame>
+    )
+  }
+  return (
+    <Frame>
+      <Pair
+        problem={status?.locked ? 'code' : online === false ? 'network' : null}
+        onCode={(code) => void saveCode(code).then(mirror.refresh)}
+        onRetry={mirror.wake}
+      />
+    </Frame>
+  )
+}
+
+function Frame({ children }: { children: ReactNode }) {
   return (
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider>
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
-          {state === 'open' && chats ? (
-            <ChatsProvider initial={chats}>
-              <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
-                {/* Na iPhonie zostają same przyciski; tytuł czyta tylko przycisk wstecz. */}
-                <Stack.Screen name="index" options={{ title: 'Meldbot', headerTitle: isIOS ? '' : undefined }} />
-                <Stack.Screen
-                  name="chat"
-                  options={{
-                    title: '',
-                    headerTitleAlign: 'center',
-                    // Same pływające przyciski, bez paska pod nimi; przygaszenie rysuje ekran.
-                    headerBlurEffect: 'none',
-                    scrollEdgeEffects: { top: 'soft' },
-                  }}
-                />
-                <Stack.Screen
-                  name="agents"
-                  options={{
-                    presentation: 'formSheet',
-                    headerShown: false,
-                    sheetGrabberVisible: true,
-                    sheetAllowedDetents: 'fitToContents',
-                    contentStyle: { backgroundColor: hasGlass ? 'transparent' : colors.raised },
-                  }}
-                />
-              </Stack>
-              <AskHost />
-            </ChatsProvider>
-          ) : (
-            <Pair problem={state === 'code' || state === 'network' ? state : null} onCode={(code) => void saveCode(code).then(check)} onRetry={check} />
-          )}
+          {children}
         </ThemeProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
+  )
+}
+
+function Screens() {
+  return (
+    <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
+      {/* Na iPhonie zostają same przyciski; tytuł czyta tylko przycisk wstecz. */}
+      <Stack.Screen name="index" options={{ title: 'Meldbot', headerTitle: isIOS ? '' : undefined }} />
+      <Stack.Screen
+        name="chat"
+        options={{
+          title: '',
+          headerTitleAlign: 'center',
+          // Same pływające przyciski, bez paska pod nimi; przygaszenie rysuje ekran.
+          headerBlurEffect: 'none',
+          scrollEdgeEffects: { top: 'soft' },
+        }}
+      />
+      <Stack.Screen
+        name="agents"
+        options={{
+          presentation: 'formSheet',
+          headerShown: false,
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: 'fitToContents',
+          contentStyle: { backgroundColor: hasGlass ? 'transparent' : colors.raised },
+        }}
+      />
+    </Stack>
   )
 }
 

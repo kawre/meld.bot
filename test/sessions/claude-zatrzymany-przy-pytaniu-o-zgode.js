@@ -21,7 +21,7 @@ export default {
   async play(app) {
     app.ask('Posprzątaj')
     await app.sees('Usuwam pliki.')
-    app.stop()
+    await app.stop()
     await new Promise((resolve) => setTimeout(resolve, 100))
     assert.ok(closed)
     assert.doesNotMatch(app.screen.join(), /Uruchomiono/)

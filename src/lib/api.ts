@@ -1,6 +1,7 @@
-import type { Assignment, Chat, Message, Part, ProviderDetails, Status } from '../types'
+import type { Answer, Assignment, HubEvent, ProviderDetails, Status } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
+const PATIENCE = 60_000
 let password = ''
 try {
   password = localStorage.getItem(PASSWORD) ?? ''
@@ -9,7 +10,7 @@ try {
 }
 
 // W przeglądarce API jest pod tym samym adresem. Aplikacja mobilna podaje adres komputera i fetch, który umie czytać strumień.
-let origin = ''
+export let origin = ''
 let request: typeof fetch = (...args) => fetch(...args)
 export function connect(options: { origin: string; fetch: typeof fetch }) {
   origin = options.origin
@@ -65,7 +66,7 @@ export async function getStatus(): Promise<Status> {
     return await (await call('/api/status')).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
-      return { ready: false, editable: false, locked: true, protected: true, provider: '', agents: {}, providers: [] }
+      return { ready: false, editable: false, locked: true, protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
     }
     throw error
   }
@@ -75,8 +76,9 @@ export async function getProviderDetails(id: string): Promise<ProviderDetails> {
   return (await call(`/api/providers/${id}`)).json()
 }
 
-export async function saveSettings(provider: string, values: Record<string, string>): Promise<Status> {
-  return (await call('/api/settings', { provider, values })).json()
+/** `rev` to wersja ustawień, na której pracował użytkownik; nowsza na serwerze odrzuca zapis. */
+export async function saveSettings(provider: string, values: Record<string, string>, rev: number): Promise<Status> {
+  return (await call('/api/settings', { provider, values, rev })).json()
 }
 
 /** Zapisuje podanych agentów; `null` usuwa własnego. */
@@ -84,51 +86,40 @@ export async function saveTeam(agents: Record<string, Assignment | null>): Promi
   return (await call('/api/settings', { agents })).json()
 }
 
-/** Dopisuje wiadomość do trwającej odpowiedzi. Uwzględnienie potwierdza dopiero jej strumień. */
-export async function steerReply(chat: string, { id, role, text, files }: Message) {
-  await call('/api/steer', { chat, message: { id, role, text, files } })
+/** Polecenie dla wspólnego serwera, np. `send` albo `rename`. */
+export async function command<T = object>(name: string, body: object): Promise<T> {
+  const controller = new AbortController()
+  // Bez limitu wiadomość wysłana tuż przed utratą zasięgu czekałaby bez końca.
+  const timer = setTimeout(() => controller.abort(), PATIENCE)
+  try {
+    return await (await call(`/api/${name}`, body, controller.signal)).json()
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
-/** Oddaje kolejne zdarzenia odpowiedzi. */
-export async function* streamReply(
-  chat: string,
-  agent: Chat['agent'],
-  messages: Message[],
-  think: boolean,
-  signal: AbortSignal,
-  onAccepted: () => void,
-): AsyncGenerator<Part> {
-  const history = messages
-    .filter(({ text, files }) => text || files?.length)
-    .map(({ role, text, files }) => ({ role, text, files }))
-  const response = await call('/api/chat', { chat, agent, messages: history, think }, signal)
-  const broken = () => new ApiError('Połączenie zostało przerwane. Ponów odpowiedź.')
-  if (signal.aborted) {
-    await response.body?.cancel().catch(() => {})
-    return
-  }
-  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw broken()
-  // API otwiera strumień dopiero po przyjęciu żądania przez adapter dostawcy.
+export const answerAsk = (id: string, answer: Answer) => command('answer', { id, answer })
+
+/** Zmiany ze wspólnego serwera, zaczynając od wszystkiego, co nowsze niż `since`. Kończy się razem z połączeniem. */
+export async function* watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void): AsyncGenerator<HubEvent> {
+  const from = store ? `?store=${encodeURIComponent(store)}&since=${since}` : ''
+  const response = await call(`/api/events${from}`, undefined, signal)
+  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError('Serwer nie jest Meldbotem.')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  // Zdarzenie może mieć wiele megabajtów, więc kawałki łączymy dopiero, gdy przyjdzie koniec linii.
+  let pieces: string[] = []
   try {
-    onAccepted()
     for (;;) {
-      const { done, value } = await reader.read().catch(() => {
-        throw broken()
-      })
-      // Bez zdarzenia końcowego odpowiedź jest urwana.
-      if (done) throw broken()
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop()!
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue
-        const event = JSON.parse(line.slice(5))
-        if (event.type === 'done') return
-        if (event.type === 'error') throw new ApiError(event.error, event.code)
-        yield event
+      const { done, value } = await reader.read()
+      if (done) return
+      onSign()
+      const lines = decoder.decode(value, { stream: true }).split('\n')
+      pieces.push(lines[0])
+      for (const next of lines.slice(1)) {
+        const line = pieces.join('')
+        pieces = [next]
+        if (line.startsWith('data:')) yield JSON.parse(line.slice(5))
       }
     }
   } finally {

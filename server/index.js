@@ -1,16 +1,16 @@
-// Serwer PWA: pliki z dist/ i API czatu pod jednym adresem.
+// Meldbot na serwerze: pliki z dist/ i API pod jednym adresem, z jedną bazą dla wszystkich urządzeń.
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { createChat } from '../core/chat.js'
-import { createProviders } from '../providers/index.js'
-import { createApi, toMiddleware } from './api.js'
+import { guard, toMiddleware } from './api.js'
+import { createBackend } from './backend.js'
 import { CSP } from './csp.js'
-import { createEnvSettings } from './env.js'
+import { plainVault } from './settings.js'
 
 const { env } = process
-const dist = path.join(import.meta.dirname, '../dist')
+const root = path.join(import.meta.dirname, '..')
+const dist = path.join(root, 'dist')
 const password = env.MELDBOT_PASSWORD ?? ''
 const port = Number(env.PORT || 5173)
 const host = env.HOST || '127.0.0.1'
@@ -20,9 +20,14 @@ if (password.length < 12) {
   process.exit(1)
 }
 
-const providers = createProviders()
-const chat = createChat({ providers, settings: createEnvSettings(env, providers) })
-if (!chat.status().ready) console.warn('Brak klucza do modelu w .env: aplikacja działa, ale model nie odpowie.')
+let backend
+try {
+  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault })
+} catch (error) {
+  console.error(`Nie udało się otworzyć bazy: ${error.message}`)
+  process.exit(1)
+}
+if (!backend.ready()) console.warn('Brak klucza do modelu: aplikacja działa, ale model nie odpowie. Dodaj go w ustawieniach albo w .env.')
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +41,7 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 }
 
-const api = toMiddleware(createApi({ chat, password }))
+const api = toMiddleware(guard(backend.api, { password }))
 
 async function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()
@@ -68,6 +73,7 @@ const server = createServer((req, res) => {
 server.listen(port, host, () => console.log(`Meldbot działa: http://${host}:${port}`))
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
+    backend.close()
     server.close(() => process.exit())
     server.closeAllConnections()
   })

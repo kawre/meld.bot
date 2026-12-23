@@ -1,17 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Directory, File, Paths } from 'expo-file-system'
-import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
-import type { Attachment, Chat } from '../../src/types'
+import type { Cache, Storage } from '../../src/lib/mirror'
+import type { Attachment, Chat, Message } from '../../src/types'
 
 const PREFIX = 'chat.'
+const META = 'meta'
+/** Układ listy sprzed wspólnego serwera. */
+const LAYOUT = 'meldbot.layout'
+const DELAY = 400
 const folderOf = (chatId: string) => new Directory(Paths.document, 'zalaczniki', chatId)
 
 /** Zdjęcia zapisuje w plikach, a w bazie same nazwy: baza na Androidzie nie mieści dużych rekordów. */
-function pack(chat: Chat) {
+function pack(chatId: string, messages: Message[]) {
   const keep = (file: Attachment, name: string) => {
     try {
-      const folder = folderOf(chat.id)
+      const folder = folderOf(chatId)
       const target = new File(folder, name)
       if (!target.exists) {
         folder.create({ intermediates: true, idempotent: true })
@@ -22,24 +26,20 @@ function pack(chat: Chat) {
       return file
     }
   }
-  const messages = chat.messages.map((message) =>
+  return messages.map((message) =>
     message.files ? { ...message, files: message.files.map((file, index) => keep(file, `${message.id}-${index}`)) } : message)
-  return JSON.stringify({ ...chat, messages })
 }
 
-async function unpack(value: string): Promise<Chat> {
-  const chat = JSON.parse(value) as Chat
-  const messages = await Promise.all(chat.messages.map(async (message) => {
+const unpack = (chatId: string, messages: Message[]) =>
+  Promise.all(messages.map(async (message) => {
     if (!message.files) return message
     const files = await Promise.all(message.files.map(async (file, index) => {
       if (file.data !== undefined) return [file]
       // Bez pliku zostaje sama wiadomość.
-      return new File(folderOf(chat.id), `${message.id}-${index}`).text().then((data) => [{ ...file, data }], () => [])
+      return new File(folderOf(chatId), `${message.id}-${index}`).text().then((data) => [{ ...file, data }], () => [])
     }))
     return { ...message, files: files.flat() }
   }))
-  return { ...chat, messages }
-}
 
 function forget(chatId: string) {
   try {
@@ -50,40 +50,62 @@ function forget(chatId: string) {
   }
 }
 
-/** Każda rozmowa ma własny klucz, więc zapisujemy tylko te, które się zmieniły. */
-export async function loadChats(): Promise<Chat[]> {
-  try {
-    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PREFIX))
-    return await Promise.all((await AsyncStorage.multiGet(keys)).flatMap(([, value]) => (value ? [unpack(value)] : [])))
-  } catch {
-    return []
+let saved: Chat[] = []
+let waiting: Cache | null = null
+let timer: ReturnType<typeof setTimeout> | undefined
+/** Zapisy idą po kolei: numer ostatniej zmiany nigdy nie wyprzedza rozmów. */
+let writing = Promise.resolve()
+
+function flush() {
+  clearTimeout(timer)
+  timer = undefined
+  if (!waiting) return
+  const { chats, unsent, ...meta } = waiting
+  waiting = null
+  const before = new Map(saved.map((chat) => [chat.id, chat]))
+  const changed = chats.filter((chat) => before.get(chat.id) !== chat)
+  for (const { id } of chats) before.delete(id)
+  saved = chats
+  const gone = [...before.keys()]
+  const packed = {
+    ...meta,
+    unsent: unsent.map((item) => ({ ...item, message: pack(item.chat, [item.message])[0] })),
   }
+  writing = writing.then(async () => {
+    if (changed.length > 0) await AsyncStorage.multiSet(changed.map((chat) => [PREFIX + chat.id, JSON.stringify({ ...chat, messages: pack(chat.id, chat.messages) })]))
+    if (gone.length > 0) await AsyncStorage.multiRemove(gone.map((id) => PREFIX + id))
+    gone.forEach(forget)
+    await AsyncStorage.setItem(META, JSON.stringify(packed))
+  }).catch(() => {})
 }
+AppState.addEventListener('change', (state) => state !== 'active' && flush())
 
-/** Zapisuje z małym opóźnieniem, a przy chowaniu aplikacji od razu. */
-export function usePersisted(chats: Chat[]) {
-  const latest = useRef(chats)
-  const saved = useRef(chats)
-  const flush = useRef(() => {
-    const before = new Map(saved.current.map((chat) => [chat.id, chat]))
-    const changed = latest.current.filter((chat) => before.get(chat.id) !== chat)
-    for (const { id } of latest.current) before.delete(id)
-    saved.current = latest.current
-    if (changed.length > 0) void AsyncStorage.multiSet(changed.map((chat) => [PREFIX + chat.id, pack(chat)])).catch(() => {})
-    if (before.size > 0) {
-      const gone = [...before.keys()]
-      void AsyncStorage.multiRemove(gone.map((id) => PREFIX + id)).catch(() => {})
-      gone.forEach(forget)
+/** Kopia rozmów na telefonie: widać je od razu i bez połączenia. Każda ma własny klucz, więc zapisujemy tylko zmienione. */
+export const storage: Storage = {
+  async load() {
+    try {
+      const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(PREFIX))
+      const chats = await Promise.all((await AsyncStorage.multiGet(keys)).flatMap(([, value]) => {
+        if (!value) return []
+        const chat = JSON.parse(value) as Chat
+        return [unpack(chat.id, chat.messages).then((messages) => ({ ...chat, messages }))]
+      }))
+      saved = chats
+      const meta = await AsyncStorage.getItem(META)
+      if (!meta) return { chats, layout: JSON.parse((await AsyncStorage.getItem(LAYOUT)) ?? 'null') ?? undefined }
+      const { unsent = [], ...rest } = JSON.parse(meta) as Partial<Cache>
+      return {
+        ...rest,
+        chats,
+        unsent: await Promise.all(unsent.map(async (item) => ({ ...item, message: (await unpack(item.chat, [item.message]))[0] }))),
+      }
+    } catch {
+      return {}
     }
-  })
-
-  useEffect(() => {
-    latest.current = chats
-    const timer = setTimeout(flush.current, 400)
-    return () => clearTimeout(timer)
-  }, [chats])
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => state !== 'active' && flush.current())
-    return () => listener.remove()
-  }, [])
+  },
+  /** Zapisuje z małym opóźnieniem, a przy chowaniu aplikacji od razu. */
+  save(cache) {
+    waiting = cache
+    timer ??= setTimeout(flush, DELAY)
+  },
 }

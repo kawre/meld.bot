@@ -1,7 +1,8 @@
 import { PanelLeft, Share, SquarePen } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
+import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
 import { Avatar, Welcome } from './components/Agents'
@@ -13,32 +14,35 @@ import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
-import { getStatus, saveTeam } from './lib/api'
-import { useChats } from './lib/useChats'
-import { usePersisted } from './lib/usePersisted'
+import { saveTeam } from './lib/api'
+import type { Mirror } from './lib/mirror'
+import { useChats, useLayout } from './lib/useChats'
+import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
-import type { Chat, Status, Theme } from './types'
+import type { Chat, Theme } from './types'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
 type Toast = { text: string; action?: string; run?(): void }
 
-export function App({ initial }: { initial: Chat[] }) {
-  const [status, setStatus] = useState<Status | null>(null)
+export function App({ mirror }: { mirror: Mirror }) {
   const [settings, setSettings] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
-  const { chats, active, turn, inFlight, replying, helping, open, send, stop, retry, rename, remove, restore } = useChats(initial, openSettings)
-  usePersisted(chats)
+  const [toast, setToast] = useState<Toast | null>(null)
+  const onProblem = useCallback((text: string) => setToast({ text }), [])
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, open, send, stop, retry, rename, remove, restore, answer } =
+    useChats(mirror, { present: usePresent(), onProblem, onRefused: openSettings })
+  const { setStatus } = mirror
+  const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [theme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   const [think, setThink] = useState(false)
-  const [toast, setToast] = useState<Toast | null>(null)
   const install = useUpdate()
   const shown: Toast | null = toast ?? (install && { text: 'Jest nowa wersja', action: 'Odśwież', run: install })
   const narrow = useNarrow()
@@ -68,19 +72,10 @@ export function App({ initial }: { initial: Chat[] }) {
   useTheme(theme)
   useVisibleHeight()
 
-  // Brak odpowiedzi serwera to nie brak konfiguracji: historia działa offline.
-  function refresh() {
-    void getStatus().then(setStatus, () => setStatus(null))
-  }
   function openSettings() {
-    refresh()
+    mirror.refresh()
     setSettings(true)
   }
-  useEffect(() => {
-    refresh()
-    addEventListener('online', refresh)
-    return () => removeEventListener('online', refresh)
-  }, [])
 
   useEffect(() => {
     if (!toast) return
@@ -140,6 +135,7 @@ export function App({ initial }: { initial: Chat[] }) {
   const dialog = settings && (
     <Settings
       status={status}
+      online={online !== false}
       theme={theme}
       onTheme={setTheme}
       onStatus={setStatus}
@@ -156,7 +152,7 @@ export function App({ initial }: { initial: Chat[] }) {
   )
 
   // Konta podłącza się tylko tam, gdzie ustawienia są w aplikacji. Zanim przyjdzie status, zgadujemy po oknie.
-  if (!welcomed && (status ? status.editable : window.desktop)) {
+  if (!welcomed && (status ? status.editable && status.providers.some(({ login }) => login) : window.desktop)) {
     return (
       <div className="app">
         {window.desktop && <div className="titlebar" />}
@@ -208,6 +204,8 @@ export function App({ initial }: { initial: Chat[] }) {
           chats={chats}
           latest={latest}
           agent={agent}
+          layout={layout}
+          onLayout={setLayout}
           busy={inFlight}
           helping={helping}
           onToggle={setSidebar}
@@ -255,6 +253,7 @@ export function App({ initial }: { initial: Chat[] }) {
             <Welcome agent={agent} insert={(text) => draft.current?.(text)} />
           )}
           <div className="column dock">
+            <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
             {elsewhere && (
               <button className="elsewhere" onClick={() => go(elsewhere.id)}>
                 <Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />
@@ -271,7 +270,7 @@ export function App({ initial }: { initial: Chat[] }) {
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
-                if (status && !(status.agents[agent] ?? status).ready) {
+                if (status && (status.locked || !(status.agents[agent] ?? status).ready)) {
                   openSettings()
                   return false
                 }

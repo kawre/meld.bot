@@ -1,20 +1,23 @@
-import type { Member, Message, Part } from '../types.ts'
+/** @typedef {import('../src/types.ts').Message} Message */
 
 /** Po zakończeniu nikt już nie pracuje. */
-const settled = (team: Member[]) =>
-  team.map((member): Member => (member.state === 'working' ? { ...member, state: 'failed', text: 'Praca przerwana.' } : member))
+const settled = (team) => team.map((member) => (member.state === 'working' ? { ...member, state: 'failed', text: 'Praca przerwana.' } : member))
 
-const isWaiting = ({ role, delivery }: Message) => role === 'user' && !delivery
+const isWaiting = ({ role, delivery }) => role === 'user' && !delivery
 
-/** Składa zdarzenia jednej odpowiedzi w kolejne wiadomości. Oczekujące dopiski zawsze są na końcu. */
-export function createTimeline(newId: () => string) {
-  let tail: Message[] = []
+/**
+ * Składa fragmenty jednej odpowiedzi w kolejne wiadomości. Oczekujące dopiski zawsze są na końcu.
+ * Zmieniona wiadomość to nowy obiekt, więc po samych obiektach widać, co się zmieniło.
+ */
+export function createTimeline({ newId, now }) {
+  /** @type {Message[]} */
+  let tail = []
 
-  const place = (message: Message) => {
+  const place = (message) => {
     const at = tail.findIndex(isWaiting)
     tail = at < 0 ? [...tail, message] : [...tail.slice(0, at), message, ...tail.slice(at)]
   }
-  const swap = (old: Message, next: Message) => {
+  const swap = (old, next) => {
     tail = tail.map((message) => (message === old ? next : message))
   }
   /** Wiadomość agenta, która jeszcze rośnie. */
@@ -22,7 +25,7 @@ export function createTimeline(newId: () => string) {
     const last = tail.filter((message) => !isWaiting(message)).at(-1)
     return last?.role === 'assistant' && !last.step && !last.team ? last : undefined
   }
-  const say = (change: Partial<Message>) => place({ id: newId(), role: 'assistant', text: '', at: Date.now(), ...change })
+  const say = (change) => place({ id: newId(), role: 'assistant', text: '', at: now(), ...change })
 
   return {
     get tail() {
@@ -32,17 +35,19 @@ export function createTimeline(newId: () => string) {
     get answered() {
       return Boolean(current()?.text)
     },
-    add(message: Message) {
+    /** @param {Message} message */
+    add(message) {
       tail = [...tail, message]
     },
-    apply(part: Part) {
+    /** @param {import('./ports.js').Part} part */
+    apply(part) {
       const open = current()
-      if (part.type === 'text') {
-        if (open) swap(open, { ...open, text: open.text + part.text })
-        else say({ text: part.text })
-      } else if (part.type === 'step') {
+      if (typeof part === 'string') {
+        if (open) swap(open, { ...open, text: open.text + part })
+        else say({ text: part })
+      } else if (part.step) {
         if (open) swap(open, { ...open, text: open.text.trim(), step: true })
-      } else if (part.type === 'team') {
+      } else if (part.team) {
         const crew = tail.find(({ team }) => team)
         if (crew) swap(crew, { ...crew, team: part.team })
         else say({ team: part.team })
@@ -54,14 +59,14 @@ export function createTimeline(newId: () => string) {
       }
     },
     /** Zamyka odpowiedź. Oddaje ją i dopiski, których agent już nie zdążył uwzględnić. */
-    finish(error?: string) {
+    finish(problem) {
       const missed = tail.filter(isWaiting)
       tail = tail
         .filter((message) => !isWaiting(message))
         .map((message) => (message.team ? { ...message, team: settled(message.team) } : message))
       const open = current()
-      if (error && open) swap(open, { ...open, error })
-      else if (error) say({ error })
+      if (problem && open) swap(open, { ...open, ...problem })
+      else if (problem) say(problem)
       return { messages: tail, missed }
     },
   }
