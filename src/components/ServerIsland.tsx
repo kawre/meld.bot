@@ -47,6 +47,9 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
             <small>{online ? 'Połączono' : 'Brak połączenia'}</small>
           </span>
         </button>
+        <button className="icon server-more" aria-label="Ustawienia serwera" title="Ustawienia serwera" inert={!open} onClick={then(onServer)}>
+          <Settings2 size={17} />
+        </button>
         <div className="island-card" id="server-card" inert={!open}>
           <div>
             <div className="server-card">
@@ -54,7 +57,7 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
                 <UserRound size={17} />
                 <span>Ustawienia użytkownika</span>
               </button>
-              <hr />
+              {(others.length > 0 || desktop?.openServers) && <hr />}
               {others.map((server) => (
                 <button key={server.id} className="server-row" onClick={then(() => desktop!.pickServer!(server.id))}>
                   {server.here ? <Monitor size={17} /> : <Cloud size={17} />}
@@ -62,18 +65,11 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
                 </button>
               ))}
               {desktop?.openServers && (
-                <>
-                  <button className="server-row" onClick={then(() => desktop.openServers!('add'))}>
-                    <Plus size={17} />
-                    <span>Dodaj serwer</span>
-                  </button>
-                  <hr />
-                </>
+                <button className="server-row" onClick={then(() => desktop.openServers!('add'))}>
+                  <Plus size={17} />
+                  <span>Dodaj serwer</span>
+                </button>
               )}
-              <button className="server-row" onClick={then(onServer)}>
-                <Settings2 size={17} />
-                <span>Ustawienia serwera</span>
-              </button>
             </div>
           </div>
         </div>
