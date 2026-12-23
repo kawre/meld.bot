@@ -514,12 +514,12 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .crew-list > li, .crew-list button { position: relative; }
 .crew-list button:not(.tile) { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border-radius: 14px; line-height: 1.3; text-align: left; }
 .crew-list button[aria-current]:not(.tile), .sidebar [data-menu]:not(.tile) { background: var(--active); }
-.sidebar button[data-working] {
+/* Obie warstwy pozostają na miejscu, więc także przerwana odpowiedź wygasa płynnie. */
+.sidebar button:is([data-agent], [data-head]) {
   position: relative;
   isolation: isolate;
-  --work-ink: color-mix(in srgb, var(--work-color) 72%, var(--ink));
 }
-.sidebar button[data-working]::after {
+.sidebar button:is([data-agent], [data-head])::after {
   content: '';
   position: absolute;
   left: 1px;
@@ -528,33 +528,45 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   width: 3px;
   height: 28px;
   border-radius: 3px;
-  background: var(--work-ink);
+  background-color: transparent;
+  scale: 1 0;
   pointer-events: none;
 }
-.sidebar .tile[data-working]::after { left: auto; right: 2px; }
-.sidebar button[data-working]:not(.tile)::before {
+.sidebar .tile:is([data-agent], [data-head])::after { left: auto; right: 2px; }
+.sidebar button[data-working]::after {
+  background-color: color-mix(in srgb, var(--work-color) 72%, var(--ink));
+  scale: 1 1;
+}
+.sidebar button:is([data-agent], [data-head]):where(:not(.tile))::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   border-radius: inherit;
-  --wash: color-mix(in srgb, var(--work-color) 10%, transparent);
-  --ripple: color-mix(in srgb, var(--work-ink) 21%, transparent);
+  color: var(--work-color, transparent);
   background:
-    radial-gradient(ellipse 75px 56px at var(--source, 28px) 50%, var(--wash), transparent),
-    radial-gradient(ellipse 86px 64px at 104% 132%,
-      var(--wash) 49%, var(--ripple) 50%, transparent 52%,
-      transparent 66%, var(--ripple) 67%, transparent 69%,
-      transparent 84%, var(--wash) 85%, transparent 87%),
-    linear-gradient(105deg, var(--wash), transparent 78%);
+    radial-gradient(ellipse 66px 32px at var(--source, 28px) 106%, color-mix(in srgb, currentColor 32%, transparent), transparent),
+    radial-gradient(ellipse 108px 75px at var(--source, 28px) 28%, color-mix(in srgb, currentColor 19%, transparent), transparent),
+    linear-gradient(100deg, color-mix(in srgb, currentColor 8%, transparent), transparent 92%);
+  transform-origin: var(--source, 28px) center;
+  scale: 0.65 0.88;
 }
-.sidebar .home[data-working]::before { --source: 50%; }
+.sidebar .home { --source: 50%; }
+.sidebar button[data-head] { --source: calc(100% - 34px); }
+.sidebar button[data-working]:not(.tile)::before { scale: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar button[data-working]::after { animation: work-line 4s ease-in-out infinite; }
+  .sidebar button:is([data-agent], [data-head]):where(:not(.tile))::before {
+    transition: color 480ms ease-in-out, scale 520ms var(--ease);
+  }
+  .sidebar button:is([data-agent], [data-head])::after {
+    transition: background-color 380ms ease, scale 420ms var(--ease);
+    animation: work-line 4s ease-in-out infinite paused;
+  }
+  .sidebar button[data-working]::after { animation-play-state: running; }
   @keyframes work-line {
-    0%, 100% { transform: scaleY(0.5); opacity: 0.8; }
-    50% { transform: scaleY(1); opacity: 0.98; }
+    0%, 100% { transform: scaleY(0.55); }
+    50% { transform: scaleY(1); }
   }
 }
 
