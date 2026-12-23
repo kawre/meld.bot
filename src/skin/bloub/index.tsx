@@ -55,7 +55,7 @@ function Figure({ look, variant, activity, size }: FigureProps) {
   // Postać i krople są tu razem, bo płynnie przechodzą w siebie.
   return (
     <div className="bloub-companion" data-working={working} style={{ '--agent': look.color } as CSSProperties}>
-      <div className="bloub-body">
+      <div className="bloub-body" style={fits.get(face.shape)}>
         <BloubBot {...face} layer={flatLayer} gaze={up} />
       </div>
       <Drops color={look.color} working={working} />

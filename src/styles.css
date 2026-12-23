@@ -539,8 +539,17 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
   z-index: -1;
   pointer-events: none;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--work-color) 13%, transparent), transparent 80%);
+  --wash: color-mix(in srgb, var(--work-color) 10%, transparent);
+  --ripple: color-mix(in srgb, var(--work-ink) 21%, transparent);
+  background:
+    radial-gradient(ellipse 75px 56px at var(--source, 28px) 50%, var(--wash), transparent),
+    radial-gradient(ellipse 86px 64px at 104% 132%,
+      var(--wash) 49%, var(--ripple) 50%, transparent 52%,
+      transparent 66%, var(--ripple) 67%, transparent 69%,
+      transparent 84%, var(--wash) 85%, transparent 87%),
+    linear-gradient(105deg, var(--wash), transparent 78%);
 }
+.sidebar .home[data-working]::before { --source: 50%; }
 @media (prefers-reduced-motion: no-preference) {
   .sidebar button[data-working]::after { animation: work-line 4s ease-in-out infinite; }
   @keyframes work-line {

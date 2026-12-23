@@ -1,6 +1,4 @@
-/* Rysunek ma szeroki margines, więc powiększamy go w obrębie pola. */
-.bloub-flat { transform: scale(1.4); }
-.sidebar .bloub-flat { transform: var(--avatar-fit); }
+.bloub-flat, .bloub-body { transform: var(--avatar-fit); }
 
 /* Sylwetka i krople mają wspólny środek pod ostatnim dymkiem. */
 .bloub-companion {
@@ -12,16 +10,16 @@
 .bloub-companion::before {
   content: '';
   position: absolute;
-  bottom: 1px;
-  width: 34px;
+  bottom: 3px;
+  width: 28px;
   height: 5px;
   background: color-mix(in srgb, var(--agent) 18%, transparent);
   border-radius: 50%;
   filter: blur(2px);
 }
-.bloub-body { transform: scale(1); z-index: 1; }
+.bloub-body { scale: 1; z-index: 1; }
 .bloub-body svg { display: block; transform-origin: 50% 77%; }
-.bloub-companion[data-working='true'] .bloub-body { transform: scale(0); }
+.bloub-companion[data-working='true'] .bloub-body { scale: 0; }
 .bloub-companion[data-working='true']::before { transform: scale(0); }
 
 /* Faza każdej kropli biegnie osobno. Amplituda wygasza ruch, rozmiar i kolor
@@ -60,11 +58,11 @@
 .bloub-drops[data-working='true'] circle:last-child { cx: 48px; }
 @media (prefers-reduced-motion: no-preference) {
   .bloub-companion::before { transition: transform .36s var(--ease); }
-  .bloub-body { transition: transform 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
+  .bloub-body { transition: scale 390ms cubic-bezier(.22, 1.6, .36, 1) 145ms; }
   /* Skala znika na opakowaniu, a ukłon jest na samym SVG.
      Dzięki temu ruch powrotny zaczyna się dokładnie od aktualnego rozmiaru. */
   .bloub-companion[data-working='true'] .bloub-body {
-    transition: transform 180ms ease-in 270ms;
+    transition: scale 180ms ease-in 270ms;
   }
   .bloub-companion[data-working='true'] .bloub-body svg { animation: nod-and-dive 450ms; }
   .bloub-drops { transition: transform 170ms ease-in 195ms; }

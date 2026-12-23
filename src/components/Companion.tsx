@@ -12,7 +12,7 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
 
   return (
     <div ref={seat} className="companion" aria-hidden="true">
-      <skin.Figure {...figure} size={62} variant="companion" />
+      <skin.Figure {...figure} size={40} variant="companion" />
     </div>
   )
 })
