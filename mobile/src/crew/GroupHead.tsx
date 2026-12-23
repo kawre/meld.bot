@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { row } from '../../../src/design/tokens'
-import { cleanName, type Group } from '../../../src/lib/layout'
+import { cleanName, type Group, LOOSE } from '../../../src/lib/layout'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
 import type { HeldAction } from '../ui/held-types'
@@ -35,7 +35,7 @@ type Props = {
 }
 
 /** Nagłówek grupy podczas edycji: zmiana nazwy, usuwanie i uchwyt są od razu na wierzchu. */
-export function GroupHead({ group: { name, collapsed, agents }, folded, naming, aimed, actions, onFold, onName, onNamed, onRemove }: Props) {
+export function GroupHead({ group: { id, name, collapsed, agents }, folded, naming, aimed, actions, onFold, onName, onNamed, onRemove }: Props) {
   if (folded) {
     return (
       <View style={styles.root} pointerEvents="none">
@@ -54,8 +54,8 @@ export function GroupHead({ group: { name, collapsed, agents }, folded, naming, 
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={12} color={aimed ? colors.ink : colors.muted} />
         </Press>
       )}
-      {!naming && <Round kind="plain" icon="rename" label={`Zmień nazwę: ${name}`} style={styles.button} onPress={onName} />}
-      <Round kind="plain" icon="remove" label={`Usuń grupę: ${name}`} style={styles.button} onPress={onRemove} />
+      {!naming && id !== LOOSE && <Round kind="plain" icon="rename" label={`Zmień nazwę: ${name}`} style={styles.button} onPress={onName} />}
+      {id !== LOOSE && <Round kind="plain" icon="remove" label={`Usuń grupę: ${name}`} style={styles.button} onPress={onRemove} />}
       <Grip />
     </View>
   )

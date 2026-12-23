@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
-  addGroup, editGroup, type Group, type Layout, move, moveGroup, placeOf, removeGroup, type Section, sectionsOf, shift, shiftGroup, togglePin,
+  addGroup, editGroup, type Group, type Layout, LOOSE, looseLast, move, moveGroup, placeOf, removeGroup, type Section, sectionsOf, shift, shiftGroup, togglePin,
 } from '../lib/layout'
 import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
 import { useFlow } from '../lib/useFlow'
@@ -65,11 +65,13 @@ const itemOf = (target: Element): Dragged | null => {
   return head ? { kind: 'group', id: head } : null
 }
 
-/** Przypięci, zespół i grupy: te same sekcje, tylko przypięci mają większe pola. Rozmowy są w osobnym oknie wyszukiwania. */
+/** Przypięci i grupy: te same sekcje, tylko przypięci mają większe pola. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
-  const { open, narrow, chats, latest, agent, layout, onLayout: change, busy, helping } = props
+  const { open, narrow, chats, latest, agent, onLayout, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
   const agents = useAgents()
+  const layout = looseLast(props.layout)
+  const change = (edit: Parameters<typeof onLayout>[0]) => onLayout((now) => edit(looseLast(now)))
   useEffect(() => {
     try {
       const old: unknown = JSON.parse(localStorage.getItem(OLD_PINS) ?? 'null')
@@ -264,7 +266,7 @@ export function Sidebar(props: Props) {
 
   const section = (one: Section) => {
     const { id, agents: members, group } = one
-    // Puste pole przypiętych widać tylko podczas przeciągania (styles.css).
+    // Pustych przypiętych i pustą domyślną grupę widać tylko podczas przeciągania (styles.css).
     const empty = members.length === 0 && (id === 'pinned' || !(held && placeOf(layout, held) === id))
     return (
       <section
@@ -355,22 +357,19 @@ export function Sidebar(props: Props) {
       ...layout.groups.map((group) => ({
         label: group.name, icon: 'group' as const, checked: place === group.id, run: () => change((now) => move(now, id, group.id)),
       })),
-      ...(layout.groups.some((group) => group.id === place)
-        ? [{ label: 'Wyjmij z grupy', icon: 'leaveGroup' as const, apart: true, run: () => change((now) => move(now, id, 'main')) }]
-        : []),
-      create('addGroup', layout.groups.length > 0 && !layout.groups.some((group) => group.id === place)),
+      create('addGroup', true),
     ]
   }
   function groupItems({ id, collapsed }: Group): MenuItem[] {
     return [
-      { label: 'Zmień nazwę', icon: 'rename', stay: true, run: show('name') },
+      ...(id === LOOSE ? [] : [{ label: 'Zmień nazwę', icon: 'rename' as const, stay: true, run: show('name') }]),
       {
         label: collapsed ? 'Rozwiń' : 'Zwiń',
         icon: collapsed ? 'chevronDown' : 'chevronUp',
         run: () => change((now) => editGroup(now, id, { collapsed: !collapsed })),
       },
       ...(wide ? steps((step) => shiftGroup(layout, id, step), (step) => change((now) => shiftGroup(now, id, step))) : []),
-      { label: 'Usuń grupę', icon: 'remove' as const, apart: true, run: () => change((now) => removeGroup(now, id)) },
+      ...(id === LOOSE ? [] : [{ label: 'Usuń grupę', icon: 'remove' as const, apart: true, run: () => change((now) => removeGroup(now, id)) }]),
     ]
   }
 

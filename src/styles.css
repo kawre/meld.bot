@@ -488,10 +488,10 @@ ul { list-style: none; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
 .group-head { color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
-/* Pustych przypiętych i zespołu nie widać. Pole do przypięcia pojawia się dopiero razem z podniesionym agentem. */
+/* Pustych przypiętych i pustej domyślnej grupy nie widać. Pojawiają się dopiero razem z podniesionym agentem. */
 [data-grid] { min-height: var(--pinned-height, 0); }
-.crew-section[data-empty]:not([data-group]) { display: none; }
-[data-dragging='agent'] [data-grid][data-empty] { display: grid; }
+.crew-section[data-empty]:is([data-place='pinned'], [data-place='main']) { display: none; }
+[data-dragging='agent'] .sidebar:not([data-rail]) .crew-section[data-empty] { display: grid; }
 [data-grid] > .hole { height: auto; min-height: 46px; box-shadow: inset 0 0 0 1px var(--line); }
 /* Przypięci: ta sama lista, tylko jako siatka większych pól. */
 [data-grid] > .crew-list {
@@ -539,8 +539,10 @@ ul { list-style: none; }
 /* W wąskim pasku przypiętych oddziela kreska, chyba że zaraz pod nimi jest kreska otwartej grupy. */
 .tiles [data-place='pinned'] { margin-bottom: 9px; }
 .tiles [data-place='pinned']::after { content: ''; position: absolute; bottom: -8px; left: calc(50% - 14px); width: 28px; border-bottom: 1px solid var(--edge); }
-.tiles [data-place='pinned']:has(+ [data-empty] + [data-group] > .group-tile[aria-expanded='true']) { margin-bottom: 0; }
-.tiles [data-place='pinned']:has(+ [data-empty] + [data-group] > .group-tile[aria-expanded='true'])::after { display: none; }
+.tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true']) { margin-bottom: 0; }
+.tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true'])::after { display: none; }
+/* Na samej górze kreska niczego nie oddziela, więc widać ją dopiero pod kursorem. */
+.tiles [data-place='pinned'][data-empty] + [data-group] > .group-tile:not(:hover, :focus-visible) > .grip { opacity: 0; }
 .crew-list { display: grid; gap: 2px; }
 .crew-list > li { position: relative; }
 .group-head[data-menu] { background: var(--soft); }
@@ -599,7 +601,7 @@ ul { list-style: none; }
   .mark > i::before { inset: 0; width: auto; aspect-ratio: auto; offset-path: none; background: var(--agent-color, var(--ink)); }
 }
 
-/* Zespół i grupy */
+/* Grupy */
 .crew-section { position: relative; margin-bottom: 10px; }
 .group-back { position: absolute; inset: 0; border-radius: 18px; transition: background 0.18s, scale 0.18s var(--ease); }
 .group-head { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 34px; padding: 0 10px; border-radius: 14px; text-align: left; }
@@ -632,6 +634,9 @@ ul { list-style: none; }
 .crew-list > li::before { content: ''; position: absolute; inset: 2px 0; border-radius: 14px; background: var(--active); opacity: 0; transition: opacity 0.18s; }
 .tiles .crew-list > li::before { inset: 3px calc(50% - 22px); }
 [data-group] .crew-list > li::before { background: var(--pressed); }
+/* W podświetlonej grupie miejsce agenta mieści się w jej ramce. */
+.sidebar:not([data-rail]) [data-into] .crew-list > li[data-held]::before { inset: 2px 7px; border-radius: 12px; }
+.sidebar:not([data-rail]) [data-into] .crew-list > li[data-held]:last-child::before { bottom: 7px; }
 .crew-list > li[data-held]::before { opacity: 1; }
 [data-joining] .crew-list > li[data-held]::before { opacity: 0; }
 .crew-list > li[data-held] > .ui-press { opacity: 0; }

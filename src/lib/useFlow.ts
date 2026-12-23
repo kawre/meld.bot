@@ -45,6 +45,8 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
     }
 
     for (const block of nav.querySelectorAll<HTMLElement>(':scope > [data-flow]')) {
+      // Ukryta sekcja nie ma skąd przyjechać, więc pojawia się na miejscu.
+      if (block.offsetHeight === 0) continue
       const carried = settle(block, block.dataset.flow!, block.offsetLeft, block.offsetTop)
       for (const row of block.querySelectorAll<HTMLElement>('[data-flow]')) {
         settle(row, row.dataset.flow!, block.offsetLeft + row.offsetLeft, block.offsetTop + row.offsetTop, carried)

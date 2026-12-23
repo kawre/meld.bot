@@ -28,7 +28,6 @@ const glyphs = {
   star: both('star.fill', 'star'),
   moveToGroup: both('folder', 'folder'),
   addGroup: both('folder.badge.plus', 'create_new_folder'),
-  leaveGroup: both('folder.badge.minus', 'folder_off'),
   pin: both('pin', 'keep'),
   unpin: both('pin.slash', 'keep_off'),
   server: both('cloud', 'cloud'),

@@ -1,10 +1,9 @@
-import { type Group, type Layout, move, moveGroup } from '../../../src/lib/layout.ts'
+import { type Group, type Layout, LOOSE, move, moveGroup } from '../../../src/lib/layout.ts'
 
 /** Lista agentów rozłożona na wiersze, jeden pod drugim. */
 export type Line = { key: string } & (
   /** Przypięty, zawsze na górze listy. */
   | { kind: 'pinned'; id: string }
-  | { kind: 'title' }
   /** Przycisk nowej grupy. */
   | { kind: 'add' }
   | { kind: 'agent'; id: string; place: string }
@@ -20,18 +19,17 @@ export const keyOf = ({ kind, id }: Held) => `${kind}:${id}`
 
 const holeOf = (place: string): Line => ({ key: `hole:${place}`, kind: 'hole', place })
 
-/** Podczas edycji zespół ma nagłówek także wtedy, gdy wszyscy są w grupach, a na końcu można dodać grupę. */
-export function linesOf({ pinned, main, groups }: Layout, editing: boolean): Line[] {
-  const crew = (ids: string[], place: string): Line[] => ids.map((id) => ({ key: keyOf({ kind: 'agent', id }), kind: 'agent', id, place }))
+/** Pustą domyślną grupę widać tylko podczas edycji, a na końcu można wtedy dodać grupę. */
+export function linesOf({ pinned, groups }: Layout, editing: boolean): Line[] {
+  const crew = ({ id: place, agents }: Group): Line[] => agents.map((id) => ({ key: keyOf({ kind: 'agent', id }), kind: 'agent', id, place }))
+  const seen = groups.filter(({ id, agents }) => editing || id !== LOOSE || agents.length > 0)
   return [
     ...pinned.map((id): Line => ({ key: keyOf({ kind: 'agent', id }), kind: 'pinned', id })),
-    // Bez grup cała lista jest jedna, więc nie potrzebuje nagłówka.
-    ...(groups.length > 0 && (editing || main.length > 0) ? [{ key: 'title', kind: 'title' } as const] : []),
-    ...crew(main, 'main'),
-    ...groups.flatMap((group): Line[] => [
+    // Gdy grupa jest jedna, nie potrzebuje nagłówka.
+    ...(groups.length > 1 ? seen.flatMap((group): Line[] => [
       { key: keyOf({ kind: 'group', id: group.id }), kind: 'group', group },
-      ...(group.collapsed ? [] : group.agents.length > 0 ? crew(group.agents, group.id) : [holeOf(group.id)]),
-    ]),
+      ...(group.collapsed ? [] : group.agents.length > 0 ? crew(group) : [holeOf(group.id)]),
+    ]) : crew(groups[0])),
     ...(editing ? [{ key: 'add', kind: 'add' } as const] : []),
   ]
 }
@@ -45,11 +43,12 @@ export function restOf(lines: Line[], { kind, id }: Held) {
   if (kind === 'agent') {
     return lines.flatMap((line): Line[] => {
       if (line.kind !== 'agent' || line.id !== id) return [line]
-      const alone = line.place !== 'main' && !lines.some((one) => one.kind === 'agent' && one.place === line.place && one.id !== id)
+      const named = lines.some((one) => one.kind === 'group' && one.group.id === line.place)
+      const alone = named && !lines.some((one) => one.kind === 'agent' && one.place === line.place && one.id !== id)
       return alone ? [holeOf(line.place)] : []
     })
   }
-  return lines.filter((line) => (line.kind === 'group' ? line.group.id !== id : line.kind === 'agent' ? line.place === 'main' : line.kind !== 'hole'))
+  return lines.filter((line) => (line.kind === 'group' ? line.group.id !== id : line.kind !== 'agent' && line.kind !== 'hole'))
 }
 
 /** Lista z podniesionym elementem tam, gdzie wyląduje. Agent zajmuje miejsce napisu o pustej grupie. */
@@ -73,8 +72,9 @@ export type Slot = { index: number; top: number }
 /** `pad` to odstęp nad listą. */
 export function slotsOf(rest: Line[], held: Held, heightOf: (line: Line) => number, pad = 0): Slot[] {
   const end = rest.findIndex(({ kind }) => kind === 'add')
-  // Przypięci są zawsze na górze, a nagłówek zespołu zaraz pod nimi.
-  const first = rest.findIndex(({ kind }) => kind === 'title') + 1 || rest.filter(({ kind }) => kind === 'pinned').length
+  // Przypięci są zawsze na górze, a zaraz pod nimi nazwa pierwszej grupy.
+  const under = rest.filter(({ kind }) => kind === 'pinned').length
+  const first = under + (rest[under]?.kind === 'group' ? 1 : 0)
   const slots: Slot[] = []
   let top = pad
   rest.forEach((line, index) => {
@@ -99,9 +99,9 @@ export function nearest(slots: Slot[], top: number) {
 /** Miejsce w układzie przed wierszem `index`. */
 export function placeAt(rest: Line[], index: number, { kind }: Held): { place: string; before?: string } {
   const next = rest[index]
-  if (kind === 'group') return { place: 'main', before: next?.kind === 'group' ? next.group.id : undefined }
+  if (kind === 'group') return { place: '', before: next?.kind === 'group' ? next.group.id : undefined }
   const above = rest[index - 1]
-  const place = above?.kind === 'group' ? above.group.id : above?.kind === 'agent' || above?.kind === 'hole' ? above.place : 'main'
+  const place = above?.kind === 'group' ? above.group.id : above?.kind === 'agent' || above?.kind === 'hole' ? above.place : LOOSE
   return { place, before: next?.kind === 'agent' && next.place === place ? next.id : undefined }
 }
 
