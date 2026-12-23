@@ -75,14 +75,16 @@ ul { list-style: none; }
   overflow: hidden;
   transition: width 0.24s var(--ease), margin 0.24s var(--ease);
 }
-[data-aside='true'] .aside { width: 300px; margin-right: 8px; border-width: 1px; }
+/* The chat keeps at least 400 px, and the panel gives way first. */
+[data-aside='true'] { --aside: clamp(260px, 100vw - var(--side) - 400px, var(--aside-width, 300px)); }
+[data-aside='true'] .aside { width: calc(var(--aside) + 1px); margin-right: 8px; border-width: 1px; }
 @media (min-width: 761px) {
   [data-aside='true'] .main { margin-right: 0; border-radius: 16px 0 0 16px; }
   [data-aside='true'] .aside { border-left: 0; border-radius: 0 16px 16px 0; }
 }
 
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
-.aside-content { width: 298px; height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
 /* The agents' browser, live */
 .browser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
@@ -551,7 +553,7 @@ ul { list-style: none; }
 @media (min-width: 761px) {
   [data-sidebar='true'][data-aside='true'] { --side: clamp(224px, 100vw - 660px, var(--sidebar-width, 280px)); }
 }
-.sidebar-resize {
+.panel-resize {
   position: relative;
   z-index: 4;
   flex: none;
@@ -562,9 +564,9 @@ ul { list-style: none; }
   user-select: none;
   -webkit-app-region: no-drag;
 }
-.sidebar:has(.context-menu) + .sidebar-resize,
-[data-dragging] .sidebar-resize { visibility: hidden; }
-.sidebar-resize::after {
+.sidebar:has(.context-menu) + .panel-resize,
+[data-dragging] .panel-resize { visibility: hidden; }
+.panel-resize::after {
   content: '';
   position: absolute;
   top: 50%;
@@ -573,13 +575,15 @@ ul { list-style: none; }
   width: 3px;
   height: 36px;
   background: var(--muted);
-  opacity: .5;
+  opacity: 0;
   border-radius: 3px;
   transition: height .16s, opacity .16s;
 }
-.sidebar-resize:is(:hover, :focus-visible, :active)::after { height: 58px; opacity: 1; background: var(--meter); }
-.app:has(.sidebar-resize:active) :is(.sidebar, .titlebar-left) { transition: none; }
-.app:has(.sidebar-resize:active) { cursor: col-resize; user-select: none; }
+.panel-resize:is(:hover, :focus-visible, :active)::after { height: 58px; opacity: 1; background: var(--meter); }
+/* Touch has no hover that could reveal the handle. */
+@media (hover: none) { .panel-resize::after { opacity: .5; } }
+.app:has(.panel-resize:active) :is(.sidebar, .titlebar-left, .aside) { transition: none; }
+.app:has(.panel-resize:active) { cursor: col-resize; user-select: none; }
 [data-sidebar='true'] .sidebar { align-items: stretch; }
 .sidebar nav { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 /* The lead's card starts level with the chat's frame and has the same rounding. */
@@ -833,6 +837,8 @@ ul { list-style: none; }
 /* Server card */
 .server-spot { position: relative; flex: none; width: 36px; height: 36px; }
 .sidebar-foot .server-spot { flex: 1; }
+/* The open card stops before the new agent button, so the pointer can reach it. */
+.sidebar-foot .server-spot:not(:last-child) .server-island { --island-width: min(250px, var(--side) - 68px); }
 .server-island {
   --island-width: min(250px, 100vw - 42px);
   --island-space: calc(var(--titlebar) + 72px + env(safe-area-inset-bottom));
@@ -877,7 +883,8 @@ ul { list-style: none; }
 .server-status b[data-online='true'] { color: var(--good); }
 [data-theme='light'] .server-status b[data-online='true'] { color: color-mix(in oklab, var(--good) 55%, var(--ink)); }
 .server-status strong { visibility: hidden; color: var(--ink); font-size: var(--text-subheadline); }
-.server-status > span { display: flex; gap: 8px; }
+/* What does not fit, i.e. the response time, wraps out of sight. */
+.server-status > span { display: flex; flex-wrap: wrap; gap: 0 8px; height: 1.3em; overflow: hidden; }
 .signal { flex: none; display: flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
 /* Smaller type on a shared baseline with the server name. */
 .ui-row .signal { translate: 0 1.5px; }

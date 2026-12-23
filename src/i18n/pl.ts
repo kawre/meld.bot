@@ -498,6 +498,7 @@ export const ui = {
   'where you enter the code': 'i wpisz na niej kod',
   'Whose browser': 'Czyja przeglądarka',
   'Width of the agents panel': 'Szerokość panelu agentów',
+  'Width of the chat panel': 'Szerokość panelu rozmowy',
   'Without camera access, enter the details by hand.': 'Bez zgody na aparat wpisz dane ręcznie.',
   Working: 'Pracuje',
   working: 'pracuje',
