@@ -33,6 +33,7 @@
       "core",
       "providers",
       "server",
+      "vault",
       "!electron/node_modules",
       "!electron/package.json"
     ],

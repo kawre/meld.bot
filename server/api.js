@@ -33,14 +33,26 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
  * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
+ * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens agents may use
  * @returns {Handle}
  */
-export function createApi({ hub, chat, view, updates, files }) {
+export function createApi({ hub, chat, view, updates, files, vaulted }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()), files: files?.state() })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
+  const tokens = vaulted?.tokens
+
   const commands = {
+    ...(tokens && {
+      'token-save'(body, { safe = true }) {
+        // In a container the door cannot tell; there the address of the server is already an encrypted one.
+        if (body.value && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
+        return tokens.save(body)
+      },
+      'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
+      'token-reset': () => tokens.reset(),
+    }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       return view.control(body)
@@ -96,6 +108,7 @@ export function createApi({ hub, chat, view, updates, files }) {
         if (name === 'events') return watch(hub, url.searchParams)
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'files' && files) return download(files.open(id, item))
+        if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {

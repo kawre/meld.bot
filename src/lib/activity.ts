@@ -2,7 +2,7 @@ import { t, type Text } from '../i18n/index.ts'
 import type { Action, Turn } from '../types.ts'
 
 /** Icons that both the computer and the phone draw. */
-export type ActionIcon = 'edit' | 'search' | 'browser' | 'command' | 'file' | 'skill' | 'agent' | 'workflow' | 'tool'
+export type ActionIcon = 'edit' | 'search' | 'browser' | 'command' | 'file' | 'skill' | 'agent' | 'workflow' | 'tool' | 'token'
 type Look = { icon: ActionIcon; working: Text; done: Text; failed?: Text }
 
 /** How each kind of action looks. A kind this version does not know, e.g. from a newer server, looks like a tool. */
@@ -14,6 +14,7 @@ const looks: Record<string, Look> = {
   skill: { icon: 'skill', working: 'Reading a skill', done: 'Read a skill' },
   agent: { icon: 'agent', working: 'Waiting for {name}', done: '{name} replied', failed: '{name} did not reply' },
   workflow: { icon: 'workflow', working: 'Running a workflow', done: 'Ran a workflow' },
+  token: { icon: 'token', working: 'Using a token', done: 'Used a token', failed: 'Could not use a token' },
   title: { icon: 'edit', working: 'Renaming the chat', done: 'Renamed the chat' },
   tool: { icon: 'tool', working: 'Using a tool', done: 'Used a tool' },
 }

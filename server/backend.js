@@ -10,6 +10,7 @@ import { createSettings } from './settings.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
+import { openTokens } from './vault.js'
 import { createViewer } from './viewer.js'
 
 /**
@@ -23,23 +24,26 @@ import { createViewer } from './viewer.js'
 export function createBackend({ folder, accounts, vault, env, legacy }) {
   const store = openStore(folder)
   const asks = createAsks()
+  /** What an agent wants to do may contain a token it was given. */
+  const ask = (tool, signal) => asks.ask(chat.hide(tool), signal)
   const computer = env?.MELDBOT_COMPUTER
   const providers = accounts
-    ? accounts(asks.ask)
+    ? accounts(ask)
     : env?.MELDBOT_ACCOUNTS === '1' ? createAccounts({
-        folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
+        folder: env.MELDBOT_AGENT_WORK || folder, ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
   const tools = createTools()
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
-  const chat = createChat({ providers, tools, files, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const vaulted = openTokens({ folder, vault, env })
+  const chat = createChat({ providers, tools, files, tokens: vaulted.tokens, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const hub = createHub({ chat, store, asks, files })
   return {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, files,
+      hub, chat, files, vaulted,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
     }),

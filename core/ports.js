@@ -116,6 +116,22 @@
  * @property {(agent: string) => boolean} holds whether the agent has any files
  */
 
+/** A token an agent may use, as the agent sees it. `reveal` lets it read the text too. @typedef {{name: string, about: string, hosts: string[], reveal: boolean}} HeldToken */
+/** Who asks for a token: always from the server, never from the agent. `asker` is another agent it works for. @typedef {{agent: string, asker?: string, token: string}} Claim */
+
+/**
+ * The vault with the user's private tokens. It checks every permission itself, keeps a log and never gives a saved token back to the user.
+ * What it refuses to an agent is a ChatError 'forbidden'. Any method may also return a promise.
+ * @typedef {object} TokenVault
+ * @property {() => import('../src/types.ts').Tokens} show everything but the tokens themselves
+ * @property {(token: object) => import('../src/types.ts').Tokens} save adds a token or, with `id`, changes one; a missing `value` stays as it was
+ * @property {(token: {id: string, rev: number}) => import('../src/types.ts').Tokens} remove
+ * @property {() => import('../src/types.ts').Tokens} reset deletes tokens that can no longer be opened
+ * @property {(who: {agent: string}) => HeldToken[]} held
+ * @property {(request: Claim & {url: string, method?: string, headers?: object, body?: string}, signal?: AbortSignal) => {status: number, headers: Record<string, string>, text: string}} use sends a request with the token
+ * @property {(claim: Claim) => {value: string}} reveal
+ */
+
 /**
  * The API key vault port. Without it keys can be neither read nor saved.
  * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault

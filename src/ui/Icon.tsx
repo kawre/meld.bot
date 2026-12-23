@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, FolderInput, FolderPlus, GitFork, Globe, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, Square,
   Pin, PinOff, SquarePen, SquareTerminal, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
@@ -45,6 +45,7 @@ const glyphs = {
   agent: [MessageCircle],
   workflow: [Workflow],
   tool: [Wrench],
+  token: [KeyRound],
   check: [Check],
   received: [CheckCheck],
   clock: [Clock3],

@@ -47,7 +47,7 @@ test('translations have the same values as the English text', () => {
 test('every error the user can see has a translation', () => {
   setLanguage('pl')
   let count = 0
-  for (const [file, code] of read('{core,providers,server}/*.js')) {
+  for (const [file, code] of read('{core,providers,server,vault}/*.js')) {
     // These print to the terminal of whoever starts the server, always in English.
     if (['server/code.js', 'server/index.js', 'server/phone.js'].includes(file)) continue
     for (const line of code.split('\n')) {
@@ -66,7 +66,7 @@ test('every error the user can see has a translation', () => {
 })
 
 test('Polish is only in its catalog', () => {
-  for (const [file, code] of read('{core,providers,server,electron,docker,src,mobile/src}/**/*.{js,cjs,ts,tsx,css,sh}')) {
+  for (const [file, code] of read('{core,providers,server,vault,electron,docker,src,mobile/src}/**/*.{js,cjs,ts,tsx,css,sh}')) {
     if (file === 'src/i18n/pl.ts') continue
     assert.doesNotMatch(code, /[ąćęłńóśźż„]/i, file)
   }

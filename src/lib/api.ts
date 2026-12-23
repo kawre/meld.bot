@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Update } from '../types.ts'
+import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -117,6 +117,13 @@ export async function saveTeam(agents: Record<string, Assignment | null>, to?: C
 export async function saveShared(shared: Shared, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { shared }, undefined, to)).json()
 }
+
+export const getTokens = async (): Promise<Tokens> => (await call('/api/tokens')).json()
+/** Adds a token or changes the one with this id. Without `value` its text stays as it was. */
+export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }) => command<Tokens>('token-save', token)
+export const removeToken = (id: string, rev: number) => command<Tokens>('token-remove', { id, rev })
+/** Deletes tokens that can no longer be opened. */
+export const resetTokens = () => command<Tokens>('token-reset', {})
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection): Promise<T> {

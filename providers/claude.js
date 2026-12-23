@@ -30,9 +30,12 @@ const OPTIONS = [
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
 
+/** Holds the address of the agent's own tools. Whoever knows it can act as this agent, so it is not among the arguments. */
+const TOOLS = 'TEAM_TOOLS'
+
 /** Search and commands on this computer, each with permission, or free work on the agents' separate computer. */
 function toolsFor(computer, team) {
-  const servers = Object.entries({ [COMPUTER]: computer, [TEAM]: team }).filter(([, url]) => url)
+  const servers = Object.entries({ [COMPUTER]: computer, [TEAM]: team && `\${${TOOLS}}` }).filter(([, url]) => url)
   return [
     '--tools', computer ? 'WebSearch' : `WebSearch,${SHELL}`,
     '--allowedTools', ['WebSearch', ...servers.map(([name]) => `mcp__${name}`)].join(','),
@@ -49,8 +52,8 @@ const WINDOWS = { session: 'fiveHour', weekly_all: 'weekly' }
 
 /** @returns {import('../core/ports.js').Provider} */
 export function createClaude({ folder, ask, computer, login = LOGIN, command = () => findCommand('claude'), before = [] }) {
-  const program = (args) => ({ label: 'Claude', command, args: [...before, ...args], folder })
-  const start = (args) => run(program(args))
+  const program = (args, env) => ({ label: 'Claude', command, args: [...before, ...args], folder, env })
+  const start = (args, env) => run(program(args, env))
   // Limits from the `/usage` report or, when an older program does not know it, from recent replies.
   const windows = new Map()
   let blockedUntil = 0
@@ -112,7 +115,7 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     },
 
     async reply({ place, messages, think, instructions, tools, onContext, onAction }, { model }, signal) {
-      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place), tools?.url), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions])
+      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place), tools?.url), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
       return answer(child, messages, createConsent(ask), signal, onContext, record, login, onAction)
     },
   }

@@ -22,6 +22,7 @@ const TOGETHER = 1500
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
 export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onChange }) {
+  const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
   const speaker = agent ?? 'meldbot'
@@ -57,8 +58,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     since = now()
     if (accepted) refresh()
   }
-  const reportTitle = (title) => !over && !signal.aborted && onTitle(title)
-  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(text, true) : onNext(text)))
+  const reportTitle = (title) => !over && !signal.aborted && onTitle(hide(title))
+  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(hide(text), true) : onNext(hide(text))))
   /** Lets the text held back through before anything that comes after it. */
   function settle() {
     const rest = ending.close()
@@ -72,7 +73,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }), ...(feelings && { feelings }), ...(doing && { doing }) })
+    onChange({ accepted, tail: hide(timeline.tail), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }) })
   }
   /** Shows the change right away or together with the next ones. */
   function refresh() {
@@ -95,7 +96,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     over = true
     const sent = { ...prompt, delivery: accepted ? 'received' : 'failed' }
     const refused = ['setup', 'missing'].includes(error?.code)
-    const { messages, missed } = timeline.finish(error && { error: error.message, ...(refused && { refused }) })
+    const { messages, missed } = hide(timeline.finish(error && { error: error.message, ...(refused && { refused }) }))
     if (!error) {
       if (context && messages.length) messages[messages.length - 1] = { ...messages.at(-1), context }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
@@ -158,7 +159,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
       clearTimeout(timer)
       controller.abort()
       const said = timeline.tail.some(({ role }) => role === 'assistant')
-      const { messages, missed } = timeline.finish(said ? { error: reason } : undefined)
+      const { messages, missed } = hide(timeline.finish(said ? { error: reason } : undefined))
       const late = missed.map((message) => ({ ...message, delivery: 'cancelled' }))
       return [...earlier, { ...prompt, delivery: accepted ? 'received' : 'cancelled' }, ...messages, ...late]
     },
