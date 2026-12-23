@@ -615,9 +615,9 @@ ul { list-style: none; }
     color-mix(in oklab, var(--rim) 55%, white) 268deg,
     color-mix(in srgb, var(--rim) 22%, var(--edge)) 360deg
   );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0);
   -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0);
   mask-composite: exclude;
   opacity: 0;
 }
