@@ -1,11 +1,11 @@
 import type { Cache, Storage } from '../../src/lib/mirror.ts'
 import type { Attachment, Chat, Message } from '../../src/types.ts'
 
-/** Serwer na komputerze, z którego przyszła aplikacja. */
+/** Serwer, z którego przyszła aplikacja. Poza nazwami w pamięci telefonu jest taki sam jak inne. */
 export const HERE = 'tu'
 
 const DELAY = 400
-/** Układ listy sprzed wspólnego serwera; jest tylko w pamięci komputera. */
+/** Układ listy sprzed wspólnego serwera; jest tylko w pamięci pierwszego serwera. */
 const LAYOUT = 'meldbot.layout'
 
 /** Mała baza klucz → tekst. */
@@ -34,7 +34,7 @@ export type ServerCache = Storage & {
 
 /**
  * Kopia rozmów jednego serwera: widać je od razu i bez połączenia. Każdy serwer ma własne klucze i własny folder,
- * bo lustro oddaje swojemu serwerowi to, czego on jeszcze nie zna. Pamięć komputera zostaje pod nazwami sprzed listy serwerów.
+ * bo lustro oddaje swojemu serwerowi to, czego on jeszcze nie zna. Pamięć pierwszego zostaje pod nazwami sprzed listy serwerów.
  */
 export function createCache(id: string, { docs, files }: { docs: Docs; files: Files }): ServerCache {
   const prefix = id === HERE ? '' : `serwer.${id}.`

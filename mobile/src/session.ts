@@ -50,14 +50,6 @@ export function createSession({ servers, cacheOf, fetch }: Options) {
       show({ visit: ++visits, server, mirror, cache, connection })
     }),
     close: () => queue(leave),
-    /** Nowy kod do otwartego serwera, jeszcze niesprawdzony. */
-    async unlock(code: string) {
-      if (!opened) return
-      const { server, mirror, connection } = opened
-      connection.password = code
-      await servers.setCode(server.id, code)
-      await mirror.refresh()
-    },
     wake: () => opened?.mirror.wake(),
     flush: () => opened?.cache.flush(),
   }

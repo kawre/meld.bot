@@ -85,11 +85,11 @@ Same pliki z `dist/` na zwykłym hostingu nie wystarczą, bo rozmowę z modelem 
 2. Raz: `npm install` oraz `npm install --prefix mobile`.
 3. `npm run phone`, a potem zeskanuj kod QR (iPhone: aparatem, Android: w Expo Go).
 
-Kod QR od razu paruje telefon. Telefon łączy się z serwerem na komputerze, więc widzi te same rozmowy, agentów i układ, a komputer musi być włączony. Rozmowy zapisane wcześniej tylko na telefonie trafią na serwer przy pierwszym połączeniu.
+Kod QR od razu łączy telefon z serwerem, który `npm run phone` uruchamia na komputerze.
 
-Telefon może też łączyć się z innymi serwerami, np. na VPS-ie. Otwórz zakładkę „Serwery” (albo „Zmień serwer”, gdy nie ma połączenia) i wybierz „Połącz z innym serwerem”: wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
+Dla telefonu każdy serwer jest taki sam, obojętnie czy działa na komputerze, czy na VPS-ie. Aby dodać następny, otwórz zakładkę „Serwery” (albo „Zmień serwer”, gdy nie ma połączenia) i wybierz „Połącz z innym serwerem”: wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer w sieci Tailscale wymaga włączonego Tailscale także na telefonie.
 
-Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic nie przechodzi między nimi. Usunięcie z listy kasuje je tylko z telefonu. Aplikacja otwiera się na ostatnio wybranym serwerze, a nowy kod parowania z `npm run phone` wraca do komputera. Samą aplikację Expo Go nadal pobiera z komputera, więc `npm run phone` musi działać przy jej uruchamianiu.
+Każdy serwer ma na telefonie własny kod i własną kopię rozmów, więc nic nie przechodzi między nimi. Usunięcie z listy kasuje je tylko z telefonu. Aplikacja otwiera się na ostatnio wybranym serwerze, a nowy kod parowania z `npm run phone` wybiera serwer, który go wydał. Samą aplikację Expo Go nadal pobiera z komputera, więc `npm run phone` musi działać przy jej uruchamianiu.
 
 Połączenie w sieci domowej nie jest szyfrowane, więc nie używaj go w publicznym Wi-Fi. Kod parowania leży w `~/.meldbot-phone/code.txt`; usuń ten plik, żeby odłączyć telefony. Gdy komputer ma kilka sieci, wskaż adres zmienną `MELDBOT_HOST`.
 

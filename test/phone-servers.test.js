@@ -53,7 +53,7 @@ function network(hosts) {
 }
 
 /** Telefon: baza, pliki i sejf zostają między uruchomieniami. */
-function phone(t, net, { docs = new Map(), files = new Map(), secrets = new Map() } = {}) {
+function phone(t, net, { docs = new Map(), files = new Map(), secrets = new Map() } = {}, address = COMPUTER) {
   const base = {
     getAllKeys: async () => [...docs.keys()],
     getItem: async (key) => docs.get(key) ?? null,
@@ -75,8 +75,8 @@ function phone(t, net, { docs = new Map(), files = new Map(), secrets = new Map(
   const servers = createServers({
     docs: base,
     secrets: { get: async (key) => secrets.get(key) ?? null, set: async (key, value) => void secrets.set(key, value), remove: async (key) => void secrets.delete(key) },
-    entrance: createEntrance((url, headers) => net.fetch(url, { headers })),
-    computer: COMPUTER,
+    entrance: createEntrance((url, headers) => net.fetch(url, { headers }), address),
+    origin: address,
     erase: (id) => cacheOf(id).erase(),
   })
   const session = createSession({ servers, cacheOf, fetch: net.fetch })
@@ -113,7 +113,7 @@ test('serwer trafia na listę dopiero, gdy kod pasuje', async (t) => {
   net.hosts[VPS] = serve(t, 'vps', 'żółw 1').handle
   await servers.connect(VPS, 'żółw 1')
   await servers.connect(VPS, 'żółw 1')
-  assert.deepEqual(servers.all().map(({ name }) => name), ['Twój komputer', '100.64.0.7:5173'])
+  assert.deepEqual(servers.all().map(({ name }) => name), ['192.168.1.5:5190', '100.64.0.7:5173'])
   assert.equal(servers.current().url, VPS)
   assert.doesNotMatch([...docs.values()].join(), /żółw/, 'kod jest tylko w sejfie')
 })
@@ -240,7 +240,6 @@ test('usunięcie serwera kasuje tylko jego kod i kopię, a otwartego usunąć si
   await until(() => device.see().online)
   const { id } = device.servers.current()
   await assert.rejects(device.servers.remove(id), /otwarty serwer/)
-  await assert.rejects(device.servers.remove(HERE), /otwarty serwer/)
   await device.servers.pick(HERE)
   await device.session.open()
   assert.equal(device.files.size, 2)
@@ -253,13 +252,53 @@ test('usunięcie serwera kasuje tylko jego kod i kopię, a otwartego usunąć si
   await device.session.close()
 })
 
+test('serwer, z którego przyszła aplikacja, jest taki sam jak inne', async (t) => {
+  const net = network({ [VPS]: serve(t, 'vps', 'kod-vps').handle, [COMPUTER]: serve(t, 'komputer', 'abcd-1', [chatOf('k', 'Z komputera')]).handle })
+  const first = phone(t, net)
+  await first.servers.load('abcd-1')
+  await first.session.open()
+  await until(() => first.see().online)
+  await first.servers.rename(HERE, 'LAPTOP')
+  await assert.rejects(first.servers.remove(HERE), /otwarty serwer/)
+  await first.servers.connect(VPS, 'kod-vps')
+  await first.session.open()
+
+  // Po zmianie sieci ma nowy adres, ale tę samą nazwę.
+  const moved = phone(t, net, first, 'http://10.0.0.8:5190')
+  await moved.servers.load('abcd-1')
+  assert.deepEqual(moved.servers.all()[0], { id: HERE, name: 'LAPTOP', url: 'http://10.0.0.8:5190' })
+
+  await first.servers.remove(HERE)
+  assert.deepEqual([...first.docs.keys()].filter((key) => /^(chat|meta)/.test(key)), [], 'kopia rozmów znika')
+  const again = phone(t, net, first)
+  await again.servers.load('abcd-1')
+  assert.deepEqual(again.servers.all().map(({ url }) => url), [VPS], 'ten sam link go nie przywraca')
+
+  // Wraca jak każdy inny: adresem i kodem. Innego adresu w domowej sieci bez HTTPS nie przyjmujemy.
+  await assert.rejects(again.servers.check('http://192.168.1.6:5190'), /HTTPS/)
+  const { url } = await again.servers.check('192.168.1.5:5190')
+  await again.servers.connect(url, 'abcd-1')
+  assert.deepEqual([again.servers.current().id, again.servers.all().length], [HERE, 2])
+  const later = phone(t, net, again)
+  await later.servers.load('abcd-1')
+  assert.deepEqual([later.servers.current().id, later.servers.all().length], [HERE, 2])
+
+  // Albo po zeskanowaniu nowego kodu.
+  await later.servers.pick(later.servers.all().find((server) => server.url === VPS).id)
+  await later.servers.remove(HERE)
+  await later.servers.load('abcd-2')
+  assert.deepEqual([later.servers.current().id, await later.servers.codeOf(HERE)], [HERE, 'abcd-2'])
+})
+
 test('nowy kod do otwartego serwera działa bez ponownego uruchamiania', async (t) => {
   const net = network({ [COMPUTER]: serve(t, 'komputer', 'nowy-kod', [chatOf('k', 'Z komputera')]).handle })
   const device = phone(t, net)
   await device.servers.load()
   await device.session.open()
   await until(() => device.see().status?.locked)
-  await device.session.unlock('nowy-kod')
+  await assert.rejects(device.servers.connect(COMPUTER, 'zły'), /kod nie pasuje/)
+  await device.servers.connect(COMPUTER, 'nowy-kod')
+  await device.session.open()
   await until(() => device.see().online)
   assert.deepEqual(textsOf(device.see().chats), ['Z komputera'])
   assert.equal(device.secrets.get('meldbot.code'), 'nowy-kod')

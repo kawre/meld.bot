@@ -8,7 +8,7 @@ import { syncAgents } from '../../../src/lib/agents'
 import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
-import { session, start } from '../connection'
+import { servers, session, start } from '../connection'
 import { Pair } from '../Pair'
 import type { Session } from '../session'
 import { colors, hasGlass, isIOS } from '../theme'
@@ -40,7 +40,7 @@ export default function Layout() {
   return (
     <Frame>
       {/* Nowe lustro to nowy serwer, więc nic z poprzedniego nie może zostać na ekranie. */}
-      {opened ? <Main key={opened.visit} {...opened} /> : <Pair server={null} problem={null} onCode={() => {}} onRetry={() => {}} />}
+      {opened ? <Main key={opened.visit} {...opened} /> : <Pair server={null} problem={null} onRetry={() => {}} />}
       <ServersHost />
     </Frame>
   )
@@ -52,6 +52,9 @@ function Main({ server, mirror }: Session) {
   useLayoutEffect(() => {
     if (status) syncAgents(status)
   }, [status])
+  useEffect(() => {
+    if (status?.name) void servers.rename(server.id, status.name)
+  }, [status?.name, server.id])
   // Kto był już połączony, widzi swoje rozmowy także bez sieci.
   if (status && !status.locked) {
     return (
@@ -65,7 +68,6 @@ function Main({ server, mirror }: Session) {
     <Pair
       server={server}
       problem={status?.locked ? 'code' : online === false ? 'network' : null}
-      onCode={(code) => void session.unlock(code)}
       onRetry={mirror.wake}
     />
   )

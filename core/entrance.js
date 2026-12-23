@@ -7,8 +7,16 @@ import { readLink } from './link.js'
  *   odrzuca, gdy nic nie odpowiada
  */
 
-/** @param {Get} get */
-export function createEntrance(get) {
+/**
+ * @param {Get} get
+ * @param {string} [own] serwer, z którego przyszła aplikacja; tylko on może być w domowej sieci bez HTTPS
+ */
+export function createEntrance(get, own) {
+  function read(/** @type {unknown} */ text) {
+    const plain = String(text).trim().replace(/\/+$/, '')
+    return own && (plain === own || plain === new URL(own).host) ? { origins: [own], code: '' } : readLink(text)
+  }
+
   /** Czy pod adresem działa Meldbot. Null, gdy nic nie odpowiada. */
   async function probe(/** @type {string} */ url) {
     try {
@@ -40,7 +48,7 @@ export function createEntrance(get) {
   return {
     /** Sprawdza wpisany adres. `open` znaczy, że serwer wpuszcza bez kodu, a `code` to kod z wklejonego linku. */
     async check(/** @type {unknown} */ text) {
-      const { origins, code } = readLink(text)
+      const { origins, code } = read(text)
       const found = (await Promise.all(origins.map(probe))).flatMap((one) => one ?? [])
       const server = found.find(({ version }) => version)
       if (server) return { url: server.url, name: new URL(server.url).host, open: await admits(server.url), code }
@@ -48,7 +56,7 @@ export function createEntrance(get) {
     },
     /** Oddaje adres serwera dopiero wtedy, gdy kod pasuje. */
     async enter(/** @type {string} */ url, /** @type {string} */ code) {
-      const [origin] = readLink(url).origins
+      const [origin] = read(url).origins
       if (!(await admits(origin, code))) throw new Error('Ten kod nie pasuje do tego serwera.')
       return origin
     },

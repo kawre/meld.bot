@@ -1,10 +1,9 @@
-import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { codeFor } from '../../../core/link.js'
 import { Button } from '../Button'
-import { HERE } from '../cache'
 import { servers, session } from '../connection'
 import { Face } from '../Face'
 import { Field } from '../Field'
@@ -77,7 +76,7 @@ type FlowProps = {
 
 /** Te same kroki co na komputerze: lista → adres i sprawdzenie połączenia → kod QR albo wpisany → otwarcie. */
 export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
-  const [list, setList] = useState(servers.all)
+  const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
   const [code, setCode] = useState('')
@@ -160,10 +159,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       {
         text: 'Usuń',
         style: 'destructive',
-        onPress: () => void run(async () => {
-          await servers.remove(id)
-          setList(servers.all())
-        }),
+        onPress: () => void run(() => servers.remove(id)),
       },
     ])
   }
@@ -248,7 +244,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               {blocked && <Button quiet label="Otwórz ustawienia" onPress={() => void Linking.openSettings()} />}
               {code.trim() !== '' && <Button label={busy ? 'Łączę…' : 'Połącz'} busy={busy} onPress={() => submit(step.server)} />}
               <Label kind="footnote" muted style={styles.center}>
-                Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze, poleceniem npm run code.
+                Kod znajdziesz na urządzeniu, które już jest połączone: Ustawienia serwera → Połącz urządzenie. Albo na serwerze: poleceniem npm run code, a w domowej sieci pod kodem QR z npm run phone.
               </Label>
             </>
           )}
@@ -284,18 +280,17 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRemove(): void }
 
 function Row({ server: { id, name, url }, first, current, onPick, onRemove }: RowProps) {
-  const isComputer = id === HERE
   return (
     <View style={[styles.row, !first && styles.line]}>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: current }} style={({ pressed }) => [styles.pick, pressed && styles.pressed]} onPress={onPick}>
-        <Icon name={isComputer ? 'computer' : 'server'} size={20} color={colors.muted} />
+        <Icon name="server" size={20} color={colors.muted} />
         <View style={styles.name}>
           <Label numberOfLines={1}>{name}</Label>
-          <Label kind="footnote" muted numberOfLines={2}>{isComputer ? 'Działa, gdy jest na nim uruchomione „npm run phone”' : url}</Label>
+          <Label kind="footnote" muted numberOfLines={2}>{url}</Label>
         </View>
         {current && <Icon name="check" size={17} />}
       </Pressable>
-      {!isComputer && !current && (
+      {!current && (
         <Pressable accessibilityRole="button" accessibilityLabel={`Usuń z listy: ${name}`} style={({ pressed }) => [styles.remove, pressed && styles.pressed]} onPress={onRemove}>
           <Icon name="close" size={14} color={colors.muted} />
         </Pressable>
