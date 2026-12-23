@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
+import { useAttention } from '../lib/attention'
 import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
@@ -64,10 +65,11 @@ type FaceProps = {
 export function Face({ look, size, busy, feeling, plush, glance }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
   const figure = useGlance(seat, look, busy, glance)
+  const gaze = useAttention(seat, plush === true)
   const variant = plush ? 'large' : 'flat'
   return (
     <span className="agent-face" ref={seat} data-variant={variant} aria-hidden="true" style={plush ? undefined : { width: size, height: size }}>
-      <skin.Figure {...figure} feeling={feeling} size={size} variant={variant} />
+      <skin.Figure {...figure} feeling={feeling} gaze={gaze} size={size} variant={variant} />
     </span>
   )
 }

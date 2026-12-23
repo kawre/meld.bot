@@ -20,12 +20,17 @@ export type Variant = 'flat' | 'large' | 'companion'
 /** The character stands, makes an expression on hover, or works. The app decides when and for how long. */
 export type Activity = 'idle' | 'glance' | 'working'
 
+/** From the character to what it looks at: `x` to the right and `y` down, each from -1 to 1. */
+export type Direction = { x: number; y: number }
+
 export type FigureProps = {
   look: Appearance
   variant: Variant
   activity: Activity
   /** A feeling to show while working, e.g. `happy`. May be one this skin does not know. */
   feeling?: string
+  /** Something to look at, e.g. what the user is typing. Without it the character looks its usual way. */
+  gaze?: Direction
   /** Side of the drawing in px. The app sets the space on the screen, and the character fills it. */
   size: number
 }

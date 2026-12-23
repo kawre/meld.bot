@@ -1,5 +1,5 @@
 import { BODY_RADIUS, HALF_VIEWBOX, type BotShape, DEFAULT_EXPRESSION, DEFAULT_SHAPE, EXPRESSIONS, SHAPES } from '@meowsora/bloub'
-import type { Appearance } from '../contract'
+import type { Appearance, Direction } from '../contract'
 
 // Translates from the app's language to the library's. No DOM, so it works for the phone too.
 
@@ -49,3 +49,5 @@ export const calm = { reach: 1, leap: 1 }
 export const ahead = { yaw: 0, pitch: 4, mix: 1, spin: 0, wander: 0 }
 // Looks at the reply above it. The angle is small, so that both eyes of the triangular Atlas stay visible.
 export const up = { yaw: 16, pitch: 16, mix: 1, spin: 0, wander: 0 }
+/** The angles at which both eyes of every shape stay visible. */
+export const toward = ({ x, y }: Direction) => ({ yaw: 24 * x, pitch: y > 0 ? -22 * y : -14 * y, mix: 1, spin: 0, wander: 0 })
