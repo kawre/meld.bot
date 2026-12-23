@@ -1,5 +1,5 @@
 import { Cloud, CloudOff, Monitor, Plus, Settings2, UserRound } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
 
@@ -20,6 +20,14 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const { open, close, area, head } = useIsland()
   const [servers, setServers] = useState<DesktopServer[]>([])
   const { desktop } = window
+  const label = useRef<HTMLElement>(null)
+  /** Szerokość samej nazwy. Animacja między dwiema liczbami nie przeskakuje, a z dopasowaniem do treści tak. */
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => setRoom(label.current!.getBoundingClientRect().width))
+    observer.observe(label.current!)
+    return () => observer.disconnect()
+  }, [])
 
   const Icon = isHere ? Monitor : online ? Cloud : CloudOff
 
@@ -38,12 +46,12 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   }
 
   return (
-    <div className="server-spot">
+    <div className="server-spot" style={room ? ({ '--name': `${room}px` } as CSSProperties) : undefined}>
       <div className="server-island" {...area}>
         <button className="server-row server-head" aria-label="Serwer i ustawienia" aria-controls="server-card" {...head}>
           <Icon size={17} />
           <span>
-            {name}
+            <strong ref={label}>{name}</strong>
             <small>{online ? 'Połączono' : 'Brak połączenia'}</small>
           </span>
         </button>
