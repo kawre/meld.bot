@@ -168,6 +168,8 @@ declare global {
       /** Okno serwerów: lista, dodawanie nowego (`add`) albo nowy kod do otwartego (`renew`). Tego i niższych brak, gdy okno zna tylko jeden serwer. */
       openServers?(why?: 'add' | 'renew'): void
       listServers?(): Promise<DesktopServer[]>
+      /** Czas odpowiedzi w milisekundach albo null, gdy serwer milczy. Starsze wersje aplikacji tego nie mają. */
+      measureServer?(id: string): Promise<number | null>
       pickServer?(id: string): void
       /** Nazwa otwartego serwera na liście, zamiast samego adresu. */
       nameServer?(name: string): void

@@ -126,6 +126,7 @@ ipcMain.on('call-user', () => {
 // Strona serwera zna nazwy pozostałych i może przełączyć okno, ale nie widzi adresów ani kodów i niczego nie doda.
 ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && !servers.current().url.startsWith('app:') }))
 ipcMain.handle('list-servers', () => servers?.names() ?? [])
+ipcMain.handle('measure-server', (_event, id) => servers?.measure(id) ?? null)
 ipcMain.on('pick-server', (_event, id) => servers?.pick(id))
 ipcMain.on('name-server', (event, name) => event.sender === main?.webContents && servers?.rename(name))
 

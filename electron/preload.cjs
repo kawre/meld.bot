@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('desktop', {
   ...(process.argv.includes('--meldbot-servers') && {
     openServers: (why) => ipcRenderer.send('open-servers', why),
     listServers: () => ipcRenderer.invoke('list-servers'),
+    measureServer: (id) => ipcRenderer.invoke('measure-server', id),
     pickServer: (id) => ipcRenderer.send('pick-server', id),
     nameServer: (name) => ipcRenderer.send('name-server', name),
   }),

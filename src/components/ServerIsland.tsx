@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { OWN, useDelays } from '../lib/useDelays'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
 import { DynamicIsland } from '../ui/DynamicIsland'
@@ -18,6 +19,23 @@ const isHere = location.protocol === 'app:'
 /** @param own jak przedstawia się serwer; starsze wersje tego nie robią */
 export const serverName = (own?: string) => (isHere ? 'Ten komputer' : own || location.hostname)
 
+/** Kreski jak przy zasięgu i czas odpowiedzi. */
+function Signal({ delay }: { delay?: number | null }) {
+  if (delay === undefined) return null
+  if (delay === null) return <span className="signal">Nie odpowiada</span>
+  const level = delay < 100 ? 3 : delay < 300 ? 2 : 1
+  return (
+    <span className="signal" title={['Słabe połączenie', 'Średnie połączenie', 'Dobre połączenie'][level - 1]}>
+      <span className="signal-bars" data-level={level} aria-hidden>
+        <i />
+        <i />
+        <i />
+      </span>
+      {Math.max(delay, 1)} ms
+    </span>
+  )
+}
+
 /** Ikona serwera na dole paska, która po najechaniu rozwija się w panel z wyborem serwera i ustawieniami. */
 export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const state = useIsland()
@@ -34,6 +52,8 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   }, [desktop, name])
 
   const others = servers.filter(({ current }) => !current)
+  // Ten komputer nie ma łącza, które można zmierzyć: serwer działa w tej samej aplikacji.
+  const delays = useDelays(open, others.filter(({ here }) => !here).map(({ id }) => id), !isHere && online)
   const then = (job: () => void) => () => {
     close()
     job()
@@ -62,6 +82,7 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
               key={server.id}
               icon={server.here ? 'computer' : 'server'}
               title={server.name}
+              trail={<Signal delay={delays[server.id]} />}
               onPress={then(() => desktop!.pickServer!(server.id))}
             />
           ))}
@@ -71,7 +92,10 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
         </div>
         <div className="server-status">
           <strong>{name}</strong>
-          {online ? 'Połączono' : 'Brak połączenia'}
+          <span>
+            {online ? 'Połączono' : 'Brak połączenia'}
+            {online && <Signal delay={delays[OWN]} />}
+          </span>
         </div>
       </DynamicIsland>
     </div>

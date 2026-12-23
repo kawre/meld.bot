@@ -101,6 +101,17 @@ test('adres: brak odpowiedzi, coś innego niż Meldbot i serwer z kodem', async 
   assert.ok(net.sent.every(({ code }) => code === null), 'samo sprawdzenie adresu nie wysyła kodu')
 })
 
+test('jakość połączenia: czas odpowiedzi bez wysyłania kodu, a milczący serwer to null', async (t) => {
+  const net = network({ [VPS]: serve(t, 'vps', 'kod-vps').handle, 'https://inna.example.pl': async () => new Response('<h1>Strona</h1>') })
+  const { measure } = createEntrance((url, headers) => net.fetch(url, { headers }))
+  const delay = await measure(VPS)
+  assert.ok(Number.isInteger(delay) && delay >= 0)
+  assert.equal(await measure('https://inna.example.pl'), null)
+  net.hosts[VPS] = null
+  assert.equal(await measure(VPS), null)
+  assert.ok(net.sent.every(({ code }) => code === null))
+})
+
 test('serwer trafia na listę dopiero, gdy kod pasuje', async (t) => {
   const net = network({ [VPS]: serve(t, 'vps', 'żółw 1').handle })
   const { servers, secrets, docs } = phone(t, net)

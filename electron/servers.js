@@ -12,7 +12,7 @@ const PATIENCE = 8000
 /** Serwer wbudowany w aplikację. */
 export const HERE = { id: 'tu', name: 'Ten komputer', url: 'app://meldbot' }
 
-const { check, enter } = createEntrance((url, headers) =>
+const { check, enter, measure } = createEntrance((url, headers) =>
   net.fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }))
 
 /**
@@ -81,6 +81,11 @@ export function createServers({ onPick, look }) {
     pick,
     /** Lista dla panelu w aplikacji, bez adresów. */
     names: () => all().map(({ id, name }) => ({ id, name, here: id === HERE.id, current: id === current().id })),
+    /** Czas odpowiedzi serwera z listy. */
+    async measure(id) {
+      const server = saved.list.find((one) => one.id === id)
+      return server ? measure(server.url) : null
+    },
     /** Otwarty serwer przedstawia się sam. */
     rename(name) {
       const server = current()

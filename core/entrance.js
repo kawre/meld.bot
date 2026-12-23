@@ -59,6 +59,17 @@ export function createEntrance(get, own) {
       const [, host, code] = text.match(/^exp:\/\/([^/:]+)\S*[?&]code=([a-z0-9-]+)/) ?? []
       return own && host === new URL(own).hostname ? { url: own, code } : readQr(text)
     },
+    /** Ile milisekund serwer potrzebuje na odpowiedź. Null, gdy nie odpowiada. */
+    async measure(/** @type {string} */ url) {
+      let best = Infinity
+      // Pierwsze pytanie bywa dłuższe o samo nawiązanie połączenia, więc liczy się lepszy z dwóch wyników.
+      for (let i = 0; i < 2; i++) {
+        const start = performance.now()
+        if (!(await probe(url))?.version) return null
+        best = Math.min(best, performance.now() - start)
+      }
+      return Math.round(best)
+    },
     /** Oddaje adres serwera dopiero wtedy, gdy kod pasuje. */
     async enter(/** @type {string} */ url, /** @type {string} */ code) {
       const [origin] = read(url).origins

@@ -743,6 +743,15 @@ ul { list-style: none; }
   pointer-events: none;
 }
 .server-status strong { visibility: hidden; color: var(--ink); font-size: var(--text-subheadline); }
+.server-status > span { display: flex; gap: 8px; }
+.signal { flex: none; display: flex; align-items: baseline; gap: 5px; color: var(--muted); font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
+/* Mniejsze pismo na wspólnej linii z nazwą serwera. */
+.ui-row .signal { translate: 0 1.5px; }
+.signal-bars { display: flex; align-items: flex-end; gap: 2px; height: 10px; }
+.signal-bars i { width: 3px; height: 4px; border-radius: 1px; background: currentcolor; }
+.signal-bars i:nth-child(2) { height: 7px; }
+.signal-bars i:nth-child(3) { height: 10px; }
+.signal-bars[data-level='1'] i:nth-child(n + 2), .signal-bars[data-level='2'] i:nth-child(3) { opacity: 0.3; }
 .sidebar[data-rail] .server-island .island-trigger strong { display: none; }
 .sidebar[data-rail] .server-status strong { visibility: inherit; }
 .server-card { padding: 7px; margin-bottom: 20px; border-bottom: 1px solid var(--line); }
