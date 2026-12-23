@@ -11,6 +11,7 @@
     "dev:desktop": "concurrently -k -s first -n ui,app \"vite --port 5173 --strictPort\" \"wait-on http-get://localhost:5173 && electron . --dev\"",
     "build": "tsc --noEmit && vite build",
     "start": "node --env-file-if-exists=.env server/index.js",
+    "code": "node --env-file-if-exists=.env server/code.js",
     "test": "node --test \"test/*.test.js\"",
     "desktop": "npm run build && electron .",
     "package": "npm run build && electron-builder",
@@ -38,7 +39,10 @@
       "category": "Utility"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Kamera czyta kod QR przy łączeniu z serwerem."
+      }
     },
     "win": {
       "target": "zip"
@@ -55,7 +59,7 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "lucide-react": "^1.95.0",
-    "qrcode-terminal": "^0.12.0",
+    "qr": "^0.7.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

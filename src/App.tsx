@@ -9,12 +9,15 @@ import { Avatar, Welcome } from './components/Agents'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { Onboarding } from './components/Onboarding'
+import { Pairing } from './components/Pairing'
 import { Settings } from './components/Settings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
 import { Titlebar } from './components/Titlebar'
+import { Unlock } from './components/Unlock'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
-import { saveTeam } from './lib/api'
+import { makeLink } from '../core/link.js'
+import { getPassword, saveTeam } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
@@ -30,6 +33,7 @@ type Toast = { text: string; action?: string; run?(): void }
 
 export function App({ mirror }: { mirror: Mirror }) {
   const [settings, setSettings] = useState(false)
+  const [pairing, setPairing] = useState(false)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -143,6 +147,10 @@ export function App({ mirror }: { mirror: Mirror }) {
         setSettings(false)
         setWelcomed(false)
       }}
+      onPair={() => {
+        setSettings(false)
+        setPairing(true)
+      }}
       onAgent={(id) => {
         setSettings(false)
         setTuning({ id })
@@ -150,6 +158,15 @@ export function App({ mirror }: { mirror: Mirror }) {
       onClose={() => setSettings(false)}
     />
   )
+
+  if (status?.locked) {
+    return (
+      <div className="app">
+        {window.desktop && <div className="titlebar" />}
+        <Unlock onStatus={setStatus} />
+      </div>
+    )
+  }
 
   // Konta podłącza się tylko tam, gdzie ustawienia są w aplikacji. Zanim przyjdzie status, zgadujemy po oknie.
   if (!welcomed && (status ? status.editable && status.providers.some(({ login }) => login) : window.desktop)) {
@@ -270,7 +287,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
-                if (status && (status.locked || !(status.agents[agent] ?? status).ready)) {
+                if (status && !(status.agents[agent] ?? status).ready) {
                   openSettings()
                   return false
                 }
@@ -302,6 +319,7 @@ export function App({ mirror }: { mirror: Mirror }) {
       </div>
 
       {dialog}
+      {pairing && <Pairing link={makeLink(location.origin, getPassword())} code={getPassword()} onClose={() => setPairing(false)} />}
       {searching && (
         <ChatSearch
           chats={chats}

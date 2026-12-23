@@ -9,6 +9,7 @@
     "strict": true,
     "noUnusedLocals": true,
     "noEmit": true,
+    "allowJs": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },

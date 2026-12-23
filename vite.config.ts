@@ -18,6 +18,8 @@ const chatApi = (): Plugin => ({
 })
 
 export default defineConfig({
+  // Druga strona to okno „Serwery” aplikacji na komputer.
+  build: { rolldownOptions: { input: ['index.html', 'serwery.html'] } },
   plugins: [
     react(),
     chatApi(),
@@ -28,6 +30,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
+        globIgnores: ['**/serwery*'],
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {

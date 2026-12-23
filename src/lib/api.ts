@@ -27,6 +27,9 @@ export function setPassword(value: string) {
   }
 }
 
+/** Kod dostępu zapisany na tym urządzeniu. */
+export const getPassword = () => password
+
 export class ApiError extends Error {
   readonly code: string
   constructor(message: string, code = 'network') {

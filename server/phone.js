@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import qr from 'qrcode-terminal'
+import encodeQR from 'qr'
 import { createAccounts } from '../providers/accounts.js'
 import { guard, toMiddleware } from './api.js'
 import { createHost, homeFolder } from './host.js'
@@ -74,7 +74,5 @@ server.listen(API_PORT, host, () => {
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   expo.on('exit', (status) => stop(status ?? 0))
-  qr.generate(link, { small: true }, (image) => {
-    console.log(`\nZeskanuj telefonem w tej samej sieci Wi-Fi (iPhone: Aparat, Android: Expo Go):\n\n${image}\n${link}\nKod do wpisania ręcznie: ${code}\n`)
-  })
+  console.log(`\nZeskanuj telefonem w tej samej sieci Wi-Fi (iPhone: Aparat, Android: Expo Go):\n\n${encodeQR(link, 'ascii')}\n${link}\nKod do wpisania ręcznie: ${code}\n`)
 })

@@ -87,7 +87,7 @@ export type Status = {
   ready: boolean
   /** Ustawienia modelu można zmienić w aplikacji (desktop). */
   editable: boolean
-  /** Serwer czeka na hasło dostępu. */
+  /** Serwer czeka na kod dostępu. */
   locked: boolean
   protected: boolean
   /** Na tym połączeniu można zgodzić się na polecenie agenta. */
@@ -157,8 +157,8 @@ declare global {
       setTheme(theme: Theme): void
       /** Miga ikoną na pasku, gdy okno jest w tle. */
       callUser?(): void
-      /** Brak, gdy okno zna tylko jeden serwer. */
-      openServers?(): void
+      /** Brak, gdy okno zna tylko jeden serwer. `renew` pyta o nowy kod do otwartego. */
+      openServers?(renew?: boolean): void
     }
   }
 }

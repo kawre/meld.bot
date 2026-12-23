@@ -1,30 +1,54 @@
-// Lista serwerów Meldbota i okno, w którym się go wybiera. Każdy serwer ma własne, oddzielone dane: logowanie i pamięć.
+// Lista serwerów Meldbota i okno, w którym się z nimi łączy. Każdy serwer ma własne, oddzielone dane: logowanie i pamięć.
 import { app, BrowserWindow, ipcMain, net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { readLink } from '../core/link.js'
+import { servePage } from './pages.js'
 
-const PAGE = 'app://serwery'
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-const files = { '/': 'servers.html', '/servers-page.js': 'servers-page.js', '/servers.css': 'servers.css' }
+const HOST = 'serwery'
+const PATIENCE = 8000
 
 /** Serwer wbudowany w aplikację. */
 export const HERE = { id: 'tu', name: 'Ten komputer', url: 'app://meldbot' }
 
-/** Hasło i rozmowy nie mogą iść jawnie przez sieć. Tailscale i ten sam komputer są bezpieczne także bez HTTPS. */
-export function readAddress(text) {
-  const trimmed = String(text ?? '').trim()
-  const url = URL.parse(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
-  if (!url || !trimmed || url.username || url.password) throw new Error('To nie wygląda na adres serwera.')
-  const [a, b] = url.hostname.split('.').map(Number)
-  const isSafe = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.ts.net') || (a === 100 && b >= 64 && b < 128)
-  if (url.protocol !== 'https:' && !isSafe) throw new Error('Bez HTTPS połączysz się tylko przez Tailscale. Podaj adres zaczynający się od https://.')
-  return url.origin
+const request = (url, code) =>
+  net.fetch(url, {
+    redirect: 'error',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(PATIENCE),
+    headers: code ? { authorization: `Bearer ${encodeURIComponent(code)}` } : {},
+  })
+
+/** Sprawdza, czy pod adresem działa Meldbot. Null, gdy nic nie odpowiada. */
+async function probe(url) {
+  try {
+    const info = await (await request(`${url}/api/info`)).json().catch(() => null)
+    return { url, version: info?.app === 'meldbot' ? String(info.version) : null }
+  } catch {
+    return null
+  }
 }
 
-/** @param {(server: typeof HERE) => void} onPick otwiera okno wybranego serwera */
-export function createServers(onPick) {
+/** Czy serwer wpuszcza z tym kodem (albo bez żadnego). */
+async function admits(url, code) {
+  let status
+  try {
+    ;({ status } = await request(`${url}/api/status`, code))
+  } catch {
+    throw new Error('Połączenie z serwerem zostało przerwane. Spróbuj ponownie.')
+  }
+  if (status === 200) return true
+  if (status === 401) return false
+  throw new Error(status === 403 ? 'Ten serwer nie ma ustawionego kodu dostępu, więc nie wpuszcza innych urządzeń.' : `Serwer zwrócił błąd ${status}.`)
+}
+
+/**
+ * @param {object} options
+ * @param {(server: typeof HERE, code?: string) => void} options.onPick otwiera okno wybranego serwera
+ * @param {() => Electron.BrowserWindowConstructorOptions} options.look wygląd wspólny z oknem aplikacji
+ */
+export function createServers({ onPick, look }) {
   const file = path.join(app.getPath('userData'), 'serwery.json')
   let saved = { current: HERE.id, list: [] }
   try {
@@ -41,28 +65,33 @@ export function createServers(onPick) {
   const current = () => all().find(({ id }) => id === saved.current) ?? HERE
 
   let win = null
-  let problem = ''
+  /** Dlaczego okno otworzyło się samo: komunikat albo prośba o nowy kod do otwartego serwera. */
+  let reason = {}
 
-  async function add(address) {
-    const url = readAddress(address)
-    const known = all().find((server) => server.url === url)
-    if (known) return pick(known.id)
-    let info
-    try {
-      info = await (await net.fetch(`${url}/api/info`, { redirect: 'error', signal: AbortSignal.timeout(10_000) })).json()
-    } catch {
-      throw new Error('Serwer nie odpowiada. Sprawdź adres i to, czy Meldbot na nim działa.')
-    }
-    if (info?.app !== 'meldbot') throw new Error('Pod tym adresem nie ma Meldbota.')
-    const server = { id: randomUUID(), name: new URL(url).hostname, url }
-    save({ current: server.id, list: [...saved.list, server] })
-    pick(server.id)
+  async function check(text) {
+    const { origins, code } = readLink(text)
+    const found = (await Promise.all(origins.map(probe))).filter(Boolean)
+    const server = found.find(({ version }) => version)
+    if (server) return { ...server, name: new URL(server.url).host, open: await admits(server.url), code }
+    throw new Error(found.length > 0 ? 'Pod tym adresem coś działa, ale to nie jest Meldbot.' : 'Serwer nie odpowiada. Sprawdź adres i to, czy Meldbot na nim działa.')
+  }
+  /** Zapisuje serwer dopiero wtedy, gdy kod pasuje. */
+  async function connect({ url, code }) {
+    const [origin] = readLink(url).origins
+    if (!(await admits(origin, code))) throw new Error('Ten kod nie pasuje do tego serwera.')
+    const known = saved.list.find((server) => server.url === origin)
+    const server = known ?? { id: randomUUID(), name: new URL(origin).host, url: origin }
+    save({ current: server.id, list: known ? saved.list : [...saved.list, server] })
+    show(server, code)
   }
   function pick(id) {
     const server = all().find((one) => one.id === id)
     if (!server) return
     save({ ...saved, current: id })
-    onPick(server)
+    show(server)
+  }
+  function show(server, code) {
+    onPick(server, code)
     win?.close()
   }
   /** Znika z listy. Rozmowy zostają na serwerze. */
@@ -71,15 +100,10 @@ export function createServers(onPick) {
     save({ ...saved, list: saved.list.filter((server) => server.id !== id) })
   }
 
-  const actions = {
-    list: () => ({ servers: all(), current: current().id, problem }),
-    add,
-    pick,
-    remove,
-  }
+  const actions = { list: () => ({ servers: all(), current: current().id, ...reason }), check, connect, pick, remove }
   ipcMain.handle('servers', async (event, name, value) => {
     // Strony z serwerów mają dostęp tylko do otwarcia tego okna, nie do listy.
-    if (URL.parse(event.senderFrame?.url ?? '')?.host !== 'serwery' || !Object.hasOwn(actions, name)) return { error: 'Brak dostępu.' }
+    if (URL.parse(event.senderFrame?.url ?? '')?.host !== HOST || !Object.hasOwn(actions, name)) return { error: 'Brak dostępu.' }
     try {
       return { value: await actions[name](value) }
     } catch (error) {
@@ -88,39 +112,34 @@ export function createServers(onPick) {
   })
 
   return {
+    host: HOST,
     current,
-    /** @param {string} [reason] powód, dla którego okno otwiera się samo */
-    open(reason = '') {
-      problem = reason
+    /** @param {{ problem?: string, renew?: boolean }} [why] */
+    open(why = {}) {
+      reason = why
       if (win) {
         win.reload()
         return win.focus()
       }
       win = new BrowserWindow({
-        width: 460,
-        height: 520,
+        ...look(),
+        width: 440,
+        height: 580,
         resizable: false,
         maximizable: false,
         fullscreenable: false,
-        autoHideMenuBar: true,
-        backgroundColor: '#121212',
-        title: 'Serwery',
-        icon: path.join(import.meta.dirname, 'icon.png'),
+        show: false,
         webPreferences: { preload: path.join(import.meta.dirname, 'servers-preload.cjs') },
       })
-      win.on('closed', () => (win = null))
-      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      win.webContents.on('will-navigate', (event) => event.preventDefault())
-      win.loadURL(`${PAGE}/`)
+      const opened = win
+      opened.once('ready-to-show', () => opened.show())
+      opened.on('closed', () => {
+        if (win === opened) win = null
+      })
+      opened.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      opened.webContents.on('will-navigate', (event) => event.preventDefault())
+      opened.loadURL(`app://${HOST}/`)
     },
-    /** Strona tego okna, z folderu electron/. */
-    async serve(request) {
-      const name = files[new URL(request.url).pathname]
-      if (!name) return new Response(null, { status: 404 })
-      const response = await net.fetch(pathToFileURL(path.join(import.meta.dirname, name)).href)
-      const headers = new Headers(response.headers)
-      headers.set('content-security-policy', CSP)
-      return new Response(response.body, { headers })
-    },
+    serve: (request) => servePage(request, 'serwery.html'),
   }
 }

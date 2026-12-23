@@ -124,7 +124,7 @@ export const guard = (handle, { password } = {}) => async (req, door) => {
     const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
     if (!same(encodeURIComponent(password), given)) {
       if (given) await wait(1000)
-      return fail(401, 'password', 'Podaj hasło dostępu.')
+      return fail(401, 'password', 'Podaj kod dostępu.')
     }
   } else if (!isLocal(url)) {
     return fail(403, 'forbidden', 'Dostęp spoza tego komputera wymaga hasła na serwerze.')

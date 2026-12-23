@@ -1,7 +1,7 @@
-import { ChevronRight, Monitor, Moon, Plus, Server, Sun } from 'lucide-react'
+import { ChevronRight, Monitor, Moon, Plus, QrCode, Server, Sun } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAgents } from '../lib/agents'
-import { getStatus, saveSettings, setPassword } from '../lib/api'
+import { getPassword, saveSettings, setPassword } from '../lib/api'
 import type { Provider, Status, Theme } from '../types'
 import { Modal } from './Modal'
 import { Avatar } from './Agents'
@@ -15,6 +15,8 @@ type Props = {
   onStatus(status: Status): void
   /** Otwiera ekran powitalny z kontami. */
   onAccounts(): void
+  /** Pokazuje kod QR dla kolejnego urządzenia. */
+  onPair(): void
   /** Bez agenta: nowy. */
   onAgent(id?: string): void
   onClose(): void
@@ -26,37 +28,13 @@ const themes = [
   { value: 'dark', label: 'Ciemny', Icon: Moon },
 ] as const
 
-export function Settings({ status, online, theme, onTheme, onStatus, onAccounts, onAgent, onClose }: Props) {
+export function Settings({ status, online, theme, onTheme, onStatus, onAccounts, onPair, onAgent, onClose }: Props) {
   const agents = useAgents()
   const provider = status?.providers.find(({ id }) => id === status.provider)
   // Wersja z chwili otwarcia okna: późniejsza zmiana na innym urządzeniu nie zostanie po cichu nadpisana.
   const [seen, setSeen] = useState(status?.rev)
   if (seen === undefined && status) setSeen(status.rev)
 
-  if (status?.locked) {
-    return (
-      <Modal title="Odblokuj Meldbota" onClose={onClose}>
-        <SaveForm
-          action="Odblokuj"
-          onSave={async (field) => {
-            setPassword(field('password'))
-            const next = await getStatus()
-            if (next.locked) {
-              setPassword('')
-              throw new Error('Hasło jest nieprawidłowe.')
-            }
-            onStatus(next)
-            onClose()
-          }}
-        >
-          <label>
-            Hasło dostępu
-            <input name="password" type="password" autoComplete="current-password" required />
-          </label>
-        </SaveForm>
-      </Modal>
-    )
-  }
 
   return (
     <Modal title="Ustawienia" onClose={onClose}>
@@ -122,8 +100,14 @@ export function Settings({ status, online, theme, onTheme, onStatus, onAccounts,
       {(status?.editable || status?.protected || window.desktop?.openServers) && (
         <div className="modal-actions">
           {window.desktop?.openServers && (
-            <button type="button" className="quiet" onClick={window.desktop.openServers}>
+            <button type="button" className="quiet" onClick={() => window.desktop!.openServers!()}>
               <Server size={15} /> Zmień serwer
+            </button>
+          )}
+          {/* Pod adresem „localhost” nie znajdzie serwera żadne inne urządzenie. */}
+          {status?.protected && getPassword() && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && (
+            <button type="button" className="quiet" onClick={onPair}>
+              <QrCode size={15} /> Połącz urządzenie
             </button>
           )}
           {status?.editable && status.providers.some(({ login }) => login) && (

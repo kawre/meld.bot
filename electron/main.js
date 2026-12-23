@@ -1,7 +1,6 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
 import path from 'node:path'
 import { connect, REMOTE_URL } from './remote.js'
-import { createServers, HERE } from './servers.js'
 
 const DEV_URL = 'http://localhost:5173'
 const isDev = process.argv.includes('--dev')
@@ -26,27 +25,33 @@ const colors = () =>
 // Przyciski okna leżą na górnym pasku obok kart (ta sama wysokość co --titlebar w styles.css).
 const overlay = () => ({ ...colors(), height: 40 })
 
+/** Wygląd wspólny dla okna aplikacji i listy serwerów. */
+const look = () => ({
+  backgroundColor: colors().color,
+  icon: path.join(import.meta.dirname, 'icon.png'),
+  titleBarStyle: 'hidden',
+  trafficLightPosition: { x: 16, y: 13 },
+  ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
+})
+
 /** Okno aplikacji, tylko jedno naraz. */
 let main = null
 let servers = null
 
-function openWindow(server) {
+/** @param {string} [code] kod dostępu; interfejs serwera zapamięta go sam */
+function openWindow(server, code) {
   const previous = main
   const win = new BrowserWindow({
+    ...look(),
     width: 1080,
     height: 760,
     minWidth: 380,
     minHeight: 480,
     show: false,
-    backgroundColor: colors().color,
-    icon: path.join(import.meta.dirname, 'icon.png'),
-    titleBarStyle: 'hidden',
-    trafficLightPosition: { x: 16, y: 13 },
-    ...(process.platform !== 'darwin' && { titleBarOverlay: overlay() }),
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       // Każdy serwer ma osobne logowanie i pamięć, więc jeden nie zobaczy danych drugiego.
-      ...(!fixed && server !== HERE && { partition: `persist:${server.id}` }),
+      ...(!fixed && !server.url.startsWith('app:') && { partition: `persist:${server.id}` }),
       ...(!fixed && { additionalArguments: ['--meldbot-servers'] }),
     },
   })
@@ -71,7 +76,7 @@ function openWindow(server) {
   win.webContents.on('did-fail-load', (_event, code, _text, _url, isMain) => {
     // -3 to przerwane wczytywanie, np. po szybkim odświeżeniu.
     if (!isMain || code === -3 || !servers) return
-    servers.open(`Nie udało się połączyć z serwerem „${server.name}”.`)
+    servers.open({ problem: `Nie udało się połączyć z serwerem „${server.name}”.` })
     win.destroy()
   })
 
@@ -85,13 +90,16 @@ function openWindow(server) {
   })
 
   win.once('ready-to-show', () => win.show())
-  win.loadURL(`${server.url}/`)
+  win.loadURL(code ? makeLink(server.url, code) : `${server.url}/`)
   previous?.close()
 }
 
-/** Aplikacja potrzebuje tylko kopiowania do schowka. */
+/** Aplikacja potrzebuje tylko kopiowania do schowka, a okno serwerów kamery do kodów QR. */
 const protect = (session) =>
-  session.setPermissionRequestHandler((_contents, permission, allow) => allow(permission === 'clipboard-sanitized-write'))
+  session.setPermissionRequestHandler((_contents, permission, allow, { requestingUrl, mediaTypes }) =>
+    allow(
+      permission === 'clipboard-sanitized-write' ||
+      (permission === 'media' && servers !== null && URL.parse(requestingUrl)?.host === servers.host && mediaTypes?.join() === 'video')))
 
 ipcMain.on('theme', (_event, theme) => {
   if (['system', 'light', 'dark'].includes(theme)) nativeTheme.themeSource = theme
@@ -100,7 +108,7 @@ ipcMain.on('theme', (_event, theme) => {
 ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
-ipcMain.on('open-servers', () => servers?.open())
+ipcMain.on('open-servers', (_event, renew) => servers?.open({ renew: renew === true && !servers.current().url.startsWith('app:') }))
 
 const isFirst = app.requestSingleInstanceLock()
 if (!isFirst) app.quit()
@@ -114,6 +122,7 @@ app.on('second-instance', () => {
 
 const reopen = () => app.isReady() && openWindow(fixed ?? servers.current())
 let local = null
+let makeLink
 
 app.whenReady().then(async () => {
   if (!isFirst) return
@@ -121,10 +130,11 @@ app.whenReady().then(async () => {
   if (!fixed) {
     // Import warunkowy, bo tryb zdalny używa samego folderu electron/.
     local = (await import('./local.js')).serveLocal()
-    servers = createServers(openWindow)
+    ;({ makeLink } = await import('../core/link.js'))
+    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look })
     protocol.handle('app', (request) => {
       const { host } = new URL(request.url)
-      if (host === 'serwery') return servers.serve(request)
+      if (host === servers.host) return servers.serve(request)
       return host === 'meldbot' ? local.handle(request) : new Response(null, { status: 404 })
     })
   }

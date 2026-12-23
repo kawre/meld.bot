@@ -21,7 +21,11 @@ Zapisuje tylko serwer, a agenci i konta mają numer wersji. Gdy ktoś w międzyc
 
 Każde urządzenie ma kopię rozmów, więc historię przeczytasz też bez połączenia. Wiadomość, która nie doszła, wyślesz później przyciskiem „Ponów”.
 
-Serwer wybierasz w ustawieniach okna: „Zmień serwer” (Ctrl/Cmd+Shift+S). Każdy ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
+Z innym serwerem łączysz się w oknie „Serwery” (Ctrl/Cmd+Shift+S albo „Zmień serwer” w ustawieniach): wpisujesz adres, Meldbot sprawdza połączenie, a potem skanujesz kod QR albo wpisujesz kod dostępu. Serwer trafia na listę dopiero, gdy kod pasuje.
+
+Kod QR pokaże urządzenie, które już jest połączone (Ustawienia → „Połącz urządzenie”), albo serwer poleceniem `npm run code`. To zwykły link, więc telefon otworzy go też aparatem i zaloguje się od razu. Kto ma ten kod, ma dostęp do wszystkich rozmów.
+
+Każdy serwer ma osobne logowanie i pamięć, a interfejs pobiera ze sobą, więc może mieć inną wersję niż pozostałe. Adres musi być po HTTPS albo w sieci Tailscale. Serwery nie wymieniają się danymi. Żeby przenieść wszystko na inny, zamknij oba i skopiuj plik `meldbot.db` (oraz `meldbot.db-wal`, jeśli jest); klucze API z komputera podasz na nowym od nowa.
 
 ## Desktop
 
@@ -67,7 +71,7 @@ Paczki nie są podpisane certyfikatem. Smart App Control w Windows 11 blokuje in
    }
    ```
 
-4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj hasło.
+4. Otwórz adres, wybierz „Zainstaluj” lub „Dodaj do ekranu głównego” i podaj kod dostępu. Aby `npm run code` pokazywał też kod QR, wpisz ten adres w `.env` jako `MELDBOT_URL`.
 
 Klucz i agentów zmienisz też w ustawieniach aplikacji; mają pierwszeństwo przed `.env`. Na serwerze działa na razie tylko Grok.
 
@@ -112,8 +116,9 @@ Architektura jest heksagonalna: `core/` nie importuje niczego spoza siebie, resz
 - `core/`: wspólny stan wszystkich urządzeń (`hub.js`), jedna odpowiedź od początku do końca (`run.js`, `timeline.js`), prośby o zgodę (`asks.js`), rozmowa i ustawienia (`chat.js`), praca szefa z zespołem (`lead.js`), dopisywanie w trakcie odpowiedzi (`talk.js`) oraz porty, czyli wymagania wobec dostawcy, bazy, ustawień i sejfu na klucze (`ports.js`)
 - `providers/`: dostawcy modeli: `grok.js`, `chatgpt.js`, `claude.js`, `antigravity.js`, wspólny `acp.js` dla agentów z Agent Client Protocol i `process.js` do uruchamiania programów; `accounts.js` zbiera te z kontem na komputerze
 - `server/`: baza SQLite (`store.js`), ustawienia (`settings.js`), API i zdarzenia na żywo (`api.js`), złożenie całości (`backend.js`), jeden serwer dla dwóch programów na komputerze (`host.js`), a do uruchamiania `index.js` i `phone.js`
-- `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers*`), tunel SSH (`remote.js`)
+- `electron/`: okno (`main.js`), serwer w aplikacji i protokół `app://` (`local.js`), sejf systemowy (`vault.js`), lista serwerów (`servers.js`), tunel SSH (`remote.js`)
 - `src/lib/`: klient API, lustro serwera na urządzeniu (`mirror.ts`), rozmowy, układ panelu (`layout.ts`), kopia w IndexedDB, załączniki, dyktowanie, aktualizacje PWA
+- `src/connect/`: okno „Serwery”; adres z kodem opisuje `core/link.js`
 - `src/components/`, `src/styles.css`: interfejs, kolory jako zmienne na górze pliku
 - `src/skin/`: wygląd i animacje agentów: port (`contract.ts`), adapter biblioteki z postaciami (`bloub/`) i wybór skórki (`index.ts`)
 
