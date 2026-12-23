@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { OWN, useDelays } from '../lib/useDelays'
 import { useIsland } from '../lib/useIsland'
 import type { DesktopServer } from '../types'
+import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
@@ -54,6 +55,8 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const others = servers.filter(({ current }) => !current)
   // Ten komputer nie ma łącza, które można zmierzyć: serwer działa w tej samej aplikacji.
   const delays = useDelays(open, others.filter(({ here }) => !here).map(({ id }) => id), !isHere && online)
+  // Zerwane połączenie wychodzi na jaw dopiero po chwili, a pomiar przy otwartym panelu wykrywa je od razu.
+  const connected = online && !(open && delays[OWN] === null)
   const then = (job: () => void) => () => {
     close()
     job()
@@ -65,10 +68,13 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
         state={state}
         className="server-island"
         anchor="bottom-left"
-        label="Serwer i ustawienia"
+        label={`Serwer i ustawienia: ${connected ? 'połączono' : 'brak połączenia'}`}
         trigger={
           <>
-            <Icon name={isHere ? 'computer' : online ? 'server' : 'serverOff'} size={17} />
+            <span className="server-face">
+              <Icon name={isHere ? 'computer' : connected ? 'server' : 'serverOff'} size={17} />
+              <Dot color={connected ? 'var(--good)' : 'var(--error)'} ring />
+            </span>
             <strong>{name}</strong>
           </>
         }
@@ -76,7 +82,14 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
       >
         <div className="server-card">
           <Row icon="user" title="Ustawienia użytkownika" onPress={then(onUser)} />
-          {(others.length > 0 || desktop?.openServers) && <hr />}
+          {(others.length > 0 || desktop?.openServers) && (
+            <div className="server-head">
+              <span>Serwery</span>
+              {desktop?.openServers && (
+                <Round size="small" icon="add" label="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
+              )}
+            </div>
+          )}
           {others.map((server) => (
             <Row
               key={server.id}
@@ -86,15 +99,13 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
               onPress={then(() => desktop!.pickServer!(server.id))}
             />
           ))}
-          {desktop?.openServers && (
-            <Row icon="add" title="Dodaj serwer" onPress={then(() => desktop.openServers!('add'))} />
-          )}
         </div>
+        {/* Otwarty serwer zamyka listę i jest zaznaczony tak jak otwarta rozmowa. */}
         <div className="server-status">
           <strong>{name}</strong>
           <span>
-            {online ? 'Połączono' : 'Brak połączenia'}
-            {online && <Signal delay={delays[OWN]} />}
+            <b data-online={connected}>{connected ? 'Połączono' : 'Brak połączenia'}</b>
+            {connected && <Signal delay={delays[OWN]} />}
           </span>
         </div>
       </DynamicIsland>
