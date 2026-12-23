@@ -2,7 +2,8 @@ import { type Group, type Layout, move, moveGroup } from '../../../src/lib/layou
 
 /** Lista agentów rozłożona na wiersze, jeden pod drugim. */
 export type Line = { key: string } & (
-  | { kind: 'lead' }
+  /** Przypięty, zawsze na górze listy. */
+  | { kind: 'pinned'; id: string }
   | { kind: 'title' }
   /** Przycisk nowej grupy. */
   | { kind: 'add' }
@@ -20,10 +21,10 @@ export const keyOf = ({ kind, id }: Held) => `${kind}:${id}`
 const holeOf = (place: string): Line => ({ key: `hole:${place}`, kind: 'hole', place })
 
 /** Podczas edycji zespół ma nagłówek także wtedy, gdy wszyscy są w grupach, a na końcu można dodać grupę. */
-export function linesOf({ main, groups }: Layout, editing: boolean): Line[] {
+export function linesOf({ pinned, main, groups }: Layout, editing: boolean): Line[] {
   const crew = (ids: string[], place: string): Line[] => ids.map((id) => ({ key: keyOf({ kind: 'agent', id }), kind: 'agent', id, place }))
   return [
-    { key: 'lead', kind: 'lead' },
+    ...pinned.map((id): Line => ({ key: keyOf({ kind: 'agent', id }), kind: 'pinned', id })),
     // Bez grup cała lista jest jedna, więc nie potrzebuje nagłówka.
     ...(groups.length > 0 && (editing || main.length > 0) ? [{ key: 'title', kind: 'title' } as const] : []),
     ...crew(main, 'main'),
@@ -72,15 +73,15 @@ export type Slot = { index: number; top: number }
 /** `pad` to odstęp nad listą. */
 export function slotsOf(rest: Line[], held: Held, heightOf: (line: Line) => number, pad = 0): Slot[] {
   const end = rest.findIndex(({ kind }) => kind === 'add')
-  // Szef jest zawsze pierwszy, a nagłówek zespołu zaraz pod nim.
-  const first = rest.findIndex(({ kind }) => kind === 'title') + 1 || 1
+  // Przypięci są zawsze na górze, a nagłówek zespołu zaraz pod nimi.
+  const first = rest.findIndex(({ kind }) => kind === 'title') + 1 || rest.filter(({ kind }) => kind === 'pinned').length
   const slots: Slot[] = []
   let top = pad
   rest.forEach((line, index) => {
     const fits = held.kind === 'group'
       ? line.kind === 'group' || index === end
       // W pustej grupie jest jedno miejsce, zaraz pod jej nazwą.
-      : index >= first && index <= end && rest[index - 1].kind !== 'hole'
+      : index >= first && index <= end && rest[index - 1]?.kind !== 'hole'
     if (fits) slots.push({ index, top })
     top += heightOf(line)
   })

@@ -75,34 +75,21 @@ test('cała aplikacja działa z innym wyglądem, bez zmian w komponentach', asyn
   assert.match(editor, /aria-label="Kształt 2" aria-pressed="true"/)
 })
 
-test('przypięty agent nie powtarza się w grupie i po odpięciu wraca na miejsce', async (t) => {
+test('przypięci to taka sama sekcja paska, a szefa można z niej odpiąć', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  let pins = ['byte', 'luna']
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true, value: { getItem: (key) => key === 'meldbot.pinnedAgents' ? JSON.stringify(pins) : null },
+  const panel = (layout, open = true) => draw(Sidebar, {
+    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [], layout: { groups: [], ...layout },
   })
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, 'localStorage', previous)
-    else delete globalThis.localStorage
-  })
-  const panel = (open = true) => draw(Sidebar, {
-    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [],
-    layout: { main: ['atlas'], groups: [{ id: 'g1', name: 'Ekipa', agents: ['byte', 'luna'] }] },
-  })
-  const pinned = panel()
-  assert.match(pinned, /data-agent="meldbot".*data-agent="byte"/)
-  pins = ['byte', 'meldbot', 'luna']
-  assert.match(panel(), /data-agent="byte".*data-agent="meldbot".*data-agent="luna"/)
-  assert.equal(pinned.match(/data-agent="byte"/g).length, 1)
-  assert.doesNotMatch(pinned, /pins-heading/)
-  assert.match(pinned, /data-head="g1".*Przeciągnij tu agenta/)
-  assert.match(panel(false), /data-head="g1".*data-agent="byte"/)
-  pins = ['byte']
-  const partial = panel()
-  assert.match(partial, /data-head="g1".*data-agent="luna"/)
-  assert.equal(partial.match(/data-agent="byte"/g).length, 1)
+  const group = { id: 'g1', name: 'Ekipa', agents: [] }
+  const order = (html) => [...html.matchAll(/data-(place|agent)="([^"]+)"/g)].map(([, , id]) => id)
+  const layout = { pinned: ['meldbot', 'byte'], main: ['atlas'], groups: [{ ...group, agents: ['luna'] }] }
+  // W obu szerokościach te same sekcje i każdy agent raz.
+  for (const open of [true, false]) assert.deepEqual(order(panel(layout, open)), ['pinned', 'meldbot', 'byte', 'main', 'atlas', 'g1', 'luna'])
+  assert.equal(panel(layout).match(/class="[^"]*home[^"]*"/g).length, 2)
+  const loose = panel({ pinned: [], main: ['meldbot', 'byte', 'atlas', 'luna'], groups: [group] })
+  assert.deepEqual(order(loose), ['pinned', 'main', 'meldbot', 'byte', 'atlas', 'luna', 'g1'])
+  assert.match(loose, /data-place="pinned".*Przeciągnij tu, aby przypiąć.*data-head="g1".*Przeciągnij tu agenta/)
 })
 
 test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, kto pracuje', async () => {
@@ -111,7 +98,7 @@ test('w pasku otwarta rozmowa jest oznaczona, a światło krąży tylko u tego, 
   for (const open of [true, false]) {
     const html = draw(Sidebar, {
       open, chats: [{ id: 'c1', agent: 'luna' }], latest: new Map(), agent: 'byte', busy: ['c1'], helping: [],
-      layout: { main: ['byte', 'luna', 'atlas'], groups: [] },
+      layout: { pinned: ['meldbot'], main: ['byte', 'luna', 'atlas'], groups: [] },
     })
     const tag = (id) => html.match(new RegExp(`<button[^>]*data-agent="${id}"[^>]*>`))[0]
     assert.match(tag('byte'), /aria-current="true"/)

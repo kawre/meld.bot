@@ -79,10 +79,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 export function useLayout(mirror: Mirror, onProblem: (message: string) => void) {
   const agents = useAgents()
   const { layout: saved } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  const team = useMemo(() => Object.keys(agents).filter((id) => id !== LEAD), [agents])
-  const layout = useMemo(() => arrange(saved, team), [saved, team])
+  const team = useMemo(() => Object.keys(agents), [agents])
+  const layout = useMemo(() => arrange(saved, team, LEAD), [saved, team])
   const change = useCallback((edit: (layout: Layout) => Layout) => {
-    mirror.arrange((now) => edit(arrange(now, team))).catch((error: Error) => onProblem(error.message))
+    mirror.arrange((now) => edit(arrange(now, team, LEAD))).catch((error: Error) => onProblem(error.message))
   }, [mirror, team, onProblem])
   return [layout, change] as const
 }

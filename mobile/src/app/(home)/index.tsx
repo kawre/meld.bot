@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
 import { useAgents } from '../../../../src/lib/agents'
-import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup } from '../../../../src/lib/layout'
+import { addGroup, cleanName, editGroup, type Group, move, placeOf, removeGroup, togglePin } from '../../../../src/lib/layout'
 import { ask } from '../../ask'
 import { chatsOf, useConversations } from '../../chats'
 import { Crew, newGroupId } from '../../crew/Crew'
@@ -62,11 +62,14 @@ export default function List() {
       { title: 'Nowa rozmowa', icon: 'newChat', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
     ]
     if (any) actions.push({ title: 'Poprzednie rozmowy', icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) })
-    // Szef jest zawsze pierwszy, więc nie ma swojego miejsca w układzie.
-    if (!place) return actions
-    const inGroup = place !== 'main'
+    const inGroup = layout.groups.some((group) => group.id === place)
     return [
       ...actions,
+      {
+        title: place === 'pinned' ? 'Odepnij' : 'Przypnij',
+        icon: place === 'pinned' ? 'unpin' : 'pin',
+        onPress: () => change((now) => togglePin(now, id)),
+      },
       {
         title: 'Przenieś do grupy',
         icon: 'moveToGroup',

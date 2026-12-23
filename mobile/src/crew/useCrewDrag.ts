@@ -58,7 +58,7 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const scroller = useAnimatedRef<Animated.ScrollView>()
   const [drag, setDrag] = useState<Drag | null>(null)
   const heights = useRef(new Map<string, number>())
-  const heightOf = ({ key, kind }: Line) => heights.current.get(key) ?? (kind === 'agent' || kind === 'lead' ? 78 : row.phone.medium)
+  const heightOf = ({ key, kind }: Line) => heights.current.get(key) ?? (kind === 'agent' || kind === 'pinned' ? 78 : row.phone.medium)
 
   const lines = linesOf(layout, editing)
   const rest = drag && restOf(lines, drag.held)

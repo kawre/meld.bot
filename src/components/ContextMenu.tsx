@@ -6,7 +6,6 @@ import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 
 export type MenuItem = {
-  id?: string
   label: string
   icon: IconName
   run(): void
@@ -16,7 +15,6 @@ export type MenuItem = {
   more?: boolean
   off?: boolean
   checked?: boolean
-  multiple?: boolean
   danger?: boolean
   /** Pytanie, na które trzeba odpowiedzieć drugim kliknięciem. */
   sure?: string
@@ -131,11 +129,11 @@ export function ContextMenu({ x, y, label, items, naming, keyboard, onBack, onCl
             <Row size="small" role="menuitem" className="menu-back" icon="chevronLeft" title={label} onPress={onBack} />
           )}
           {items.map((item) => (
-            <Fragment key={item.id ?? item.label}>
+            <Fragment key={item.label}>
               {item.apart && <hr />}
               <Row
                 size="small"
-                role={item.multiple ? 'menuitemcheckbox' : item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
                 aria-checked={item.checked}
                 aria-disabled={item.off}
                 data-more={item.more}

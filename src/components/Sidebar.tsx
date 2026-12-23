@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
-  addGroup, editGroup, type Group, type Layout, move, moveGroup, placeOf, removeGroup, shift, shiftGroup,
+  addGroup, editGroup, type Group, type Layout, move, moveGroup, placeOf, removeGroup, type Section, sectionsOf, shift, shiftGroup, togglePin,
 } from '../lib/layout'
 import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
 import { useFlow } from '../lib/useFlow'
-import { useStored } from '../lib/useStored'
-
 import type { Chat } from '../types'
 import { Dot } from '../ui/Dot'
 import { Icon, type IconName } from '../ui/Icon'
@@ -49,10 +47,12 @@ type Menu = {
   keyboard: boolean
   /** Brak oznacza puste miejsce w panelu. */
   item: Dragged | null
-  view: 'list' | 'move' | 'name' | 'pins'
+  view: 'list' | 'move' | 'name'
 }
 type Tip = { agent?: AgentId; title: string; text: string; top: number; left: number }
 
+/** Przypięcia sprzed wspólnego układu były zapisane tylko na urządzeniu. */
+const OLD_PINS = 'meldbot.pinnedAgents'
 const FACES = 4
 /** Tło i ramka otwartej rozmowy, a w trakcie pracy krążące po ramce światło. */
 const mark = <span className="mark"><i /></span>
@@ -65,17 +65,21 @@ const itemOf = (target: Element): Dragged | null => {
   return head ? { kind: 'group', id: head } : null
 }
 
-/** Szef z gwiazdką, pod nim zespół i grupy. Rozmowy są w osobnym oknie wyszukiwania. */
+/** Przypięci, zespół i grupy: te same sekcje, tylko przypięci mają większe pola. Rozmowy są w osobnym oknie wyszukiwania. */
 export function Sidebar(props: Props) {
   const { open, narrow, chats, latest, agent, layout, onLayout: change, busy, helping } = props
   const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
   const agents = useAgents()
-  const [pins, setPins] = useStored<AgentId[]>('meldbot.pinnedAgents', [])
-  // Starszy zapis pomijał szefa, który zawsze był pierwszy.
-  const pinned = [...new Set((pins.includes(LEAD) ? pins : [LEAD, ...pins]).filter((id) => Object.hasOwn(agents, id)))]
-  const placePin = (id: AgentId, index = pinned.length) => pinned.filter((one) => one !== id).toSpliced(index, 0, id)
-  const togglePin = (id: AgentId) => setPins((current) =>
-    current.includes(id) ? current.filter((one) => one !== id) : [...current, id])
+  useEffect(() => {
+    try {
+      const old: unknown = JSON.parse(localStorage.getItem(OLD_PINS) ?? 'null')
+      localStorage.removeItem(OLD_PINS)
+      const ids = Array.isArray(old) ? old.filter((id) => id !== LEAD) : []
+      if (ids.length > 0) change((now) => ids.reduce<Layout>((all, id) => (all.pinned.includes(id) ? all : move(all, id, 'pinned')), now))
+    } catch {
+      // Uszkodzony albo niedostępny zapis: agentów można przypiąć od nowa.
+    }
+  }, [])
 
   const [tip, setTip] = useState<Tip | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -89,13 +93,7 @@ export function Sidebar(props: Props) {
 
   const { drag, start } = useDrag(
     root,
-    ({ kind, id }, { place, before, onto, pin, pinIndex }) => {
-      if (pin) return setPins(placePin(id, pinIndex))
-      if (pin === false) {
-        setPins((current) => current.filter((one) => one !== id))
-        if (place && placeOf(layout, id) !== place) change((now) => move(now, id, place))
-        return
-      }
+    ({ kind, id }, { place, before, onto }) => {
       if (kind === 'group') return change((now) => moveGroup(now, id, before))
       if (!onto) return change((now) => move(now, id, place, before))
       const group = groupId()
@@ -106,11 +104,9 @@ export function Sidebar(props: Props) {
   )
   const spot = drag?.spot
   const held = drag?.kind === 'agent' ? drag.id : undefined
-  const movingPin = held && pinned.includes(held) ? held : undefined
-  const tiles = movingPin && spot?.pin ? placePin(movingPin, spot.pinIndex) : pinned
   /** W trakcie przeciągania lista od razu pokazuje, jak będzie wyglądać. */
   const shown =
-    !drag || !spot || spot.into || spot.pin !== undefined ? layout : held ? move(layout, held, spot.place, spot.before) : moveGroup(layout, drag.id, spot.before)
+    !drag || !spot || spot.into ? layout : held ? move(layout, held, spot.place, spot.before) : moveGroup(layout, drag.id, spot.before)
   useFlow(root, drag, wide)
   useLayoutEffect(() => {
     const id = fresh.current
@@ -128,7 +124,7 @@ export function Sidebar(props: Props) {
   const marked = (id: string) => menu?.item?.id === id || undefined
 
   function openMenu(target: Element, x: number, y: number, keyboard: boolean) {
-    if (drag || !target.closest('nav, .home')) return
+    if (drag || !target.closest('nav')) return
     const item = itemOf(target)
     back.current = { item, opener: target.closest('button') }
     setTip(null)
@@ -188,7 +184,7 @@ export function Sidebar(props: Props) {
     onAgent(id)
   }
 
-  const crew = (ids: AgentId[]) =>
+  const crew = ({ id: place, agents: ids }: Section) =>
     ids.map((id) => {
       const common = {
         ...workStyle(id, stateOf(id).working),
@@ -200,7 +196,9 @@ export function Sidebar(props: Props) {
       }
       return (
         <li key={id} data-flow={id} data-held={held === id || undefined} data-onto={(held && spot?.onto === id) || undefined}>
-          {wide ? (
+          {wide && place === 'pinned' ? (
+            <Press className="home" {...common}>{mark}{tileContent(id)}</Press>
+          ) : wide ? (
             <Row {...common} selected={agent === id} lead={<>{mark}{faceOf(id)}</>}>{summaryOf(id)}</Row>
           ) : (
             <Press className="tile" {...common} {...hover({ agent: id, title: agents[id].name, text: agents[id].role })}>
@@ -235,7 +233,7 @@ export function Sidebar(props: Props) {
     )
   }
 
-  const groupSection = (group: Group) => {
+  const headOf = (group: Group) => {
     const { id, name, collapsed } = group
     const states = group.agents.map(stateOf)
     const unread = collapsed && states.some((one) => one.unread)
@@ -255,25 +253,35 @@ export function Sidebar(props: Props) {
       },
     }
     return (
+      <Press className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
+        {mark}
+        {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : !collapsed && <i className="grip" />}
+        {collapsed && facesOf(group, wide ? 24 : 20)}
+        {unread && <Dot ring />}
+      </Press>
+    )
+  }
+
+  const section = (one: Section) => {
+    const { id, agents: members, group } = one
+    const empty = members.length === 0 && !(held && placeOf(layout, held) === id)
+    return (
       <section
         key={id}
         className="crew-section"
         data-place={id}
-        data-group=""
+        data-group={group && ''}
+        data-grid={wide && id === 'pinned' ? '' : undefined}
+        data-empty={members.length === 0 ? '' : undefined}
         data-flow={id}
         data-held={drag?.id === id || undefined}
         data-into={(held && spot?.into && spot.place === id) || undefined}
       >
         <i className="group-back" />
-        <Press className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
-          {mark}
-          {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : !collapsed && <i className="grip" />}
-          {collapsed && facesOf(group, wide ? 24 : 20)}
-          {unread && <Dot ring />}
-        </Press>
-        {!collapsed && group.agents.length > 0 && <ul className="crew-list">{crew(group.agents)}</ul>}
-        {!collapsed && group.agents.length === 0 && !(held && placeOf(layout, held) === id) && (
-          <p className="hole">{wide ? 'Przeciągnij tu agenta' : <Icon name="add" size={14} />}</p>
+        {group && headOf(group)}
+        {!group?.collapsed && members.length > 0 && <ul className="crew-list">{crew(one)}</ul>}
+        {!group?.collapsed && empty && (group || (wide && id === 'pinned')) && (
+          <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? 'Przeciągnij tu agenta' : 'Przeciągnij tu, aby przypiąć'}</p>
         )}
       </section>
     )
@@ -289,10 +297,9 @@ export function Sidebar(props: Props) {
 
   const lift = ({ id, kind, x, y }: Drag) => {
     const group = kind === 'group' ? layout.groups.find((one) => one.id === id) : undefined
-    const target = spot?.pin !== undefined ? (spot.pin ? 'Przypnij' : 'Odepnij')
-      : spot?.onto ? 'Nowa grupa' : spot?.into ? layout.groups.find((one) => one.id === spot.place)?.name : undefined
+    const target = spot?.onto ? 'Nowa grupa' : spot?.into ? (layout.groups.find((one) => one.id === spot.place)?.name ?? 'Przypięci') : undefined
     const position = { '--drag-x': `${x + 8}px`, '--drag-y': `${y}px` } as CSSProperties
-    if (wide && (movingPin || spot?.pin)) {
+    if (held && !spot?.into && (spot ? spot.place : placeOf(layout, held)) === 'pinned') {
       return <div className="lift home pin-lift" style={position} aria-hidden="true">{tileContent(id)}</div>
     }
     return (
@@ -312,19 +319,18 @@ export function Sidebar(props: Props) {
 
   function agentItems(id: AgentId): MenuItem[] {
     const place = placeOf(layout, id)
-    const saved = pinned.includes(id)
+    const saved = place === 'pinned'
     return [
       { label: 'Otwórz', icon: 'chat', run: () => choose(id) },
       { label: 'Nowa rozmowa', icon: 'newChat', run: () => onNew(id) },
-      ...(id === LEAD ? [{
-        label: 'Przypnij agentów', icon: 'pin' as const, stay: true, more: true, run: show('pins'),
-      }] : [{
-        label: saved ? 'Odepnij' : 'Przypnij',
-        icon: saved ? 'unpin' as const : 'pin' as const,
-        run: () => togglePin(id),
-      }]),
-      ...(wide && place
+      // Zwinięty pasek tylko pokazuje kolejność.
+      ...(wide
         ? [
+            {
+              label: saved ? 'Odepnij' : 'Przypnij',
+              icon: saved ? ('unpin' as const) : ('pin' as const),
+              run: () => change((now) => togglePin(now, id)),
+            },
             { label: 'Przenieś do grupy', icon: 'moveToGroup' as const, stay: true, more: true, apart: true, run: show('move') },
             ...steps((step) => shift(layout, id, step), (step) => change((now) => shift(now, id, step))),
           ]
@@ -373,18 +379,6 @@ export function Sidebar(props: Props) {
     // Cel menu mógł w międzyczasie zniknąć.
     if (item && !group && !id) return null
     const common = { x, y, keyboard, onClose: closeMenu }
-    if (view === 'pins') {
-      const items: MenuItem[] = Object.keys(agents).filter((id) => id !== LEAD).map((id) => ({
-        id,
-        label: agents[id].name,
-        icon: 'pin',
-        multiple: true,
-        checked: pinned.includes(id),
-        stay: true,
-        run: () => togglePin(id),
-      }))
-      return <ContextMenu key="pins" {...common} label="Przypnij agentów" items={items} onBack={show('list')} />
-    }
     if (view === 'name') {
       const naming = {
         value: group?.name ?? '',
@@ -436,24 +430,11 @@ export function Sidebar(props: Props) {
     />
   )
   const searchButton = <Round kind="floating" size="large" icon="search" label="Szukaj" hint="Szukaj rozmów" onPress={onSearch} />
-  // Przypięcia są lokalne. Zachowaj oryginalną kolejność i grupy do chwili odpięcia.
-  const visible = (ids: AgentId[]) => wide ? ids.filter((id) => !pinned.includes(id)) : ids
-  const sections = (
-    <>
-      <section className="crew-section" data-place="main" data-flow="main">
-        <ul className="crew-list">{crew(visible(shown.main))}</ul>
-      </section>
-      {shown.groups.map((group) => {
-        const members = visible(group.agents)
-        return groupSection({ ...group, agents: members })
-      })}
-    </>
-  )
+  const sections = sectionsOf(shown).map(section)
 
   return (
     <aside
       className="sidebar"
-      data-pin-drop={spot?.pin}
       data-rail={!wide || undefined}
       data-joining={(spot?.onto || spot?.into) ? '' : undefined}
       id="history"
@@ -462,12 +443,12 @@ export function Sidebar(props: Props) {
       ref={root}
       onPointerDown={(event) => {
         const target = event.target as Element
-        if (!target.closest('nav, .home')) return
+        if (!target.closest('nav')) return
         start(event, wide ? itemOf(target) : null)
       }}
       onContextMenu={(event) => {
         const target = event.target as Element
-        if (!target.closest('nav, .home')) return
+        if (!target.closest('nav')) return
         event.preventDefault()
         openMenu(target, event.clientX, event.clientY, event.button !== 2)
       }}
@@ -480,27 +461,6 @@ export function Sidebar(props: Props) {
               {searchButton}
             </div>
           )}
-          <div className="pinned-agents" role="group" aria-label="Przypięci agenci">
-            {tiles.map((id) => {
-              const { label } = member(id, 0)
-              return (
-                <Press
-                  key={id}
-                  className="home"
-                  data-held={movingPin === id || undefined}
-                  {...workStyle(id, stateOf(id).working)}
-                  data-agent={id}
-                  data-menu={marked(id)}
-                  label={label}
-                  aria-current={agent === id ? 'true' : undefined}
-                  onPress={() => choose(id)}
-                >
-                  {mark}
-                  {tileContent(id)}
-                </Press>
-              )
-            })}
-          </div>
           <nav aria-label="Agenci" onScroll={() => setTip(null)}>
             {sections}
           </nav>
@@ -511,18 +471,6 @@ export function Sidebar(props: Props) {
       ) : (
         <>
           <nav className="tiles" aria-label="Agenci" onScroll={() => setTip(null)}>
-            <Press
-              className="tile"
-              {...workStyle(LEAD, stateOf(LEAD).working)}
-              data-agent={LEAD}
-              label={member(LEAD, 0).label}
-              aria-current={agent === LEAD ? 'true' : undefined}
-              onPress={() => choose(LEAD)}
-              {...hover({ agent: LEAD, title: agents[LEAD].name, text: agents[LEAD].role })}
-            >
-              {mark}
-              {member(LEAD, 44).face}
-            </Press>
             {sections}
             <Round kind="floating" size="large" icon="add" data-flow="add" {...adding} />
           </nav>

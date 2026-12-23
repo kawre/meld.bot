@@ -29,6 +29,8 @@ const glyphs = {
   moveToGroup: both('folder', 'folder'),
   addGroup: both('folder.badge.plus', 'create_new_folder'),
   leaveGroup: both('folder.badge.minus', 'folder_off'),
+  pin: both('pin', 'keep'),
+  unpin: both('pin.slash', 'keep_off'),
   server: both('cloud', 'cloud'),
   qr: both('qrcode.viewfinder', 'qr_code_scanner'),
   add: both('plus', 'add'),

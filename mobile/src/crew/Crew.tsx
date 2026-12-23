@@ -4,8 +4,8 @@ import { GestureDetector } from 'react-native-gesture-handler'
 import { useKeyboardState } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { fade, radius, row, veil } from '../../../src/design/tokens'
-import { type Agent, LEAD, useAgents } from '../../../src/lib/agents'
-import { addGroup, editGroup, type Group, type Layout, move, placeOf, removeGroup, shift, shiftGroup } from '../../../src/lib/layout'
+import { type Agent, useAgents } from '../../../src/lib/agents'
+import { addGroup, editGroup, type Group, type Layout, move, placeOf, removeGroup, sectionsOf, shift, shiftGroup, togglePin } from '../../../src/lib/layout'
 import type { Chat } from '../../../src/types'
 import { haptics } from '../haptics'
 import { AgentRow, MovableRow } from '../Rows'
@@ -30,7 +30,6 @@ export const newGroupId = () => `g-${Date.now().toString(36)}`
 const touchOf = ({ kind }: Line) => (kind === 'add' ? 'auto' : kind === 'group' ? 'box-none' : 'none')
 
 const grip = <Grip />
-const none: HeldAction[] = []
 
 /** Wiersze zamieniają się miejscami spokojnie, a przy ograniczonym ruchu od razu. */
 const flow = LinearTransition.duration(FLOW)
@@ -48,7 +47,7 @@ type Props = {
   groupActions(group: Group): HeldAction[]
 }
 
-/** Szef, zespół i grupy. W trakcie edycji ta sama lista dostaje uchwyty i daje się przestawiać. */
+/** Przypięci, zespół i grupy. W trakcie edycji ta sama lista dostaje uchwyty i daje się przestawiać. */
 export function Crew({ layout, change, editing, stateOf, working, agentActions, groupActions }: Props) {
   const agents = useAgents()
   const list = usePageList()
@@ -74,12 +73,12 @@ export function Crew({ layout, change, editing, stateOf, working, agentActions, 
 
   function draw(line: Line): ReactNode {
     switch (line.kind) {
-      case 'lead':
+      case 'pinned':
       case 'agent': {
-        const id = line.kind === 'lead' ? LEAD : line.id
+        const { id } = line
         const state = { id, ...stateOf(id), working: working.includes(id) }
         if (!editing) return <AgentRow {...state} actionsOf={agentActions} />
-        if (line.kind === 'lead') return <MovableRow {...state} actions={none} />
+        if (line.kind === 'pinned') return <MovableRow {...state} place="Przypięty" actions={moves(id)} />
         return <MovableRow {...state} place={nameOf(line.place)} trail={grip} actions={moves(id)} />
       }
       case 'title':
@@ -203,9 +202,13 @@ function movesOf(layout: Layout, change: Props['change'], agents: Record<string,
     } })
     const others = layout.groups.filter((group) => group.id !== place)
     return [
-      ...steps((now, step) => shift(now, id, step), ({ main, groups }) => spot(groups.find(({ agents }) => agents.includes(id))?.agents ?? main, id)),
+      ...steps((now, step) => shift(now, id, step), (now) => spot(sectionsOf(now).find(({ agents }) => agents.includes(id))!.agents, id)),
       ...(others.length > 0 ? [{ title: 'Przenieś do grupy', items: others.map((group) => to(group.id, group.name)) }] : []),
-      ...(place !== 'main' ? [to('main', 'Wyjmij z grupy')] : []),
+      ...(layout.groups.some((group) => group.id === place) ? [to('main', 'Wyjmij z grupy')] : []),
+      {
+        title: place === 'pinned' ? 'Odepnij' : 'Przypnij',
+        onPress: () => change((now) => togglePin(now, id)),
+      },
     ]
   })
   return { moves, groupMoves }

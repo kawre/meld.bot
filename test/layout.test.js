@@ -1,39 +1,52 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addGroup, arrange, editGroup, move, moveGroup, placeOf, removeGroup, shift, shiftGroup } from '../src/lib/layout.ts'
+import { addGroup, arrange, editGroup, move, moveGroup, placeOf, removeGroup, shift, shiftGroup, togglePin } from '../src/lib/layout.ts'
 
 const team = ['byte', 'luna', 'atlas', 'iskra']
 const group = (id, agents = [], more = {}) => ({ id, name: id.toUpperCase(), agents, collapsed: false, ...more })
 const base = arrange({ main: ['byte', 'luna'], groups: [group('g1', ['atlas', 'iskra']), group('g2')] }, team)
 
 test('bez zapisu cały zespół jest na głównej liście', () => {
-  for (const saved of [undefined, null, {}]) assert.deepEqual(arrange(saved, team), { main: team, groups: [] })
+  for (const saved of [undefined, null, {}]) assert.deepEqual(arrange(saved, team), { pinned: [], main: team, groups: [] })
 })
 
 test('usunięci agenci znikają z układu, a nowi trafiają na koniec głównej listy', () => {
   const saved = { main: ['byte', 'stary', 'atlas'], groups: [group('g1', ['dawny', 'luna'])] }
-  assert.deepEqual(arrange(saved, team), { main: ['byte', 'atlas', 'iskra'], groups: [group('g1', ['luna'])] })
+  assert.deepEqual(arrange(saved, team), { pinned: [], main: ['byte', 'atlas', 'iskra'], groups: [group('g1', ['luna'])] })
 })
 
-test('dawni przypięci otwierają główną listę', () => {
-  assert.deepEqual(arrange({ pinned: ['luna'], main: ['byte'], groups: [] }, team), { main: ['luna', 'byte', 'atlas', 'iskra'], groups: [] })
+test('przypięci są taką samą sekcją jak zespół i grupy', () => {
+  const pinned = arrange({ pinned: ['luna', 'stary'], main: ['byte'], groups: [group('g1', ['luna', 'atlas'])] }, team)
+  assert.deepEqual(pinned, { pinned: ['luna'], main: ['byte', 'iskra'], groups: [group('g1', ['atlas'])] })
+  assert.equal(placeOf(pinned, 'luna'), 'pinned')
+  assert.deepEqual(move(pinned, 'atlas', 'pinned', 'luna').pinned, ['atlas', 'luna'])
+  assert.deepEqual(move(pinned, 'luna', 'g1', 'atlas').groups[0].agents, ['luna', 'atlas'])
+  assert.deepEqual(shift(move(pinned, 'byte', 'pinned'), 'byte', -1).pinned, ['byte', 'luna'])
+  // Grupa nie może udawać żadnej ze stałych sekcji.
+  assert.deepEqual(arrange({ groups: [group('pinned', ['luna'])] }, team).groups, [])
 })
 
-test('szef nigdy nie trafia do układu, bo nie ma go w zespole', () => {
-  const saved = { main: ['meldbot'], groups: [group('g1', ['meldbot'])] }
-  assert.deepEqual(arrange(saved, team), { main: team, groups: [group('g1')] })
+test('szef jest na początku przypięty, ale można go odpiąć i przestawiać jak każdego', () => {
+  const all = ['szef', ...team]
+  const old = arrange({ main: ['luna'], groups: [] }, all, 'szef')
+  assert.deepEqual([old.pinned, old.main], [['szef'], ['luna', 'byte', 'atlas', 'iskra']])
+  const free = togglePin(old, 'szef')
+  assert.deepEqual([free.pinned, free.main[0]], [[], 'szef'])
+  assert.deepEqual(arrange(free, all, 'szef'), free)
+  assert.equal(placeOf(move(addGroup(free, 'g1', 'Praca'), 'szef', 'g1'), 'szef'), 'g1')
+  assert.deepEqual(togglePin(togglePin(free, 'luna'), 'szef').pinned, ['luna', 'szef'])
 })
 
 test('uszkodzony zapis nie psuje panelu ani nie gubi agentów', () => {
   for (const saved of [7, 'x', [], [1], { main: {}, groups: 'x' }, { groups: [null, 5, { id: 'g1' }, group('', ['byte'])] }]) {
-    assert.deepEqual(arrange(saved, team), { main: team, groups: [] })
+    assert.deepEqual(arrange(saved, team), { pinned: [], main: team, groups: [] })
   }
   // Powtórzony agent zostaje w pierwszym miejscu, a powtórzona albo zagnieżdżona grupa znika.
   const saved = {
     main: ['byte', 'byte', 'luna', { id: 'g3' }],
     groups: [group('g1', ['byte', 'atlas', group('g3', ['iskra'])]), group('g1', ['luna']), group('main', ['luna'])],
   }
-  assert.deepEqual(arrange(saved, team), { main: ['luna', 'iskra'], groups: [group('g1', ['byte', 'atlas'])] })
+  assert.deepEqual(arrange(saved, team), { pinned: [], main: ['luna', 'iskra'], groups: [group('g1', ['byte', 'atlas'])] })
 })
 
 test('agent przechodzi w nowe miejsce i jest tylko w jednym', () => {
