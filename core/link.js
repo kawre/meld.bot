@@ -30,3 +30,22 @@ export function readLink(text) {
   if (url.protocol === 'http:' && !isSafe) throw invalid('Bez HTTPS połączysz się tylko przez Tailscale. Podaj adres zaczynający się od https://.')
   return { origins: named || !isSafe ? [url.origin] : [url.origin, `http://${url.host}`], code: readCode(url.hash) }
 }
+
+/**
+ * Kod z zeskanowanego linku. Kodu od innego serwera nie wysyłamy pod wpisany adres.
+ * @param {string} text
+ * @param {string} origin serwer, z którym jest połączenie
+ */
+export function codeFor(text, origin) {
+  let link
+  try {
+    link = readLink(text)
+  } catch {
+    // Pusty kod niżej daje ten sam komunikat.
+  }
+  if (!link?.code) throw invalid('To nie jest kod QR Meldbota.')
+  if (!link.origins.includes(origin)) {
+    throw invalid(`Ten kod QR jest od innego serwera: ${new URL(link.origins[0]).host}. Aby się z nim połączyć, zmień adres.`)
+  }
+  return link.code
+}

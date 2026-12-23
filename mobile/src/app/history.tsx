@@ -1,12 +1,11 @@
-import editIcon from '@expo/material-symbols/edit_square.xml'
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback } from 'react'
 import { FlatList, StyleSheet } from 'react-native'
 import { LEAD, useAgents } from '../../../src/lib/agents'
 import { chatsOf, useConversations } from '../chats'
 import { Label } from '../Label'
 import { ChatRow } from '../Rows'
-import { colors, isIOS } from '../theme'
+import { colors } from '../theme'
 
 /** Wszystkie rozmowy z jednym agentem, od najnowszej. */
 export default function History() {
@@ -28,13 +27,6 @@ export default function History() {
         renderItem={({ item }) => <ChatRow chat={item} working={inFlight.includes(item.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
       <Stack.Screen options={{ title: agents[agent].name }} />
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={isIOS ? 'square.and.pencil' : editIcon}
-          accessibilityLabel="Nowa rozmowa"
-          onPress={() => router.push({ pathname: '/chat', params: { agent } })}
-        />
-      </Stack.Toolbar>
     </>
   )
 }

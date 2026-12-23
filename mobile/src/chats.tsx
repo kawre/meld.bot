@@ -6,9 +6,12 @@ import { useChats, useLayout } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
 import { ask } from './ask'
 import type { Command } from './held-types'
+import type { Server } from './servers'
 import { useConsent } from './useConsent'
 
 type Value = ReturnType<typeof useChats> & {
+  /** Otwarty serwer. */
+  server: Server
   /** Kolejność agentów i grupy, te same co na komputerze. */
   arranged: ReturnType<typeof useLayout>
   /** Agent, z którym zacznie się nowa rozmowa. */
@@ -38,7 +41,7 @@ const subscribe = (listener: () => void) => {
 const isPresent = () => AppState.currentState === 'active'
 
 /** Rozmowy wspólne dla listy, czatu i wyboru agenta. */
-export function ChatsProvider({ mirror, children }: { mirror: Mirror; children: ReactNode }) {
+export function ChatsProvider({ server, mirror, children }: { server: Server; mirror: Mirror; children: ReactNode }) {
   // Brak konta albo limit opisuje sama odpowiedź, więc nie przerywamy rozmowy innym ekranem.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
   const { chats, inFlight, helping, asks, status, open, rename, remove, answer } = state
@@ -81,7 +84,7 @@ export function ChatsProvider({ mirror, children }: { mirror: Mirror; children: 
     { title: 'Usuń', symbol: 'trash', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
-  return <Context value={{ ...state, arranged, picked, working, start, askRemove, actionsOf }}>{children}</Context>
+  return <Context value={{ ...state, server, arranged, picked, working, start, askRemove, actionsOf }}>{children}</Context>
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {

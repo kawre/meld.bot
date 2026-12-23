@@ -1,5 +1,5 @@
 import type { Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
-import { ApiError, command, getStatus, origin, watch } from './api.ts'
+import * as api from './api.ts'
 
 /** Wiadomość, której serwer jeszcze nie potwierdził. Bez `error` właśnie się wysyła. */
 export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; error?: string }
@@ -42,8 +42,11 @@ export type Mirror = Awaited<ReturnType<typeof openMirror>>
 /**
  * Lustro wspólnego serwera na jednym urządzeniu: pokazuje jego stan na żywo, a bez połączenia ostatni znany.
  * Samo niczego nie rozstrzyga, tylko wysyła polecenia. Wyjątkiem są wiadomości, które jeszcze nie doszły.
+ * Do końca trzyma się swojego połączenia, więc po przejściu na inny serwer nic do niego nie wyśle.
  */
-export async function openMirror(storage: Storage) {
+export async function openMirror(storage: Storage, to = api.here) {
+  const { origin } = to
+  const command = <T = object>(name: string, body: object) => api.command<T>(name, body, to)
   const saved = await storage.load()
   const foreign = saved.store !== undefined && saved.origin !== origin
   const cached = foreign ? {} : saved
@@ -65,9 +68,12 @@ export async function openMirror(storage: Storage) {
   let edits: Edit[] = []
   let shown = view()
 
+  let closed = false
   function set(change: Partial<State>) {
     state = { ...state, ...change }
     shown = view()
+    // Pamięć mogło już przejąć następne lustro, a to tylko kończy to, co zaczęło.
+    if (closed) return
     if (change.chats || change.layout || change.unsent || change.status) {
       const { chats, unsent, layout: { data: layout }, status } = state
       storage.save({ chats, layout, store, seq, origin, unsent, status: status && !status.locked ? status : undefined })
@@ -95,7 +101,7 @@ export async function openMirror(storage: Storage) {
     })
 
   async function refresh() {
-    const status = await getStatus()
+    const status = await api.getStatus(to)
     set({ status })
     return status
   }
@@ -103,7 +109,7 @@ export async function openMirror(storage: Storage) {
   /** Oddaje serwerowi to, co było zapisane tylko tutaj. Kopia zostaje na urządzeniu. */
   async function adopt() {
     for (const chat of state.chats) {
-      await command('adopt', { chats: [chat] }).catch((error: ApiError) => {
+      await command('adopt', { chats: [chat] }).catch((error: api.ApiError) => {
         // Uszkodzona rozmowa nie może zatrzymać pozostałych.
         if (error.code !== 'invalid') throw error
         console.error('Nie przeniesiono rozmowy', chat.title)
@@ -165,7 +171,7 @@ export async function openMirror(storage: Storage) {
       if (Date.now() - lastSign > SILENCE) controller.abort()
     }, 5000)
     try {
-      for await (const event of watch({ store, since: seq }, controller.signal, () => (lastSign = Date.now()))) {
+      for await (const event of api.watch({ store, since: seq }, controller.signal, () => (lastSign = Date.now()), to)) {
         if (event.store && store && event.store !== store) {
           // Pod tym samym adresem jest inna baza, czyli poprzednia przepadła. Oddajemy kopię, zamiast ją kasować.
           store = undefined
@@ -190,7 +196,7 @@ export async function openMirror(storage: Storage) {
         const { locked } = await refresh()
         if (!locked) {
           if (!store) await adopt()
-          await follow()
+          if (running) await follow()
         } else wait = LAST_PAUSE
       } catch {
         // Spróbujemy ponownie; do tego czasu widać ostatni znany stan.
@@ -220,7 +226,7 @@ export async function openMirror(storage: Storage) {
         if (unsent.length < state.unsent.length) set({ unsent })
       } catch (error) {
         patch(id, { error: (error as Error).message })
-        if ((error as ApiError).code === 'password') void refresh().catch(() => {})
+        if ((error as api.ApiError).code === 'password') void refresh().catch(() => {})
       }
     })
     queues.set(chat, sent)
@@ -263,13 +269,16 @@ export async function openMirror(storage: Storage) {
   }
 
   return {
+    command,
     read: () => shown,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
     start: () => void connect(),
+    /** Na zawsze: nic już nie pokazuje ani nie zapisuje. */
     close() {
+      closed = true
       running = false
       link?.abort()
       wakeUp()

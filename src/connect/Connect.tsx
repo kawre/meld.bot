@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Monitor, Plus, QrCode, Server as ServerIcon, X } from 'lucide-react'
 import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
-import { readLink } from '../../core/link.js'
+import { codeFor } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { Scanner } from './Scanner'
 import { checkServer, connectTo, type Found, type List, listServers, pickServer, removeServer } from './servers'
@@ -51,20 +51,15 @@ export function Connect({ initial }: { initial: List }) {
   }, [initial])
 
   function onScan(server: Found, text: string) {
-    let link: ReturnType<typeof readLink>
+    let code: string
     try {
-      link = readLink(text)
-    } catch {
-      return setError('To nie jest kod QR Meldbota.')
-    }
-    if (!link.code) return setError('To nie jest kod QR Meldbota.')
-    // Kodu od innego serwera nie wysyłamy pod wpisany adres.
-    if (!link.origins.includes(server.url)) {
-      return setError(`Ten kod QR jest od innego serwera: ${new URL(link.origins[0]).host}. Aby się z nim połączyć, zmień adres.`)
+      code = codeFor(text, server.url)
+    } catch (reason) {
+      return setError((reason as Error).message)
     }
     void run(async () => {
       try {
-        await connectTo(server.url, link.code)
+        await connectTo(server.url, code)
       } catch (reason) {
         setStep({ name: 'code', server })
         throw reason

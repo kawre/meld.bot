@@ -3,7 +3,7 @@ import { app, BrowserWindow, ipcMain, net } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { readLink } from '../core/link.js'
+import { createEntrance } from '../core/entrance.js'
 import { servePage } from './pages.js'
 
 const HOST = 'serwery'
@@ -12,36 +12,8 @@ const PATIENCE = 8000
 /** Serwer wbudowany w aplikację. */
 export const HERE = { id: 'tu', name: 'Ten komputer', url: 'app://meldbot' }
 
-const request = (url, code) =>
-  net.fetch(url, {
-    redirect: 'error',
-    credentials: 'omit',
-    signal: AbortSignal.timeout(PATIENCE),
-    headers: code ? { authorization: `Bearer ${encodeURIComponent(code)}` } : {},
-  })
-
-/** Sprawdza, czy pod adresem działa Meldbot. Null, gdy nic nie odpowiada. */
-async function probe(url) {
-  try {
-    const info = await (await request(`${url}/api/info`)).json().catch(() => null)
-    return { url, version: info?.app === 'meldbot' ? String(info.version) : null }
-  } catch {
-    return null
-  }
-}
-
-/** Czy serwer wpuszcza z tym kodem (albo bez żadnego). */
-async function admits(url, code) {
-  let status
-  try {
-    ;({ status } = await request(`${url}/api/status`, code))
-  } catch {
-    throw new Error('Połączenie z serwerem zostało przerwane. Spróbuj ponownie.')
-  }
-  if (status === 200) return true
-  if (status === 401) return false
-  throw new Error(status === 403 ? 'Ten serwer nie ma ustawionego kodu dostępu, więc nie wpuszcza innych urządzeń.' : `Serwer zwrócił błąd ${status}.`)
-}
+const { check, enter } = createEntrance((url, headers) =>
+  net.fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }))
 
 /**
  * @param {object} options
@@ -68,17 +40,9 @@ export function createServers({ onPick, look }) {
   /** Dlaczego okno otworzyło się samo: komunikat albo prośba o nowy kod do otwartego serwera. */
   let reason = {}
 
-  async function check(text) {
-    const { origins, code } = readLink(text)
-    const found = (await Promise.all(origins.map(probe))).filter(Boolean)
-    const server = found.find(({ version }) => version)
-    if (server) return { ...server, name: new URL(server.url).host, open: await admits(server.url), code }
-    throw new Error(found.length > 0 ? 'Pod tym adresem coś działa, ale to nie jest Meldbot.' : 'Serwer nie odpowiada. Sprawdź adres i to, czy Meldbot na nim działa.')
-  }
   /** Zapisuje serwer dopiero wtedy, gdy kod pasuje. */
   async function connect({ url, code }) {
-    const [origin] = readLink(url).origins
-    if (!(await admits(origin, code))) throw new Error('Ten kod nie pasuje do tego serwera.')
+    const origin = await enter(url, code)
     const known = saved.list.find((server) => server.url === origin)
     const server = known ?? { id: randomUUID(), name: new URL(origin).host, url: origin }
     save({ current: server.id, list: known ? saved.list : [...saved.list, server] })

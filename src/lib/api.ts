@@ -1,24 +1,20 @@
-import type { Answer, Assignment, HubEvent, ProviderDetails, Status } from '../types.ts'
+import type { Assignment, HubEvent, ProviderDetails, Status } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
-let password = ''
+/** Serwer, z którym rozmawia urządzenie. Adres i kod są razem, więc kod jednego serwera nie trafi do drugiego. */
+export type Connection = { readonly origin: string; password: string; readonly fetch: typeof fetch }
+
+/** W przeglądarce API jest pod tym samym adresem. Telefon ma wiele serwerów, więc zawsze podaje własne połączenie. */
+export const here: Connection = { origin: '', password: '', fetch: (...args) => fetch(...args) }
 try {
-  password = localStorage.getItem(PASSWORD) ?? ''
+  here.password = localStorage.getItem(PASSWORD) ?? ''
 } catch {
   // Zablokowany zapis: hasło trzeba podać po każdym uruchomieniu.
 }
 
-// W przeglądarce API jest pod tym samym adresem. Aplikacja mobilna podaje adres komputera i fetch, który umie czytać strumień.
-export let origin = ''
-let request: typeof fetch = (...args) => fetch(...args)
-export function connect(options: { origin: string; fetch: typeof fetch }) {
-  origin = options.origin
-  request = options.fetch
-}
-
 export function setPassword(value: string) {
-  password = value
+  here.password = value
   try {
     if (value) localStorage.setItem(PASSWORD, value)
     else localStorage.removeItem(PASSWORD)
@@ -28,7 +24,7 @@ export function setPassword(value: string) {
 }
 
 /** Kod dostępu zapisany na tym urządzeniu. */
-export const getPassword = () => password
+export const getPassword = () => here.password
 
 export class ApiError extends Error {
   readonly code: string
@@ -38,10 +34,10 @@ export class ApiError extends Error {
   }
 }
 
-async function call(path: string, body?: unknown, signal?: AbortSignal) {
+async function call(path: string, body?: unknown, signal?: AbortSignal, { origin, password, fetch }: Connection = here) {
   let response: Response
   try {
-    response = await request(origin + path, {
+    response = await fetch(origin + path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
         ...(body !== undefined && { 'content-type': 'application/json' }),
@@ -64,9 +60,9 @@ async function call(path: string, body?: unknown, signal?: AbortSignal) {
   return response
 }
 
-export async function getStatus(): Promise<Status> {
+export async function getStatus(to?: Connection): Promise<Status> {
   try {
-    return await (await call('/api/status')).json()
+    return await (await call('/api/status', undefined, undefined, to)).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
       return { ready: false, editable: false, locked: true, protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
@@ -90,23 +86,21 @@ export async function saveTeam(agents: Record<string, Assignment | null>): Promi
 }
 
 /** Polecenie dla wspólnego serwera, np. `send` albo `rename`. */
-export async function command<T = object>(name: string, body: object): Promise<T> {
+export async function command<T = object>(name: string, body: object, to?: Connection): Promise<T> {
   const controller = new AbortController()
   // Bez limitu wiadomość wysłana tuż przed utratą zasięgu czekałaby bez końca.
   const timer = setTimeout(() => controller.abort(), PATIENCE)
   try {
-    return await (await call(`/api/${name}`, body, controller.signal)).json()
+    return await (await call(`/api/${name}`, body, controller.signal, to)).json()
   } finally {
     clearTimeout(timer)
   }
 }
 
-export const answerAsk = (id: string, answer: Answer) => command('answer', { id, answer })
-
 /** Zmiany ze wspólnego serwera, zaczynając od wszystkiego, co nowsze niż `since`. Kończy się razem z połączeniem. */
-export async function* watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void): AsyncGenerator<HubEvent> {
+export async function* watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection): AsyncGenerator<HubEvent> {
   const from = store ? `?store=${encodeURIComponent(store)}&since=${since}` : ''
-  const response = await call(`/api/events${from}`, undefined, signal)
+  const response = await call(`/api/events${from}`, undefined, signal, to)
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError('Serwer nie jest Meldbotem.')
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
