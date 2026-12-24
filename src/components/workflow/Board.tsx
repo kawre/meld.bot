@@ -7,7 +7,6 @@ import { boundsOf, into, linkId, middleOf, outOf, type Point } from '../../lib/f
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
-import { newId } from '../../lib/ids'
 import type { Mirror } from '../../lib/mirror'
 import type { FlowEdit, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
