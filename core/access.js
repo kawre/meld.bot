@@ -72,6 +72,10 @@ export const COMMANDS = {
   'app-connect': never("Signs in to the user's app."),
   'app-disconnect': never('A setting: connected apps.'),
   'app-allow': never('Decides which agents may use a connected app.'),
+  'adapter-save': never('Decides which agents may give work to another program, and whether the user is asked.'),
+  'adapter-remove': never('A setting: other programs with coding agents.'),
+  'adapter-sign-in': never('A setting: other programs with coding agents.'),
+  'adapter-finish': never('A setting: other programs with coding agents.'),
 }
 
 /** What the interface reads from the server. */
@@ -88,6 +92,7 @@ export const READS = {
   pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
   apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
+  adapters: never('An agent hears only of the programs it may use.'),
   'app-logo': never('Only a picture for the page of the connected apps.'),
 }
 

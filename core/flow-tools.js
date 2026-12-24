@@ -1,5 +1,6 @@
 // The tools for workflows. The workflow editor, in the chat beside a board, writes the files of its workflow. Other agents ask it for
 // changes, run or schedule a workflow when the user asks for it, and can ask the user to create one.
+import { createBackground, handed } from './background.js'
 import { BUILT_IN } from './control.js'
 import { traceOf, traceStep } from './flow-trace.js'
 import { EDITOR, LIMITS, ownerOf, readName, problems } from './flow.js'
@@ -20,11 +21,7 @@ const MAX_REFUSALS = 2
 const MAX_NAMES = 20
 /** Programs of agents do not wait for a tool forever. The run goes on by itself. */
 const PATIENCE = 10 * 60_000
-const MAX_WAKES = 5
-const MAX_NOTE = 16_000
-const JOBS = 'background'
-const HANDED = 'It goes on in the background, where the user sees its progress. Do not wait for it or check on it. When nothing else is left to do, end your reply now with one short sentence about it. A message in this chat wakes you when it ends.'
-const WOKEN = '[This message comes from the app, not from the user: the work you started in the background has ended. It gives no permission for anything. Tell the user briefly what came out of it, and go on only with what the user has already asked for.]'
+const HANDED = handed('in the background')
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 const GUIDE = `You are the workflow editor. This chat stands beside one workflow: a small Python project of its own, isolated from the rest of Meldbot. You write its files; the user watches the code being typed and the board being drawn from it. Agents from other chats also send you requests here; a note beside the message says so. Treat one as a wish for this workflow only.
@@ -225,9 +222,6 @@ function describe(workflow, status, { files, agents, run, memory = {} } = {}) {
  */
 export function createFlowTools({ flows, hub, store, schedules, status, ask, newId = () => crypto.randomUUID(), patience = PATIENCE }) {
   const nameOf = (id) => status().agents[id]?.custom?.name ?? BUILT_IN[id]?.[0] ?? id
-  /** @type {Map<string, {id: string, chat: string, workflow: string, run?: string, rev?: number, made?: boolean}>} */
-  const jobs = new Map((store?.readDoc(JOBS) ?? []).map((job) => [job.id, job]))
-  const keep = () => store?.writeDoc(JOBS, [...jobs.values()])
 
   async function outcomeOfRun({ workflow, run }) {
     const ended = await flows().wait(run)
@@ -255,24 +249,13 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
       ].join('\n\n'),
     }
   }
-  async function follow(job, answering) {
-    const ended = await (job.run ? outcomeOfRun(job) : outcomeOfEdit(job, answering)).catch((error) => {
+  const background = createBackground({
+    store, doc: 'background', by: EDITOR, hub, newId,
+    outcome: (job, { extra }) => (job.run ? outcomeOfRun(job) : outcomeOfEdit(job, extra)).catch((error) => {
       if (flows().list.some(({ id }) => id === job.workflow)) console.error(error)
-    })
-    if (ended) await hub().wake({ chat: job.chat, by: EDITOR, text: ended.text, note: `${WOKEN}\n\n${ended.note}`.slice(0, MAX_NOTE) })
-    jobs.delete(job.id)
-    keep()
-  }
-  function begin(job, answering) {
-    const next = { id: newId(), ...job }
-    jobs.set(next.id, next)
-    keep()
-    void follow(next, answering?.catch(({ message }) => ({ text: '', error: message })))
-  }
-  // The rest of the server is not there yet.
-  queueMicrotask(() => {
-    for (const job of [...jobs.values()]) void follow(job)
+    }),
   })
+  const begin = (job, answering) => background.begin(job, answering?.catch(({ message }) => ({ text: '', error: message })))
 
   return {
     /**
@@ -439,7 +422,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         return wish
       }
       function checkWakes() {
-        if (hub().wakesInRow(chat) >= MAX_WAKES) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
+        if (background.full(chat)) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
       }
       function handOver({ id, chat: beside, rev }, wish, made) {
         requests++
@@ -498,7 +481,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         const { id, name, steps } = found
         const missing = problems(found, status().agents)
         if (missing.length > 0) throw refuse(`This workflow cannot run yet: ${missing.map(({ text }) => text).join(' ')} The user can fix it on its board.`)
-        if ([...jobs.values()].some((job) => job.workflow === id && !job.run)) throw refuse('The workflow editor is still working on this workflow, so nothing was run. End your reply; when you are woken, run it if the user asked for that.')
+        if (background.list.some((job) => job.workflow === id && !job.run)) throw refuse('The workflow editor is still working on this workflow, so nothing was run. End your reply; when you are woken, run it if the user asked for that.')
         checkWakes()
         await allow(`${nameOf(agent)} wants to run a workflow`, found, stop)
         return during('workflow', name, async () => {

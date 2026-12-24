@@ -102,7 +102,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [flowId, setFlowId] = useState('')
   const flow = view === 'workflows' ? workflows.find(({ id }) => id === flowId) : undefined
   const hasWorkflows = !status || Boolean(status.workflows)
-  const hasConnections = !status || Boolean(status.editable && status.apps)
+  const hasConnections = !status || Boolean(status.editable && (status.apps || status.adapters))
   const [flowChat, setFlowChat] = useStored('meldbot.boardChat', true)
   const [flowTalk, setFlowTalk] = useState(false)
   const known = loaded || online === false

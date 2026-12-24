@@ -38,11 +38,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps agents may use
  * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
+ * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -82,6 +83,12 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       'app-connect': ({ app }) => apps.connect({ app }),
       'app-disconnect': ({ app }) => apps.disconnect({ app }),
       'app-allow': ({ app, agent, on, label }) => apps.allow({ app, agent, on, label }),
+    }),
+    ...(adapters && {
+      'adapter-save': (body) => adapters.save(body),
+      'adapter-remove': ({ id }) => adapters.remove({ id }),
+      'adapter-sign-in': ({ id }) => adapters.signIn({ id }),
+      'adapter-finish': ({ id, answer }) => adapters.finish({ id, answer }),
     }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
@@ -175,6 +182,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
+        if (name === 'adapters' && adapters) return json(adapters.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if (name === 'browser' && view) {
           const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)

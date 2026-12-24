@@ -1,4 +1,5 @@
 // Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
+import { createAdapters } from '../core/adapters.js'
 import { createApps } from '../core/apps.js'
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
@@ -12,6 +13,7 @@ import { createPapers } from '../core/papers.js'
 import { createScheduler } from '../core/scheduler.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
+import { openAdapters } from './adapters.js'
 import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { createDevices } from './devices.js'
@@ -68,7 +70,9 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const flows = createFlows({ store, chat: () => chat, pipeline: createPipeline({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
   const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
-  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const links = openAdapters({ store, vault })
+  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store })
+  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory })
   const devices = createDevices(store)
@@ -77,11 +81,12 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
     devices,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, files, vaulted, flows, schedules, devices,
+      hub, chat, papers, files, vaulted, flows, schedules, devices, adapters: vault && links,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
     }),
     close() {
+      adapters.close()
       hub.close()
       tools.close()
       providers.forEach((account) => account.stop?.())

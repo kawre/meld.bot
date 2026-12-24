@@ -221,6 +221,7 @@ test('in a step an agent has its own connected apps, not those of others, and no
   const connected = {
     held: async (agent) => (agent === 'byte' ? [{ id: 'mail', name: 'Mail' }] : []),
     tools: (held) => held.map(() => ({ name: 'use_app', inputSchema: { type: 'object' } })),
+    describe: (held) => held.map(({ name }) => name).join(),
     open: () => async (chain, held) => `${chain} ${held[0].id}`,
   }
   const { make, flows, ended } = space(t)(async (_request, use) => {

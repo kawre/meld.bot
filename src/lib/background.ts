@@ -1,3 +1,4 @@
+import { NEWS } from '../../core/background.js'
 import { EDITOR } from '../../core/flow.js'
 import { t } from '../i18n/index.ts'
 import type { FlowRun, Message, Turn, Workflow } from '../types.ts'
@@ -6,7 +7,7 @@ import { inLine, progress } from './schedules.ts'
 
 export type BackgroundTask = { id: string; workflow: string; name: string; step?: string; progress: string; asking: boolean }
 
-export const isNotice = ({ role, by }: Message) => role === 'user' && by === EDITOR
+export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS)
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>): BackgroundTask[] {
   const building = workflows.flatMap(({ id, name, chat }) => {

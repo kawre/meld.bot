@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -168,6 +168,15 @@ export const getAppLogo = async (app: string, to?: Connection): Promise<{ logo?:
 export const connectApp = (app: string, to?: Connection) => command<{ url: string }>('app-connect', { app }, to)
 export const disconnectApp = (app: string, to?: Connection) => command<Apps>('app-disconnect', { app }, to)
 export const allowApp = (app: string, change: { agent: string; on: boolean } | { label: string }, to?: Connection) => command<Apps>('app-allow', { app, ...change }, to)
+
+export const getAdapters = async (to?: Connection): Promise<Adapters> => (await call('/api/adapters', undefined, undefined, to)).json()
+/** Without an id it adds a new one. */
+export const saveAdapter = (change: { kind: string; name: string; address: string } | { id: string; name?: string; address?: string } | { id: string; agent: string; on: boolean } | { id: string; asks: boolean }, to?: Connection) =>
+  command<Adapters>('adapter-save', change, to)
+export const removeAdapter = (id: string, to?: Connection) => command<Adapters>('adapter-remove', { id }, to)
+/** Returns the page where the user agrees. */
+export const signInAdapter = (id: string, to?: Connection) => command<{ url: string }>('adapter-sign-in', { id }, to)
+export const finishAdapter = (id: string, answer: string, to?: Connection) => command<Adapters>('adapter-finish', { id, answer }, to)
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {
