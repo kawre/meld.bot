@@ -23,6 +23,7 @@ const ROW = SIZE.height + GAP.y
 const FAR = 100_000
 /** Whoever works on a step without a choice. */
 const LEAD = 'meldbot'
+export const EDITOR = 'editor'
 
 const ID = /^[\w-]{1,64}$/
 const invalid = (message) => new ChatError('invalid', message)
@@ -261,11 +262,11 @@ export function problems({ steps, links }, agents) {
 /**
  * A run that is just beginning.
  * @param {Workflow} workflow
- * @param {{run: string, input: string, now: number}} options
+ * @param {{run: string, input: string, now: number, by?: string}} options
  * @returns {FlowRun}
  */
-export const newRun = ({ id, steps }, { run, input, now }) =>
-  ({ id: run, workflow: id, state: 'working', input, steps: Object.fromEntries(steps.map((step) => [step.id, { state: /** @type {const} */ ('waiting') }])), startedAt: now })
+export const newRun = ({ id, steps }, { run, input, now, by }) =>
+  ({ ...(by && { by }), id: run, workflow: id, state: 'working', input, steps: Object.fromEntries(steps.map((step) => [step.id, { state: /** @type {const} */ ('waiting') }])), startedAt: now })
 
 /** The runs worth keeping: the latest ones of each workflow, oldest first. @param {FlowRun[]} runs */
 export function latestRuns(runs) {

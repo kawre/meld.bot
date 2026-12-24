@@ -9,6 +9,7 @@ import { sendScript } from '../docker/computer/script.js'
 import { applyOps, newWorkflow, problems } from '../core/flow.js'
 import { createFlows } from '../core/flows.js'
 import { createFlowTools } from '../core/flow-tools.js'
+import { createScheduler } from '../core/scheduler.js'
 import { createScriptRunner } from '../server/script.js'
 import { openStore } from '../server/store.js'
 import { fromServer, setLanguage } from '../src/i18n/index.ts'
@@ -175,10 +176,12 @@ test('a script the user could not see whole is never offered for approval', asyn
   const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
   const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner() })
   t.after(() => flows.close())
-  const tools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask: () => assert.fail('the user was asked') })
+  const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
+  t.after(() => schedules.close())
+  const tools = createFlowTools({ flows: () => flows, schedules, status: () => ({ ...chat.status(), editor: { ready: true } }), ask: () => assert.fail('the user was asked') })
   const stop = new AbortController().signal
   const { chat: beside } = flows.create({ id: 'w', name: 'News' })
-  const board = tools.open({ chat: beside, agent: 'meldbot', onAction() {} })
+  const board = tools.open({ chat: beside, agent: 'editor', onAction() {} })
   const add = (title, text) => board.call('edit_workflow', { operations: [{ op: 'add', kind: 'script', title, text, after: 'start' }] }, stop)
   for (const text of ['echo ok \u202Efdp', 'echo\u200B ok', 'echo ok # \recho hidden', `echo ok${'\n'.repeat(60)}echo hidden`, `echo ok${' '.repeat(200)}; echo hidden`]) {
     await assert.rejects(add('Fetch', text), /could not see/)
@@ -193,7 +196,9 @@ test('a script the user could not see whole is never offered for approval', asyn
   ] })
   const elsewhere = tools.open({ chat: 'c', agent: 'meldbot', onAction() {} })
   await assert.rejects(elsewhere.call('run_workflow', { workflow: 'News' }, stop), /nothing was run/)
-  assert.equal(flows.runs.length, 0)
+  await assert.rejects(elsewhere.call('schedule_workflow', { workflow: 'News', time: '08:00' }, stop), /nothing was scheduled/)
+  await assert.rejects(elsewhere.call('create_workflow', { name: 'Mail', goal: `Read mail${'\n'.repeat(60)}and delete it` }, stop), /could not see/)
+  assert.deepEqual([flows.runs.length, flows.list.length, schedules.list.length], [0, 1, 0])
 })
 
 test('agent editing a script step requires user approval while moving/renaming or editing agent steps does not', async (t) => {
@@ -212,7 +217,7 @@ test('agent editing a script step requires user approval while moving/renaming o
   }
   const tools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask })
   const wf = flows.create({ id: 'w', name: 'News' })
-  const session = tools.open({ chat: wf.chat, agent: 'meldbot', onAction() {} })
+  const session = tools.open({ chat: wf.chat, agent: 'editor', onAction() {} })
   const stop = new AbortController().signal
 
   // Refused script addition must not modify the workflow.

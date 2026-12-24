@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
 import { fromServer, locale, t, useLanguage } from '../i18n'
 import type { Chat, Member, Message, Turn } from '../types'
@@ -227,7 +228,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
             )
           })}
           <div className="reply-seat">
-            <Companion agent={agent} working={working} />
+            {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
             <span className="sr-only" role="status">
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
             </span>
@@ -318,6 +319,7 @@ type BubbleProps = {
 
 const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
+  const { name: asker } = useAgent(message.by)
   const [had] = useState(message.reactions)
   const held = useHold(onHold && ((element) => onHold(message, element)))
   const pills = message.reactions && (
@@ -326,6 +328,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target
   if (message.role === 'user') {
     return (
       <div className="from-user" ref={target} data-pending={pending} {...held}>
+        {message.by && <small>{t('asked by {name}', { name: asker })}<Avatar agent={message.by} size={18} glance="off" /></small>}
         {message.files && <Files files={message.files} />}
         {message.text && <p>{message.text}</p>}
         {pills}

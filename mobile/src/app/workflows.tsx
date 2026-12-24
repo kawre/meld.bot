@@ -2,11 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
 import { LIMITS, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
-import type { FlowRun, Workflow } from '../../../src/types'
+import { useAgents } from '../../../src/lib/agents'
+import { managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
+import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
+import { Face } from '../Face'
 import { kinds, newId, states, waiting } from '../flow'
 import { Board, StepEditor } from '../Board'
 import { Action, Group, Panel, Problem } from '../Panel'
+import { ScheduleEditor } from '../Schedule'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
@@ -17,13 +21,18 @@ const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : states[run.
 
 export default function Workflows() {
   const { mirror, online } = useConversations()
-  const { workflows, runs } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  const agents = useAgents()
+  const { workflows, runs, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read)
   const { id, step } = useLocalSearchParams<{ id?: string; step?: string }>()
   const flow = workflows.find(f => f.id === id)
   const [name, set] = useState('')
   if (id && !flow) return <Panel title={t('Workflows')}><Problem message={t('This workflow no longer exists.')} /></Panel>
   if (flow && step) return <Panel title={t(step === '~' ? 'Add a step' : 'Change the step')}><StepEditor flow={flow} id={step} /></Panel>
-  if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} /></Panel>
+  if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} schedule={schedules.find(one => one.id === flow.id)} /></Panel>
+  const face = (by?: string) => by && agents[by] ? { lead: <Face agent={by} size={28} /> } : { icon: 'workflow' as const }
+  const nameOf = (id: string) => workflows.find(f => f.id === id)?.name
+  const running = runs.filter(r => r.state === 'working').reverse()
+  const planned = schedules.filter(one => one.on).sort((a, b) => (a.next ?? 0) - (b.next ?? 0))
   return <Panel title={t('Workflows')}>
     {!online && <Problem message={t('No connection')} />}
     <Field label={t('Name of the workflow')} placeholder={t('Name of the workflow')} value={name} onChangeText={set} maxLength={LIMITS.name} />
@@ -33,6 +42,15 @@ export default function Workflows() {
       set('')
       open(id)
     }} />
+    {running.length > 0 && <Group title={t('Running now')}>
+      {running.map(r => <Row key={r.id} {...face(r.by)} title={nameOf(r.workflow)}
+        note={[managed(agents, r.by), progress(r)].filter(Boolean).join(' · ')} onPress={() => open(r.workflow)} />)}
+    </Group>}
+    {planned.length > 0 && <Group title={t('Scheduled')}>
+      {planned.map(one => <Row key={one.id} {...face(one.by)} title={nameOf(one.id)}
+        note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')} onPress={() => open(one.id)} />)}
+    </Group>}
+    {running.length + planned.length > 0 && <Label kind="headline" accessibilityRole="header">{t('All workflows')}</Label>}
     {[...workflows].sort((a, b) => b.updatedAt - a.updatedAt).map(f => {
       const run = runs.findLast(r => r.workflow === f.id)
       return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}
@@ -41,7 +59,7 @@ export default function Workflows() {
   </Panel>
 }
 
-function Editor({ flow, runs }: { flow: Workflow; runs: FlowRun[] }) {
+function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; schedule?: Schedule }) {
   const { mirror, status, online } = useConversations()
   const [name, rename] = useState<string>()
   const [input, set] = useState('')
@@ -70,6 +88,7 @@ function Editor({ flow, runs }: { flow: Workflow; runs: FlowRun[] }) {
         pick('')
       }} />
     </>)}
+    {status?.schedules && <ScheduleEditor flow={flow} schedule={schedule} />}
     {run && <Group title={t('Last runs')}>
       {runs.map(r => <Row key={r.id} title={caption(r)} note={new Date(r.startedAt).toLocaleString()}
         selected={run.id === r.id} disabled={!!active} onPress={() => pick(r.id)} />)}

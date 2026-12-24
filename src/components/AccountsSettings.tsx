@@ -37,7 +37,7 @@ export function AccountsSettings({ status, accounts, check, online, onStatus }: 
         <KeyForm
           key={provider.id}
           provider={provider}
-          used={Object.values(status.agents).some((agent) => agent.provider === provider.id)}
+          used={[...Object.values(status.agents), ...(status.editor ? [status.editor] : [])].some((agent) => agent.provider === provider.id)}
           online={online}
           onSave={async (values) => {
             const next = await saveSettings(provider.id, values, seen)

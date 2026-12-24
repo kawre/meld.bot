@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { applyOps, GRID, place, SIZE, tidy } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
-import { type AgentId, agentOf, useAgents } from '../../lib/agents'
+import { type AgentId, agentOf, LEAD, useAgents } from '../../lib/agents'
 import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/flow/cursor'
 import { boundsOf, freeWay, into, linkId, middleOf, outOf, type Point, stepAt } from '../../lib/flow/geometry'
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
@@ -400,7 +400,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     const before = workflow.steps.find(({ id }) => id === (from?.id ?? selected))
     const way = from ?? (before && freeWay(workflow, before))
     const after = before && way ? [before.id] : undefined
-    const step: FlowStep = { id: newId(), kind, title: t(kind === 'agent' ? 'New task' : kind === 'script' ? 'New script' : kinds[kind].name), text: '', ...((kind === 'agent' || kind === 'check') && { agent }), ...(at ?? place(workflow, { after })) }
+    const step: FlowStep = { id: newId(), kind, title: t(kind === 'agent' ? 'New task' : kind === 'script' ? 'New script' : kinds[kind].name), text: '', ...((kind === 'agent' || kind === 'check') && { agent: LEAD }), ...(at ?? place(workflow, { after })) }
     const ops: FlowOp[] = [{ op: 'add', step }, ...(before && way ? linkOps({ ...way, id: before.id }, step.id) : [])]
     if (!change(ops)) return
     onSelect(step.id)

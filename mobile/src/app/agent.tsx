@@ -3,13 +3,15 @@ import { type ReactNode, useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { EDITOR } from '../../../core/flow'
 import { control, side } from '../../../src/design/tokens'
 import { languages, t } from '../../../src/i18n'
 import { agentColors, useAgent, useAgents } from '../../../src/lib/agents'
 import { useAccounts } from '../../../src/lib/useAccounts'
+import { saveTeam } from '../../../src/lib/api'
 import { useAgentDraft } from '../../../src/lib/useAgentDraft'
 import { shapes } from '../../../src/skin/bloub/values'
-import type { Status } from '../../../src/types'
+import type { Assignment, Status } from '../../../src/types'
 import { chatsOf, useConversations } from '../chats'
 import { Skills } from '../Skills'
 import { Face } from '../Face'
@@ -34,7 +36,8 @@ export default function AgentScreen() {
   const { id, chat } = useLocalSearchParams<{ id?: string; /** The chat it was opened from. */ chat?: string }>()
   const { status } = useConversations()
   const { name } = useAgent(id)
-  const talk = id && <Talk agent={id} chat={chat} />
+  if (id === EDITOR && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} />
+  const talk = id && id !== EDITOR && <Talk agent={id} chat={chat} />
   if (status?.editable && (!id || status.agents[id])) return <Editor id={id} status={status}>{talk}</Editor>
   return (
     <View style={styles.root}>
@@ -44,6 +47,38 @@ export default function AgentScreen() {
         <Face agent={id} size={112} />
         <Label muted style={styles.center}>{t('This agent cannot be changed from the phone.')}</Label>
       </View>
+    </View>
+  )
+}
+
+function EditorModel({ status, editor }: { status: Status; editor: Assignment }) {
+  const { connection, setStatus } = useConversations()
+  const { accounts } = useAccounts(status, connection)
+  const [job, setJob] = useState<Assignment>({ provider: editor.provider, model: editor.model })
+  const [seen] = useState(editor.rev)
+  const [busy, setBusy] = useState(false)
+  const { name } = useAgent(EDITOR)
+  async function save() {
+    setBusy(true)
+    try {
+      setStatus(await saveTeam({ [EDITOR]: { ...job, rev: seen } }, connection))
+      haptics.finished()
+      close()
+    } catch (reason) {
+      haptics.failed()
+      setBusy(false)
+      Alert.alert(t('Something went wrong'), (reason as Error).message)
+    }
+  }
+  return (
+    <View style={styles.root}>
+      <Top title={name} busy={busy} onSave={() => void save()} />
+      <KeyboardAwareScrollView contentContainerStyle={styles.content}>
+        <View style={styles.group}>
+          <Label kind="subheadline" muted>{t('Model')}</Label>
+          <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
+        </View>
+      </KeyboardAwareScrollView>
     </View>
   )
 }

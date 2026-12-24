@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { problems as problemsOf } from '../../../core/flow.js'
+import { EDITOR, problems as problemsOf } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
-import { type AgentId, LEAD, useAgents } from '../../lib/agents'
+import { saveTeam } from '../../lib/api'
 import type { Account } from '../../lib/useAccounts'
 import { useChats } from '../../lib/useChats'
 import { usePresent } from '../../lib/usePresent'
 import type { Mirror } from '../../lib/mirror'
-import type { FlowEdit, FlowRun, Workflow } from '../../types'
+import type { FlowEdit, FlowRun, Schedule, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Round } from '../../ui/Round'
 import { Sheet } from '../../ui/Sheet'
@@ -18,12 +18,14 @@ import { Board } from './Board'
 import { Examples } from './Home'
 import { FlowChat } from './FlowChat'
 import { RunButton, RunState } from './Runs'
+import { ScheduleButton } from './Schedule'
 
 type Props = {
   mirror: Mirror
   workflow: Workflow
   runs: FlowRun[]
   edits?: FlowEdit[]
+  schedule?: Schedule
   accounts: Account[]
   narrow: boolean
   /** On a narrow screen the chat takes the place of the board. */
@@ -35,14 +37,11 @@ type Props = {
 }
 
 /** One workflow: the board, the chat beside it and its runs. */
-export function Editor({ mirror, workflow, runs, edits, accounts, narrow, chatOpen, onChat, onHome, onNotice, onAccounts }: Props) {
+export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narrow, chatOpen, onChat, onHome, onNotice, onAccounts }: Props) {
   const { id } = workflow
   const present = usePresent()
   const chat = useChats(mirror, { present: present && chatOpen, onProblem: onNotice, onRefused: onAccounts, own: workflow.chat })
   const { active, turn, status, asks } = chat
-  const agents = useAgents()
-  const [picked, setPicked] = useState<AgentId | null>(null)
-  const agent = [picked, active?.agent].find((one) => one && agents[one]) ?? LEAD
   const draft = useRef<(text: string) => void>(null)
   const [selected, select] = useState<string | null>(null)
 
@@ -89,6 +88,16 @@ export function Editor({ mirror, workflow, runs, edits, accounts, narrow, chatOp
             </div>
           )}
           <div className="topbar-end">
+            {status?.schedules && (
+              <ScheduleButton
+                workflow={workflow}
+                schedule={schedule}
+                ready={missing.length === 0}
+                server={status.name}
+                onSave={(timing) => mirror.saveSchedule(id, timing)}
+                onRemove={() => mirror.removeSchedule(id)}
+              />
+            )}
             <RunButton
               workflow={workflow}
               runs={own}
@@ -122,7 +131,7 @@ export function Editor({ mirror, workflow, runs, edits, accounts, narrow, chatOp
           run={run}
           problems={bySteps}
           narrow={narrow}
-          agent={agent}
+          agent={EDITOR}
           working={Boolean(turn)}
           reply={reply}
           selected={selected}
@@ -142,7 +151,10 @@ export function Editor({ mirror, workflow, runs, edits, accounts, narrow, chatOp
         {!narrow && <div className="flow-asks">{consent}</div>}
       </main>
       {chatOpen && !narrow && <PanelResize side="board" />}
-      <FlowChat chat={chat} agent={agent} onAgent={setPicked} accounts={accounts} open={chatOpen} insertRef={draft} onNotice={onNotice} onAccounts={onAccounts} />
+      <FlowChat chat={chat} onModel={({ provider, model }) => {
+        if (!status?.editor) return
+        saveTeam({ [EDITOR]: { provider, model, rev: status.editor.rev } }).then(mirror.setStatus, complain)
+      }} accounts={accounts} open={chatOpen} insertRef={draft} onNotice={onNotice} onAccounts={onAccounts} />
       {narrow && <div className="flow-asks">{consent}</div>}
       {result && run?.result && (
         <Sheet title={workflow.name} onClose={() => setResult(false)}>
