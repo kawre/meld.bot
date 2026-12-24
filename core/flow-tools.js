@@ -135,6 +135,11 @@ export function toOps(workflow, operations, agents) {
     if (!found) throw refuse(`There is no agent ${JSON.stringify(wanted)} that can work. The agents are: ${agents.map(({ id, name }) => (key(id) === key(name) ? id : `${id} (${name})`)).join(', ')}.`)
     return found.id
   }
+  /** Moves a step to the right, together with everything after it. */
+  const shift = (id, by) => {
+    if (by <= 0) return
+    for (const step of now.steps.filter((step) => leads(now.links, id, step.id))) put({ op: 'move', id: step.id, x: step.x + by, y: step.y })
+  }
   const link = (from, to, when) => {
     const { kind, title } = now.steps.find(({ id }) => id === from)
     if (kind === 'check' && !when) throw refuse(`${JSON.stringify(title)} is a check, so say with \`when\` whether yes or no leads on.`)
@@ -157,8 +162,7 @@ export function toOps(workflow, operations, agents) {
         }
         // What comes later moves on, so that the new step fits in.
         const x = Math.max(...now.steps.filter((step) => from.includes(step.id)).map((step) => step.x)) + COLUMN
-        const shift = x + COLUMN - next.x
-        if (shift > 0) for (const step of now.steps.filter((step) => leads(now.links, next.id, step.id))) put({ op: 'move', id: step.id, x: step.x + shift, y: step.y })
+        shift(next.id, x + COLUMN - next.x)
       }
       const worker = ['agent', 'check'].includes(kind) ? { agent: agentOf(agent ?? LEAD) } : {}
       put({ op: 'add', step: { id, kind, title: name, text, ...worker, ...place(now, { after: from }) } })
@@ -173,7 +177,12 @@ export function toOps(workflow, operations, agents) {
       put({ op: 'change', id, change: { ...change, ...(agent !== undefined && { agent: agentOf(agent) }) } })
     },
     remove: ({ step }) => put({ op: 'remove', id: pick(now, step).id }),
-    link: ({ step, to, when }) => link(pick(now, step).id, pick(now, to).id, when),
+    link({ step, to, when }) {
+      const [from, next] = [pick(now, step), pick(now, to)]
+      link(from.id, next.id, when)
+      // Work goes from left to right.
+      shift(next.id, from.x + COLUMN - next.x)
+    },
     unlink: ({ step, to, when }) => put({ op: 'unlink', from: pick(now, step).id, to: pick(now, to).id, ...(when && { when }) }),
     move: ({ step, x, y }) => put({ op: 'move', id: pick(now, step).id, x, y }),
     rename: ({ name }) => put({ op: 'rename', name }),

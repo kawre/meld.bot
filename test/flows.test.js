@@ -386,6 +386,14 @@ test('a step put in between takes over the connection and moves the later ones a
   assert.deepEqual(checked.links.at(-1), { from: 'ok', to: 'b', when: 'yes' })
 })
 
+test('a step connected later to one in the same column moves behind it', () => {
+  const made = board([
+    { op: 'add', title: 'Ok', kind: 'check', after: 'start' }, { op: 'add', title: 'Fix', after: 'Ok', when: 'no' },
+    { op: 'add', title: 'End', kind: 'end', after: 'Ok', when: 'yes' }, { op: 'link', step: 'Fix', to: 'End' },
+  ])
+  assert.deepEqual(made.steps.map(({ x }) => x), [0, 280, 560, 840])
+})
+
 test('the other operations work by title, and titles in any script get an id', () => {
   const made = board([
     { op: 'add', title: 'A', after: 'start' }, { op: 'add', title: 'B', after: 'start' }, { op: 'link', step: 'A', to: 'B' },
