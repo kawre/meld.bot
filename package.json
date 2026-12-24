@@ -35,7 +35,8 @@
       "server",
       "vault",
       "!electron/node_modules",
-      "!electron/package.json"
+      "!electron/package.json",
+      "!node_modules/@embedpdf/pdfium/dist/{index.cjs,index.browser.js,*.map,*.ts,*.cts,vendor}"
     ],
     "icon": "public/pwa-512x512.png",
     "linux": {
@@ -81,5 +82,9 @@
     "wait-on": "^9.5.1",
     "workbox-build": "^7.4.1",
     "workbox-window": "^7.4.1"
+  },
+  "dependencies": {
+    "@embedpdf/pdfium": "^2.15.1",
+    "jpeg-js": "^0.4.4"
   }
 }

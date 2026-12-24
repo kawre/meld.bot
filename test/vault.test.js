@@ -412,7 +412,7 @@ test('tokens are added only over a safe connection where the server can tell', a
 })
 
 test('compose keeps the vault away from agents', () => {
-  const text = readFileSync('compose.yaml', 'utf8')
+  const text = readFileSync('compose.yaml', 'utf8').replaceAll('\r\n', '\n')
   const service = (name) => new RegExp(`^  ${name}:\\n((?:    .*\\n|\\n)+)`, 'm').exec(text)[1]
   const list = (name, key) => (new RegExp(`^    ${key}: \\[(.*)\\]$`, 'm').exec(service(name))?.[1] ?? '').split(', ')
   assert.deepEqual(list('vault', 'networks'), ['vault', 'vault-out'])

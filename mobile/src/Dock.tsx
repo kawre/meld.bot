@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import type { Attachment } from '../../src/types'
 import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
 
@@ -40,6 +41,16 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     if (filled(draft)) drafts.set(shown, draft)
     else drafts.delete(shown)
   }, [draft, shown])
+  const place = useRef(slot)
+  useEffect(() => {
+    place.current = slot
+  }, [slot])
+  /** A file can be ready only after the user has moved to another chat. It belongs to the one it was picked in. */
+  function edit(change: (files: Attachment[]) => Attachment[]) {
+    if (place.current === slot) return setDraft((now) => ({ ...now, files: change(now.files) }))
+    const left = drafts.get(slot)
+    if (left) drafts.set(slot, { ...left, files: change(left.files) })
+  }
   const write = (text: string) => setDraft((now) => ({ ...now, text }))
   useImperativeHandle(ref, () => ({ write }), [])
 
@@ -57,7 +68,7 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
         content={rise.content}
         onFocus={onFocus}
         onText={write}
-        onFiles={(change) => setDraft((now) => ({ ...now, files: change(now.files) }))}
+        onFiles={edit}
         onSend={() => {
           onSend(draft)
           drafts.delete(slot)

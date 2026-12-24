@@ -401,6 +401,12 @@ ul { list-style: none; }
 .files li { display: flex; align-items: center; max-width: 240px; border-radius: 12px; background: var(--pressed); font-size: var(--text-footnote); }
 .files span { padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files .ui-round { margin-left: -6px; }
+.files .pdf-card { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 0 10px; min-width: 0; padding: 8px 14px 8px 12px; border-radius: inherit; text-align: left; }
+.files .pdf-card > :first-child { grid-row: span 2; }
+.files .pdf-card :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .pdf-card b { font-weight: 500; }
+.files .pdf-card small { color: var(--muted); font-size: var(--text-caption1); }
+.files .pdf-card small[role='alert'] { color: var(--error); white-space: normal; }
 .files .image { position: relative; background: none; }
 .files img { display: block; width: 72px; height: 72px; border-radius: 14px; object-fit: cover; }
 .files .image .ui-round { position: absolute; top: 4px; right: 4px; margin: 0; }

@@ -9,12 +9,14 @@ import { createChat } from '../core/chat.js'
 import { createFiles, LIMITS, readName } from '../core/files.js'
 import { createHub } from '../core/hub.js'
 import { createAcpProvider } from '../providers/acp.js'
+import { toParts } from '../providers/transcript.js'
 import { createApi, guard } from '../server/api.js'
 import { createBackend } from '../server/backend.js'
 import { openShelf } from '../server/files.js'
 import { createSettings, plainVault } from '../server/settings.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
+import { makePdf } from './pdfs.js'
 
 /** Like the system's vault: what it seals says nothing by itself. */
 function lockedVault() {
@@ -228,7 +230,7 @@ test('limits are per file, per agent and on the number of files', (t) => {
   for (let number = 0; number < LIMITS.count; number++) files.add('luna', `${number}.txt`, Buffer.from('a'))
   assert.throws(() => files.add('luna', 'more.txt', Buffer.from('a')), /already has 100 files/)
   files.call('luna', 'write_file', { name: '5.txt', text: 'replacing still works' })
-  for (const data of [Buffer.from('%PDF-1.4\0'), Buffer.from([0xc3, 0x28])]) assert.throws(() => files.add('atlas', 'a.txt', data), /only images and text/)
+  for (const data of [Buffer.from('%PDF-1.4\0'), Buffer.from('%PDF-1.4\n%%EOF'), Buffer.from([0xc3, 0x28])]) assert.throws(() => files.add('atlas', 'a.txt', data), /only images and text/)
 })
 
 test('an interrupted save leaves the previous version, and its remains disappear', (t) => {
@@ -290,6 +292,35 @@ test('the user sees, adds, downloads and deletes files, and devices follow', asy
   await api(post('file-clear', { agent: 'byte' }))
   await new Promise((resolve) => setTimeout(resolve))
   assert.deepEqual(events.at(-1), { byte: [] })
+})
+
+test('files of agents and PDFs from messages stay apart in one server', async (t) => {
+  const asked = []
+  const provider = {
+    id: 'a', label: 'A', fields: [],
+    reply: async ({ messages }) => (async function* () {
+      asked.push(messages)
+      yield 'ok'
+    })(),
+  }
+  const { api, hub, close } = createBackend({ folder: temporary(), accounts: () => [provider], vault: lockedVault() })
+  t.after(close)
+  const data = base64(makePdf(['Only in the message']))
+  const { id, pages } = await (await api(post('read-pdf', { data }))).json()
+  assert.equal((await api(post('file-add', { agent: 'byte', name: 'paper.pdf', data }))).status, 400)
+  await api(post('file-add', { agent: 'byte', name: 'notes.md', data: base64('Only in the files') }))
+  const [note, ...others] = hub.snapshot().files.byte
+  assert.deepEqual([note.name, others], ['notes.md', []])
+
+  assert.equal((await api(get(`pdf/${note.id}`))).status, 404)
+  assert.equal((await api(get(`files/byte/${id}`))).status, 404)
+  assert.equal((await api(get(`pdf/${id}`))).headers.get('content-type'), 'application/pdf')
+
+  await api(post('send', { chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Read it', files: [{ name: 'paper.pdf', kind: 'pdf', data: id, pages }] } }))
+  while (asked.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+  const seen = JSON.stringify(toParts(asked[0]))
+  assert.match(seen, /Only in the message/)
+  assert.doesNotMatch(seen, /Only in the files|notes\.md/)
 })
 
 test('files have the same door as the rest of the API', async (t) => {
