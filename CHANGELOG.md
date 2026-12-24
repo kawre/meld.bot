@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/kawre/meld.bot/compare/v1.6.0...v1.6.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* avoid array methods the phone engine does not have ([#50](https://github.com/kawre/meld.bot/issues/50)) ([62a6ff9](https://github.com/kawre/meld.bot/commit/62a6ff9c94fb6140d6ae7170d0627dff7b3a56aa))
+
 ## [1.6.0](https://github.com/kawre/meld.bot/compare/v1.5.0...v1.6.0) (2026-12-24)
 
 
