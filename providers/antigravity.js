@@ -1,10 +1,14 @@
 // A Google subscription through the official, unmodified `agy acp`. `agy` signs in by itself;
 // Meldbot never reads or stores its tokens (Google's terms forbid that).
+import os from 'node:os'
+import path from 'node:path'
 import { ChatError } from '../core/ports.js'
 import { createAcpProvider } from './acp.js'
 import { findCommand, localApps, output, shared } from './process.js'
 
 const LABEL = 'Antigravity'
+/** `agy` only writes the path of a picture it has made, and that leads nowhere on the user's devices. */
+const picturesOf = (session) => path.join(process.env.MELDBOT_AGENT_HOME || os.homedir(), '.gemini', 'antigravity-cli', 'brain', session)
 const WINDOWS = { '5h': 'fiveHour', weekly: 'weekly' }
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -15,6 +19,7 @@ export function createAntigravity({
   login = 'agy login',
   command = () => findCommand('agy', [localApps('agy', 'bin')]),
   args = ['acp'],
+  pictures = picturesOf,
   usage = ['usage', '--json'],
 }) {
   const provider = createAcpProvider({
@@ -31,6 +36,7 @@ export function createAntigravity({
     folder,
     ask,
     computer,
+    picturesOf: pictures,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
   })
 

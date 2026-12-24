@@ -432,6 +432,16 @@ ul { list-style: none; }
 .from-user p, .from-bot { padding: 7px 14px; border-radius: 19px; overflow-wrap: anywhere; }
 .from-user p { background: var(--mine); white-space: pre-wrap; }
 .from-bot { min-width: 0; max-width: min(100% - 76px, 640px); border: 1px solid var(--line); background: var(--raised); }
+.pictures { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: min(100% - 76px, 640px); }
+.picture { min-width: 44px; min-height: 44px; max-width: 100%; border-radius: 19px; overflow: hidden; cursor: zoom-in; }
+/* White behind it, because drawings with a clear background are usually dark. */
+.picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(420px, 60vh); background: var(--white); object-fit: contain; }
+.pictures[data-many='true'] .picture img { max-height: 200px; }
+.picture-seat { display: grid; align-content: center; justify-items: start; gap: 2px; width: 280px; max-width: 100%; min-height: 160px; padding: 14px; border: 1px solid var(--line); border-radius: 19px; background: var(--raised); overflow-wrap: anywhere; }
+.picture-seat small { color: var(--muted); font-size: var(--text-footnote); }
+.picture-seat .ui-button { margin-top: 10px; }
+.picture-large { flex: 1; min-height: 0; display: grid; padding: 0 22px 22px; }
+.picture-large img { max-width: 100%; max-height: calc(100dvh - 150px); margin: auto; border-radius: var(--radius-small); background: var(--white); }
 .from-bot > * { margin: 0 0 14px; }
 .from-bot > :last-child { margin-bottom: 0; }
 .from-bot :is(h1, h2, h3, h4) { margin-top: 24px; font-size: var(--text-title3); font-weight: 600; line-height: 1.35; }
@@ -1017,7 +1027,7 @@ ul { list-style: none; }
   .topbar { padding-inline: 12px; }
   .themes svg { display: none; }
   .row { flex-wrap: wrap; }
-  .from-bot { max-width: 92%; }
+  .from-bot, .pictures { max-width: 92%; }
   .row.assistant .actions { padding-top: 0; }
   .scrim {
     display: block;

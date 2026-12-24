@@ -69,6 +69,7 @@ export function createChatGPT({
     onNotify(method, params) {
       const turn = turns.get(params?.threadId)
       if (method === 'item/started' && params.item.type === 'fileChange') turn?.changes.set(params.item.id, params.item.changes)
+      if (method === 'item/started') turn?.onStart(params.item)
       if (method === 'item/started') turn?.onWork(params.item, 'working')
       if (method === 'item/completed') {
         turn?.onWork(params.item, ['failed', 'declined'].includes(params.item.status) ? 'failed' : 'done')
@@ -95,7 +96,7 @@ export function createChatGPT({
   }
 
   /** The reply starts right away and a queue collects the events, because a follow-up can come at any moment. */
-  function answer(link, threadId, messages, effort, signal, onContext, onAction) {
+  function answer(link, threadId, messages, effort, signal, onContext, onAction, onPicture) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
     let held = null
@@ -110,14 +111,17 @@ export function createChatGPT({
       changes: new Map(),
       done: resolve,
       onContext,
+      /** What was said before a tool call is a note. It goes out before the tool does its part, e.g. shows a picture. */
+      onStart: ({ type }) => type === 'mcpToolCall' && release(true),
       onWork(item, state) {
         const what = onAction && describeItem(item)
         if (what) onAction({ id: item.id ?? item.type, ...what, state })
       },
-      onItem({ type, text, phase, clientId }) {
+      onItem({ type, text, phase, clientId, result, revisedPrompt }) {
         // Not every model marks its commentary; then we recognize it by the work going on afterwards.
         if (type !== 'userMessage' && type !== 'reasoning') release(true)
         if (type === 'agentMessage') held = text
+        if (type === 'imageGeneration' && result) onPicture?.({ name: (revisedPrompt || 'Image').slice(0, 200), data: Buffer.from(result, 'base64') })
         if (phase === 'commentary') release(true)
         if (type === 'userMessage' && clientId) {
           release(false)
@@ -204,7 +208,7 @@ export function createChatGPT({
       }
     },
 
-    async reply({ place, messages, think, instructions, tools, onContext, onAction }, { model }, signal) {
+    async reply({ place, messages, think, instructions, tools, onContext, onAction, onPicture }, { model }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
@@ -222,7 +226,7 @@ export function createChatGPT({
         baseInstructions: instructions,
         config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture)
     },
 
     stop: () => connection.stop(),

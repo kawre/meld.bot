@@ -82,6 +82,8 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     run(command('branch', { chat: active.id, after: message.id, copy }))
     setAwaited(copy)
   }
+  /** Loads a picture from an agent. The server fetches it and sends it to all devices with the chat. */
+  const loadPicture = useCallback((message: Message, index: number) => command('picture', { chat: activeId, message: message.id, index }), [command, activeId])
   function remove(chat: Chat) {
     run(mirror.remove(chat.id))
     if (activeId === chat.id) setActiveId(null)
@@ -89,7 +91,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, status, online, loaded,
-    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy,
+    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, loadPicture,
     /** Older servers cannot change what was already sent. */
     canEdit: Boolean(status?.shared) && online !== false,
     stop: (chat: string) => run(mirror.stop(chat)),

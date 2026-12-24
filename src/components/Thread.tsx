@@ -13,6 +13,7 @@ import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { Pictures } from './Pictures'
 import { Feelings } from '../lib/feelings'
 
 const HOUR = 3600e3
@@ -41,6 +42,8 @@ type ThreadProps = {
   chat: Chat
   turn?: Turn
   onRetry(): void
+  /** Loads a picture that waits for the user. */
+  onPicture(message: Message, index: number): Promise<unknown>
   /** Missing when the server cannot change what was sent. */
   changes?: {
     /** Asks a question again with a new text. */
@@ -54,7 +57,7 @@ type ThreadProps = {
   goal?: string
 }
 
-export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, onPicture, changes, goal }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const column = useRef<HTMLDivElement>(null)
@@ -167,7 +170,7 @@ export function Thread({ chat, turn, onRetry, changes, goal }: ThreadProps) {
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
-                    pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
+                    onPicture={onPicture} pending={message.role === 'user' && deliveryOf(message) === 'pending'} />
                   {!isLast && !mine && message.text && !message.step && (
                     <div className="actions">
                       <CopyButton text={message.text} />
@@ -255,9 +258,9 @@ function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean;
   )
 }
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; target?: RefObject<HTMLDivElement | null> }
+type BubbleProps = { message: Message; pending: boolean; onPicture: ThreadProps['onPicture']; /** Only for a message with a team. */ doing?: Turn['doing']; target?: RefObject<HTMLDivElement | null> }
 
-const Bubble = memo(function Bubble({ message, pending, doing, target }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target }: BubbleProps) {
   useLanguage()
   if (message.role === 'user') {
     return (
@@ -267,6 +270,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, target }: BubbleP
       </div>
     )
   }
+  if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} />
   return (
     <div className="from-bot" ref={target}>
       {message.team && <Crew team={message.team} doing={doing} />}
@@ -285,12 +289,11 @@ function Prose({ text }: { text: string }) {
     <Markdown
       remarkPlugins={[remarkGfm]}
       components={{
-        a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-        // Images from the web could reveal the chat to strangers' servers, so we only show the link.
+        // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
+        a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
+        // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.
         img: ({ src, alt }) => (
-          <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">
-            {alt || t('Image')}
-          </a>
+          src ? <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || t('Image')}</a> : <span>{alt || t('Image')}</span>
         ),
         pre: ({ node, children }) => {
           const code = node?.children[0]

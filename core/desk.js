@@ -1,6 +1,7 @@
-// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling or a status and name the chat.
+// What agents can do inside Meldbot during one reply: read a skill, message one another, show a picture, a feeling or a status and name the chat.
 import { createChannel } from './channel.js'
 import { run } from './lead.js'
+import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
 
@@ -84,9 +85,10 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(action: import('./actions.js').Action) => void} options.onAction
  * @param {(agent: string, feeling: string) => void} options.onFeeling
  * @param {(agent: string, status: string) => void} options.onStatus an empty one removes the previous one
+ * @param {import('./ports.js').Pictures} [options.pictures] missing when agents cannot show pictures here
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, pictures }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -96,6 +98,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   let named = false
   const over = new AbortController()
   let show = () => {}
+  let hang = () => {}
+  const album = pictures && createAlbum(pictures, (part) => hang(part))
 
   /** `chain` is who asked whom, ending with the agent in question. Nobody can ask someone who is waiting for them. */
   function colleaguesOf(chain) {
@@ -190,13 +194,14 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     /** Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session. */
     async open(chain) {
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT])],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(album ? [album.tool] : [])],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
           if (name === SHOW_STATUS.name) return showStatus(chain, input)
           if (name === EXPRESS.name) return express(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
+          if (album && name === album.tool.name) return album.show(chain.at(-1), input, AbortSignal.any([signal, over.signal, stop]))
           throw refuse('There is no such tool.')
         },
       })
@@ -204,10 +209,13 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
       if (signal.aborted) end()
       return { url: link.url }
     },
-    /** Adds messages between agents to the reply, next to the lead's team. */
+    /** A picture from the agent's program itself. */
+    onPicture: album?.add,
+    /** Adds pictures and messages between agents to the reply, next to the lead's team. */
     join(talk) {
       const out = createChannel()
       let crew = []
+      hang = out.push
       show = () => out.push({ team: [...crew, ...sent].map((member) => ({ ...member, notes: [...member.notes] })) })
       async function pump() {
         for await (const part of talk) {

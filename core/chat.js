@@ -47,9 +47,10 @@ const skills = {
  * @param {import('./ports.js').Provider[]} ports.providers the first one is the default
  * @param {import('./ports.js').Settings} ports.settings
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
+ * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, pictures, setting = DESKTOP }) {
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -256,12 +257,12 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
           const own = ++count
           const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
           const tools = desk && await desk.open(chain)
-          return provider.reply({ chat, place, messages, think: Boolean(think) || always, profile, instructions, tools, onContext, onAction }, config, signal)
+          return provider.reply({ chat, place, messages, think: Boolean(think) || always, profile, instructions, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
         }
         return createTalk(ask, messages, stop)
       }
       const desk = tools && createDesk({
-        tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
+        pictures, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,

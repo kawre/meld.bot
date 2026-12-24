@@ -21,6 +21,7 @@ import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
 import { Markdown } from './Markdown'
+import { Pictures } from './Pictures'
 import { Receipt } from './Receipt'
 import { easeOut, opening } from './replyMotion'
 import { Scroller } from './Scroller'
@@ -44,6 +45,8 @@ type Props = {
   onAway?(away: boolean): void
   /** Missing in the list preview. */
   onRetry?(): void
+  /** Loads a picture that waits for the user. Missing in the list preview. */
+  onPicture?(message: Message, index: number): Promise<unknown>
   /** Missing in the list preview and when the server cannot change what was sent. */
   changes?: {
     /** Asks a question again with a new text. */
@@ -55,7 +58,7 @@ type Props = {
   }
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Props) {
+export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, changes }: Props) {
   // The rows get functions that never change, so they are not redrawn with every word of a reply.
   const latest = useRef(changes)
   useEffect(() => {
@@ -188,6 +191,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
               above={joined(index)}
               below={joined(index + 1)}
               doing={item.team && turn?.doing}
+              onPicture={onPicture}
               onRetry={item === tail ? retry : undefined}
               onEdit={fixed && mine ? rewrite : undefined}
               onBranch={fixed && !mine && !item.step ? branch : undefined}
@@ -219,9 +223,9 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, changes }: Prop
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onPicture: Props['onPicture']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onRetry, onEdit, onBranch }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onRetry, onEdit, onBranch }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   // A row that was already in the history on opening needs no clock and no measuring.
@@ -258,9 +262,10 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   )
   const row = (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
-      {files && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
+      {files && !mine && <Pictures files={files} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && mine && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
-      {actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
+      {files && !mine ? null : actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
     </View>
   )
   return (

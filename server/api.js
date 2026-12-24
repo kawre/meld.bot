@@ -53,6 +53,7 @@ export function createApi({ hub, chat, view, updates }) {
     retry: hub.retry,
     edit: hub.edit,
     branch: hub.branch,
+    picture: hub.picture,
     rename: hub.rename,
     read: hub.read,
     remove: hub.remove,

@@ -40,7 +40,7 @@ function pickAgent() {
 
 export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, canEdit } = useConversations()
+  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit } = useConversations()
   const isPreview = useIsPreview()
   // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
@@ -110,7 +110,7 @@ export default function ChatScreen() {
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} changes={changes} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} onPicture={loadPicture} changes={changes} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}

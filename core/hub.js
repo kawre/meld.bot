@@ -1,6 +1,7 @@
 // The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
+import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
 import { startRun } from './run.js'
 import { titleOf } from './title.js'
@@ -16,8 +17,9 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./chat.js').createChat>} ports.chat
  * @param {import('./ports.js').Store} ports.store
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
+ * @param {import('./ports.js').Pictures} [ports.pictures]
  */
-export function createHub({ chat, store, asks, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, pictures, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -234,6 +236,20 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
     },
+    /** Loads a picture from an agent after the user's tap. Meanwhile the chat may have moved on, so the message is looked up again. */
+    async picture({ chat: id, message, index }) {
+      const find = () => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].find((one) => one.id === message)?.files?.[index]
+      const file = find()
+      // Another device was faster.
+      if (file?.data) return
+      if (!file?.url || !pictures) throw moved()
+      const picture = await loadPicture(pictures, file)
+      if (find()?.url !== file.url) return
+      const next = (one) => ({ ...one, files: one.files.with(index, picture) })
+      runs.get(id)?.change(message, next)
+      const chat = get(id)
+      if (chat.messages.some((one) => one.id === message)) save({ ...chat, messages: chat.messages.map((one) => (one.id === message ? next(one) : one)) })
+    },
     stop: ({ chat }) => stop(chat),
     rename({ chat: id, title }) {
       const name = nameFrom(title)
@@ -363,7 +379,7 @@ function readSaved({ id, role, text, at, files, delivery, step, team, error }) {
   return {
     id, role, text,
     ...(Number.isFinite(at) && { at }),
-    ...(Array.isArray(files) && { files: files.map(({ name, kind, data }) => ({ name: String(name), kind: kind === 'image' ? kind : 'text', data: String(data ?? '') })) }),
+    ...(Array.isArray(files) && { files: files.map(({ name, kind, data, ...rest }) => ({ name: String(name), kind: kind === 'image' ? kind : 'text', data: String(data ?? ''), ...(kind === 'image' && readSavedPicture(rest)) })) }),
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
     ...(step === true && { step }),
     ...(Array.isArray(team) && { team }),

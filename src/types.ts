@@ -5,6 +5,15 @@ export type Attachment = {
   kind: 'image' | 'text'
   /** An image as a data URL, or the content of a text file. */
   data: string
+  /** Size of a picture from an agent, so that its place is kept before it is drawn. */
+  width?: number
+  height?: number
+  /**
+   * A picture from an agent that is not here yet; `data` is empty then. It is on its way, waits for the user's tap or did not load.
+   * Only the server may use the address: a device loading it would show itself to a stranger's server.
+   */
+  state?: 'loading' | 'waiting' | 'failed'
+  url?: string
 }
 
 export type Message = {

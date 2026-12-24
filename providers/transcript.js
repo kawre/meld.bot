@@ -11,14 +11,14 @@ export function toParts(messages, whole = true) {
   const parts = []
   if (earlier.length > 0) {
     const lines = earlier.map(({ role, text, files }) =>
-      [role === 'user' ? 'User:' : 'You:', ...files.map(({ name }) => `[file: ${name}]`), text].join(' '),
+      [role === 'user' ? 'User:' : 'You:', ...files.map(({ name, kind }) => (kind === 'shown' ? `[you showed a picture: ${name}]` : `[file: ${name}]`)), text].join(' '),
     )
     parts.push({ text: `The chat so far:\n\n${lines.join('\n\n')}\n\nThe user's new message is at the end.` })
   }
   for (const { name, kind, data } of [...earlier, last].flatMap(({ files }) => files)) {
     const image = kind === 'image' && /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(data)
     if (image) parts.push({ image: { url: data, type: image[1], data: image[2] } })
-    else if (kind !== 'image') parts.push({ text: `File "${name}":\n\n${data}` })
+    else if (kind === 'text') parts.push({ text: `File "${name}":\n\n${data}` })
   }
   if (last.text) parts.push({ text: last.text })
   return parts

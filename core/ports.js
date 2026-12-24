@@ -17,12 +17,13 @@
  * @typedef {object} ChatRequest
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
  * @property {{chat: string, agent: string}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching
- * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text', data: string}[]}[]} messages
+ * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text' | 'shown', data: string}[]}[]} messages `shown` is a picture the agent has shown: only its caption, in `name`
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
  * @property {{url: string}} [tools] Meldbot's own tools for this agent (MCP over HTTP); the user has nothing to allow in them
  * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
+ * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
  * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
  */
 
@@ -60,8 +61,10 @@
 
 /**
  * A piece of the reply for the interface; `notes` are the agent's progress notes.
- * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]}} Part
+ * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]} | Shown} Part
  */
+
+/** A picture from an agent, in place of `was` if given. @typedef {{picture: import('../src/types.ts').Attachment, was?: import('../src/types.ts').Attachment}} Shown */
 
 /**
  * @typedef {object} SavedSettings
@@ -100,6 +103,19 @@
  * What `call` throws goes to the agent as the tool's error.
  * @typedef {object} Tools
  * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string>}) => Promise<{url: string, close(): void}>} open
+ */
+
+/**
+ * The port that brings the pictures agents show.
+ * @typedef {object} Pictures
+ * @property {boolean} free whether one from the web loads at once; otherwise the user decides
+ * @property {(url: URL, signal?: AbortSignal) => Promise<Uint8Array>} load
+ * @property {PictureShelf[]} shelves where agents have pictures of their own
+ */
+
+/**
+ * `about` completes the sentence "a picture you have: ..." for the agent. `open` returns null for a file that is not here.
+ * @typedef {{about: string, open(agent: string, file: string, signal: AbortSignal): Promise<Uint8Array | null | undefined>}} PictureShelf
  */
 
 /**
