@@ -59,10 +59,22 @@ test('zooming keeps the place under the pointer, and fingers keep both of theirs
 test('a mouse wheel zooms, a touchpad moves the board and a pinch zooms', () => {
   const view = { x: 0, y: 0, zoom: 1 }
   const at = { x: 10, y: 10 }
-  assert.ok(wheel(view, { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: false }, at).zoom > 1)
-  assert.ok(wheel(view, { deltaX: 0, deltaY: 3, deltaMode: 1, ctrlKey: false }, at).zoom < 1)
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`)
+  close(wheel(view, { deltaX: 0, deltaY: -100, deltaMode: 0, ctrlKey: false }, at).zoom, 1.05)
+  close(wheel(view, { deltaX: 0, deltaY: 3, deltaMode: 1, ctrlKey: false }, at).zoom, 0.95)
+  for (const [deltaY, deltaMode, expected] of [
+    [-100, 0, 1.05],
+    [100, 0, 0.95],
+    [-66.6667, 0, 1.05],
+    [66.6667, 0, 0.95],
+    [-50, 0, 1.05],
+    [3, 1, 0.95],
+  ]) {
+    close(wheel(view, { deltaX: 0, deltaY, deltaMode, ctrlKey: true }, at).zoom, expected)
+  }
   assert.deepEqual(wheel(view, { deltaX: 4, deltaY: 7.5, deltaMode: 0, ctrlKey: false }, at), { x: -4, y: -7.5, zoom: 1 })
-  assert.ok(wheel(view, { deltaX: 0, deltaY: -4.2, deltaMode: 0, ctrlKey: true }, at).zoom > 1)
+  const pinched = wheel(view, { deltaX: 0, deltaY: -4.2, deltaMode: 0, ctrlKey: true }, at).zoom
+  assert.ok(pinched > 1 && pinched < 1.05)
   assert.deepEqual(moveBy(view, 5, 6), { x: 5, y: 6, zoom: 1 })
 })
 

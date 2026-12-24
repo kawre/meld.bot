@@ -53,9 +53,10 @@ export function createQueue(limit) {
  * @param {object} ports
  * @param {import('./ports.js').Store} ports.store
  * @param {() => ReturnType<import('./chat.js').createChat>} ports.chat asked for late, because the chat needs the tools for workflows first
+ * @param {(request: {command: string, input: string, env: Record<string, string>}, signal: AbortSignal) => Promise<{text: string}>} [ports.runScript]
  * @param {Partial<typeof import('./flow-run.js').RUN_LIMITS>} [ports.limits]
  */
-export function createFlows({ store, chat, limits, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createFlows({ store, chat, runScript, limits, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** @type {Map<string, Workflow>} */
   const all = new Map((store.readDoc('workflows') ?? []).map((workflow) => [workflow.id, workflow]))
   /** @type {Map<string, FlowRun[]>} */
@@ -133,6 +134,11 @@ export function createFlows({ store, chat, limits, newId = () => crypto.randomUU
     const runner = startFlowRun({
       plan, run, queue, onChange: changed, newId, now, ...(limits && { limits }),
       ask: (step, question, signal) => ask(plan, run.id, step, question, signal),
+      runScript: runScript && ((step, input, signal) => runScript({
+        command: step.text,
+        input,
+        env: { WORKFLOW_NAME: plan.name, WORKFLOW_STEP: step.title, WORKFLOW_INPUT: run.input },
+      }, signal)),
     })
     active.set(run.id, { plan, runner })
     return runner

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
@@ -36,11 +36,36 @@ type Props = {
 }
 
 const isTouch = matchMedia('(pointer: coarse)').matches
+const INLINE_PAD = 8
+const CARET_BUFFER = 8
+
+let measureCanvas: CanvasRenderingContext2D | null | undefined
+function measureText(value: string, font: string) {
+  if (typeof document === 'undefined') return 0
+  if (measureCanvas === undefined) measureCanvas = document.createElement('canvas').getContext('2d')
+  if (!measureCanvas) return 0
+  measureCanvas.font = font
+  return measureCanvas.measureText(value).width
+}
+
+function fontOf(el: HTMLElement) {
+  const style = getComputedStyle(el)
+  return style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+}
+
+export function shouldStackComposer(text: string, placeholder: string, inlineBudget: number, measure: (value: string) => number): boolean {
+  if (text.includes('\n')) return true
+  const content = text || placeholder
+  if (!content) return false
+  if (inlineBudget <= 0) return true
+  return measure(content.replaceAll('\t', '        ')) > inlineBudget
+}
 
 export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
+  const [stacked, setStacked] = useState(false)
   const { name, color } = useAgent(agent)
   useWriting(input, text)
   const starter = useRef('')
@@ -52,6 +77,9 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   }, [])
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const startRef = useRef<HTMLDivElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
   useDismiss(menu, menuArea, () => setMenu(false))
   const skillMenu = useRef<SkillMenuHandle>(null)
   /** The text for which the skill menu was closed with Esc. */
@@ -60,6 +88,37 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
+  const placeholder = dictation.listening ? t('Listening…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+
+  const measureLayout = useEffectEvent(() => {
+    const row = rowRef.current
+    const start = startRef.current
+    const end = endRef.current
+    const field = input.current
+    if (!row || !start || !end || !field || row.clientWidth === 0) return
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 6
+    const budget = row.clientWidth - start.offsetWidth - end.offsetWidth - 2 * gap - INLINE_PAD - CARET_BUFFER
+    setStacked(shouldStackComposer(text, placeholder, budget, (value) => measureText(value, fontOf(field))))
+  })
+
+  useLayoutEffect(() => {
+    measureLayout()
+  }, [text, placeholder, think, hint, busy, canSend, dictation.listening])
+
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row) return
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measureLayout()) : null
+    observer?.observe(row)
+    let cancelled = false
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measureLayout()
+    })
+    return () => {
+      cancelled = true
+      observer?.disconnect()
+    }
+  }, [])
 
   // On a phone autofocus would slide the keyboard up right away.
   useEffect(() => {
@@ -125,6 +184,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   return (
     <form
       className="composer"
+      data-stacked={stacked || undefined}
       style={{ '--accent': color } as CSSProperties}
       onSubmit={(event) => {
         event.preventDefault()
@@ -146,60 +206,62 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => setFiles(files.filter((_, i) => i !== index))} />
       )}
-      <div className="composer-row">
-        <div className="menu-area" ref={menuArea}>
-          <Round kind="soft" icon="add" label={t('Add')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
-          {menu && (
-            <div className="ui-menu">
-              <Row size="small" icon="attach" title={t('Add files')} onPress={() => pick(() => picker.current?.click())} />
-              <Row
-                size="small"
-                icon="think"
-                title={think ? t('Turn off longer thinking') : t('Think longer')}
-                pressed={think}
-                onPress={() => pick(() => onThink(!think))}
-              />
-              {skills.length > 0 ? (
-                <Row size="small" icon="skill" title={t('Use a skill')} onPress={() => pick(() => {
-                  setClosed(null)
-                  setText('/')
-                })} />
-              ) : onSkills && (
-                <Row size="small" icon="skill" title={t('Add a skill')} onPress={() => {
-                  setMenu(false)
-                  onSkills()
-                }} />
-              )}
-            </div>
+      <div className="composer-row" ref={rowRef}>
+        <div className="composer-start" ref={startRef}>
+          <div className="menu-area" ref={menuArea}>
+            <Round kind="soft" icon="add" label={t('Add')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
+            {menu && (
+              <div className="ui-menu">
+                <Row size="small" icon="attach" title={t('Add files')} onPress={() => pick(() => picker.current?.click())} />
+                <Row
+                  size="small"
+                  icon="think"
+                  title={think ? t('Turn off longer thinking') : t('Think longer')}
+                  pressed={think}
+                  onPress={() => pick(() => onThink(!think))}
+                />
+                {skills.length > 0 ? (
+                  <Row size="small" icon="skill" title={t('Use a skill')} onPress={() => pick(() => {
+                    setClosed(null)
+                    setText('/')
+                  })} />
+                ) : onSkills && (
+                  <Row size="small" icon="skill" title={t('Add a skill')} onPress={() => {
+                    setMenu(false)
+                    onSkills()
+                  }} />
+                )}
+              </div>
+            )}
+          </div>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              void attach([...(event.target.files ?? [])])
+              event.target.value = ''
+            }}
+          />
+          {think && (
+            <Button
+              kind="soft"
+              size="tiny"
+              label={t('Think longer')}
+              about={t('Turn off longer thinking')}
+              trail={<Icon name="close" size={12} />}
+              onPress={() => onThink(false)}
+            />
           )}
         </div>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            void attach([...(event.target.files ?? [])])
-            event.target.value = ''
-          }}
-        />
-        {think && (
-          <Button
-            kind="soft"
-            size="tiny"
-            label={t('Think longer')}
-            about={t('Turn off longer thinking')}
-            trail={<Icon name="close" size={12} />}
-            onPress={() => onThink(false)}
-          />
-        )}
         <Field
           bare
           multiline
           ref={input}
           rows={1}
           value={text}
-          placeholder={dictation.listening ? t('Listening…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })}
+          placeholder={placeholder}
           label={t('Message')}
           enterKeyHint={isTouch ? 'enter' : 'send'}
           onChange={(event) => setText(event.target.value)}
@@ -220,24 +282,26 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
             submit()
           }}
         />
-        {hint && !dictation.listening && (
-          <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
-        )}
-        {dictation.supported && (
-          <Round
-            kind={dictation.listening ? 'strong' : 'soft'}
-            icon="mic"
-            label={dictation.listening ? t('Stop dictating') : t('Dictate')}
-            pressed={dictation.listening}
-            onPress={dictation.toggle}
-          />
-        )}
-        {busy && (
-          <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
-        )}
-        {(!busy || canSend) && (
-          <Round key="send" submit kind="accent" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
-        )}
+        <div className="composer-end" ref={endRef}>
+          {hint && !dictation.listening && (
+            <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
+          )}
+          {dictation.supported && (
+            <Round
+              kind={dictation.listening ? 'strong' : 'soft'}
+              icon="mic"
+              label={dictation.listening ? t('Stop dictating') : t('Dictate')}
+              pressed={dictation.listening}
+              onPress={dictation.toggle}
+            />
+          )}
+          {busy && (
+            <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
+          )}
+          {(!busy || canSend) && (
+            <Round key="send" submit kind="accent" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
+          )}
+        </div>
       </div>
     </form>
   )

@@ -140,10 +140,57 @@ test('the window bar shows only connected subscriptions and leaves the panel but
   assert.equal(bar.match(/class="island-trigger"/g).length, 1)
   assert.equal(bar.match(/class="subscription-card"/g).length, 1)
   assert.equal(bar.match(/aria-label="Refresh limits · /g).length, 2)
+  assert.match(bar, /<\/div><div class="dynamic-island subscriptions"/)
   assert.doesNotMatch(bar, /Active/)
   assert.equal(bar.match(/class="quota-row"/g).length, 4)
   assert.doesNotMatch(bar, /Claude|Chat panel/)
   assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
+
+  const agentsBar = draw(Titlebar, { accounts, narrow: false, view: 'agents', hasWorkflows: true, hasConnections: true, onSidebar() {} })
+  const labels = (html) => [...html.matchAll(/aria-label="([^"]+)"/g)].map(([, label]) => label)
+  assert.deepEqual(labels(agentsBar).slice(0, 7), ['Agents panel', 'Views', 'Agents', 'Workflows', 'Connections', 'Back', 'Forward'])
+  assert.match(agentsBar, /aria-label="Agents"[^>]*aria-pressed="true"/)
+  assert.match(agentsBar, /aria-label="Workflows"[^>]*aria-pressed="false"/)
+  assert.match(agentsBar, /aria-label="Connections"[^>]*aria-pressed="false"/)
+  assert.doesNotMatch(agentsBar, /aria-label="Agents panel"[^>]*disabled/)
+
+  for (const [view, label] of [['workflows', 'Workflows'], ['connections', 'Connections']]) {
+    const html = draw(Titlebar, { accounts, narrow: false, view, hasWorkflows: true, hasConnections: true, onSidebar() {} })
+    assert.deepEqual(labels(html).slice(0, 7), ['Agents panel', 'Views', 'Agents', 'Workflows', 'Connections', 'Back', 'Forward'])
+    assert.match(html, new RegExp(`aria-label="${label}"[^>]*aria-pressed="true"`))
+    assert.match(html, /aria-label="Agents panel"[^>]*disabled/)
+  }
+})
+
+test('workflows landing page lists workflows with a new button, and connections has its own pane', async () => {
+  const { from } = await load()
+  const { Home } = await from('components/workflow/Home.tsx')
+  const { Connections } = await from('components/Connections.tsx')
+  const home = draw(Home, {
+    narrow: false,
+    workflows: [{ id: 'w1', name: 'Morning brief', steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }, { id: 'a', kind: 'agent', title: 'Read', text: '', agent: 'meldbot', x: 100, y: 0 }], links: [], rev: 1, chat: 'flow-w1', updatedAt: 1 }],
+    runs: [],
+    status: { workflows: true, safe: true },
+    asks: [],
+    onAnswer() {},
+    onOpen() {},
+    onCreate() {},
+    onRemove() {},
+  })
+  assert.match(home, /<h1>Workflows<\/h1>/)
+  assert.match(home, /Morning brief/)
+  assert.match(home, /New workflow/)
+  assert.doesNotMatch(home, /composer/)
+
+  const empty = draw(Home, {
+    narrow: false, workflows: [], runs: [], status: { workflows: true, safe: true }, asks: [],
+    onAnswer() {}, onOpen() {}, onCreate() {}, onRemove() {},
+  })
+  assert.match(empty, /No workflows yet/)
+  assert.match(empty, /New workflow/)
+
+  const connections = draw(Connections, { narrow: false, status: { editable: true, apps: 'here' }, online: true })
+  assert.match(connections, /<h1>Connections<\/h1>/)
 })
 
 test('below the message field the model and context show only for the current choice', async () => {
@@ -158,6 +205,70 @@ test('below the message field the model and context show only for the current ch
   assert.match(info, /aria-valuemax="200000" aria-valuenow="12345"/)
   assert.match(info, /width:6\.1725%/)
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
+})
+
+test('saved sidebar width is applied without transition when reopening agents view', async () => {
+  const { from } = await load()
+  const { applySidebarWidth, readSavedWidth } = await from('components/PanelResize.tsx')
+  const original = globalThis.localStorage
+  const store = new Map()
+  globalThis.localStorage = { getItem: (key) => store.get(key) ?? null }
+  try {
+    assert.equal(readSavedWidth('left'), 280)
+    store.set('meldbot.sidebarWidth', 'not-json')
+    assert.equal(readSavedWidth('left'), 280)
+    store.set('meldbot.sidebarWidth', JSON.stringify(null))
+    assert.equal(readSavedWidth('left'), 280)
+    store.set('meldbot.sidebarWidth', JSON.stringify(100))
+    assert.equal(readSavedWidth('left'), 224)
+    store.set('meldbot.sidebarWidth', JSON.stringify(900))
+    assert.equal(readSavedWidth('left'), 480)
+    store.set('meldbot.sidebarWidth', JSON.stringify(360))
+    assert.equal(readSavedWidth('left'), 360)
+
+    const props = new Map()
+    const fakeEl = {
+      style: {
+        getPropertyValue: (name) => props.get(name) ?? '',
+        setProperty: (name, value) => props.set(name, value),
+      },
+    }
+    applySidebarWidth(null)
+    applySidebarWidth(fakeEl)
+    assert.equal(props.get('--sidebar-width'), '360px')
+    store.set('meldbot.sidebarWidth', JSON.stringify(250))
+    applySidebarWidth(fakeEl)
+    assert.equal(props.get('--sidebar-width'), '360px')
+  } finally {
+    if (original === undefined) delete globalThis.localStorage
+    else globalThis.localStorage = original
+  }
+
+  const css = readFileSync(path.join(root, 'src/styles.css'), 'utf8')
+  assert.doesNotMatch(css, /\[data-sidebar='true'\]\s+\.(?:sidebar|titlebar-left|scrim)\s*\{[^}]*transition:/)
+  assert.match(css, /\[data-sidebar-anim\]\s+\.titlebar-left\s*\{[^}]*transition:\s*min-width/)
+  assert.match(css, /\[data-sidebar-anim\]\s+\.sidebar\s*\{[^}]*transition:\s*width/)
+  assert.match(css, /\[data-sidebar-anim\]\s+\.sidebar\s*\{[^}]*transition:\s*transform/)
+  assert.match(css, /\[data-sidebar-anim\]\s+\.scrim\s*\{[^}]*transition:\s*opacity/)
+})
+
+test('composer stacks input above actions when text or placeholder overflows inline width', async () => {
+  const { from } = await load()
+  const { shouldStackComposer } = await from('components/Composer.tsx')
+  const measure = (value) => value.length * 8
+
+  assert.equal(shouldStackComposer('hi', 'Write…', 100, measure), false)
+  assert.equal(shouldStackComposer('a'.repeat(12), 'Write…', 96, measure), false)
+  assert.equal(shouldStackComposer('a'.repeat(13), 'Write…', 96, measure), true)
+  assert.equal(shouldStackComposer('line 1\nline 2', '', 400, measure), true)
+  assert.equal(shouldStackComposer('', 'Connect the weather output to Result', 120, measure), true)
+  assert.equal(shouldStackComposer('', 'Connect the weather output to Result', 400, measure), false)
+  assert.equal(shouldStackComposer('', 'Short', 120, measure), false)
+  assert.equal(shouldStackComposer('x', '', 0, measure), true)
+  assert.equal(shouldStackComposer('', '', 0, measure), false)
+
+  const css = readFileSync(path.join(root, 'src/styles.css'), 'utf8')
+  assert.match(css, /\.composer\[data-stacked='true'\]\s+\.ui-input\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
 })
 
 test('saved agents keep their look, and an unknown shape does not break the character', async () => {

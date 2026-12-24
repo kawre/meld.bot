@@ -22,6 +22,7 @@
   border: 1px solid var(--line);
   border-radius: calc(var(--compact-height, 36px) / 2);
   background: var(--raised);
+  visibility: visible;
   transition: width var(--spring), height var(--spring), border-radius var(--spring), box-shadow .3s;
 }
 .dynamic-island[data-still]::before { transition: none; }
@@ -29,10 +30,10 @@
 .dynamic-island[data-anchor='top-right']::before { top: 0; right: 0; }
 .dynamic-island[data-anchor='bottom-left']::before { bottom: 0; left: 0; }
 .dynamic-island[data-anchor='bottom-left'] { flex-direction: column-reverse; }
-.dynamic-island[data-open='false'] { pointer-events: none; --spring: .36s cubic-bezier(.32,.72,0,1); }
-.dynamic-island[data-open='true'] { pointer-events: auto; -webkit-app-region: no-drag; }
+.dynamic-island[data-open='false'] { pointer-events: none; visibility: hidden; transition: visibility 0s .1s; --spring: .36s cubic-bezier(.32,.72,0,1); }
+.dynamic-island[data-open='true'] { pointer-events: auto; visibility: visible; transition: visibility 0s 0s; -webkit-app-region: no-drag; }
 .dynamic-island[data-open='true']::before { width: 100%; height: 100%; border-radius: 24px; box-shadow: var(--shadow-high); }
-.island-trigger { flex: none; align-self: center; max-width: 100%; pointer-events: auto; -webkit-app-region: no-drag; }
+.island-trigger { flex: none; align-self: center; max-width: 100%; pointer-events: auto; visibility: visible; -webkit-app-region: no-drag; }
 [data-anchor='top-right'] > .island-trigger { align-self: flex-end; }
 [data-anchor='bottom-left'] > .island-trigger { align-self: flex-start; }
 .island-trigger .ui-press {

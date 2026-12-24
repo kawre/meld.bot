@@ -12,7 +12,7 @@ const chatApi = (): Plugin => ({
   name: 'meldbot-api',
   configureServer(server) {
     const env = loadEnv(server.config.mode, server.config.root, '')
-    if (server.config.server.middlewareMode) return
+    if (server.config.server.middlewareMode || server.config.plugins.some(({ name }) => name === 'meldbot-desktop-api')) return
     // Only trial data here, so agents may keep files although their programs could reach the key.
     const backend = createBackend({ folder: 'node_modules/.meldbot', env: { MELDBOT_PLAIN_FILES: '1', ...env }, vault: plainVault })
     server.httpServer?.on('close', backend.close)

@@ -181,14 +181,14 @@ export type Chat = {
   messages: Message[]
 }
 
-export type StepKind = 'start' | 'agent' | 'check' | 'ask' | 'end'
+export type StepKind = 'start' | 'agent' | 'script' | 'check' | 'ask' | 'end'
 export type FlowStep = {
   /** Short, unique in the workflow. */
   id: string
   kind: StepKind
   /** At most 40 characters. */
   title: string
-  /** agent: what to do. check: a yes/no question about the work so far. ask: what to ask the user. start: what the user should give. end: how to present the result. */
+  /** agent: what to do. script: the command to run. check: a yes/no question about the work so far. ask: what to ask the user. start: what the user should give. end: how to present the result. */
   text: string
   /** Who does it; only for `agent` and `check`. */
   agent?: import('./lib/agents').AgentId
@@ -338,6 +338,8 @@ declare global {
     /** Exposed by electron/preload.cjs, undefined in a browser. */
     desktop?: {
       platform: string
+      /** True when connected to the server built into this app, including in desktop dev mode. */
+      here?: boolean
       /** The theme chosen in this app, shared by all servers. */
       theme?: Theme
       setTheme(theme: Theme): void

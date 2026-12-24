@@ -10,47 +10,68 @@ import { Round } from '../ui/Round'
 import { Spinner } from '../ui/Spinner'
 import { ModelIcon } from './ModelIcon'
 
+export type View = 'agents' | 'workflows' | 'connections'
+
 type Props = {
   accounts: Account[]
   narrow: boolean
-  sidebar: boolean
+  view?: View
+  onView?(view: View): void
+  hasWorkflows?: boolean
+  hasConnections?: boolean
+  sidebar?: boolean
   /** Title of the open chat; empty on the start screen. */
   children?: ReactNode
-  onSidebar(open: boolean): void
-  onSearch(): void
-  /** Missing when the server has no workflows. */
-  onWorkflows?(): void
-  /** The workflows are open. */
-  workflows: boolean
+  onSidebar?(open: boolean): void
+  onSearch?(): void
   /** A missing function means there is nowhere to go. */
   back?: () => void
   forward?: () => void
 }
 
-/** The top bar: navigation, the chat title and space for the window buttons. */
-export function Titlebar({ accounts, narrow, sidebar, children, workflows, onSidebar, onSearch, onWorkflows, back, forward }: Props) {
+/** The top bar: views, navigation, the chat title and space for the window buttons. */
+export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflows, hasConnections, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
+  const connected = accounts.filter(({ details }) => details)
   return (
-    <div className="titlebar">
-      {!narrow && (
-        <div className="titlebar-left">
-          <Round
-            size="small"
-            icon="panel"
-            label={t('Agents panel')}
-            hint={t('Agents panel (Ctrl+B)')}
-            aria-expanded={sidebar}
-            aria-controls="history"
-            onPress={() => onSidebar(!sidebar)}
-          />
-          <Round size="small" icon="back" label={t('Back')} disabled={!back} onPress={back} />
-          <Round size="small" icon="forward" label={t('Forward')} disabled={!forward} onPress={forward} />
-          <Round size="small" icon="search" label={t('Search')} hint={t('Search chats')} onPress={onSearch} />
-          {onWorkflows && <Round className="titlebar-flows" size="small" icon="workflow" label={t('Workflows')} pressed={workflows} onPress={onWorkflows} />}
-        </div>
-      )}
-      {children}
-      {!narrow && <Subscriptions accounts={accounts.filter(({ details }) => details)} />}
-    </div>
+    <>
+      <div className="titlebar">
+        {!narrow && (
+          <div className="titlebar-left">
+            {onSidebar && (
+              <>
+                <Round
+                  size="small"
+                  icon="panel"
+                  label={t('Agents panel')}
+                  hint={t('Agents panel (Ctrl+B)')}
+                  disabled={view !== 'agents'}
+                  aria-expanded={view === 'agents' ? sidebar : false}
+                  aria-controls={view === 'agents' ? 'history' : undefined}
+                  onPress={() => onSidebar(!sidebar)}
+                />
+                <i className="titlebar-sep" aria-hidden="true" />
+              </>
+            )}
+            <div className="titlebar-views" role="navigation" aria-label={t('Views')}>
+              <Round size="small" icon="agents" label={t('Agents')} hint={t('Agents')} pressed={view === 'agents'} onPress={() => onView?.('agents')} />
+              {hasWorkflows && (
+                <Round size="small" icon="workflow" label={t('Workflows')} hint={t('Workflows')} pressed={view === 'workflows'} onPress={() => onView?.('workflows')} />
+              )}
+              {hasConnections && (
+                <Round size="small" icon="connections" label={t('Connections')} hint={t('Connections')} pressed={view === 'connections'} onPress={() => onView?.('connections')} />
+              )}
+            </div>
+            <i className="titlebar-sep" aria-hidden="true" />
+            <Round size="small" icon="back" label={t('Back')} disabled={!back} onPress={back} />
+            <Round size="small" icon="forward" label={t('Forward')} disabled={!forward} onPress={forward} />
+            {onSearch && <Round size="small" icon="search" label={t('Search')} hint={t('Search chats')} onPress={onSearch} />}
+          </div>
+        )}
+        {children}
+        {!narrow && connected.length > 0 && <div className="titlebar-right" style={{ width: connected.length * 28 + 34 }} aria-hidden="true" />}
+      </div>
+      {!narrow && <Subscriptions accounts={connected} />}
+    </>
   )
 }
 
@@ -67,49 +88,47 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
   ).join(', ')
 
   return (
-    <div className="titlebar-right" style={{ width: accounts.length * 28 + 34 }}>
-      <DynamicIsland
-        state={state}
-        className="subscriptions"
-        anchor="top-right"
-        label={label}
-        extra={<strong>{t('Subscriptions')}</strong>}
-        trigger={accounts.map(({ provider }) => (
-          <span className="titlebar-account" key={provider.id}>
-            <ModelIcon provider={provider.id} size={17} />
-            <Dot color={exhausted(limits[provider.id]?.quota) ? 'var(--error)' : 'var(--good)'} ring />
-          </span>
-        ))}
-      >
-        <div className="subscription-card">
-          {accounts.map(({ provider, details }) => {
-            const { quota, busy } = limits[provider.id] ?? {}
-            const full = exhausted(quota)
-            const note = quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…')
-              : full ? t('Limit used up') : quota.fiveHour || quota.weekly ? t('Limits used') : t('No data from the provider')
-            return (
-              <section key={provider.id}>
-                <div className="subscription-name">
-                  <ModelIcon provider={provider.id} size={18} />
-                  <span>{provider.label} <small>{fromServer(details?.plan ?? '')}</small></span>
-                  <Round
-                    icon="retry"
-                    size="small"
-                    label={t('Refresh limits · {name}', { name: provider.label })}
-                    aria-busy={!!busy}
-                    aria-disabled={!!busy}
-                    onPress={() => void refresh(provider.id)}
-                  />
-                </div>
-                <p data-full={full}>{quota === undefined && <Spinner />}{note}</p>
-                <QuotaBar label={t('5 h')} value={quota?.fiveHour} />
-                <QuotaBar label={t('Week')} value={quota?.weekly} />
-              </section>
-            )
-          })}
-        </div>
-      </DynamicIsland>
-    </div>
+    <DynamicIsland
+      state={state}
+      className="subscriptions"
+      anchor="top-right"
+      label={label}
+      extra={<strong>{t('Subscriptions')}</strong>}
+      trigger={accounts.map(({ provider }) => (
+        <span className="titlebar-account" key={provider.id}>
+          <ModelIcon provider={provider.id} size={17} />
+          <Dot color={exhausted(limits[provider.id]?.quota) ? 'var(--error)' : 'var(--good)'} ring />
+        </span>
+      ))}
+    >
+      <div className="subscription-card">
+        {accounts.map(({ provider, details }) => {
+          const { quota, busy } = limits[provider.id] ?? {}
+          const full = exhausted(quota)
+          const note = quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…')
+            : full ? t('Limit used up') : quota.fiveHour || quota.weekly ? t('Limits used') : t('No data from the provider')
+          return (
+            <section key={provider.id}>
+              <div className="subscription-name">
+                <ModelIcon provider={provider.id} size={18} />
+                <span>{provider.label} <small>{fromServer(details?.plan ?? '')}</small></span>
+                <Round
+                  icon="retry"
+                  size="small"
+                  label={t('Refresh limits · {name}', { name: provider.label })}
+                  aria-busy={!!busy}
+                  aria-disabled={!!busy}
+                  onPress={() => void refresh(provider.id)}
+                />
+              </div>
+              <p data-full={full}>{quota === undefined && <Spinner />}{note}</p>
+              <QuotaBar label={t('5 h')} value={quota?.fiveHour} />
+              <QuotaBar label={t('Week')} value={quota?.weekly} />
+            </section>
+          )
+        })}
+      </div>
+    </DynamicIsland>
   )
 }
 

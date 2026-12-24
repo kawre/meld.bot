@@ -334,6 +334,24 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       }))
     },
 
+    /** Quiet one-off completion without tools or session state, e.g. background memory updates. */
+    async complete({ agent, profile, instructions, text }, signal) {
+      const id = agentIds().includes(agent) ? agent : LEAD
+      const { provider, config } = jobOf(id)
+      if (!isReady(provider)) return null
+      const reply = await provider.reply(
+        { chat: '', place: { chat: '', agent: id }, messages: [{ role: 'user', text: mask.hide(text), files: [] }], think: false, profile, instructions },
+        config,
+        signal,
+      )
+      let out = ''
+      for await (const part of reply) {
+        if (typeof part === 'string') out += part
+        else if (part?.step) out = ''
+      }
+      return mask.hide(out)
+    },
+
     /** Passes a message to the reply in progress. Only `steered` in its stream confirms it was taken into account. */
     steer({ chat, message }) {
       const [read] = withPapers(readMessages([message]))

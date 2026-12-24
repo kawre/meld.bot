@@ -79,17 +79,27 @@ function questionFor(plan, run, step, limit, tag) {
   }
 }
 
+/** @returns {{text: string, shortened: boolean}} */
+function scriptInput(plan, run, step, limit) {
+  const parts = gather(plan, run, step.id)
+  if (run.input) parts.unshift({ title: 'Input', text: run.input })
+  const nonEmpty = parts.filter(({ text }) => text)
+  const raw = nonEmpty.length === 1 ? nonEmpty[0].text : nonEmpty.map(({ title, text }) => `## ${title}\n\n${text}`).join('\n\n')
+  return { text: cut(raw, limit), shortened: raw.length > limit }
+}
+
 /**
  * @param {object} options
  * @param {Workflow} options.plan the workflow as it was when the run started
  * @param {FlowRun} options.run
  * @param {(step: FlowStep, question: string, signal: AbortSignal) => Promise<{text: string, pictures?: boolean}>} options.ask
+ * @param {(step: FlowStep, input: string, signal: AbortSignal) => Promise<{text: string}>} [options.runScript]
  * @param {<T>(work: () => Promise<T>, signal: AbortSignal) => Promise<T>} options.queue holds a question back while too many others are open
  * @param {(run: FlowRun) => void} options.onChange every change makes a new object
  * @param {() => string} options.newId
  * @param {() => number} options.now
  */
-export function startFlowRun({ plan, run, ask, queue, onChange, newId, now, limits = RUN_LIMITS }) {
+export function startFlowRun({ plan, run, ask, runScript, queue, onChange, newId, now, limits = RUN_LIMITS }) {
   const controller = new AbortController()
   const { signal } = controller
   /** Steps waiting for their turn. */
@@ -197,13 +207,20 @@ export function startFlowRun({ plan, run, ask, queue, onChange, newId, now, limi
     const stop = AbortSignal.any([signal, late.signal])
     let next
     try {
-      const { text: question, shortened } = questionFor(plan, run, step, limits.passed, newId().replace(/\W/g, '').slice(0, 8))
       // After an abort a provider may never speak again, so nobody waits for it.
       const gone = new Promise((_, reject) => stop.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
-      const { text, pictures } = await Promise.race([ask(step, question, stop), gone])
-      const answer = step.kind === 'check' ? readVerdict(text) : undefined
-      if (step.kind === 'check' && !answer) throw new ChatError('model', 'The agent gave no clear yes or no.')
-      next = { ...finished(text, [...(shortened ? ['Earlier results were too long together, so this step got only the beginning of each.'] : []), ...(pictures ? [PICTURES] : [])]), ...(answer && { answer }) }
+      if (step.kind === 'script') {
+        if (!runScript) throw new ChatError('setup', 'Scripts cannot run on this server.')
+        const { text: input, shortened } = scriptInput(plan, run, step, limits.passed)
+        const { text } = await Promise.race([runScript(step, input, stop), gone])
+        next = finished(text ?? '', shortened ? ['Earlier results were too long together, so this step got only the beginning of each.'] : [])
+      } else {
+        const { text: question, shortened } = questionFor(plan, run, step, limits.passed, newId().replace(/\W/g, '').slice(0, 8))
+        const { text, pictures } = await Promise.race([ask(step, question, stop), gone])
+        const answer = step.kind === 'check' ? readVerdict(text) : undefined
+        if (step.kind === 'check' && !answer) throw new ChatError('model', 'The agent gave no clear yes or no.')
+        next = { ...finished(text, [...(shortened ? ['Earlier results were too long together, so this step got only the beginning of each.'] : []), ...(pictures ? [PICTURES] : [])]), ...(answer && { answer }) }
+      }
     } catch (error) {
       if (signal.aborted) return
       if (!(error instanceof ChatError) && !late.signal.aborted) console.error(error)

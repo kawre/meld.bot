@@ -26,6 +26,7 @@ export function serveLocal() {
 
   return {
     idle: host.idle,
+    api: host.handle,
     handle: (request) => (new URL(request.url).pathname.startsWith('/api/') ? host.handle(request) : servePage(request, 'index.html')),
   }
 }

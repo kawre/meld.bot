@@ -17,7 +17,7 @@ type Props = {
 }
 
 /** The interface built into the app, not downloaded from a server. */
-const isHere = location.protocol === 'app:'
+const isHere = location.protocol === 'app:' || Boolean(window.desktop?.here)
 /** @param own how the server introduces itself; older versions do not */
 export const serverName = (own?: string) => (isHere ? t('This computer') : own || location.hostname)
 

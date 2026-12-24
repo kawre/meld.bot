@@ -9,7 +9,7 @@ export const icons = [
   // Chats and messages
   'chat', 'chats', 'newChat', 'send', 'stop', 'insert', 'attach', 'file', 'mic', 'think', 'copy', 'retry', 'share', 'branch', 'react',
   // What agents do
-  'browser', 'command', 'skill', 'agent', 'workflow', 'tool', 'token',
+  'browser', 'command', 'skill', 'agent', 'agents', 'workflow', 'connections', 'tool', 'token',
   // Workflows
   'run', 'end', 'question', 'undo', 'redo', 'fit', 'tidy', 'less',
   // Status

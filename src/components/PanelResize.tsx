@@ -9,11 +9,32 @@ const panels = {
   board: { saved: 'meldbot.boardChatWidth', width: '--aside-width', label: 'Width of the chat', controls: 'aside', initial: 380, min: 300, max: 640 },
 } as const
 
+function clampPanel(side: keyof typeof panels, next: number) {
+  const { min, max } = panels[side]
+  return Math.round(Math.max(min, Math.min(max, next)))
+}
+
+export function readSavedWidth(side: keyof typeof panels) {
+  const { saved, initial } = panels[side]
+  try {
+    const raw = localStorage.getItem(saved)
+    const parsed: unknown = raw === null ? initial : JSON.parse(raw)
+    return clampPanel(side, typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : initial)
+  } catch {
+    return clampPanel(side, initial)
+  }
+}
+
+export function applySidebarWidth(app: HTMLElement | null) {
+  if (!app || app.style.getPropertyValue('--sidebar-width')) return
+  app.style.setProperty('--sidebar-width', `${readSavedWidth('left')}px`)
+}
+
 /** While dragging we change only CSS. The width is saved once the handle is released. */
 export function PanelResize({ side }: { side: keyof typeof panels }) {
   const { saved, width: variable, label, controls, initial, min, max } = panels[side]
   const [width, save] = useStored<number>(saved, initial)
-  const clamp = (next: number) => Math.round(Math.max(min, Math.min(max, next)))
+  const clamp = (next: number) => clampPanel(side, next)
   /** To the right the left panel grows and the right one shrinks. */
   const way = side === 'left' ? 1 : -1
   const handle = useRef<HTMLDivElement>(null)
@@ -22,8 +43,9 @@ export function PanelResize({ side }: { side: keyof typeof panels }) {
   useLayoutEffect(() => {
     const app = handle.current!.closest<HTMLElement>('.app')!
     app.style.setProperty(variable, `${clamp(width)}px`)
-    return () => { app.style.removeProperty(variable) }
-  }, [width, variable])
+    // Right and board share --aside-width, so they must clear it on unmount; left owns --sidebar-width alone.
+    return side === 'left' ? undefined : () => { app.style.removeProperty(variable) }
+  }, [side, width, variable])
 
   return (
     <div
