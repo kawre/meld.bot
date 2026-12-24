@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -386,7 +387,7 @@ async function play(t, make, code, { mode = 'normal', answer = 'once', ...option
   const provider = make({ folder, computer: 'http://gateway:8931/mcp', ask: async ({ title, detail }) => (asked.push([title, detail]), answer), command: () => process.execPath, before: ['-e', code, '--'], ...options })
   t.after(() => {
     provider.stop?.()
-    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   const told = []
   const request = {
