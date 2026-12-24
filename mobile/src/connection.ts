@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { uuid } from 'expo'
 import Constants from 'expo-constants'
 import * as SecureStore from 'expo-secure-store'
 import { fetch } from 'expo/fetch'
@@ -14,25 +13,18 @@ const PATIENCE = 8000
 
 // Meldbot also runs next to the server the app comes from, so we already know its address.
 const origin = `http://${Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost'}:${API_PORT}`
+const clientName = Platform.OS === 'ios' ? 'Meldbot iOS' : 'Meldbot Android'
 
 export const servers = createServers({
   docs: AsyncStorage,
   secrets: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync, remove: SecureStore.deleteItemAsync },
-  entrance: createEntrance((url, headers) => fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }), origin),
+  entrance: createEntrance((url, headers, body) =>
+    fetch(url, { method: body === undefined ? 'GET' : 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers, body }), origin, clientName),
   origin,
   erase: (id) => cacheOf(id).erase(),
 })
 
-let deviceSeed: string | undefined
-async function deviceFor(url: string) {
-  if (!deviceSeed) {
-    deviceSeed = await SecureStore.getItemAsync('meldbot.device').catch(() => null) ?? uuid.v4()
-    await SecureStore.setItemAsync('meldbot.device', deviceSeed).catch(() => {})
-  }
-  return { key: uuid.v5(url, deviceSeed), name: Platform.OS === 'ios' ? 'Meldbot iOS' : 'Meldbot Android' }
-}
-
-export const session = createSession({ servers, cacheOf, deviceFor, fetch: fetch as unknown as typeof globalThis.fetch })
+export const session = createSession({ servers, cacheOf, clientName, fetch: fetch as unknown as typeof globalThis.fetch })
 
 /** Opens the last server, or the one whose QR code was just scanned. */
 export async function start() {

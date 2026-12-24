@@ -1,15 +1,20 @@
 // One shared server per computer, even though two programs use it: the window and `npm run phone`.
 // Whichever opens the database first runs it. The other forwards requests to it and takes over once it closes.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { guard, toMiddleware } from './api.js'
+import { toMiddleware } from './api.js'
 import { createBackend } from './backend.js'
 import { StoreBusy } from './store.js'
+
+const same = (a, b) => {
+  const hash = (value) => createHash('sha256').update(value).digest()
+  return timingSafeEqual(hash(a), hash(b))
+}
 
 const DOOR = 'x-meldbot-door'
 const TRIES = 20
@@ -37,9 +42,21 @@ export function createHost(options) {
       throw error
     }
     const token = randomBytes(32).toString('hex')
-    const api = toMiddleware(guard(backend.api, { password: token }), ({ headers }) => JSON.parse(headers[DOOR] ?? '{}'))
-    const server = createServer((req, res) => {
+    const api = toMiddleware(backend.api, ({ headers }) => JSON.parse(headers[DOOR] ?? '{}'))
+    const server = createServer(async (req, res) => {
       res.setHeader(DOOR, '1')
+      const given = req.headers.authorization?.replace(/^Bearer /, '') ?? ''
+      if (!same(token, given)) return res.writeHead(401, { 'content-type': 'application/json' }).end('{"code":"password","error":"Enter the access code."}')
+      if (req.url === '/_device-auth' && req.method === 'POST') {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const { action, value } = JSON.parse(Buffer.concat(chunks).toString())
+        const result = action === 'authenticate' ? backend.devices.authenticate(value)
+          : action === 'hasPair' ? backend.devices.hasPair(value)
+          : action === 'claimPair' ? backend.devices.claimPair(value)
+          : undefined
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ result: result ?? null }))
+      }
       void api(req, res, () => res.writeHead(404).end())
     }).listen(0, '127.0.0.1')
     await once(server, 'listening')
@@ -48,7 +65,7 @@ export function createHost(options) {
     mine = { ...backend, server }
   }
 
-  async function forward(req, body, { safe, locked }) {
+  async function forward(req, body, { safe, locked, device, auth }) {
     const { port, token } = JSON.parse(readFileSync(file, 'utf8'))
     const { pathname, search } = new URL(req.url)
     const response = await fetch(`http://127.0.0.1:${port}${pathname}${search}`, {
@@ -56,10 +73,9 @@ export function createHost(options) {
       headers: {
         'content-type': req.headers.get('content-type') ?? '',
         'user-agent': req.headers.get('user-agent') ?? '',
-        'x-meldbot-device': req.headers.get('x-meldbot-device') ?? '',
         'x-meldbot-client': req.headers.get('x-meldbot-client') ?? '',
         authorization: `Bearer ${token}`,
-        [DOOR]: JSON.stringify({ safe, locked }),
+        [DOOR]: JSON.stringify({ safe, locked, device, auth }),
       },
       body,
       signal: req.signal,
@@ -69,7 +85,34 @@ export function createHost(options) {
     return new Response(response.body, { status: response.status, headers: response.headers })
   }
 
+  async function deviceAuth(action, value) {
+    if (!mine) await claim()
+    if (mine) return mine.devices[action](value)
+    for (let left = TRIES; ; left--) {
+      try {
+        const { port, token } = JSON.parse(readFileSync(file, 'utf8'))
+        const response = await fetch(`http://127.0.0.1:${port}/_device-auth`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ action, value }),
+        })
+        if (!response.headers.has(DOOR) || !response.ok) throw new Error('Not Meldbot')
+        return (await response.json()).result ?? undefined
+      } catch {
+        if (left === 0 || closed) return undefined
+      }
+      await wait(PAUSE)
+      await claim()
+      if (mine) return mine.devices[action](value)
+    }
+  }
+
   return {
+    devices: {
+      authenticate: (value) => deviceAuth('authenticate', value),
+      hasPair: async (value) => Boolean(await deviceAuth('hasPair', value)),
+      claimPair: async (value) => Boolean(await deviceAuth('claimPair', value)),
+    },
     /** @type {import('./api.js').Handle} */
     async handle(req, door = {}) {
       if (!mine) await claim()

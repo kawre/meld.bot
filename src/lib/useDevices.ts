@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.ts'
-import { blockDevice, type Connection, type Device, getDevices } from './api.ts'
+import { type Connection, type Device, getDevices, revokeDevice } from './api.ts'
 import { useTask } from './useSignIn.ts'
 
 export function useDevices(active: boolean, to?: Connection) {
@@ -31,17 +31,17 @@ export function useDevices(active: boolean, to?: Connection) {
     }
   }, [active, busy, to])
 
-  const change = (device: Device) => run(async () => {
-    setDevices(await blockDevice(device.id, !device.blocked, to))
+  const revoke = (device: Device) => run(async () => {
+    setDevices(await revokeDevice(device.id, to))
   })
-  return { devices, busy, change, error: problem || error }
+  return { devices, busy, revoke, error: problem || error }
 }
 
 export function describeDevice(device: Device) {
-  const state = device.blocked ? t('Blocked') : device.online ? t('Online') : t('Offline')
+  const state = device.online ? t('Online') : t('Offline')
   return {
-    title: `${device.legacy ? t('Older clients (grouped)') : device.name} · ${device.id.slice(0, 6)}${device.current ? ' · ' + t('This device') : ''}`,
+    title: `${device.name} · ${device.id.slice(0, 6)}${device.current ? ' · ' + t('This device') : ''}`,
     note: `${state} · ${t('Last login {date}', { date: new Date(device.lastLogin).toLocaleString() })}`,
-    action: device.blocked ? t('Unblock') : t('Block'),
+    action: t('Revoke'),
   }
 }

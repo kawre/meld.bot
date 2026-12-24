@@ -44,7 +44,7 @@ const code = readCode()
 const folder = homeFolder()
 // When the Meldbot window is open, the server runs in it and here we only forward requests.
 const meldbot = createHost({ folder, env: process.env, accounts: (ask) => createAccounts({ folder, ask }), legacy: readLegacy })
-const api = toMiddleware(guard(meldbot.handle, { password: code }))
+const api = toMiddleware(guard(meldbot.handle, { password: code, devices: meldbot.devices }))
 const server = createServer((req, res) => void api(req, res, () => res.writeHead(404).end()))
 server.on('error', ({ message }) => {
   console.error(`Could not start the server for the phone: ${message}`)

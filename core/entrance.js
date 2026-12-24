@@ -2,16 +2,17 @@
 import { readLink, readQr } from './link.js'
 
 /**
- * A plain GET without cookies and without following redirects, so the code cannot end up elsewhere.
- * @typedef {(url: string, headers: Record<string, string>) => Promise<{ status: number, json(): Promise<any> }>} Get
+ * A plain request without cookies and without following redirects, so the code cannot end up elsewhere.
+ * @typedef {(url: string, headers: Record<string, string>, body?: string) => Promise<{ status: number, json(): Promise<any> }>} Get
  *   rejects when nothing responds
  */
 
 /**
  * @param {Get} get
  * @param {string} [own] the server the app came from; only this one may be on the home network without HTTPS
+ * @param {string} [deviceName]
  */
-export function createEntrance(get, own) {
+export function createEntrance(get, own, deviceName) {
   function read(/** @type {unknown} */ text) {
     const plain = String(text).trim().replace(/\/+$/, '')
     return own && (plain === own || plain === new URL(own).host) ? { origins: [own], code: '' } : readLink(text)
@@ -73,8 +74,30 @@ export function createEntrance(get, own) {
     /** Returns the server address only once the code matches. */
     async enter(/** @type {string} */ url, /** @type {string} */ code) {
       const [origin] = read(url).origins
-      if (!(await admits(origin, code))) throw new Error('This code does not match this server.')
-      return origin
+      if (!code || code.startsWith('mdb_')) {
+        if (!(await admits(origin, code))) throw new Error('This code does not match this server.')
+        return { origin, token: code ?? '' }
+      }
+      let response
+      try {
+        response = await get(`${origin}/api/device-connect`, {
+          authorization: `Bearer ${encodeURIComponent(code)}`,
+          'content-type': 'application/json',
+        }, JSON.stringify({ name: deviceName }))
+      } catch {
+        throw new Error('The connection to the server was interrupted. Try again.')
+      }
+      if (response.status === 200) {
+        const { token } = await response.json().catch(() => ({}))
+        if (typeof token === 'string' && token) return { origin, token }
+      }
+      if (response.status === 401) throw new Error('This code does not match this server.')
+      if (response.status === 403) throw new Error('This server has no access code set, so it does not let other devices in.')
+      if (response.status === 404 || response.status === 405) {
+        if (!(await admits(origin, code))) throw new Error('This code does not match this server.')
+        return { origin, token: code }
+      }
+      throw new Error(`The server returned error ${response.status}.`)
     },
   }
 }

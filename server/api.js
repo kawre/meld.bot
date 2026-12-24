@@ -14,7 +14,7 @@ const MAX_BODY = 60 * 1024 * 1024
 const BEAT = 15_000
 /** This many events can wait for a slow device. After that it reconnects and gets just the result. */
 const MAX_WAITING = 500
-const STATUS = { invalid: 400, locked: 400, 'wrong-password': 400, forbidden: 403, blocked: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
+const STATUS = { invalid: 400, locked: 400, 'wrong-password': 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
 
 const STREAM = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }
 
@@ -42,7 +42,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -50,7 +50,19 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
 
   const commands = {
     ...(devices && {
-      'device-block': (body, door, current) => devices.change(current, body),
+      'device-connect': (body, door) => {
+        if (!door.locked) throw new ChatError('invalid', 'Invalid data.')
+        if (door.auth !== 'master' && door.auth !== 'pair') throw new ChatError('forbidden', 'Access denied.')
+        return devices.enroll(body.name ?? door.client)
+      },
+      'device-pair': (_body, door) => {
+        if (!door.locked) throw new ChatError('invalid', 'Invalid data.')
+        return devices.pair()
+      },
+      'device-revoke': ({ id }, door, current) => {
+        if (door.locked && !current && door.auth !== 'master') throw new ChatError('forbidden', 'Access denied.')
+        return devices.revoke(current, id)
+      },
     }),
     ...(tokens && {
       'token-save'(body, { safe = true }) {
@@ -128,11 +140,11 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       if (body.answer && !safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       hub.approve(body)
     },
-    settings(body, door, current) {
+    settings(body, door) {
       if (body.shared) hub.share(body.shared)
       else if (body.agents) hub.assign(body.agents)
       else hub.configure(body)
-      return { ...status(door), ...(current && { devices: true }) }
+      return status(door)
     },
   }
 
@@ -141,16 +153,18 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
     const [, , name, id, item] = url.pathname.split('/')
     try {
       if (req.method === 'GET' && name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
-      const current = devices?.identify(req.headers, req.method === 'GET' && name === 'events')
+      const current = door.device
+      const client = req.headers.get('x-meldbot-client')
       if (req.method === 'GET') {
-        if (name === 'devices' && current) return json(devices.list(current))
-        if (name === 'status') return json({ ...status(door), ...(current && { devices: true }) })
+        if (name === 'devices' && devices) return json(devices.list(current))
+        if (name === 'status') return json(status(door))
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
         if (name === 'events') {
-          const open = () => watch(hub, url.searchParams)
-          return current ? await devices.connect(current, true, open) : open()
+          if (current) devices?.touch(current, client)
+          const open = (signal) => watch(hub, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
+          return current && devices ? await devices.connect(current, true, open) : open()
         }
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'files' && files) return download(files.open(id, item))
@@ -159,7 +173,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if (name === 'browser' && view) {
           const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
-          return current ? await devices.connect(current, false, open) : await open()
+          return current && devices ? await devices.connect(current, false, open) : await open()
         }
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
@@ -169,7 +183,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       if (!req.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid', 'Expected JSON data.')
       const body = await req.json().catch(() => null)
       if (typeof body !== 'object' || !body) return fail(400, 'invalid', 'Invalid data.')
-      return json((await commands[name](body, door, current)) ?? {})
+      return json((await commands[name](body, { ...door, client }, current)) ?? {})
     } catch (error) {
       if (error instanceof ChatError) return fail(STATUS[error.code] ?? 502, error.code, error.message)
       console.error(error)
@@ -200,7 +214,7 @@ function download({ file, data }) {
 }
 
 /** First everything the device does not have, then live changes. */
-function watch(hub, query) {
+function watch(hub, query, signal) {
   const encoder = new TextEncoder()
   let leave
   let beat
@@ -212,8 +226,12 @@ function watch(hub, query) {
     start(controller) {
       const end = () => {
         close()
-        controller.close()
+        try {
+          controller.close()
+        } catch {}
       }
+      if (signal?.aborted) return end()
+      signal?.addEventListener('abort', end, { once: true })
       const send = (text) => (controller.desiredSize < -MAX_WAITING ? end() : controller.enqueue(encoder.encode(text)))
       const tell = (event) => (event ? send(`data: ${JSON.stringify(event)}\n\n`) : end())
       const since = query.get('since')
@@ -259,24 +277,53 @@ const same = (a, b) => {
   return timingSafeEqual(hash(a), hash(b))
 }
 
+const decode = (value) => {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
 /**
  * Checks the password. Without one, only the same computer is let in. Anyone may know the server version.
  * @param {Handle} handle
  * @returns {Handle & {refuse(req: Request): Promise<Response | undefined>}}
  */
-export const guard = (handle, { password } = {}) => {
-  async function refuse(req) {
+export const guard = (handle, { password, devices } = {}) => {
+  async function inspect(req, consume) {
     const url = new URL(req.url)
-    if (url.pathname === '/api/info' && req.method === 'GET') return undefined
-    if (password) {
-      const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
-      if (same(encodeURIComponent(password), given)) return undefined
-      if (given) await wait(1000)
-      return fail(401, 'password', 'Enter the access code.')
+    if (url.pathname === '/api/info' && req.method === 'GET') return {}
+    if (!password) {
+      return isLocal(url)
+        ? {}
+        : { response: fail(403, 'forbidden', 'Access from another computer requires a password on the server.') }
     }
-    return isLocal(url) ? undefined : fail(403, 'forbidden', 'Access from another computer requires a password on the server.')
+    const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
+    if (given) {
+      const device = await devices?.authenticate(given)
+      if (device) return { device, auth: 'device' }
+      if (same(encodeURIComponent(password), given)) return { auth: 'master' }
+      if (url.pathname === '/api/device-connect' && req.method === 'POST') {
+        const code = decode(given)
+        const paired = consume ? await devices?.claimPair(code) : await devices?.hasPair(code)
+        if (paired) return { auth: 'pair' }
+      }
+      await wait(1000)
+    }
+    return { response: fail(401, 'password', 'Enter the access code.') }
   }
-  const guarded = async (req, door) => (await refuse(req)) ?? handle(req, { ...door, locked: Boolean(password) })
+  const refuse = async (req) => (await inspect(req, false)).response
+  const guarded = async (req, door) => {
+    const checked = await inspect(req, true)
+    if (checked.response) return checked.response
+    return handle(req, {
+      ...door,
+      locked: Boolean(password),
+      ...(checked.device && { device: checked.device }),
+      ...(checked.auth && { auth: checked.auth }),
+    })
+  }
   return Object.assign(guarded, { refuse })
 }
 
@@ -302,7 +349,7 @@ export const toMiddleware = (handle, doorOf = doorAt()) => async (req, res, next
     const url = new URL(req.url, `http://${req.headers.host || 'invalid'}`)
     const options = {
       method: req.method,
-      headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type', 'user-agent', 'x-meldbot-device', 'x-meldbot-client'].includes(name)),
+      headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type', 'user-agent', 'x-meldbot-client'].includes(name)),
       signal: gone.signal,
     }
     let response = await handle.refuse?.(new Request(url, options))

@@ -70,6 +70,9 @@ function Main({ server, mirror, connection }: Session) {
   useEffect(() => {
     if (status?.name) void servers.rename(server.id, status.name)
   }, [status?.name, server.id])
+  useEffect(() => {
+    if (status?.locked && !server.locked && server.id === servers.current().id) void servers.lock()
+  }, [status?.locked, server.locked, server.id])
   if (server.locked) return <Pair server={server} problem="code" onRetry={() => {}} />
   // Anyone who has connected before sees their chats offline too.
   if (status && !status.locked) {
@@ -83,7 +86,7 @@ function Main({ server, mirror, connection }: Session) {
   return (
     <Pair
       server={server}
-      problem={status?.blocked ? 'blocked' : status?.locked ? 'code' : online === false ? 'network' : null}
+      problem={status?.locked ? 'code' : online === false ? 'network' : null}
       onRetry={mirror.wake}
     />
   )

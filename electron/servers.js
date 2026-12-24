@@ -13,8 +13,9 @@ const PATIENCE = 8000
 /** The server built into the app. */
 export const HERE = { id: 'here', name: 'This computer', url: 'app://meldbot' }
 
-const { check, enter, measure } = createEntrance((url, headers) =>
-  net.fetch(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers }))
+const deviceName = `Meldbot ${process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux'}`
+const { check, enter, measure } = createEntrance((url, headers, body) =>
+  net.fetch(url, { method: body === undefined ? 'GET' : 'POST', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE), headers, body }), undefined, deviceName)
 
 /**
  * @param {object} options
@@ -50,12 +51,12 @@ export function createServers({ onPick, look, fresh = false, hereUrl }) {
 
   /** Saves the server only once the code matches. */
   async function connect({ url, code }) {
-    const origin = await enter(url, code)
+    const { origin, token } = await enter(url, code)
     const known = saved.list.find((server) => server.url === origin)
     const server = known ?? { id: randomUUID(), name: new URL(origin).host, url: origin }
     save({ current: server.id, list: known ? saved.list : [...saved.list, server] })
     activeId = server.id
-    show(server, code)
+    show(server, token)
   }
   function pick(id) {
     const server = all().find((one) => one.id === id)

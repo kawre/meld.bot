@@ -1,6 +1,5 @@
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 import { t, type Text } from '../i18n'
-import { getPassword } from '../lib/api'
 import { describeDevice, useDevices } from '../lib/useDevices'
 import { summaryOf } from '../lib/server'
 import type { Account } from '../lib/useAccounts'
@@ -136,8 +135,8 @@ function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'onli
 }
 
 function Devices({ status, online, onPair, open }: Pick<Props, 'status' | 'online' | 'onPair'> & { open: boolean }) {
-  const code = status?.protected && getPassword()
-  const { devices, busy, change, error } = useDevices(open && !!online && !!status?.devices)
+  const canPair = Boolean(status?.protected)
+  const { devices, busy, revoke, error } = useDevices(open && !!online && !!status?.devices)
   return (
     <div className="ui-sheet-content">
       {online && status?.devices && <>
@@ -145,15 +144,15 @@ function Devices({ status, online, onPair, open }: Pick<Props, 'status' | 'onlin
           const { title, note, action } = describeDevice(device)
           return <div key={device.id} className="device-row">
             <div><strong>{title}</strong><p>{note}</p></div>
-            {!device.current && <Button kind="soft" size="small" danger={!device.blocked} disabled={busy}
-              label={action} about={`${action} ${title}`} onPress={() => void change(device)} />}
+            {!device.current && <Button kind="soft" size="small" danger disabled={busy}
+              label={action} about={`${action} ${title}`} onPress={() => void revoke(device)} />}
           </div>
         })}
         {error && <p className="error" role="alert">{error}</p>}
-        <p>{t('Blocking disconnects this app or browser profile. Anyone with the access code can connect from a new profile.')}</p>
+        {devices.length > 0 && <p>{t('Revoking disconnects the device and invalidates its access. It will need a new code to connect again.')}</p>}
       </>}
       {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
-      {code && !isLocal() ? (
+      {canPair && !isLocal() ? (
         <>
           <p>{t('Connect a phone or another computer by scanning a QR code. A device with the code has access to all chats.')}</p>
           <div>
@@ -163,7 +162,7 @@ function Devices({ status, online, onPair, open }: Pick<Props, 'status' | 'onlin
       ) : (
         status && (
           <p>
-            {code
+            {canPair
               ? t('You opened Meldbot at a localhost address, which other devices cannot reach. To connect one, open Meldbot at the network address of the server.')
               : t('This server has no access code, so there is no code to connect another device with.')}
           </p>

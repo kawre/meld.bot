@@ -114,6 +114,22 @@ export async function openMirror(storage: Storage, to = api.here) {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), SILENCE)
     try {
+      if (to.password && !api.isDeviceToken(to.password)) {
+        try {
+          const token = await api.connectDevice(to.password, to, controller.signal)
+          if (token !== to.password) {
+            to.password = token
+            to.onToken?.(token)
+          }
+        } catch (error) {
+          if (error instanceof api.ApiError && error.code === 'password') {
+            const status: Status = { ready: false, editable: false, locked: true, protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
+            set({ status })
+            return status
+          }
+          throw error
+        }
+      }
       const status = await api.getStatus(to, controller.signal)
       set({ status })
       return status
