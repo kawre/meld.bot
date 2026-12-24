@@ -30,6 +30,7 @@ import { useAccounts } from './lib/useAccounts'
 import { makeLink } from '../core/link.js'
 import { getPassword, saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
+import { elsewhereOf } from './lib/server'
 import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
@@ -115,9 +116,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const input = useRef<HTMLTextAreaElement>(null)
 
   // Another chat that is waiting to be read or is replying right now.
-  const elsewhere =
-    chats.find((chat) => chat.unread && chat.id !== active?.id) ??
-    chats.find((chat) => replying.includes(chat.id) && chat.id !== active?.id)
+  const elsewhere = elsewhereOf(chats, replying, active?.id)
 
   useLayoutEffect(() => {
     if (status) syncAgents(status)

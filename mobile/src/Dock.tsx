@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import { withStarter } from '../../src/lib/skills'
 import type { Attachment } from '../../src/types'
 import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
@@ -19,6 +20,8 @@ type Props = {
   slot: string
   agent: string
   busy: boolean
+  think: boolean
+  onThink(): void
   suggestion?: string
   activity?: ReactNode
   inputId: string
@@ -52,7 +55,13 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     if (left) drafts.set(slot, { ...left, files: change(left.files) })
   }
   const write = (text: string) => setDraft((now) => ({ ...now, text }))
-  useImperativeHandle(ref, () => ({ write }), [])
+  const starter = useRef('')
+  useEffect(() => { starter.current = '' }, [slot])
+  useImperativeHandle(ref, () => ({ write(next) {
+    const previous = starter.current
+    setDraft(now => ({ ...now, text: withStarter(now.text, previous, next) }))
+    starter.current = next
+  } }), [])
 
   const [open, onFocus] = useOpen(rise, filled(draft))
   const { y } = rise

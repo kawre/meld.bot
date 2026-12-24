@@ -1,9 +1,10 @@
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { FlatList } from 'react-native'
 import { t } from '../../../../src/i18n'
 import { agentOf, useAgents } from '../../../../src/lib/agents'
 import { chatsOf, useConversations } from '../../chats'
+import { waiting as needsAnswer } from '../../flow'
 import { Bar } from '../../ui/Bar'
 import { Empty } from '../../ui/Empty'
 import { Page, usePageList } from '../../ui/Page'
@@ -15,7 +16,9 @@ import { SearchField } from '../../ui/SearchField'
 /** Chats with all agents, newest first. Search covers their whole content and the agent's name. */
 export default function Chats() {
   const agents = useAgents()
-  const { chats, loaded, inFlight, filter, askRemove, actionsOf } = useConversations()
+  const { mirror, status, chats, loaded, inFlight, filter, askRemove, actionsOf } = useConversations()
+  const { runs } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  const waiting = runs.some(needsAnswer)
   const [query, setQuery] = useState('')
   const list = usePageList()
   const wanted = query.trim().toLocaleLowerCase()
@@ -27,7 +30,7 @@ export default function Chats() {
     <Page
       bar={
         <SearchField label={t('Search chats')} value={query} onChange={setQuery}>
-          <Bar title={t('Chats')} left={<Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />} />
+          <Bar title={t('Chats')} right={status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />} left={<Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />} />
         </SearchField>
       }
     >

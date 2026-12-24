@@ -1,5 +1,5 @@
 import { getLocales } from 'expo-localization'
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router'
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { type ReactNode, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 import { AppState, StyleSheet } from 'react-native'
@@ -11,24 +11,25 @@ import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
 import { servers, session, start } from '../connection'
+import { readLanguage } from '../look'
 import { Pair } from '../Pair'
 import type { Session } from '../session'
-import { colors, hasGlass, isIOS } from '../theme'
+import { colors, hasGlass, isIOS, scheme } from '../theme'
 
-// The phone has no language setting of its own; it follows the system.
-setLanguage(pickLanguage('system', getLocales().map(({ languageTag }) => languageTag)))
+setLanguage(pickLanguage(readLanguage(), getLocales().map(({ languageTag }) => languageTag)))
 
 /** The list is under every screen, so a chat can always be left with the back gesture. */
 export const unstable_settings = { anchor: '(home)' }
 
+const base = scheme === 'dark' ? DarkTheme : DefaultTheme
 const theme = {
-  ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: colors.paper, card: colors.paper, text: colors.ink, border: colors.line, primary: colors.ink },
+  ...base,
+  colors: { ...base.colors, background: colors.paper, card: colors.paper, text: colors.ink, border: colors.line, primary: colors.ink },
 }
 
 // Since iOS 26 the bar is glass by itself; earlier it gets the system blur, and content passes beneath it either way.
 const header = isIOS && !hasGlass
-  ? { headerTransparent: true, headerBlurEffect: 'systemChromeMaterialDark', headerLargeStyle: { backgroundColor: 'transparent' } } as const
+  ? { headerTransparent: true, headerBlurEffect: scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight', headerLargeStyle: { backgroundColor: 'transparent' } } as const
   : {}
 
 /** A bottom sheet as tall as its content. */
@@ -69,6 +70,7 @@ function Main({ server, mirror, connection }: Session) {
   useEffect(() => {
     if (status?.name) void servers.rename(server.id, status.name)
   }, [status?.name, server.id])
+  if (server.locked) return <Pair server={server} problem="code" onRetry={() => {}} />
   // Anyone who has connected before sees their chats offline too.
   if (status && !status.locked) {
     return (
@@ -92,7 +94,7 @@ function Frame({ children }: { children: ReactNode }) {
     <GestureHandlerRootView style={styles.root}>
       <KeyboardProvider>
         <ThemeProvider value={theme}>
-          <StatusBar style="light" />
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           {children}
         </ThemeProvider>
       </KeyboardProvider>

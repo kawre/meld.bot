@@ -203,8 +203,8 @@ ul { list-style: none; }
 .chat-title-edit { flex: 0 1 380px; margin: auto 12px auto 0; font-size: var(--text-footnote); font-weight: 500; }
 .titlebar :focus-visible { outline-offset: -2px; }
 
-/* Electron window: dragged by the bar and header, with the system buttons on the right */
-[data-desktop] :is(.titlebar, .topbar) { -webkit-app-region: drag; pointer-events: auto; }
+/* The floating chat header overlaps panel controls. Only the title bar moves a Windows window. */
+[data-desktop] .titlebar, [data-desktop='darwin'] .topbar { -webkit-app-region: drag; pointer-events: auto; }
 /* The drag region takes clicks even beneath layers that overlap it, so each has to be excluded. */
 [data-desktop] :is(.titlebar :is(.ui-press, .ui-input), .topbar .ui-press, .ui-menu, .ui-sheet, .toast) { -webkit-app-region: no-drag; }
 /* A click in the drag region does not reach the page, so it would not close an open menu. */

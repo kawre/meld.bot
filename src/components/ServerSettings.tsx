@@ -1,8 +1,9 @@
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 import { t, type Text } from '../i18n'
 import { getPassword } from '../lib/api'
+import { summaryOf } from '../lib/server'
 import type { Account } from '../lib/useAccounts'
-import type { Provider, Status } from '../types'
+import type { Status } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
 import type { IconName } from '../ui/Icon'
@@ -127,7 +128,7 @@ function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'onli
       </div>
       <p>{t('Everything here applies to all devices connected to this server.')}</p>
       {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
-      {status && !status.editable && provider && <p>{summary(status.ready, provider)}</p>}
+      {status && !status.editable && provider && <p>{summaryOf(status.ready, provider)}</p>}
       {status?.updates && online && <Update />}
     </div>
   )
@@ -156,14 +157,4 @@ function Devices({ status, online, onPair }: Pick<Props, 'status' | 'online' | '
       )}
     </div>
   )
-}
-
-/** A description of the connection when the server holds the settings. */
-function summary(ready: boolean, { label, fields }: Provider) {
-  if (!ready) {
-    const missing = fields.filter(({ required, filled }) => required && !filled).map(({ env }) => env)
-    return t('Add {names} to the .env file on the server and restart it.', { names: missing.join(', ') })
-  }
-  const model = fields.find(({ name }) => name === 'model')?.value
-  return t('Connected: {model}. Change the model on the server, in the .env file.', { model: model || label })
 }

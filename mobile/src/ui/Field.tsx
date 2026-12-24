@@ -2,7 +2,7 @@ import type { ComponentRef, Ref } from 'react'
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native'
 import type { FieldProps } from '../../../src/design/contract'
 import { control, radius, side } from '../../../src/design/tokens'
-import { colors, type } from '../theme'
+import { colors, scheme, type } from '../theme'
 import { Label } from './Label'
 
 export type FieldHandle = ComponentRef<typeof TextInput>
@@ -21,7 +21,7 @@ export function Field({ label, bare, code, above, multiline, style, ...rest }: P
     <TextInput
       placeholderTextColor={colors.muted}
       selectionColor={colors.ink}
-      keyboardAppearance="dark"
+      keyboardAppearance={scheme}
       clearButtonMode={bare || multiline ? undefined : 'while-editing'}
       accessibilityLabel={label}
       multiline={multiline}

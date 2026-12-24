@@ -20,7 +20,7 @@ You can react to any finished message with an emoji: with the smiley beside it, 
 
 Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
 
-A skill is a name, when to use it and what to do. An agent reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`; on the computer and in the browser, typing "/" lists them. "From a file" imports a `SKILL.md` from another agent program, or any text file.
+A skill is a name, when to use it and what to do. An agent reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`. Type "/" to list available skills. "From a file" imports a `SKILL.md` from another agent program, or any text file.
 
 ## Agents talking to each other
 
@@ -47,7 +47,7 @@ An agent can show how it feels about its work: for a few seconds the dots beside
 
 An agent usually gives a new chat a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
 
-The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
+The interface is in English and Polish. It follows the system language by default. Change it in "User settings" on the computer or in "Servers" → "Settings" on the phone. Agents reply in the language you write in.
 
 ## Pictures from agents
 
@@ -57,7 +57,7 @@ The address of a picture can carry text out of a chat. On your own computer, age
 
 ## Agents' files
 
-Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them; the phone only shows the list and texts. An agent with files can be removed only once they are deleted, so download the ones you need first.
+Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them. On the phone, "Download" opens the system share sheet. An agent with files can be removed only once they are deleted, so download the ones you need first.
 
 Only the agent itself and you can read them. An agent reaches its files only through its own tools, at a secret address that says whose files they are, and an agent asked by another one works with its own. They lie in `files/` next to the database, a folder for each agent, encrypted together with their names.
 
@@ -243,6 +243,10 @@ Each server has its own code and its own copy of chats on the phone, so nothing 
 The connection on a home network is not encrypted, so do not use it on public Wi-Fi. The pairing code is in `~/.meldbot-phone/code.txt`; delete that file to disconnect the phones. If the computer is on several networks, give the address in the `MELDBOT_HOST` variable.
 
 In the "Agents" tab "+" adds an agent and the pencil turns on editing groups: agents and whole groups are dragged by the handle or after a long press, and you can add, rename and remove a group in place. Tapping the agent's name in a chat opens its window with settings and the commands of that chat.
+
+Open **Servers → Settings** to manage the selected server's accounts, limits, shared instructions, skills, vault, connected apps, pairing and updates. Available options depend on the server. Theme and language changes apply only to this phone and reload the app. Locking a server hides its offline copy until you enter the code again.
+
+Open **Chats → Workflows** with the branching icon at the top right. A dot means a run needs your answer. Create a workflow and tell the agent what to build in the board chat, or add steps yourself. Tap a step to edit it, hold and drag to move it, or use the list below the board. Choose the next steps for each branch and start a run to see its results.
 
 The app is in `mobile/`, and takes the chat logic from `src/lib/` and `core/`, shared with the computer version. `mobile/src/servers.ts` keeps the list of servers, `session.ts` the open server and `cache.ts` the copy of chats; none of them knows Expo, which only `connection.ts` plugs in. `mobile/src/crew/` draws the list of agents and the dragging: `lines.ts` works out where things land, and the shared `src/lib/layout.ts` changes the layout.
 

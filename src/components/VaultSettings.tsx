@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { HEADER, LIMITS } from '../../core/tokens.js'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
 import { agentOf, useAgents } from '../lib/agents'
-import { getTokens, removeToken, resetTokens, saveToken } from '../lib/api'
-import type { Token, Tokens, TokenUse } from '../types'
+import { removeToken } from '../lib/api'
+import { describeTokenUse, namesOf, type Used } from '../lib/uses'
+import { sendToken, useVault, vaultText } from '../lib/useVault'
+import type { Token, Tokens } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
@@ -18,39 +20,22 @@ type Props = { place: 'apart' | 'here' | 'off'; online: boolean }
 /** The page of the server settings with private tokens: who may use which, and who did. */
 export function VaultSettings({ place, online }: Props) {
   const agents = useAgents()
-  const [vault, setVault] = useState<Tokens | null>(null)
-  const [error, setError] = useState('')
+  const { vault, setVault, error, loading, reset } = useVault({ place, online })
   /** The token being edited; an empty one is new. */
   const [draft, setDraft] = useState<Partial<Token> | null>(null)
-  const off = place === 'off'
-
-  const show = (work: Promise<Tokens>) =>
-    work.then((next) => {
-      setVault(next)
-      setError('')
-    }, (reason: Error) => setError(reason.message))
-  useEffect(() => {
-    if (online && !off) void show(getTokens())
-  }, [online, off])
-
-  const names = (ids: string[]) => ids.filter((id) => agents[id]).map((id) => agents[id].name).join(', ')
 
   return (
     <div className="ui-sheet-content">
       <p>
-        {off
-          ? t('This server has no safe place for tokens. They work in the desktop app and on a server installed with the install command.')
-          : place === 'apart'
-            ? t('Agents use tokens without seeing them: the vault, which they cannot get into, adds a token to a request itself.')
-            : t('Agents use tokens without seeing them. On this computer, though, they work as you, so a command you allow could get to the tokens.')}
+        {t(vaultText[place])}
       </p>
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {online && !off && !vault && !error && <div className="loading"><Spinner label={t('Loading…')} /></div>}
+      {loading && <div className="loading"><Spinner label={t('Loading…')} /></div>}
       {vault?.state === 'sealed' && (
         <>
           <p>{t('The saved tokens cannot be opened, because their key is missing or has changed.')}</p>
-          <div><Button kind="soft" size="small" danger disabled={!online} label={t('Delete them and start over')} onPress={() => void show(resetTokens())} /></div>
+          <div><Button kind="soft" size="small" danger disabled={!online} label={t('Delete them and start over')} onPress={() => void reset()} /></div>
         </>
       )}
       {vault?.state === 'on' && (
@@ -63,7 +48,7 @@ export function VaultSettings({ place, online }: Props) {
                     icon="token"
                     label={t('Edit: {name}', { name: token.name })}
                     title={token.name}
-                    note={[token.hosts.join(', '), names(token.agents) || t('No agent')].join(' · ')}
+                    note={[token.hosts.join(', '), namesOf(token.agents, agents)].join(' · ')}
                     trail={<Icon name="chevronRight" size={15} />}
                     onPress={() => setDraft(token)}
                   />
@@ -78,7 +63,7 @@ export function VaultSettings({ place, online }: Props) {
             <div className="ui-field">
               {t('Recent use')}
               <ul className="token-log">
-                {vault.log.map((use, index) => <Use key={`${use.at}-${index}`} use={use} nameOf={(id) => agentOf(agents, id).name} />)}
+                {vault.log.map((use, index) => <Use key={`${use.at}-${index}`} {...describeTokenUse(use, (id) => agentOf(agents, id).name)} />)}
               </ul>
             </div>
           )}
@@ -89,13 +74,11 @@ export function VaultSettings({ place, online }: Props) {
   )
 }
 
-function Use({ use: { at, agent, asker, token, kind, host, allowed }, nameOf }: { use: TokenUse; nameOf(id: string): string }) {
-  const where = kind === 'reveal' ? t('read its text') : host
-  const time = new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+function Use({ title, end, note }: Used) {
   return (
     <li>
-      <span>{nameOf(agent)} · {token}{!allowed && <span className="error"> · {t('refused')}</span>}</span>
-      <small>{[where, asker && t('asked by {name}', { name: nameOf(asker) }), time].filter(Boolean).join(' · ')}</small>
+      <span>{title}{end && <span className="error"> · {end}</span>}</span>
+      <small>{note}</small>
     </li>
   )
 }
@@ -124,14 +107,8 @@ function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
       <SaveForm
         action={token.id ? t('Save') : t('Add')}
         onSave={async (field) => {
-          const value = field('value').trim()
-          onChange(await saveToken({
-            id: token.id, rev, name: field('name'), about: field('about'), header: field('header'), reveal,
-            hosts: field('hosts').split(/[\s,]+/).filter(Boolean),
-            // Agents that no longer exist drop out.
-            agents: allowed.filter((id) => agents[id]),
-            ...(value && { value }),
-          }))
+          const [name, about, header, hosts, value] = ['name', 'about', 'header', 'hosts', 'value'].map(field)
+          onChange(await sendToken({ id: token.id, name, about, header, hosts, value, reveal, agents: allowed }, rev, (id) => id in agents))
           onClose()
         }}
         extra={token.id && (

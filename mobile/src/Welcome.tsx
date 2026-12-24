@@ -4,6 +4,8 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
+import { startersOf } from '../../src/lib/skills'
+import { useConversations } from './chats'
 import { Face } from './Face'
 import { Button } from './ui/Button'
 import { Label } from './ui/Label'
@@ -21,6 +23,7 @@ type Props = {
 /** An empty chat: just the agent and suggestions. */
 export function Welcome({ agent, covered, onTouch, onPick }: Props) {
   const { name, greeting, prompts } = useAgent(agent)
+  const { status } = useConversations()
   const top = use(HeaderHeightContext) ?? 0
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
@@ -34,11 +37,11 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
         contentContainerStyle={[styles.content, { paddingTop: isIOS ? top : 0, paddingBottom: covered }]}
       >
         <Animated.View entering={FadeIn.duration(220)} style={styles.center}>
-          <Face agent={agent} size={190} />
+          <Face agent={agent} size={190} variant="flat" />
           <Label kind="title1">{name}</Label>
           <Label muted style={styles.role}>{greeting}</Label>
           <View style={styles.prompts}>
-            {prompts.map(([title, prompt]) => (
+            {startersOf(prompts, status?.agents[agent]?.skills).map(([title, prompt]) => (
               <Button key={title} kind="raised" size="medium" label={title} onPress={() => onPick(prompt)} />
             ))}
           </View>

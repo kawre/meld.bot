@@ -1,4 +1,4 @@
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
@@ -8,10 +8,11 @@ import { Sheet } from '../ui/Sheet'
 
 /** A sheet for picking the agent of a new chat. */
 export default function Agents() {
+  const { workflow } = useLocalSearchParams<{ workflow?: string }>()
   const agents = useAgents()
   const { start } = useConversations()
   return (
-    <Sheet title={t('New chat')}>
+    <Sheet title={t(workflow ? 'Chat beside the board' : 'New chat')}>
       {Object.entries(agents).map(([id, { name, role }]) => (
         <Row
           key={id}
@@ -19,6 +20,7 @@ export default function Agents() {
           title={name}
           note={role}
           onPress={() => {
+            if (workflow) return router.dismissTo({ pathname: '/chat', params: { workflow, builder: id } })
             start(id)
             // From the list it opens the chat; from a chat it returns to it, now empty.
             router.dismissTo('/chat')

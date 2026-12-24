@@ -1,0 +1,104 @@
+import { router, useLocalSearchParams } from 'expo-router'
+import { useState, useSyncExternalStore } from 'react'
+import { LIMITS, problems, tidy } from '../../../core/flow'
+import { fromServer, t } from '../../../src/i18n'
+import type { FlowRun, Workflow } from '../../../src/types'
+import { useConversations } from '../chats'
+import { kinds, newId, states, waiting } from '../flow'
+import { Board, StepEditor } from '../Board'
+import { Action, Group, Panel, Problem } from '../Panel'
+import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { Label } from '../ui/Label'
+import { Row } from '../ui/Row'
+
+const open = (id: string, step?: string) => router.push({ pathname: '/workflows', params: { id, ...(step && { step }) } })
+const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : states[run.state])
+
+export default function Workflows() {
+  const { mirror, online } = useConversations()
+  const { workflows, runs } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  const { id, step } = useLocalSearchParams<{ id?: string; step?: string }>()
+  const flow = workflows.find(f => f.id === id)
+  const [name, set] = useState('')
+  if (id && !flow) return <Panel title={t('Workflows')}><Problem message={t('This workflow no longer exists.')} /></Panel>
+  if (flow && step) return <Panel title={t(step === '~' ? 'Add a step' : 'Change the step')}><StepEditor flow={flow} id={step} /></Panel>
+  if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} /></Panel>
+  return <Panel title={t('Workflows')}>
+    {!online && <Problem message={t('No connection')} />}
+    <Field label={t('Name of the workflow')} placeholder={t('Name of the workflow')} value={name} onChangeText={set} maxLength={LIMITS.name} />
+    <Action label={t('New workflow')} disabled={!online} work={async () => {
+      const id = newId()
+      await mirror.createWorkflow(id, name.trim() || t('New workflow'))
+      set('')
+      open(id)
+    }} />
+    {[...workflows].sort((a, b) => b.updatedAt - a.updatedAt).map(f => {
+      const run = runs.findLast(r => r.workflow === f.id)
+      return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}
+        note={[t('Steps: {count}', { count: f.steps.length }), run && caption(run)].filter(Boolean).join(' · ')} onPress={() => open(f.id)} />
+    })}
+  </Panel>
+}
+
+function Editor({ flow, runs }: { flow: Workflow; runs: FlowRun[] }) {
+  const { mirror, status, online } = useConversations()
+  const [name, rename] = useState<string>()
+  const [input, set] = useState('')
+  const [picked, pick] = useState('')
+  const missing = problems(flow, status?.agents)
+  const active = runs.find(r => r.state === 'working')
+  const run = active ?? runs.find(r => r.id === picked) ?? runs[0]
+  const title = (id: string) => flow.steps.find(step => step.id === id)?.title ?? id
+  return <>
+    {!online && <Problem message={t('No connection')} />}
+    {active && <Action label={t('Stop the workflow')} disabled={!online} work={() => mirror.stopRun(active.id)} />}
+    {active && Object.entries(active.steps).map(([id, state]) => state.state === 'asking' &&
+      <Answer key={active.id + id} run={active.id} step={id} question={flow.steps.find(s => s.id === id)?.text || title(id)} />)}
+    <Button label={t('Chat beside the board')} icon="chats" onPress={() => router.push({ pathname: '/chat', params: { workflow: flow.chat } })} />
+    {flow.steps.length === 1 && <Label muted>{t('Write it in the chat, and the agent will draw it here.')}</Label>}
+    <Board flow={flow} run={run} edit={id => open(flow.id, id)} />
+    <Button kind="raised" icon="add" label={t('Add a step')} disabled={!online} onPress={() => open(flow.id, '~')} />
+    <Action label={t('Tidy up')} disabled={!online || !tidy(flow).length} work={() => mirror.editWorkflow(flow.id, tidy(flow))} />
+    {!active && (missing.length ? <Group title={t('Before it can run:')}>
+      {missing.map(({ step, text }, i) => <Label key={i} muted>{step && title(step) + ' · '}{fromServer(text)}</Label>)}
+    </Group> : <>
+      <Field above multiline label={flow.steps.find(s => s.kind === 'start')?.text || t('What to work on (optional)')}
+        value={input} onChangeText={set} maxLength={LIMITS.input} />
+      <Action label={t('Run the workflow')} disabled={!online} work={async () => {
+        await mirror.runWorkflow(flow.id, newId(), input)
+        pick('')
+      }} />
+    </>)}
+    {run && <Group title={t('Last runs')}>
+      {runs.map(r => <Row key={r.id} title={caption(r)} note={new Date(r.startedAt).toLocaleString()}
+        selected={run.id === r.id} disabled={!!active} onPress={() => pick(r.id)} />)}
+      {!!run.input && <Label muted selectable>{run.input}</Label>}
+      {!!run.result && <Label selectable>{run.result}</Label>}
+      {Object.entries(run.steps).map(([id, s]) => <Group key={id} title={title(id) + ' · ' + t(states[s.state])}>
+        {s.answer && <Label>{t(s.answer === 'yes' ? 'Yes' : 'No')}</Label>}
+        {!!s.text && <Label selectable>{s.text}</Label>}
+        <Problem message={s.error} />
+        {!!s.note && <Label muted>{s.note.split('\n').map(line => fromServer(line)).join('\n')}</Label>}
+      </Group>)}
+    </Group>}
+    <Field above label={t('Name of the workflow')} value={name ?? flow.name} onChangeText={rename} maxLength={LIMITS.name} />
+    <Action label={t('Rename')} disabled={!online || !name?.trim()} work={async () => {
+      await mirror.editWorkflow(flow.id, [{ op: 'rename', name: name! }])
+      rename(undefined)
+    }} />
+    <Action danger label={t('Remove the workflow')} disabled={!online || !!active} work={async () => {
+      await mirror.removeWorkflow(flow.id)
+      router.back()
+    }} />
+  </>
+}
+
+function Answer({ run, step, question }: { run: string; step: string; question: string }) {
+  const [text, set] = useState('')
+  const { mirror, online } = useConversations()
+  return <Group title={question}>
+    <Field above multiline label={t('Your answer')} value={text} onChangeText={set} maxLength={LIMITS.input} />
+    <Action label={t('Answer')} disabled={!online || !text.trim()} work={() => mirror.answerStep(run, step, text)} />
+  </Group>
+}

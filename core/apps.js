@@ -1,20 +1,14 @@
 // The user's apps connected through Composio, as agents get them: two tools, the user's yes before anything changes, and answers marked as material.
 // The other side, vault/apps.js, holds the key, decides who may use what and sends only what it has shown here.
 import { ChatError } from './ports.js'
-
-export const LIMITS = { key: 200, label: 80, apps: 30, agents: 100, input: 20_000 }
+import { LIMITS } from './appCatalog.js'
+export { LIMITS, POPULAR } from './appCatalog.js'
 /** Enough for real work, too few for a loop to use up the month's calls. */
 const MAX_USES = 40
 /** An agent that keeps asking after a refusal must not wear the user down. */
 const MAX_REFUSALS = 3
 /** One answer fits in what the programs pass on to the model. */
 export const MAX_ANSWER = 30_000
-
-/** Offered before the user searches for anything. The ids are Composio's. */
-export const POPULAR = [
-  ['gmail', 'Gmail'], ['googlecalendar', 'Google Calendar'], ['googledrive', 'Google Drive'], ['googledocs', 'Google Docs'], ['googlesheets', 'Google Sheets'],
-  ['notion', 'Notion'], ['outlook', 'Outlook'], ['todoist', 'Todoist'], ['slack', 'Slack'],
-].map(([id, name]) => ({ id, name }))
 
 const app = { type: 'string', description: 'The id of the app, from your list.' }
 export const FIND_ACTION = {

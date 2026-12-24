@@ -2,7 +2,7 @@ import type { createEntrance } from '../../core/entrance.js'
 import { t } from '../../src/i18n/index.ts'
 import { type Docs, HERE } from './cache.ts'
 
-export type Server = { id: string; name: string; url: string }
+export type Server = { id: string; name: string; url: string; locked?: boolean }
 /** The server we are connected to. */
 export type Found = Awaited<ReturnType<ReturnType<typeof createEntrance>['check']>>
 
@@ -63,7 +63,7 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       const known = saved.list.find(({ id }) => id === HERE)
       if (known) saved = { ...saved, list: saved.list.map((server) => (server === known ? { ...known, url: first } : server)) }
       else if (!saved.gone) saved = { ...saved, list: [here, ...saved.list] }
-      if (!scanned) return
+      if (!scanned || known?.locked) return
       // Expo Go passes the same link on every opening, so only a new code selects this server.
       if (scanned === (await codeOf(HERE))) return
       await setCode(HERE, scanned)
@@ -77,7 +77,18 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       const known = saved.list.find((server) => server.url === origin)
       const server = known ?? (origin === first ? here : { id: newId(), name: new URL(origin).host, url: origin })
       await setCode(server.id, code)
-      await save({ current: server.id, list: known ? saved.list : [...saved.list, server], gone: saved.gone && server !== here })
+      const list = known ? saved.list.map(item => item === known && item.locked ? { ...item, locked: undefined } : item) : [...saved.list, server]
+      await save({ current: server.id, list, gone: saved.gone && server !== here })
+    },
+    /** A locked server needs a successful sign-in before its offline copy can be opened. */
+    async lock() {
+      const { id } = current()
+      const next = { ...saved, list: saved.list.map(s => s.id === id ? { ...s, locked: true } : s) }
+      await docs.setItem(LIST, JSON.stringify(next))
+      saved = next
+      codes.delete(id)
+      await secrets.remove(secretOf(id)).catch(() => {})
+      for (const listener of listeners) listener()
     },
     pick: (id: string) => save({ ...saved, current: id }),
     /** The server says itself what it is called. */

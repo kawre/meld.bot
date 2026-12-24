@@ -15,6 +15,7 @@ import { useConsent } from './useConsent'
 export type Filter = { /** Only with this agent. */ agent?: string; unread: boolean }
 
 type Value = ReturnType<typeof useChats> & {
+  mirror: Mirror
   setStatus: Mirror['setStatus']
   /** The open server. */
   server: Server
@@ -97,7 +98,7 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
     { title: t('Delete chat'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
   ], [askRemove])
 
-  return <Context value={{ ...state, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
+  return <Context value={{ ...state, mirror, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
 }
 
 function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {

@@ -1,11 +1,12 @@
 import { BODY_RADIUS, BotEngine, EXPRESSIONS, HALF_VIEWBOX, SHAPES } from '@meowsora/bloub'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { type ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { attended, directionTo, onAttend } from '../../src/lib/gaze'
+import { Dimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { G, Path } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
 import type { Appearance } from '../../src/skin/contract'
-import { ahead, dress, fits, glances, PAPER, up } from '../../src/skin/bloub/values'
+import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
 
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
@@ -44,6 +45,23 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
     clearTimeout(timer.current)
   }, [engine])
 
+  const seat = useRef<ComponentRef<typeof View>>(null)
+  useEffect(() => {
+    if (reduced || variant !== 'companion') return
+    const watch = () => {
+      const point = attended()
+      seat.current?.measureInWindow((x, y, width, height) => {
+        if (!seat.current || point !== attended()) return
+        const from = { x: x + width / 2, y: y + height / 2 }
+        engine.setLook(point ? toward(directionTo(from, point, Dimensions.get('window'))) : up, clock.current, 0)
+        clock.current += 0.001
+        setTime(clock.current)
+      })
+    }
+    watch()
+    return onAttend(watch)
+  }, [engine, reduced, variant])
+
   const turn = (next: string) => {
     cancelAnimationFrame(frame.current)
     const from = clock.current
@@ -70,7 +88,7 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
   const { bodyPath, eyes } = engine.sample(time)
   return (
     // It watches touches by itself, so the button beneath and scrolling work as usual.
-    <View onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
+    <View ref={seat} onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
       <Svg width={size} height={size} viewBox={viewBox}>
         <Path d={bodyPath} fill={color} />
         {eyes.map(({ side, matrix, alpha, d }) => (

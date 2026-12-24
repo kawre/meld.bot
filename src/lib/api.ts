@@ -71,8 +71,8 @@ export async function controlBrowser(chat: string, agent: string, token: string,
   }
 }
 
-export async function getLimits(id: string, signal: AbortSignal): Promise<Quota> {
-  return (await call(`/api/limits/${id}`, undefined, signal)).json()
+export async function getLimits(id: string, signal: AbortSignal, to?: Connection): Promise<Quota> {
+  return (await call(`/api/limits/${id}`, undefined, signal, to)).json()
 }
 
 export async function getStatus(to?: Connection): Promise<Status> {
@@ -90,22 +90,22 @@ export async function getProviderDetails(id: string, to?: Connection): Promise<P
   return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
 
-export const getUpdate = async (): Promise<Update> => (await call('/api/update')).json()
-export const askUpdate = () => command<Update>('update', {})
+export const getUpdate = async (to?: Connection): Promise<Update> => (await call('/api/update', undefined, undefined, to)).json()
+export const askUpdate = (to?: Connection) => command<Update>('update', {}, to)
 
 /** The server downloads the account's program; this can take a few minutes, so there is no time limit. */
-export async function downloadProgram(provider: string): Promise<void> {
-  await call('/api/download', { provider })
+export async function downloadProgram(provider: string, to?: Connection): Promise<void> {
+  await call('/api/download', { provider }, undefined, to)
 }
 
 /** Starts signing in to an account on the server. `code` is typed on the page; without it, the page gives a code. */
-export const startSignIn = (provider: string) => command<{ url: string; code: string | null }>('sign-in', { provider })
-export const signInState = (provider: string) => command<{ state: 'none' | 'waiting' | 'done' | 'failed' }>('sign-in-state', { provider })
-export const enterSignInCode = (provider: string, code: string) => command('sign-in-code', { provider, code })
+export const startSignIn = (provider: string, to?: Connection) => command<{ url: string; code: string | null }>('sign-in', { provider }, to)
+export const signInState = (provider: string, to?: Connection) => command<{ state: 'none' | 'waiting' | 'done' | 'failed' }>('sign-in-state', { provider }, to)
+export const enterSignInCode = (provider: string, code: string, to?: Connection) => command('sign-in-code', { provider, code }, to)
 
 /** `rev` is the version of the settings the user worked on; a newer one on the server rejects the save. */
-export async function saveSettings(provider: string, values: Record<string, string>, rev: number): Promise<Status> {
-  return (await call('/api/settings', { provider, values, rev })).json()
+export async function saveSettings(provider: string, values: Record<string, string>, rev: number, to?: Connection): Promise<Status> {
+  return (await call('/api/settings', { provider, values, rev }, undefined, to)).json()
 }
 
 /** Saves the given agents; `null` removes a custom one. */
@@ -118,21 +118,21 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
   return (await call('/api/settings', { shared }, undefined, to)).json()
 }
 
-export const getTokens = async (): Promise<Tokens> => (await call('/api/tokens')).json()
+export const getTokens = async (to?: Connection): Promise<Tokens> => (await call('/api/tokens', undefined, undefined, to)).json()
 /** Adds a token or changes the one with this id. Without `value` its text stays as it was. */
-export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }) => command<Tokens>('token-save', token)
-export const removeToken = (id: string, rev: number) => command<Tokens>('token-remove', { id, rev })
+export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }, to?: Connection) => command<Tokens>('token-save', token, to)
+export const removeToken = (id: string, rev: number, to?: Connection) => command<Tokens>('token-remove', { id, rev }, to)
 /** Deletes tokens that can no longer be opened. */
-export const resetTokens = () => command<Tokens>('token-reset', {})
+export const resetTokens = (to?: Connection) => command<Tokens>('token-reset', {}, to)
 
-export const getApps = async (): Promise<Apps> => (await call('/api/apps')).json()
+export const getApps = async (to?: Connection): Promise<Apps> => (await call('/api/apps', undefined, undefined, to)).json()
 /** Saves the key to Composio; an empty one forgets it. */
-export const saveAppKey = (key: string) => command<Apps>('app-key', { key })
-export const searchApps = (query: string) => command<{ apps: FoundApp[] }>('app-search', { query })
+export const saveAppKey = (key: string, to?: Connection) => command<Apps>('app-key', { key }, to)
+export const searchApps = (query: string, to?: Connection) => command<{ apps: FoundApp[] }>('app-search', { query }, to)
 /** Returns the page where the user signs in to the app. */
-export const connectApp = (app: string) => command<{ url: string }>('app-connect', { app })
-export const disconnectApp = (app: string) => command<Apps>('app-disconnect', { app })
-export const allowApp = (app: string, change: { agent: string; on: boolean } | { label: string }) => command<Apps>('app-allow', { app, ...change })
+export const connectApp = (app: string, to?: Connection) => command<{ url: string }>('app-connect', { app }, to)
+export const disconnectApp = (app: string, to?: Connection) => command<Apps>('app-disconnect', { app }, to)
+export const allowApp = (app: string, change: { agent: string; on: boolean } | { label: string }, to?: Connection) => command<Apps>('app-allow', { app, ...change }, to)
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {

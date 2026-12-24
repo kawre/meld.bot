@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { findSkill, LIMITS, parseSkill, slugOf } from '../../core/skills.js'
+import { LIMITS, slugOf } from '../../core/skills.js'
 import { t } from '../i18n'
+import { emptySkill, inheritedSkills, keepSkill, type SkillDraft, skillFromFile } from '../lib/skills'
 import type { Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -9,7 +10,6 @@ import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 
-type Draft = Omit<Skill, 'id'> & { id?: string }
 type Props = {
   skills: Skill[]
   onChange(skills: Skill[]): void
@@ -17,25 +17,22 @@ type Props = {
   common?: Skill[]
 }
 
-const empty = { name: '', about: '', text: '' }
-// A browser without HTTPS has no `crypto.randomUUID`.
-const newId = () => `skill-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-
 /** A list of skills being edited. It is saved together with the window it lies in. */
 export function Skills({ skills, onChange, common = [] }: Props) {
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [draft, setDraft] = useState<SkillDraft | null>(null)
   const [error, setError] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const full = skills.length >= LIMITS.count
-  const inherited = common.filter(({ name }) => !findSkill(skills, name))
+  const inherited = inheritedSkills(skills, common)
 
   async function load(chosen?: File) {
     if (!chosen) return
     setError('')
-    const content = chosen.size <= 4 * LIMITS.text ? await chosen.text().catch(() => '') : ''
-    const read = parseSkill(content, chosen.name)
-    if (!read.text || read.text.length > LIMITS.text) return setError(t('This file has no instructions or is too long.'))
-    setDraft(read)
+    try {
+      setDraft(await skillFromFile(chosen, () => chosen.text()))
+    } catch (reason) {
+      setError((reason as Error).message)
+    }
   }
 
   return (
@@ -58,7 +55,7 @@ export function Skills({ skills, onChange, common = [] }: Props) {
       </ul>
       {!full && (
         <div className="skill-actions">
-          <Button kind="soft" size="tiny" icon="add" label={t('New skill')} onPress={() => setDraft(empty)} />
+          <Button kind="soft" size="tiny" icon="add" label={t('New skill')} onPress={() => setDraft(emptySkill)} />
           <Button kind="quiet" size="tiny" icon="file" label={t('From a file')} title={t('A SKILL.md file from another agent program or any text file')} onPress={() => file.current?.click()} />
         </div>
       )}
@@ -77,9 +74,8 @@ export function Skills({ skills, onChange, common = [] }: Props) {
       {draft && createPortal(
         <SkillEditor
           draft={draft}
-          taken={(name) => findSkill(skills.filter(({ id }) => id !== draft.id), name) !== undefined}
           onSave={(next) => {
-            onChange(draft.id ? skills.map((one) => (one.id === draft.id ? { ...next, id: one.id } : one)) : [...skills, { ...next, id: newId() }])
+            onChange(keepSkill(skills, next))
             setDraft(null)
           }}
           onRemove={draft.id ? () => {
@@ -94,9 +90,9 @@ export function Skills({ skills, onChange, common = [] }: Props) {
   )
 }
 
-type EditorProps = { draft: Draft; taken(name: string): boolean; onSave(skill: Omit<Skill, 'id'>): void; onRemove?(): void; onClose(): void }
+type EditorProps = { draft: SkillDraft; /** Throws when something is missing. */ onSave(skill: SkillDraft): void; onRemove?(): void; onClose(): void }
 
-function SkillEditor({ draft, taken, onSave, onRemove, onClose }: EditorProps) {
+function SkillEditor({ draft, onSave, onRemove, onClose }: EditorProps) {
   const [name, setName] = useState(draft.name)
   const [error, setError] = useState('')
   const slug = slugOf(name)
@@ -109,10 +105,12 @@ function SkillEditor({ draft, taken, onSave, onRemove, onClose }: EditorProps) {
           // Through the portal it would also reach the form of the window below.
           event.stopPropagation()
           const form = new FormData(event.currentTarget)
-          const [about, text] = ['about', 'text'].map((field) => String(form.get(field)).trim())
-          if (!slug || !about || !text) return setError(t('A skill needs a name, when to use it and instructions.'))
-          if (taken(name)) return setError(t('There is already a skill named "{name}".', { name: name.trim() }))
-          onSave({ name: name.trim(), about, text })
+          const [about, text] = ['about', 'text'].map((field) => String(form.get(field)))
+          try {
+            onSave({ id: draft.id, name, about, text })
+          } catch (reason) {
+            setError((reason as Error).message)
+          }
         }}
       >
         <div className="ui-sheet-content">

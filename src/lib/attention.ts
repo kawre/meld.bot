@@ -1,19 +1,6 @@
 import { type RefObject, useEffect, useState } from 'react'
 import type { Direction } from '../skin/contract'
-
-type Point = { x: number; y: number }
-
-/** After this long without typing the agent looks back where it did before. */
-const LASTS = 4000
-
-/** What the user is writing right now: the cursor in the window. Null when they are not writing. */
-let point: Point | null = null
-const listeners = new Set<() => void>()
-function attend(next: Point | null) {
-  if (next === point) return
-  point = next
-  for (const listener of listeners) listener()
-}
+import { attend, attended, directionTo, LASTS, onAttend, type Point } from './gaze'
 
 const canvas = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
 
@@ -58,25 +45,20 @@ export function useWriting(input: RefObject<HTMLTextAreaElement | null>, text: s
   useEffect(() => () => attend(null), [])
 }
 
-const part = (distance: number, whole: number) => Math.round(20 * Math.max(-1, Math.min(1, distance / whole))) / 20
-
 /** Which way to look from here to see what the user writes. */
 export function useAttention(seat: RefObject<HTMLElement | null>, on = true) {
   const [gaze, setGaze] = useState<Direction>()
   useEffect(() => {
     if (!on) return
     const look = () => {
+      const point = attended()
       const box = point && seat.current?.getBoundingClientRect()
       if (!point || !box) return setGaze(undefined)
-      const x = part(point.x - box.left - box.width / 2, innerWidth / 3)
-      const y = part(point.y - box.top - box.height / 2, innerHeight / 4)
-      setGaze((now) => (now?.x === x && now.y === y ? now : { x, y }))
+      const next = directionTo({ x: box.left + box.width / 2, y: box.top + box.height / 2 }, point, { width: innerWidth, height: innerHeight })
+      setGaze((now) => (now?.x === next.x && now.y === next.y ? now : next))
     }
     look()
-    listeners.add(look)
-    return () => {
-      listeners.delete(look)
-    }
+    return onAttend(look)
   }, [seat, on])
   return gaze
 }

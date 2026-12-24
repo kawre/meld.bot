@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useState } from 'react'
 import { fromServer, t } from '../i18n'
-import { downloadProgram, enterSignInCode, signInState, startSignIn } from '../lib/api'
 import { type Account, problemOf } from '../lib/useAccounts'
+import { useDownload, useSignIn } from '../lib/useSignIn'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
 import { Field } from '../ui/Field'
@@ -52,21 +52,7 @@ export function AccountRow({ provider, details, error, onCheck }: Account & { on
 
 /** On the container server programs are downloaded only here, and only the picked ones. */
 function Download({ provider, onDone }: { provider: Account['provider']; onDone(): void }) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-
-  async function start() {
-    setBusy(true)
-    setProblem('')
-    try {
-      await downloadProgram(provider.id)
-      onDone()
-    } catch (reason) {
-      setProblem((reason as Error).message)
-      setBusy(false)
-    }
-  }
-
+  const { busy, problem, start } = useDownload(provider.id, onDone)
   return (
     <>
       <Button kind="soft" size="small" label={busy ? t('Downloading…') : t('Download {name}', { name: provider.via ?? '' })} busy={busy} onPress={() => void start()} />
@@ -77,41 +63,12 @@ function Download({ provider, onDone }: { provider: Account['provider']; onDone(
 
 /** Signing in on the server: the provider's page opens here, and the code is copied one way or the other. */
 function SignIn({ provider, onDone }: { provider: Account['provider']; onDone(): void }) {
-  const [page, setPage] = useState<{ url: string; code: string | null } | null>(null)
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-
-  async function run(job: () => Promise<unknown>) {
-    setBusy(true)
-    setProblem('')
-    try {
-      await job()
-    } catch (reason) {
-      setProblem((reason as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const look = useEffectEvent(async () => {
-    const state = await signInState(provider.id).then((found) => found.state, () => 'waiting')
-    if (state === 'done') return onDone()
-    if (state === 'waiting' || busy) return
-    setPage(null)
-    setCode('')
-    setProblem((before) => before || t('Signing in failed. Start again.'))
-  })
-  useEffect(() => {
-    if (!page) return
-    const timer = setInterval(() => void look(), 2000)
-    return () => clearInterval(timer)
-  }, [page])
-
+  const { page, code, setCode, busy, problem, start, enter } = useSignIn(provider.id, onDone)
   const alert = problem && <span role="alert">{problem}</span>
   if (!page) {
     return (
       <>
-        <Button kind="soft" size="small" label={busy ? t('Preparing…') : t('Sign in')} about={t('Sign in: {name}', { name: provider.label })} busy={busy} onPress={() => void run(async () => setPage(await startSignIn(provider.id)))} />
+        <Button kind="soft" size="small" label={busy ? t('Preparing…') : t('Sign in')} about={t('Sign in: {name}', { name: provider.label })} busy={busy} onPress={() => void start()} />
         {alert}
       </>
     )
@@ -121,7 +78,7 @@ function SignIn({ provider, onDone }: { provider: Account['provider']; onDone():
       className="sign-in"
       onSubmit={(event) => {
         event.preventDefault()
-        void run(() => enterSignInCode(provider.id, code))
+        void enter()
       }}
     >
       <a href={page.url} target="_blank" rel="noreferrer">

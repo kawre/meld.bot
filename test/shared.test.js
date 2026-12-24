@@ -1,0 +1,130 @@
+// Logic behind the screens that the computer and the phone share.
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+import { setLanguage } from '../src/i18n/index.ts'
+import { attend, attended, directionTo, onAttend } from '../src/lib/gaze.ts'
+import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/server.ts'
+import { callOf, emptySkill, inheritedSkills, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
+import { describeAppUse, describeTokenUse, namesOf } from '../src/lib/uses.ts'
+import { describeUpdate } from '../src/lib/useServerUpdate.ts'
+import { sendToken } from '../src/lib/useVault.ts'
+
+afterEach(() => setLanguage('en'))
+const menu = { id: 'a', name: 'Weekly menu', about: 'On Sundays', text: 'Plan dinners' }
+
+test('a skill is added, changed in place and refused when something is missing or its name is taken', () => {
+  const [, added] = keepSkill([menu], { name: ' Trips ', about: 'Travel', text: 'Ask where' })
+  assert.match(added.id, /^skill-\w+$/)
+  assert.equal(added.name, 'Trips')
+  assert.deepEqual(keepSkill([menu, added], { ...menu, text: 'New' }), [{ ...menu, text: 'New' }, added])
+  assert.throws(() => keepSkill([], emptySkill), /needs a name/)
+  assert.throws(() => keepSkill([], { ...menu, id: undefined, name: '!!' }), /needs a name/)
+  assert.throws(() => keepSkill([menu], { name: 'weekly  MENU', about: 'x', text: 'y' }), /already a skill named "weekly {2}MENU"/)
+})
+
+test('a skill comes from a file, unless it is empty, unreadable or too long', async () => {
+  const from = (text, size = text.length) => skillFromFile({ name: 'trip_plan.md', size }, async () => text)
+  assert.deepEqual(await from('Ask where'), { name: 'Trip plan', about: '', text: 'Ask where' })
+  await assert.rejects(from(''), /no instructions/)
+  await assert.rejects(from('x'.repeat(20_001)), /no instructions/)
+  await assert.rejects(from('Ask', 1e9), /no instructions/)
+  await assert.rejects(skillFromFile({ name: 'a', size: 1 }, () => Promise.reject(new Error('gone'))), /no instructions/)
+})
+
+test('skills are offered while their name is being written after a slash', () => {
+  const skills = [menu, { ...menu, id: 'b', name: 'Trips' }]
+  assert.deepEqual(offeredSkills(skills, '/'), skills)
+  assert.deepEqual(offeredSkills(skills, '/MEN'), [menu])
+  assert.deepEqual(offeredSkills(skills, callOf(menu)), [])
+  assert.deepEqual(offeredSkills(skills, 'menu'), [])
+  assert.deepEqual(inheritedSkills([menu], skills), [skills[1]])
+})
+
+test('a chat starts from a few prompts and the own skills, and another starter keeps what was added', () => {
+  const prompts = [['A', 'a: '], ['B', 'b: '], ['C', 'c: ']]
+  assert.deepEqual(startersOf(prompts, [menu]).at(-1), ['Weekly menu', '/weekly-menu '])
+  assert.equal(startersOf(prompts, [menu, menu, menu]).length, 5)
+  assert.equal(startersOf(prompts).length, 3)
+  assert.equal(withStarter('a: my cat', 'a: ', 'b: '), 'b: my cat')
+  assert.equal(withStarter('my cat', '', 'b: '), 'b: my cat')
+})
+
+test('secrets are typed only where nobody on the way can read them', () => {
+  assert.equal(isEncrypted('https://meldbot.example'), true)
+  assert.equal(isEncrypted('http://box.tail.ts.net:5190'), true)
+  assert.equal(isEncrypted('http://192.168.1.2:5190'), false)
+  assert.equal(maySendSecrets({ safe: true }, 'here', 'http://192.168.1.2'), true)
+  assert.equal(maySendSecrets({ safe: false }, 'here', 'https://meldbot.example'), false)
+  assert.equal(maySendSecrets({ safe: false }, 'apart', 'https://meldbot.example'), true)
+  assert.equal(maySendSecrets({ safe: false }, 'apart', 'http://192.168.1.2'), false)
+})
+
+test('the pointer to another chat prefers one waiting to be read', () => {
+  const chats = [{ id: 'a' }, { id: 'b', unread: true }, { id: 'c' }]
+  assert.equal(elsewhereOf(chats, ['c'], 'a').id, 'b')
+  assert.equal(elsewhereOf(chats, ['c'], 'b').id, 'c')
+  assert.equal(elsewhereOf(chats, ['a'], 'b')?.id, 'a')
+  assert.equal(elsewhereOf([chats[1]], [], 'b'), undefined)
+})
+
+test('a server with settings of its own says what is missing or which model it uses', () => {
+  const field = (name, more) => ({ name, label: name, type: 'text', filled: false, value: '', ...more })
+  const provider = { label: 'Key', fields: [field('key', { required: true, env: 'KEY' }), field('model', { value: 'small' })] }
+  assert.match(summaryOf(false, provider), /^Add KEY to/)
+  assert.match(summaryOf(true, provider), /^Connected: small\./)
+  assert.match(summaryOf(true, { ...provider, fields: [] }), /^Connected: Key\./)
+})
+
+test('the agent looks towards the cursor, never further than to the side', () => {
+  const screen = { width: 300, height: 800 }
+  assert.deepEqual(directionTo({ x: 150, y: 200 }, { x: 200, y: 300 }, screen), { x: 0.5, y: 0.5 })
+  assert.deepEqual(directionTo({ x: 150, y: 200 }, { x: -900, y: 900 }, screen), { x: -1, y: 1 })
+  let calls = 0
+  const stop = onAttend(() => calls++)
+  attend({ x: 1, y: 2 })
+  assert.deepEqual(attended(), { x: 1, y: 2 })
+  attend(null)
+  attend(null)
+  stop()
+  attend({ x: 1, y: 2 })
+  assert.equal(calls, 2)
+  attend(null)
+})
+
+test('an update says how it goes, and an old failure is forgotten on the newest release', () => {
+  const of = (state, latest = '1.3.0', version) => describeUpdate({ state, current: '1.2.0', latest, version })
+  assert.deepEqual(of('updating', '1.3.0', '1.3.0'), { versions: 'Version 1.2.0, newest release 1.3.0', progress: 'Installing version 1.3.0. Meldbot will restart when the agents finish writing.', busy: true, offered: true })
+  assert.equal(of('idle').offered, true)
+  assert.equal(of('idle').progress, undefined)
+  assert.match(of('failed').progress, /1\.3\.0 did not start/)
+  assert.deepEqual([of('failed', '1.2.0').progress, of('failed', '1.2.0').offered], [undefined, false])
+  assert.match(of('idle', null).versions, /Could not check/)
+})
+
+test('what agents did with tokens and apps reads as one line, in the language of the device', () => {
+  const nameOf = (id) => id.toUpperCase()
+  const use = describeTokenUse({ at: 0, agent: 'byte', asker: 'luna', token: 'GitHub', kind: 'request', host: 'api.github.com', allowed: false }, nameOf)
+  assert.equal(use.title, 'BYTE · GitHub')
+  assert.equal(use.end, 'refused')
+  assert.match(use.note, /^api\.github\.com · asked by LUNA · /)
+  assert.equal(describeTokenUse({ at: 0, agent: 'byte', token: 'x', kind: 'reveal', allowed: true }, nameOf).end, undefined)
+  const app = { at: 0, agent: 'byte', app: 'Gmail', action: 'SEND', kind: 'change', outcome: 'done' }
+  assert.match(describeAppUse(app, nameOf).note, /^SEND · a change · /)
+  assert.equal(describeAppUse(app, nameOf).end, undefined)
+  setLanguage('pl')
+  assert.notEqual(describeAppUse({ ...app, kind: 'read', outcome: 'running' }, nameOf).end, 'not known whether it worked')
+  setLanguage('en')
+  assert.equal(namesOf(['byte', 'gone'], { byte: { name: 'Byte' } }), 'Byte')
+  assert.equal(namesOf([], {}), 'No agent')
+})
+
+test('a token goes to the open server with its addresses apart, without agents that are gone', async () => {
+  const sent = []
+  const to = { origin: 'https://one.example', password: 'code', fetch: async (url, init) => (sent.push([url, JSON.parse(init.body)]), Response.json({ state: 'on' })) }
+  const draft = { name: 'GitHub', about: '', header: 'H', reveal: false, hosts: 'a.com, b.com\nc.com', agents: ['byte', 'gone'], value: ' secret ' }
+  await sendToken(draft, 3, (id) => id === 'byte', to)
+  await sendToken({ ...draft, id: 'x', value: ' ' }, 4, () => true, to)
+  assert.equal(sent[0][0], 'https://one.example/api/token-save')
+  assert.deepEqual(sent[0][1], { name: 'GitHub', about: '', header: 'H', reveal: false, rev: 3, hosts: ['a.com', 'b.com', 'c.com'], agents: ['byte'], value: 'secret' })
+  assert.equal('value' in sent[1][1], false)
+})
