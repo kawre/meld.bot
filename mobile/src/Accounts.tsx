@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { remainingQuota } from '../../src/lib/quota'
+import { remainingQuota, untilReset } from '../../src/lib/quota'
+import { useMinute } from '../../src/lib/useMinute'
 import { colors } from './theme'
 import { fromServer, t } from '../../src/i18n'
 import { getLimits, saveSettings } from '../../src/lib/api'
@@ -54,15 +55,15 @@ function Subscription({ provider, details, error, check }: Account & { check(): 
 }
 
 function QuotaBar({ hours, value }: { hours: 5 | 168; value: QuotaWindow }) {
-  const { remaining, projected } = remainingQuota(value, hours)
+  const { remaining, timeLeft, minutesLeft } = remainingQuota(value, hours, useMinute())
   if (remaining === undefined) return null
   return <View style={{ gap: 7 }}>
     <Label>{hours === 5 ? t('5 h') : t('Week')} · {remaining}%</Label>
     <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.edge }}>
       <View style={{ height: 6, borderRadius: 3, width: `${remaining}%`, backgroundColor: colors.meter }} />
-      {projected !== undefined && <View style={{ position: 'absolute', top: -3, left: `${projected}%`, marginLeft: -1, height: 12, width: 2, backgroundColor: colors.ink }} />}
+      {timeLeft !== undefined && <View style={{ position: 'absolute', top: -3, left: `${timeLeft}%`, marginLeft: -1, height: 12, width: 2, backgroundColor: colors.ink }} />}
     </View>
-    {projected !== undefined && <Label muted kind="footnote">{t('Estimated at reset · {percent}%', { percent: projected })}</Label>}
+    {minutesLeft !== undefined && <Label muted kind="footnote">{t('Resets in {time}', { time: untilReset(minutesLeft) })}</Label>}
   </View>
 }
 

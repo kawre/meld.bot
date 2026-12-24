@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { fromServer, locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
-import { remainingQuota } from '../lib/quota'
+import { remainingQuota, untilReset } from '../lib/quota'
+import { useMinute } from '../lib/useMinute'
 import { useIsland } from '../lib/useIsland'
 import { type LimitState, useLimits } from '../lib/useLimits'
 import type { QuotaWindow } from '../types'
@@ -134,17 +135,17 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
 }
 
 function QuotaBar({ hours, value }: { hours: 5 | 168; value?: QuotaWindow }) {
-  const { remaining, projected } = remainingQuota(value, hours)
+  const { remaining, timeLeft, minutesLeft } = remainingQuota(value, hours, useMinute())
   const reset = value?.resetsAt && new Date(value.resetsAt * 1000)
   return (
     <div className="quota-row" title={reset ? t('Resets: {time}', { time: reset.toLocaleString(locale()) }) : undefined}>
       {hours === 5 ? t('5 h') : t('Week')}
       <div className="quota-track">
         {remaining !== undefined && <i style={{ width: `${remaining}%` }} />}
-        {projected !== undefined && <b style={{ left: `${projected}%` }} />}
+        {timeLeft !== undefined && <b style={{ left: `${timeLeft}%` }} />}
       </div>
       <span>{remaining === undefined ? '—' : `${remaining}%`}</span>
-      {projected !== undefined && <small>{t('Estimated at reset · {percent}%', { percent: projected })}</small>}
+      {minutesLeft !== undefined && <small>{t('Resets in {time}', { time: untilReset(minutesLeft) })}</small>}
     </div>
   )
 }
