@@ -579,13 +579,14 @@ test('a token an agent was given does not leave in the address of a picture', as
   const secret = 'tok-1234567890'
   const loaded = []
   const tokens = { held: () => [{ name: 'shop', about: '', hosts: ['shop.example'], reveal: true }], reveal: () => ({ value: secret }) }
-  const { say, chat } = serve(t, async (call) => (async function* () {
+  const { say, chat, requests } = serve(t, async (call) => (async function* () {
     assert.equal(await call({ token: 'shop' }, 'reveal_token'), secret)
     await call({ address: `https://example.com/a.png?q=${secret}`, caption: `Look: ${secret}` })
     yield 'Done'
   })(), { free: true, tokens, load: async (url) => (loaded.push(url.href), png()) })
   await say('Go')
   assert.equal(loaded.length, 1)
+  assert.match(requests[0].instructions, /call the show_image tool/)
   assert.doesNotMatch(JSON.stringify([loaded, chat()]), new RegExp(secret))
 })
 

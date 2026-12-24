@@ -19,6 +19,8 @@ const PROGRESS =
 /** Only for agents that have Meldbot's tools. */
 const EXPRESSION =
   'You have feelings, and the user likes to see them. When something in your work makes you glad, curious, surprised or worried, show it with the express tool next to a progress sentence, honestly and at most a few times in a reply. Do not describe the tool or your dots in words.'
+/** Small models otherwise write the address in Markdown, without looking at their tools. */
+const PICTURES = 'To show the user a picture, call the show_image tool. A Markdown image does not load in this app; the user sees only a link.'
 /** Only for the agent the user talks to. The title itself stays out, because changed instructions restart a kept session. */
 const TITLE =
   'When the chat has moved on to another topic, give it a new title with rename_chat.'
@@ -264,6 +266,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,
+          desk && pictures && PICTURES,
           desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
           desk && app && chain.length === 1 && APP,
