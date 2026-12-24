@@ -41,6 +41,36 @@ export function installCommand(folder, now) {
   return `sudo env ${now ? 'MELDBOT_NOW=1 ' : ''}bash ${folder}/update.sh full ${folder}; code=$?; rm -rf ${folder}; exit $code`
 }
 
+/**
+ * Runs commands on the server. What a command prints is returned when `quiet`, otherwise shown.
+ * @param {string} host
+ * @param {(args: string[], options: import('node:child_process').SpawnOptions) => import('node:child_process').ChildProcess} [start]
+ */
+export const connect = (host, start = (args, options) => spawn('ssh', args, options)) =>
+  async (command, { options = [], input, quiet = false }) => {
+    const child = start([...options, '-o', 'ConnectTimeout=15', host, command], { stdio: [input ? 'pipe' : 'inherit', quiet ? 'pipe' : 'inherit', 'inherit'] })
+    // When the server refuses early, its own message says why.
+    child.stdin?.on('error', () => {}).end(input)
+    let out = ''
+    child.stdout?.setEncoding('utf8').on('data', (text) => (out += text))
+    const [code] = await once(child, 'close').catch((error) => {
+      throw new Error(`Could not start ssh: ${error.message}`)
+    })
+    if (code) throw new Error('The version was not installed.')
+    return out.trim()
+  }
+
+/** @param {ReturnType<typeof connect>} ssh */
+export async function deploy(files, { now = false, full = false }, ssh, say = console.log) {
+  const data = full ? bundle(files) : parcel(files, { now })
+  say(`Sending ${(data.length / 1e6).toFixed(1)} MB.`)
+  const alone = ['-o', 'BatchMode=yes']
+  if (!full) return void (await ssh('sudo -n /usr/local/lib/meldbot/update dev', { options: alone, input: data }))
+  const folder = await ssh(RECEIVE, { options: alone, input: data, quiet: true })
+  // A terminal, so that sudo can ask for the password. Only the server sees it.
+  await ssh(installCommand(folder, now), { options: ['-t'] })
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const host = args.find((arg) => !arg.startsWith('-')) ?? process.env.MELDBOT_DEPLOY
@@ -49,29 +79,11 @@ if (import.meta.main) {
     process.exit(1)
   }
   const started = Date.now()
-  const now = args.includes('--now')
-  const full = args.includes('--full')
-  const files = await collect(path.join(import.meta.dirname, '..'))
-  const data = full ? bundle(files) : parcel(files, { now })
-  console.log(`Sending ${(data.length / 1e6).toFixed(1)} MB to ${host}.`)
-  /** Runs a command on the server. What it prints is returned when `quiet`, otherwise shown. */
-  async function ssh(command, { options = [], input, quiet = false }) {
-    const child = spawn('ssh', [...options, '-o', 'ConnectTimeout=15', host, command], { stdio: [input ? 'pipe' : 'inherit', quiet ? 'pipe' : 'inherit', 'inherit'] })
-    // When the server refuses early, its own message says why.
-    child.stdin?.on('error', () => {}).end(input)
-    let out = ''
-    child.stdout?.setEncoding('utf8').on('data', (text) => (out += text))
-    const [code] = await once(child, 'close').catch((error) => {
-      console.error(`Could not start ssh: ${error.message}`)
-      return [1]
-    })
-    if (code) process.exit(1)
-    return out.trim()
+  try {
+    await deploy(await collect(path.join(import.meta.dirname, '..')), { now: args.includes('--now'), full: args.includes('--full') }, connect(host))
+    console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)} s.`)
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
   }
-  if (full) {
-    const folder = await ssh(RECEIVE, { options: ['-o', 'BatchMode=yes'], input: data, quiet: true })
-    // A terminal, so that sudo can ask for the password. Only the server sees it.
-    await ssh(installCommand(folder, now), { options: ['-t'] })
-  } else await ssh('sudo -n /usr/local/lib/meldbot/update dev', { options: ['-o', 'BatchMode=yes'], input: data })
-  console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)} s.`)
 }
