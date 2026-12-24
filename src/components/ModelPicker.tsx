@@ -2,6 +2,7 @@ import { type FocusEvent, type KeyboardEvent, useEffectEvent, useId, useLayoutEf
 import { row, titlebar } from '../design/tokens'
 import { t } from '../i18n'
 import { modelsOf } from '../lib/models'
+import { plainProblem } from '../lib/technical'
 import { type Account, problemOf } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { Icon } from '../ui/Icon'
@@ -189,7 +190,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
                   ) : shown.error ? (
                     <div className="picker-problem">
                       <strong>{problemOf(shown.error, shown.provider)}</strong>
-                      <p>{shown.error.code === 'missing' || shown.error.code === 'setup' ? t('Connect an account in the server settings first.') : shown.error.message}</p>
+                      <p>{shown.error.code === 'missing' || shown.error.code === 'setup' ? t('Connect an account in the server settings first.') : plainProblem(shown.error.message).text}</p>
                     </div>
                   ) : (
                     <div className="loading"><Spinner label={t('Checking…')} /></div>

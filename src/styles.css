@@ -317,7 +317,7 @@ ul { list-style: none; }
 .crew small { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; }
 .crew [data-state='failed'] small { color: var(--error); }
 .crew summary > svg, .ui-sheet summary svg { color: var(--muted); transition: transform 0.18s var(--ease); }
-.crew details[open] summary > svg, .ui-sheet details[open] summary svg { transform: rotate(90deg); }
+.crew details[open] > summary > svg, .ui-sheet details[open] summary svg { transform: rotate(90deg); }
 .crew-work { margin: 2px 0 10px 16px; padding-left: 18px; border-left: 2px solid var(--line); font-size: var(--text-subheadline); }
 .crew-work > * { margin: 0 0 10px; }
 .crew-work > :is(p:first-child, .crew-notes) { color: var(--muted); }
@@ -618,6 +618,12 @@ ul { list-style: none; }
 .deed-work dl { display: grid; gap: 8px; }
 .deed-work :is(dt, p) { color: var(--muted); font-size: var(--text-footnote); }
 .deed-work pre { max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+details.technical > summary { display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 28px; margin: 0; padding: 0; color: var(--muted); font-size: var(--text-footnote); list-style: none; cursor: pointer; }
+details.technical > summary::-webkit-details-marker { display: none; }
+details.technical > summary > svg { flex: none; transition: transform 0.18s var(--ease); }
+details.technical:not([open]) > summary > svg { transform: none; }
+details.technical[open] > summary > svg { transform: rotate(90deg); }
+.technical pre { max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (hover: hover) { .deed summary:hover { background: var(--soft); } }
 
 .receipt {

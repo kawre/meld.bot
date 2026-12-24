@@ -1,5 +1,6 @@
 import { locale, t, type Text } from '../i18n/index.ts'
 import type { AppUse, TokenUse } from '../types.ts'
+import { plainAction } from './technical.ts'
 
 /** One line of what agents did with a token or an app. `end` says how it ended when that is not obvious. */
 export type Used = { title: string; end?: string; note: string }
@@ -19,7 +20,7 @@ export function describeAppUse({ at, agent, asker, app, action, kind, outcome }:
   return {
     title: line([nameOf(agent), app]),
     end: end && t(end),
-    note: line([action, kind && t(kind === 'read' ? 'only reading' : 'a change'), asker && t('asked by {name}', { name: nameOf(asker) }), timeOf(at)]),
+    note: line([plainAction(app, action), kind && t(kind === 'read' ? 'only reading' : 'a change'), asker && t('asked by {name}', { name: nameOf(asker) }), timeOf(at)]),
   }
 }
 
