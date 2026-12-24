@@ -1,6 +1,7 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
+import { GUIDE } from './files.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
 import { calledSkill, findSkill, readSkills } from './skills.js'
@@ -49,9 +50,10 @@ const skills = {
  * @param {import('./ports.js').Settings} ports.settings
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
+ * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, papers, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
@@ -109,6 +111,7 @@ export function createChat({ providers, settings, tools, papers, setting = DESKT
 
   return {
     editable: Boolean(settings.save),
+    agents: agentIds,
 
     status() {
       const current = active()
@@ -198,7 +201,10 @@ export function createChat({ providers, settings, tools, papers, setting = DESKT
     /** Saves the settings of the given agents; the others, and any omitted details, stay unchanged. `null` removes a custom one. */
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
-        if (job === null && customOf(agent)) return [agent, undefined]
+        if (job === null && customOf(agent)) {
+          if (files?.holds(agent)) throw new ChatError('conflict', `${customOf(agent).name} still has files. Download the ones you need and delete them first.`)
+          return [agent, undefined]
+        }
         const { think, notes, skills, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('This agent was')
         const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
@@ -245,6 +251,7 @@ export function createChat({ providers, settings, tools, papers, setting = DESKT
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,
+          desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
@@ -265,8 +272,9 @@ export function createChat({ providers, settings, tools, papers, setting = DESKT
         }
         return createTalk(ask, messages, stop)
       }
+      const cabinet = files?.state() === 'on' ? files : undefined
       const desk = tools && createDesk({
-        tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
+        files: cabinet, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,

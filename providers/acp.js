@@ -50,6 +50,10 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   const isFree = (toolCall, names) =>
     toolCall?.name === 'call_mcp_tool' && names.includes(toolCall.rawInput?.ServerName)
 
+  /** Meldbot's tools of another agent. All sessions share one process, so the program could reach them; not even the user can allow that. */
+  const isForeign = (toolCall, names) =>
+    toolCall?.name === 'call_mcp_tool' && !names.includes(toolCall.rawInput?.ServerName) && String(toolCall.rawInput?.ServerName).includes(TEAM)
+
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
     const cancelled = { outcome: { outcome: 'cancelled' } }
@@ -57,7 +61,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     // With a separate computer, the agent gets nothing on the one Meldbot runs on.
-    const allowed = isFree(toolCall, turn.tools) || !computer && await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
+    const allowed = isFree(toolCall, turn.tools) || !computer && !isForeign(toolCall, turn.tools) && await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))

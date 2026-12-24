@@ -84,9 +84,10 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(action: import('./actions.js').Action) => void} options.onAction
  * @param {(agent: string, feeling: string) => void} options.onFeeling
  * @param {(agent: string, status: string) => void} options.onStatus an empty one removes the previous one
+ * @param {ReturnType<import('./files.js').createFiles>} [options.files] missing when agents cannot keep files here
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, files }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -94,6 +95,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   const links = []
   let reads = 0
   let named = false
+  let saves = 0
   const over = new AbortController()
   let show = () => {}
 
@@ -152,6 +154,14 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return skill.text
   }
 
+  /** Always the files of the agent this address belongs to, also when another one asked it. */
+  function useFiles(chain, tool, input) {
+    const agent = chain.at(-1)
+    const { file, text, image } = files.call(agent, tool, input)
+    if (file) onAction({ id: `file-${++saves}`, agent, kind: 'files', detail: file.name, state: 'done' })
+    return image ? { image } : text
+  }
+
   function express(chain, { feeling }) {
     if (!FEELINGS.includes(feeling)) throw refuse(`Pick one of: ${FEELINGS.join(', ')}.`)
     onFeeling(chain.at(-1), feeling)
@@ -190,13 +200,14 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     /** Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session. */
     async open(chain) {
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT])],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? [])],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
           if (name === SHOW_STATUS.name) return showStatus(chain, input)
           if (name === EXPRESS.name) return express(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
+          if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
           throw refuse('There is no such tool.')
         },
       })

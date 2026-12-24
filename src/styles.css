@@ -86,6 +86,17 @@ ul { list-style: none; }
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
 .aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
+.aside-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+
+/* The files an agent keeps */
+.agent-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
+.agent-files ul { margin: 0; padding: 0; list-style: none; }
+@media (min-width: 761px) { .agent-files ul { margin-inline: -8px; } }
+.agent-files p { padding-inline: 2px; color: var(--muted); font-size: var(--text-footnote); }
+.agent-files-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-view pre { margin: 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--text-footnote); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-view img { display: block; max-width: 100%; margin: auto; border-radius: var(--radius-small); }
+
 /* The agents' browser, live */
 .browser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
 .browser > p { color: var(--muted); font-size: var(--text-footnote); }
@@ -235,15 +246,27 @@ ul { list-style: none; }
 .command { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .model-icon { flex: none; }
 
-/* Model picker */
-.picker { border-radius: 22px; color: var(--ink); background: var(--raised); overflow: hidden; }
+/* Model picker: the current model, and a list above everything else */
+.picker { border-radius: 22px; color: var(--ink); background: var(--raised); }
 .picker-current { padding-inline: 16px; border-radius: 22px; }
-.picker-current:focus-visible { outline-offset: -3px; }
-.picker-current > svg:last-child { transition: transform 0.18s var(--ease); }
-.picker-current[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
-.picker-list { position: relative; max-height: 248px; padding: 2px 6px 8px; border-top: 1px solid var(--line); overflow-y: auto; }
-.picker-list > div > small { display: block; padding: 9px 10px 3px; color: var(--muted); font-size: var(--text-caption1); }
-.picker-list p { padding: 10px; }
+.picker-current[aria-expanded='true'] { background: var(--soft); }
+.picker-layer { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; overflow: hidden; color: inherit; background: none; }
+.picker-menu { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* The accounts stay next to the button, so they do not move when the lists differ in length. */
+.picker-menu[data-up] { flex-direction: column-reverse; }
+.picker-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; }
+.picker-menu:not([data-up]) .picker-tabs { border-bottom: 1px solid var(--line); }
+.picker-menu[data-up] .picker-tabs { border-top: 1px solid var(--line); }
+.picker-tabs > * { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-tiny); padding: 0 6px; border-radius: var(--radius-small); color: var(--muted); font-size: var(--text-footnote); }
+.picker-tabs > [aria-selected='true'] { color: var(--ink); background: var(--soft); }
+.picker-tabs > :focus-visible { outline-offset: -2px; }
+.picker-tabs svg { flex: none; }
+.picker-models { min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.picker-models .loading { color: var(--muted); }
+.picker-problem { padding: 10px; font-size: var(--text-subheadline); }
+.picker-problem strong { font-weight: 500; }
+@media (hover: hover) { .picker-tabs > :hover { color: var(--ink); } }
+@media (pointer: coarse) { .picker-models .ui-row { min-height: var(--control-medium); } }
 
 /* Look of a custom agent */
 .look { display: grid; justify-items: center; gap: 12px; }
@@ -251,8 +274,8 @@ ul { list-style: none; }
 .swatches { display: flex; gap: 9px; }
 .swatches > * { width: 24px; height: 24px; border-radius: 50%; background: var(--tint); }
 .swatches > [aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.shapes > * { display: grid; place-items: center; width: 48px; height: 44px; border-radius: 14px; }
+.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(100%, 308px); }
+.shapes > * { display: grid; place-items: center; min-width: 0; max-width: 48px; height: 44px; border-radius: 14px; }
 .shapes > [aria-pressed='true'] { background: var(--firm); }
 .onboarding-column > .ui-button { width: 100%; margin-bottom: 8px; }
 .onboarding-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
@@ -945,7 +968,7 @@ ul { list-style: none; }
 .gone { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 60px; color: var(--muted); font-size: var(--text-subheadline); }
 
 /* Settings */
-:is(.ui-sheet, .picker-list, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+:is(.ui-sheet, .picker-models, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .error { color: var(--error); }
 .themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 19px; background: var(--raised); }
 /* The window fits below the system buttons. */

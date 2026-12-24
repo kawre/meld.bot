@@ -133,6 +133,10 @@ export async function command<T = object>(name: string, body: object, to?: Conne
 /** The original file of a PDF from a message. */
 export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
 
+/** The contents of an agent's file. */
+export const fetchFile = (agent: string, id: string, to?: Connection) =>
+  call(`/api/files/${agent}/${id}`, undefined, AbortSignal.timeout(PATIENCE), to)
+
 /** Changes from the shared server, starting with everything newer than `since`. Ends together with the connection. */
 export function watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection) {
   const from = store ? `?store=${encodeURIComponent(store)}&since=${since}` : ''

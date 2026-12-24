@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { t } from '../i18n'
+import { fromServer, t } from '../i18n'
 import { type AgentId, agentColors } from '../lib/agents'
 import type { Account } from '../lib/useAccounts'
 import { useAgentDraft } from '../lib/useAgentDraft'
@@ -116,7 +116,7 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
           {t('Model')}
           <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
         </div>
-        {note && <p>{note}</p>}
+        {note && <p>{fromServer(note)}</p>}
         <Switch
           name="think"
           label={t('Always think longer')}
