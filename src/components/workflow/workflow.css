@@ -119,6 +119,7 @@
   font-weight: 550;
   white-space: nowrap;
 }
+.flow-tag:not(:has(*)) { padding-left: 10px; }
 .flow-cursor[data-gone] { opacity: 0; }
 
 /* Floating things over the board */

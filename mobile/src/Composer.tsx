@@ -11,6 +11,7 @@ import { inheritedSkills, offeredSkills, callOf } from '../../src/lib/skills'
 import { useConversations } from './chats'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
+import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
 import { Files } from './Files'
 import { LOCKED } from './PdfCard'
@@ -173,7 +174,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
             <Button
               kind="soft"
               size="small"
-              lead={<Face agent={agent} size={28} />}
+              lead={agent === EDITOR ? undefined : <Face agent={agent} size={28} />}
               label={name}
               accessibilityHint={t('Starts a chat with another agent')}
               hitSlop={4}

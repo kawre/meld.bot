@@ -490,7 +490,7 @@ ul { list-style: none; }
 .row.user { flex-direction: row-reverse; }
 .from-user { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: min(85%, 560px); }
 .from-user p, .from-bot { padding: 7px 14px; border-radius: 19px; overflow-wrap: anywhere; }
-.from-user > small { padding: 0 14px 3px; color: var(--muted); font-size: var(--text-footnote); }
+.from-user > small { display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding: 0 14px 3px; color: var(--muted); font-size: var(--text-footnote); }
 .from-user p { background: var(--mine); white-space: pre-wrap; }
 .from-bot { min-width: 0; max-width: min(100% - 76px, 640px); border: 1px solid var(--line); background: var(--raised); }
 .pictures { position: relative; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: min(100% - 76px, 640px); }
@@ -571,6 +571,7 @@ ul { list-style: none; }
 .row.assistant .actions { padding-top: 3px; }
 .thread { overflow-anchor: none; }
 .reply-seat { display: flex; align-items: center; gap: 5px; margin-top: -13px; }
+.reply-seat:not(:has(.companion)) { margin-top: -8px; }
 /* What the agent is doing, in its own words: beside the dots and lighter than a message. */
 .doing { min-width: 0; padding-right: 14px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; animation: doing 0.3s var(--ease); }
 @keyframes doing { from { opacity: 0; transform: translateX(-6px); } }

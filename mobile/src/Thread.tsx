@@ -13,6 +13,7 @@ import type { Chat, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
 import { Companion } from './Companion'
 import { Drops } from './Drops'
+import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
 import { Files } from './Files'
 import { Held } from './ui/Held'
@@ -212,7 +213,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
         ListFooterComponent={
           <View style={styles.seat}>
             <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
-              <Companion agent={chat.agent} working={working} />
+              {(working || chat.agent !== EDITOR) && <Companion agent={chat.agent} working={working} />}
             </View>
             {working && doing && (
               <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(300)} style={styles.doing}>
@@ -266,7 +267,12 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
           }]}
         />
       ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
-      {message.by && <Label kind="footnote" muted>{t('asked by {name}', { name: asker })}</Label>}
+      {message.by && (
+        <View style={styles.asker}>
+          <Label kind="footnote" muted style={styles.askerName}>{t('asked by {name}', { name: asker })}</Label>
+          <Face agent={message.by} size={18} variant="flat" />
+        </View>
+      )}
       <Label>{text}</Label>
     </>
   ) : (
@@ -393,6 +399,8 @@ const styles = StyleSheet.create({
   doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
+  asker: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  askerName: { flexShrink: 1 },
   memberFace: { width: 32, alignItems: 'center' },
   status: { flex: 1 },
   work: { gap: 8, marginLeft: 15, paddingLeft: 14, paddingBottom: 10, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.muted },

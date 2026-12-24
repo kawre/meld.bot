@@ -74,7 +74,6 @@ function EditorModel({ status, editor }: { status: Status; editor: Assignment })
     <View style={styles.root}>
       <Top title={name} busy={busy} onSave={() => void save()} />
       <KeyboardAwareScrollView contentContainerStyle={styles.content}>
-        <View style={styles.look}><Face agent={EDITOR} size={112} /></View>
         <View style={styles.group}>
           <Label kind="subheadline" muted>{t('Model')}</Label>
           <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />

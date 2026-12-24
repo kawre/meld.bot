@@ -202,8 +202,8 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
   }
   return (
     <Press label={t(chat ? '{name}, chat and agent settings' : '{name}, agent settings', { name })} hitSlop={8} feedback="glass" onPress={edit}>
-      <Glass style={{ ...styles.title, maxWidth: width - 150 }}>
-        <Face agent={agent} size={26} variant="flat" />
+      <Glass style={{ ...styles.title, ...(agent === EDITOR && { paddingLeft: 16 }), maxWidth: width - 150 }}>
+        {agent !== EDITOR && <Face agent={agent} size={26} variant="flat" />}
         {/* The navigation bar does not grow, so, like the system, it limits text enlargement. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>

@@ -6,6 +6,7 @@ import Animated, { FadeIn } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
 import { startersOf } from '../../src/lib/skills'
 import { useConversations } from './chats'
+import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
 import { Button } from './ui/Button'
 import { Label } from './ui/Label'
@@ -37,7 +38,7 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
         contentContainerStyle={[styles.content, { paddingTop: isIOS ? top : 0, paddingBottom: covered }]}
       >
         <Animated.View entering={FadeIn.duration(220)} style={styles.center}>
-          <Face agent={agent} size={190} variant="flat" />
+          {agent !== EDITOR && <Face agent={agent} size={190} variant="flat" />}
           <Label kind="title1">{name}</Label>
           <Label muted style={styles.role}>{greeting}</Label>
           <View style={styles.prompts}>
