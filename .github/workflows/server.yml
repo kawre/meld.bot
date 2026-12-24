@@ -1,0 +1,77 @@
+name: Server install
+
+# Installs the latest release in containers and updates it to this version, as
+# a real server does. The other tests never start the containers.
+on:
+  pull_request:
+    paths:
+      - compose.yaml
+      - docker/**
+      - vault/**
+      - scripts/check_server.js
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Update from the latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FOLDER: /opt/meldbot
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run package:server
+
+      # MELDBOT_URL stands in for Tailscale, which this machine does not have.
+      - name: Install the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern meldbot-server.tgz --dir "$RUNNER_TEMP"
+          sudo mkdir -p -m 700 "$FOLDER"
+          sudo tar -xzf "$RUNNER_TEMP/meldbot-server.tgz" --no-same-owner -C "$FOLDER"
+          echo 'MELDBOT_URL=http://127.0.0.1:5173' | sudo tee "$FOLDER/.env" > /dev/null
+          sudo bash "$FOLDER/docker/install.sh" < /dev/null
+          password=$(sudo sed -n 's/^MELDBOT_PASSWORD=//p' "$FOLDER/.env")
+          echo "::add-mask::$password"
+          echo "MELDBOT_PASSWORD=$password" >> "$GITHUB_ENV"
+      - run: node scripts/check_server.js before
+
+      - name: Update to this version
+        run: sudo env MELDBOT_UNATTENDED=1 "MELDBOT_SOURCE=file://$PWD/release/server" bash release/server/install.sh
+      - run: node scripts/check_server.js after
+
+      - name: The server gets a file from the agents' computer
+        run: |
+          compose() { sudo docker compose --project-directory "$FOLDER" "$@"; }
+          compose exec -T computer sh -c 'echo picture > /home/agent/check.txt'
+          compose exec -T server node --input-type=module -e '
+            const response = await fetch("http://gateway:8931/file?path=/home/agent/check.txt")
+            if ((await response.text()).trim() !== "picture") process.exit(1)'
+      - name: Agents cannot reach the vault or its key
+        run: |
+          compose() { sudo docker compose --project-directory "$FOLDER" "$@"; }
+          if compose exec -T computer node -e 'fetch("http://vault:8932/health", { signal: AbortSignal.timeout(5000) }).then(() => process.exit(0), () => process.exit(1))'; then
+            echo "::error::The agents' computer reaches the vault"; exit 1
+          fi
+          if compose exec -T computer env | grep -q MELDBOT_VAULT; then echo "::error::The agents' computer has the key"; exit 1; fi
+          if compose exec -T server env | grep -q '^MELDBOT_VAULT_KEY='; then echo "::error::The server has the key of the vault"; exit 1; fi
+
+      - name: Containers and logs
+        if: always()
+        run: |
+          sudo docker compose --project-directory "$FOLDER" ps -a
+          sudo docker compose --project-directory "$FOLDER" logs --no-color --tail 80
