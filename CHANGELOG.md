@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/kawre/meld.bot/compare/v1.3.0...v1.4.0) (2026-12-24)
+
+
+### Features
+
+* desktop navigation, live dev mode, agent memory, script steps, and UX polish ([#36](https://github.com/kawre/meld.bot/issues/36)) ([5ed8c0f](https://github.com/kawre/meld.bot/commit/5ed8c0f08983b9ab3d39e3ef034bff7a09a97787))
+
 ## [1.3.0](https://github.com/kawre/meld.bot/compare/v1.2.0...v1.3.0) (2026-12-24)
 
 
