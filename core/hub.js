@@ -23,8 +23,9 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers]
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').Pictures} [ports.pictures]
+ * @param {ReturnType<import('./flows.js').createFlows>} [ports.flows]
  */
-export function createHub({ chat, store, asks, papers, files, pictures, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, flows, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -45,6 +46,9 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
     // The previous run ended in the middle of a reply.
     if (chat && !removed && isDangling(chat)) write(settle(chat, newId()))
   }
+  // A crash could have come between saving a workflow and the chat beside it.
+  for (const { chat } of [...rows.values()]) if (chat?.workflow && !flows?.list.some(({ id }) => id === chat.workflow) && !rows.get(chat.id).removed) write(chat, now())
+  for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
 
@@ -82,11 +86,13 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
     if (rest.layout) event.layout = layout
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
+    if (rest.flows) Object.assign(event, flows.changes())
     if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
   asks.onChange = () => touch('asks')
   if (files) files.onChange = (agent) => touch('files', agent)
+  if (flows) flows.onChange = () => touch('flows')
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -199,6 +205,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
         layout,
         asks: asks.list,
         ...(files && { files: files.lists() }),
+        ...(flows && { workflows: flows.list, runs: flows.runs }),
         status: true,
       }
     },
@@ -207,7 +214,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
       return () => void listeners.delete(listener)
     },
     /** Chats without what was said in them, for agents. `replies` are the places a copy can end at. */
-    titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat ? [{
+    titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
       id, agent: chat.agent, title: chat.title, named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
@@ -216,7 +223,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
     },
     /** Whether anyone is working without waiting for permission. */
     get working() {
-      return runs.size > 0 && asks.list.length === 0
+      return (runs.size > 0 || Boolean(flows?.working)) && asks.list.length === 0
     },
 
     /** An empty chat that waits for the user's first message. */
@@ -242,7 +249,8 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
         return run.steer(told.at(-1))
       }
       if (rows.has(id)) get(id)
-      const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
+      // Beside a board the user can pick who works on it; elsewhere a chat stays with its agent.
+      const chat = known?.workflow && agent ? { ...known, agent } : known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
       const messages = tell([...chat.messages, next])
       save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
@@ -277,7 +285,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
       const messages = tell([...chat.messages.slice(0, at), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
-      const { unread: ___, ...rest } = heard(chat)
+      const { unread: ___, ...rest } = copy ? apart(heard(chat)) : heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
     },
@@ -285,7 +293,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
     branch({ chat: id, after, copy }) {
       if (!ID.test(copy)) throw invalid()
       if (rows.has(copy)) return
-      const { unread: _, ...chat } = heard(get(id))
+      const { unread: _, ...chat } = apart(heard(get(id)))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
@@ -321,14 +329,32 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
       if (unread) save(chat)
     },
     remove({ chat: id }) {
+      if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
       stop(id)
       if (find(id)) save(find(id), now())
       purge()
     },
     restore({ chat: id }) {
       const row = rows.get(id)
-      if (!row?.chat) throw new ChatError('not-found', 'This chat can no longer be restored.')
+      if (!row?.chat || (row.removed && row.chat.workflow)) throw new ChatError('not-found', 'This chat can no longer be restored.')
       if (row.removed) save(row.chat)
+    },
+    /** A workflow and the chat beside it come and go together. */
+    addWorkflow({ id, name }) {
+      const workflow = flows.create({ id, name })
+      const { chat } = workflow
+      if (!find(chat)) save(besideChat(workflow, now()))
+      // The first message was faster.
+      else if (!get(chat).workflow) save({ ...get(chat), workflow: id })
+      return { workflow }
+    },
+    removeWorkflow({ id }) {
+      const chat = flows.list.find((one) => one.id === id)?.chat
+      flows.remove({ id })
+      if (!find(chat)) return
+      stop(chat)
+      save(find(chat), now())
+      purge()
     },
     /** The panel layout. A change based on an old version is rejected and the new one returned, so the device can apply it again. */
     arrange({ base, data }) {
@@ -367,6 +393,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, newId = 
     /** Aborts the work and saves what has been produced so far. */
     close() {
       for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')
+      flows?.close()
       flush()
       // An empty end marker: devices then reconnect, already to the next server.
       for (const listener of listeners) listener(null)
@@ -389,6 +416,10 @@ const settle = (chat, id) => ({
     { id, role: 'assistant', text: '', error: 'Meldbot was closed during the reply. Try again.' },
   ],
 })
+/** The chat beside a board. It has a name already, so agents do not give it one. */
+const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: 'meldbot', title: name, named: true, workflow: id, updatedAt: at, messages: [] })
+/** A copy of a chat from beside a board is an ordinary chat. */
+const apart = ({ workflow: _, ...chat }) => chat
 /** A suggestion holds only until the user says something. */
 const heard = ({ next: _, ...chat }) => chat
 /** A question asked again has no receipt yet. */

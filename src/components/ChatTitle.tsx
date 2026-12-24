@@ -5,11 +5,19 @@ import { Field } from '../ui/Field'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 
-type Props = { title: string; onRename(title: string): void; onShare(): void; onRemove(): void }
+type Props = {
+  title: string
+  /** A workflow is removed for good, so it needs a second click. */
+  workflow?: boolean
+  onRename(title: string): void
+  onShare?(): void
+  onRemove(): void
+}
 
-/** Title of the open chat and its action menu. */
-export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
+/** Title of the open chat or workflow and its action menu. */
+export function ChatTitle({ title, workflow, onRename, onShare, onRemove }: Props) {
   const [menu, setMenu] = useState(false)
+  const [asked, setAsked] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
   const area = useRef<HTMLDivElement>(null)
   useDismiss(menu, area, () => setMenu(false))
@@ -25,7 +33,7 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
       <Field
         className="chat-title-edit"
         size="small"
-        label={t('Chat name')}
+        label={workflow ? t('Name of the workflow') : t('Chat name')}
         autoFocus
         maxLength={80}
         value={draft}
@@ -43,7 +51,10 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
     <div className="chat-title">
       <h1>{title}</h1>
       <div className="menu-area" ref={area}>
-        <Round size="small" icon="more" label={t('Chat actions')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
+        <Round size="small" icon="more" label={workflow ? t('Workflow actions') : t('Chat actions')} aria-expanded={menu} onPress={() => {
+          setAsked(false)
+          setMenu(!menu)
+        }} />
         {menu && (
           <div className="ui-menu">
             <Row
@@ -55,16 +66,18 @@ export function ChatTitle({ title, onRename, onShare, onRemove }: Props) {
                 setDraft(title)
               }}
             />
-            <Row
-              size="small"
-              icon="share"
-              title={t('Share')}
-              onPress={() => {
-                setMenu(false)
-                onShare()
-              }}
-            />
-            <Row size="small" danger icon="remove" title={t('Delete chat')} onPress={onRemove} />
+            {onShare && (
+              <Row
+                size="small"
+                icon="share"
+                title={t('Share')}
+                onPress={() => {
+                  setMenu(false)
+                  onShare()
+                }}
+              />
+            )}
+            <Row size="small" danger icon="remove" title={!workflow ? t('Delete chat') : asked ? t('Remove for good?') : t('Remove the workflow')} onPress={() => (workflow && !asked ? setAsked(true) : onRemove())} />
           </div>
         )}
       </div>

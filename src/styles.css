@@ -26,12 +26,14 @@ ul { list-style: none; }
 }
 .body { position: relative; flex: 1; display: flex; min-height: 0; }
 /* The chat is a rounded panel set in a darker frame. */
-.main {
+.main, .flow-talk {
   --composer-radius: calc(var(--round-medium) / 2 + 7px);
   --thread-overlap: var(--composer-radius);
   --chat-inset: clamp(16px, 5cqw - 4px, 36px);
   --bubble-inset: 7px;
   container-type: inline-size;
+}
+.main {
   position: relative;
   z-index: 0;
   flex: 1;
@@ -223,12 +225,10 @@ ul { list-style: none; }
 /* Something on its way, in the middle of the place it will take. */
 .loading { flex: 1; display: grid; place-items: center; padding: 24px; }
 .agent-face { display: grid; flex: none; place-items: center; pointer-events: none; }
-.agent-face[data-variant='large'] { pointer-events: auto; }
 .agent-face > * { display: block; width: 100%; height: 100%; }
 /* Welcome screen: connecting accounts */
 .onboarding { flex: 1; min-height: 0; overflow: auto; display: flex; padding: 12px 20px 32px; }
 .onboarding-column { display: grid; justify-items: center; width: min(100%, 440px); margin: auto; text-align: center; }
-.onboarding .agent-face { width: 208px; height: 208px; margin-block: -24px -14px; background: radial-gradient(closest-side, color-mix(in srgb, var(--tint) 20%, transparent), transparent); }
 .onboarding h1 { margin-top: 14px; font-size: var(--text-title1); font-weight: 550; line-height: 1.15; letter-spacing: -0.045em; text-wrap: balance; }
 .onboarding-column > p { max-width: 38ch; margin-top: 10px; color: var(--muted); text-wrap: balance; }
 .accounts { width: 100%; margin: 28px 0 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); text-align: left; }
@@ -270,7 +270,6 @@ ul { list-style: none; }
 
 /* Look of a custom agent */
 .look { display: grid; justify-items: center; gap: 12px; }
-.look > .agent-face { width: 128px; height: 128px; margin-block: -14px -8px; }
 .swatches { display: flex; gap: 9px; }
 .swatches > * { width: 24px; height: 24px; border-radius: 50%; background: var(--tint); }
 .swatches > [aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -280,7 +279,6 @@ ul { list-style: none; }
 .onboarding-column > .ui-button { width: 100%; margin-bottom: 8px; }
 .onboarding-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
 @media (max-height: 640px) {
-  .onboarding .agent-face { width: 128px; height: 128px; }
   .onboarding h1 { margin-top: 6px; font-size: var(--text-title2); }
   .accounts { margin-block: 16px 10px; }
 }
@@ -425,7 +423,7 @@ ul { list-style: none; }
 
 /* Chat */
 /* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
-.main:has(.dock :is(.consent, .activity)) { --thread-overlap: 0px; }
+:is(.main, .flow-talk):has(.dock :is(.consent, .activity)) { --thread-overlap: 0px; }
 .thread {
   /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;
@@ -603,6 +601,8 @@ ul { list-style: none; }
 .consent p { margin: 0; color: var(--muted); font-size: var(--text-footnote); }
 .consent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .elsewhere { position: absolute; z-index: 1; right: var(--chat-inset); bottom: calc(100% + 8px); max-width: min(340px, 100% - 2 * var(--chat-inset)); padding-left: 8px; box-shadow: var(--shadow-low); }
+/* The end of the chat stays clear of it. */
+.main:has(.elsewhere) .messages { padding-bottom: calc(64px + var(--thread-overlap)); }
 .elsewhere > span:nth-child(2) { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .elsewhere small { flex: none; color: var(--muted); font-size: inherit; }
 

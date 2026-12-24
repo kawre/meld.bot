@@ -139,6 +139,12 @@ export type HubEvent = {
   turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing'] } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
+  /** Workflows and runs that have changed, or all of them in the first event. Older servers do not send them. */
+  workflows?: Workflow[]
+  removedWorkflows?: string[]
+  runs?: FlowRun[]
+  /** Every single change of a board since the last event, by workflow. Only for showing them one by one. */
+  edits?: Record<string, FlowEdit[]>
   /** Files of the agents for whom something has changed; null when they cannot be read. */
   files?: Record<string, AgentFile[] | null>
   /** Agents or accounts have changed: the state must be fetched. */
@@ -168,10 +174,57 @@ export type Chat = {
   updatedAt: number
   /** The reply arrived while another chat was open. */
   unread?: boolean
+  /** The workflow this chat stands beside; such a chat is not on the list of chats. */
+  workflow?: string
   /** What the agent thinks the user may want to write next. */
   next?: string
   messages: Message[]
 }
+
+export type StepKind = 'start' | 'agent' | 'check' | 'ask' | 'end'
+export type FlowStep = {
+  /** Short, unique in the workflow. */
+  id: string
+  kind: StepKind
+  /** At most 40 characters. */
+  title: string
+  /** agent: what to do. check: a yes/no question about the work so far. ask: what to ask the user. start: what the user should give. end: how to present the result. */
+  text: string
+  /** Who does it; only for `agent` and `check`. */
+  agent?: import('./lib/agents').AgentId
+  /** The top left corner on the board: whole numbers, multiples of 8. */
+  x: number
+  y: number
+}
+/** `when` only on links that leave a check. */
+export type FlowLink = { from: string; to: string; when?: 'yes' | 'no' }
+/** A pipeline of steps on a board. `rev` grows by one with every operation; `chat` is the chat beside the board. */
+export type Workflow = { id: string; name: string; steps: FlowStep[]; links: FlowLink[]; rev: number; updatedAt: number; chat: string }
+
+/** Removing a step also removes its links. */
+export type FlowOp =
+  | { op: 'add'; step: FlowStep }
+  | { op: 'change'; id: string; change: Partial<Pick<FlowStep, 'title' | 'text' | 'agent' | 'kind'>> }
+  | { op: 'move'; id: string; x: number; y: number }
+  | { op: 'remove'; id: string }
+  | { op: 'link'; link: FlowLink }
+  | { op: 'unlink'; from: string; to: string; when?: 'yes' | 'no' }
+  | { op: 'rename'; name: string }
+/** One change on the board, in the order it happened. `rev` is the version it made, `by` is 'user' or the agent's id. */
+export type FlowEdit = { rev: number; by: string; op: FlowOp }
+
+export type StepRun = {
+  state: 'waiting' | 'working' | 'asking' | 'done' | 'skipped' | 'failed'
+  /** The result, or the user's answer. */
+  text?: string
+  /** Which way a check went. */
+  answer?: 'yes' | 'no'
+  /** Why it failed, or was skipped because of an earlier failure. */
+  error?: string
+  /** What the user should know about the result, e.g. that it was shortened. Each line is a sentence of its own to translate. */
+  note?: string
+}
+export type FlowRun = { id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }
 
 export type Theme = 'system' | 'light' | 'dark'
 
@@ -187,6 +240,8 @@ export type Status = {
   safe: boolean
   /** Agents have a browser of their own that can be watched. Older servers do not send this. */
   browser?: boolean
+  /** The server has workflows. Older servers do not send this. */
+  workflows?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
   /** The server can install a new release when asked. */

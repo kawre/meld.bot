@@ -342,7 +342,8 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target
   )
 })
 
-function Prose({ text }: { text: string }) {
+/** Text from a model. */
+export function Prose({ text }: { text: string }) {
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
@@ -413,7 +414,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
   )
 }
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return

@@ -16,15 +16,18 @@ type Options = {
   onProblem(message: string): void
   /** The reply to a question asked on this device did not start for lack of a key or sign-in. */
   onRefused?(): void
+  /** The chat to stay in, also before it arrives: the one beside a board. */
+  own?: string
 }
 
 /** Chats from the shared server and what can be done with them. */
-export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Options) {
+export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }: Options) {
   const { command } = mirror
   const { chats: all, turns, asks, files, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  const [activeId, setActiveId] = useState<string | null>(null)
-  const chats = useMemo(() => all.map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
-  const active = chats.find((chat) => chat.id === activeId) ?? null
+  const [activeId, setActiveId] = useState<string | null>(own ?? null)
+  // The chat beside a board can be open, but it is not on the list.
+  const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
+  const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
   const inFlight = Object.keys(turns)
   const replying = inFlight.filter((id) => turns[id].accepted)
   /** Agents busy with a task from the lead. */
@@ -57,7 +60,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 
   /** During a reply the server adds the message to it instead of starting a new one. */
   function send(text: string, files: Attachment[], think: boolean, agent: Chat['agent']) {
-    const id = active?.id ?? newId()
+    const id = active?.id ?? own ?? newId()
     mirror.send({ chat: id, agent, think, message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
     setActiveId(id)
     asked.current = id

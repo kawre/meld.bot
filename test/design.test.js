@@ -25,7 +25,7 @@ const color = [/#[\da-f]{3,8}\b(?!-)|\b(?:rgb|hsl)a?\(/gi, 'a color from src/des
 
 test('screens on the computer are made of components from src/ui', () => {
   // Brand mark colors do not depend on the theme.
-  const files = list('src/{App.tsx,components/*.tsx,connect/*.tsx}', 'src/components/ModelIcon.tsx')
+  const files = list('src/{App.tsx,components/**/*.tsx,connect/*.tsx}', 'src/components/ModelIcon.tsx')
   check(files, [
     color,
     [/<(?:button|textarea|select|dialog)\b/g, 'a component from src/ui'],
@@ -35,7 +35,7 @@ test('screens on the computer are made of components from src/ui', () => {
 })
 
 test('screen styles on the computer use variables', () => {
-  check(['src/styles.css', 'src/connect/connect.css'], [
+  check(['src/styles.css', 'src/connect/connect.css', 'src/components/workflow/workflow.css'], [
     color,
     [/(?:^|[\s,>+~(])(?:button|input|textarea|select)(?=[\s,.:[{>)])/gm, 'a component class from src/ui/ui.css'],
     [/font-size:\s*[\d.]+px/g, 'a type size variable'],

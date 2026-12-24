@@ -3,12 +3,14 @@
 #   update       the newest release, when it is newer than this one; systemd runs it every hour and when somebody
 #                presses Update in Meldbot, which leaves the file MELDBOT_REQUEST
 #   update dev   a version in progress from standard input, sent by `npm run deploy`
+#   update full DIR   the same with the containers themselves, sent by `npm run deploy -- HOST --full`; asks for the sudo password
 # A version that does not start is replaced with the previous one.
 set -euo pipefail
 umask 077
 
 releases=${MELDBOT_RELEASES:-https://github.com/kawre/meld.bot/releases}
 state=${MELDBOT_STATE:-/var/lib/meldbot}
+backup=${MELDBOT_BACKUP:-/usr/local/lib/meldbot/backup}
 # The exit code of "agents are writing now", also in docker/busy.js and install.sh.
 later=75
 
@@ -46,9 +48,34 @@ restore() {
   compose up -d --no-build </dev/null && healthy
 }
 
+# replace SOURCE INSTALLER: a full install. Returns 75 when agents are still writing and 1 when the new version did not
+# start; both times the previous one is back. 2 means that it is not. The caller looks at the result, so `set -e` does not work in here.
+replace() {
+  local server computer code=0
+  server=$(image meldbot/server) && computer=$(image meldbot/computer) || die "the installed images are missing."
+  rm -rf "$folder.old"
+  cp -a "$folder" "$folder.old" || die "could not keep a copy of $folder."
+  MELDBOT_SOURCE=$1 MELDBOT_UNATTENDED=1 bash "$2" </dev/null || code=$?
+  if [ "$code" = 0 ]; then
+    rm -rf "$folder.old"
+    return 0
+  fi
+  rm -rf "$folder"
+  mv "$folder.old" "$folder"
+  if [ "$code" = "$later" ]; then
+    docker tag "$server" meldbot/server
+    docker tag "$computer" meldbot/computer
+    return "$later"
+  fi
+  restore "$server" "$computer" || return 2
+  return 1
+}
+
+# It replaces the whole folder, which must never happen to a copy of the project.
+installed() { [ ! -e "$folder/.git" ] && [ ! -e "$folder/src" ] || die "$folder is a copy of the project, so update it yourself."; }
+
 release() {
-  # It replaces the whole folder, which must never happen to a copy of the project.
-  [ ! -e "$folder/.git" ] && [ ! -e "$folder/src" ] || die "$folder is a copy of the project, so update it yourself."
+  installed
   tell checking
   local latest current
   latest=$(curl -fsSLI --max-time 30 -o /dev/null -w '%{url_effective}' "$releases/latest") || die "could not check for a new release."
@@ -69,32 +96,36 @@ release() {
 
   tell updating "$latest"
   echo "Updating Meldbot from $current to $latest."
-  local server computer code=0
-  server=$(image meldbot/server)
-  computer=$(image meldbot/computer)
+  local code=0
   curl -fsSL "$releases/download/v$latest/install.sh" -o "$work/install.sh" || die "could not download Meldbot."
-  rm -rf "$folder.old"
-  cp -a "$folder" "$folder.old"
-  MELDBOT_SOURCE="$releases/download/v$latest" MELDBOT_UNATTENDED=1 bash "$work/install.sh" </dev/null || code=$?
+  replace "$releases/download/v$latest" "$work/install.sh" || code=$?
   if [ "$code" = 0 ]; then
-    rm -rf "$folder.old" "$state/failed"
+    rm -f "$state/failed"
     tell done "$latest"
     echo "Meldbot $latest is running."
     return
   fi
-  rm -rf "$folder"
-  mv "$folder.old" "$folder"
   if [ "$code" = "$later" ]; then
-    docker tag "$server" meldbot/server
-    docker tag "$computer" meldbot/computer
     tell later "$latest"
     echo "Agents are still writing, so the update waits for the next time."
     return
   fi
   echo "$latest" > "$state/failed"
-  restore "$server" "$computer" || die "Meldbot $latest did not start, and neither did $current."
+  [ "$code" = 1 ] || die "Meldbot $latest did not start, and neither did $current."
   tell failed "$latest"
   die "Meldbot $latest did not start, so $current is back."
+}
+
+full() {
+  local from=${1:-} code=0
+  [ -f "$from/install.sh" ] && [ -f "$from/meldbot-server.tgz" ] || die "there is no version to install in \"$from\"."
+  installed
+  echo "Building this version. Until it is ready, the current one keeps running."
+  replace "file://$from" "$from/install.sh" || code=$?
+  [ "$code" != "$later" ] || die "agents are still writing. Try again later, or add --now to interrupt them."
+  [ "$code" != 1 ] || die "this version did not start, so the previous one is back."
+  [ "$code" = 0 ] || die "this version did not start, and neither did the previous one."
+  echo "This version is running."
 }
 
 # What arrives here is not trusted by this host: it only becomes files inside the containers. Nothing from it runs
@@ -113,7 +144,7 @@ dev() {
   [ "$(wc -c < "$work/server/app.tgz")" -eq "${sizes[0]}" ] && [ "$(wc -c < "$work/computer/app.tgz")" -eq "${sizes[1]}" ] || die "the connection broke before everything arrived."
 
   if [ "$recipe" != "$(cd "$folder" && cat compose.yaml docker/server.Dockerfile docker/computer/Dockerfile | sha256sum | cut -d' ' -f1)" ]; then
-    echo "Note: compose.yaml or a Dockerfile differs from the installed one. Such changes need a full install."
+    echo "Note: compose.yaml or a Dockerfile differs from the installed one. To apply that too, add --full."
   fi
   # On top of the installed images, so nothing is downloaded and only the code changes.
   cat > "$work/server/Dockerfile" <<'TEXT'
@@ -140,6 +171,10 @@ TEXT
     local code=0
     compose exec -T server node docker/busy.js 120 </dev/null || code=$?
     [ "$code" != "$later" ] || die "agents are still writing. Try again later, or add --now to interrupt them."
+  fi
+  if [ -e "$backup" ]; then
+    compose stop server </dev/null
+    bash "$backup" || { compose start server </dev/null; die "could not copy the chats, so nothing was changed."; }
   fi
   docker tag meldbot/server:next meldbot/server
   docker tag meldbot/computer:next meldbot/computer
@@ -175,6 +210,7 @@ main() {
   case $mode in
     release) release ;;
     dev) dev ;;
+    full) full "${2:-}" ;;
     *) die "unknown command: $mode" ;;
   esac
 }
