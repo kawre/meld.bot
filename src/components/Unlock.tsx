@@ -2,11 +2,11 @@ import { type CSSProperties, type FormEvent, useState } from 'react'
 import { t } from '../i18n'
 import { LEAD, useAgent } from '../lib/agents'
 import { getStatus, setPassword } from '../lib/api'
-import { CODE_COMMAND } from '../lib/server'
 import type { Status } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Avatar } from './Agents'
+import { NoDevices } from './NoDevices'
 
 /** Shown instead of chats until this device has the server's access code. */
 export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
@@ -38,7 +38,6 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
         <Avatar size={112} />
         <h1>{t('Enter the access code')}</h1>
         <p>{connect ? t('The server {host} is waiting for a code.', { host: location.host }) : t('A connected device shows the code: Server settings → Connect a device. Scanned with a camera, it opens Meldbot right away.')}</p>
-        {!connect && <p>{t('With no device connected, run this on the server (without Docker: npm run code):')} <code>{CODE_COMMAND}</code></p>}
         {connect ? (
           <Button className="unlock" label={t('Connect')} onPress={() => connect('renew')} />
         ) : (
@@ -52,6 +51,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
             <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
           </form>
         )}
+        {!connect && <NoDevices />}
       </div>
     </main>
   )

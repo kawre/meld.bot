@@ -2,12 +2,12 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
 import { readQr } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { fromServer, t } from '../i18n'
-import { CODE_COMMAND } from '../lib/server'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { NoDevices } from '../components/NoDevices'
 import { Scanner } from './Scanner'
 import { checkServer, connectTo, type Found, INSTALL, type List, listServers, pickServer, removeServer } from './servers'
 
@@ -97,17 +97,6 @@ export function Connect({ initial }: { initial: List }) {
       autoFocus={step.name === 'code'}
       required={step.name === 'code'}
     />
-  )
-
-  const codeHelp = (
-    <details>
-      <summary>{t('Where do I find the code?')}</summary>
-      <p>
-        {step.name === 'code' && `${t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')} `}
-        {t('With no device connected, run this on the server (without Docker: npm run code):')}
-        <code>{CODE_COMMAND}</code>
-      </p>
-    </details>
   )
 
   if (step.name === 'setup' || step.name === 'add') {
@@ -216,10 +205,10 @@ export function Connect({ initial }: { initial: List }) {
             required
           />
           {codeField}
-          {!step.installed && codeHelp}
           {problem}
           <Button submit label={busy ? t('Checking the connection…') : t('Connect')} busy={busy} />
         </form>
+        {!step.installed && <NoDevices />}
       </Frame>
     )
   }
@@ -247,6 +236,7 @@ export function Connect({ initial }: { initial: List }) {
         <Icon name="check" size={15} /> {t('Connected to {name}', { name: server.name })}
       </p>
       <h1>{t('Enter the access code')}</h1>
+      <p>{t('In Meldbot, open Server settings and choose Connect a device.')}</p>
       <Button kind="raised" icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => go({ name: 'scan', from: step })} />
       <div className="or">{t('or')}</div>
       <form
@@ -262,7 +252,7 @@ export function Connect({ initial }: { initial: List }) {
         {problem}
         <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
       </form>
-      {codeHelp}
+      <NoDevices />
     </Frame>
   )
 }

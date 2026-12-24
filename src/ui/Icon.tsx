@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Bot, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, Flag, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, LayoutGrid, Lightbulb, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, Flag, FolderInput, FolderPlus, GitFork, Globe, Info, KeyRound, Layers, LayoutGrid, Lightbulb, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plug, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
   Pin, PinOff, Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
@@ -63,6 +63,7 @@ const glyphs = {
   clock: [Clock3],
   context: [Layers],
   cancelled: [Square],
+  info: [Info],
   warning: [CircleAlert],
   consent: [ShieldQuestion],
   star: [FullStar],

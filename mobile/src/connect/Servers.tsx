@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
@@ -308,15 +309,23 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
   )
 }
 
+function explain() {
+  Alert.alert(t('Get the code from the server'), [
+    t('Open a terminal on the server, for example over SSH, and run this command:'),
+    CODE_COMMAND,
+    t('It shows the access code, and a QR code too if the server knows its address. Scan the QR code or enter the address and code by hand.'),
+    t('Without Docker, run npm run code in the Meldbot folder. With npm run phone, the access code is below the QR code.'),
+  ].join('\n\n'), [
+    { text: t('Copy the command'), onPress: () => void Clipboard.setStringAsync(CODE_COMMAND) },
+    { text: t('Close'), style: 'cancel' },
+  ], { cancelable: true })
+}
+
 function Hint() {
-  return (
-    <View style={styles.hint}>
-      <Label kind="footnote" muted style={styles.center}>{t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')}</Label>
-      <Label kind="footnote" muted style={styles.center}>{t('With no device connected, run this on the server (without Docker: npm run code):')}</Label>
-      <Label kind="footnote" selectable style={styles.center}>{CODE_COMMAND}</Label>
-      <Label kind="footnote" muted style={styles.center}>{t('With npm run phone, the access code is below the QR code.')}</Label>
-    </View>
-  )
+  return <>
+    <Label kind="footnote" muted style={styles.center}>{t('In Meldbot, open Server settings and choose Connect a device.')}</Label>
+    <Button kind="quiet" size="medium" icon="info" label={t('I have no connected devices')} onPress={explain} />
+  </>
 }
 
 type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRemove(): void }
@@ -339,7 +348,6 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
-  hint: { alignItems: 'center', gap: 6 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },

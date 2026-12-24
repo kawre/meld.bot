@@ -18,11 +18,6 @@
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .connect .connected { display: inline-flex; align-self: center; align-items: center; gap: 6px; max-width: 100%; padding: 5px 13px 5px 10px; border-radius: 15px; color: var(--ink); background: var(--raised); font-size: var(--text-footnote); overflow-wrap: anywhere; }
 .connected svg { flex: none; color: var(--good); }
-.connect details { margin-top: 6px; font-size: var(--text-subheadline); }
-.connect summary { color: var(--muted); list-style: none; cursor: pointer; }
-.connect summary:hover { color: var(--ink); }
-.connect details p { margin-top: 8px; }
-.connect details code { display: block; margin-top: 6px; user-select: all; }
 .connect code { color: var(--ink); font-size: var(--text-footnote); }
 .places { display: grid; gap: 8px; margin-block: 6px; text-align: left; }
 .places .ui-row { min-height: 64px; padding-inline: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
