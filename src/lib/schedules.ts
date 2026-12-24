@@ -51,3 +51,5 @@ export function trouble(schedule?: Schedule) {
   if (last?.state === 'failed') return `${t('Did not start on {when}.', { when: clockAt(last.at) })} ${fromServer(last.error ?? '')}`
   return ''
 }
+
+export const inLine = ({ state, steps }: FlowRun) => state === 'working' && !Object.values(steps).some(({ state }) => state === 'working' || state === 'asking')

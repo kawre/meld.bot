@@ -14,6 +14,8 @@ const texts: Record<string, Text> = {
   request_workflow_edit: 'Waiting for the workflow editor',
   schedule_workflow: 'Setting a schedule',
   create_workflow: 'Creating a workflow',
+  try_step: 'Trying a step',
+  test_workflow: 'Testing the workflow',
   edit_workflow: 'Changing the workflow',
   token: 'Using a token',
   app: 'Using an app',

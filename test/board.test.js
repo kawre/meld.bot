@@ -5,6 +5,7 @@ import { ease, gripOf, paceFor, perform, poseAt, travelTime } from '../src/lib/f
 import { along, boundsOf, drawn, freeWay, into, linkCurve, linkId, outOf, stepAt } from '../src/lib/flow/geometry.ts'
 import { difference, noHistory, record, redo, undo } from '../src/lib/flow/history.ts'
 import { arrive, begin, grab, own, played, settle, upcoming } from '../src/lib/flow/show.ts'
+import { linesAt, playOf, tokensOf } from '../src/lib/flow/typing.ts'
 import { beside, between, fit, look, moveBy, pinch, sees, toBoard, toScreen, wheel, zoomAt } from '../src/lib/flow/view.ts'
 
 const step = (id, more = {}) => ({ id, kind: 'agent', title: `Step ${id}`, text: `do ${id}`, agent: 'byte', x: 280, y: 0, ...more })
@@ -93,40 +94,57 @@ test('everything fits between the buttons and never gets larger than in reality'
 
 const plain = ({ steps, links, name }) => ({ name, steps: steps.toSorted((a, b) => a.id.localeCompare(b.id)), links: links.map((one) => linkId(one)).toSorted() })
 
-test('undo and redo bring back any board, whatever has changed', () => {
-  const changes = [
-    [{ op: 'remove', id: 'c' }],
-    [{ op: 'rename', name: 'Letters' }, { op: 'move', id: 'a', x: 8, y: 400 }],
-    [{ op: 'change', id: 'c', change: { kind: 'agent' } }, link('start', 'c')],
-    [{ op: 'change', id: 'a', change: { title: 'Else', agent: 'luna' } }, add('z', { y: 200 }), link('c', 'z', 'no')],
-    [{ op: 'unlink', from: 'c', to: 'e', when: 'yes' }, link('c', 'e', 'no')],
-    [{ op: 'unlink', from: 'c', to: 'e' }, { op: 'change', id: 'c', change: { kind: 'end' } }],
-  ]
-  for (const ops of changes) {
-    const after = applyOps(board, ops)
-    assert.deepEqual(plain(applyOps(after, difference(after, board))), plain(board))
-    assert.deepEqual(plain(applyOps(board, difference(board, after))), plain(after))
-    const back = undo(record(noHistory, board), after)
-    const undone = applyOps(after, back.ops)
-    const again = redo(back.history, undone)
-    assert.deepEqual(plain(applyOps(undone, again.ops)), plain(after))
-    assert.deepEqual(again.history.past.map(plain), [plain(board)])
-  }
+test('undo and redo bring back the files, and with the same files the name and the places', () => {
+  const written = { ...board, files: { 'main.py': 'new', 'more.py': 'x' }, rev: 20 }
+  assert.deepEqual(difference(written, board), [{ op: 'write', path: 'main.py', text: board.files['main.py'] }, { op: 'write', path: 'more.py', text: null }])
+  assert.deepEqual(difference(board, written).map(({ path, text }) => [path, text]), [['main.py', 'new'], ['more.py', 'x']])
+  const moved = applyOps(board, [{ op: 'rename', name: 'Letters' }, { op: 'move', id: 'a', x: 8, y: 400 }])
+  const back = undo(record(noHistory, board), moved)
+  const undone = applyOps(moved, back.ops)
+  assert.deepEqual(plain(undone), plain(board))
+  assert.deepEqual(plain(applyOps(undone, redo(back.history, undone).ops)), plain(moved))
 })
 
 test('one reply of an agent is undone in one go, and entries that change nothing are skipped', () => {
+  const written = { ...empty, files: { 'main.py': 'new' } }
   let history = record(noHistory, empty, 'byte:1')
-  history = record(history, board, 'byte:1')
+  history = record(history, written, 'byte:1')
   assert.deepEqual(history.past, [empty])
-  history = record(history, board)
-  history = record(history, board)
+  history = record(record(history, written), written)
   assert.equal(history.past.length, 3)
-  const { ops, history: left } = undo(history, board)
-  assert.equal(applyOps(board, ops).steps.length, 1)
+  const { ops, history: left } = undo(history, written)
+  assert.deepEqual(ops, [{ op: 'write', path: 'main.py', text: empty.files['main.py'] }])
   assert.equal(left.past.length, 0)
   assert.equal(undo(noHistory, board), null)
   assert.equal(redo(noHistory, board), null)
   assert.equal(redo({ past: [], future: [board] }, board), null)
+})
+
+// ── Code ──
+
+test('a change of code is played line by line, and ends exactly with the new text', () => {
+  const before = 'a\nb\nc\nd\n'
+  const after = 'a\nB1\n  B2\nc\nd\ne\n'
+  const play = playOf('main.py', before, after)
+  assert.deepEqual(play.hunks, [{ at: 1, gone: ['b'], fresh: ['B1', '  B2'] }, { at: 4, gone: [], fresh: ['e'] }])
+  const text = (time) => linesAt(play, time).map(({ text }) => text)
+  assert.deepEqual(linesAt(play, 0).map(({ state }) => state), [undefined, 'gone', undefined, undefined])
+  assert.deepEqual(text(play.time), ['a', 'B1', '  B2', 'c', 'd', 'e'])
+  for (let time = 0; time < play.time; time += 10) assert.ok(linesAt(play, time).filter(({ caret }) => caret).length <= 1)
+  assert.equal(playOf('main.py', before, before), null)
+  assert.deepEqual(linesAt(playOf('x.py', '', 'one\n'), 1e6), [{ text: 'one', state: 'new' }])
+  assert.deepEqual(linesAt(playOf('x.py', 'one\n', ''), 1e6), [])
+  const long = playOf('main.py', '', 'a long line of code\n'.repeat(3000))
+  assert.ok(long.time <= 6500)
+})
+
+test('code is colored without losing a letter, also in texts over many lines', () => {
+  const lines = ['@step(retries=2)  # note', 'def go(input):', '    return """one', 'def not code', 'two""" + agent("x")', "x = 'it\\'s' + r\"\"\"a\"\"\""]
+  const tokens = tokensOf(lines)
+  assert.deepEqual(tokens.map((line) => line.map(({ text }) => text).join('')), lines)
+  assert.deepEqual(tokens[3], [{ text: 'def not code', kind: 'string' }])
+  assert.deepEqual(tokens[0].filter(({ kind }) => kind).map(({ kind }) => kind), ['step', 'number', 'note'])
+  assert.ok(tokens[4].some(({ text, kind }) => text === 'agent' && kind === 'step'))
 })
 
 // ── What waits for the cursor ──

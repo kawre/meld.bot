@@ -104,16 +104,21 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       'file-clear': ({ agent }) => files.clear(agent),
     }),
     ...(flows && {
-      'workflow-create': (body) => hub.addWorkflow(body),
+      'workflow-create': ({ id, name }) => hub.addWorkflow({ id, name }),
       // Who made the change comes from here, never from the request.
       'workflow-edit': ({ id, rev, ops }) => ({ workflow: flows.edit({ id, rev, ops }) }),
+      'workflow-write': async ({ id, files, before }) => ({ workflow: await flows.write({ id, files, before }, 'user') }),
+      'workflow-retry': ({ run }) => flows.retry({ run }),
       'workflow-remove': (body) => hub.removeWorkflow(body),
       'workflow-run': (body) => flows.start(body),
       'workflow-stop': (body) => flows.stop(body),
       'workflow-answer': (body) => flows.answer(body),
     }),
     ...(schedules && {
-      'schedule-save': (body) => schedules.save(body),
+      'schedule-save': (body) => {
+        schedules.save(body)
+        flows.trust(body.id)
+      },
       'schedule-remove': (body) => schedules.remove(body),
     }),
     send(body) {

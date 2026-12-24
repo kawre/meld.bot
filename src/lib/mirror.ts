@@ -363,6 +363,8 @@ export async function openMirror(storage: Storage, to = api.here) {
     removeWorkflow: boards.remove,
     runWorkflow: boards.run,
     stopRun: boards.stop,
+    retryRun: boards.retry,
+    writeWorkflow: boards.write,
     answerStep: boards.answer,
     saveSchedule: boards.saveSchedule,
     removeSchedule: boards.removeSchedule,

@@ -11,7 +11,7 @@ import { ChatError } from './ports.js'
  */
 
 export const KINDS = /** @type {const} */ (['start', 'agent', 'script', 'check', 'ask', 'end'])
-export const LIMITS = { steps: 40, title: 40, name: 80, text: 4000, /** What the user gives a run or answers to a step. */ input: 20_000 }
+export const LIMITS = { steps: 40, title: 40, name: 80, text: 4000, /** What the user gives a run or answers to a step. */ input: 20_000, files: 20, code: 200_000 }
 /** So many of the latest runs of each workflow are kept. */
 export const KEPT_RUNS = 5
 /** A step on the board, the smallest space around it and the grid it sticks to. */
@@ -29,7 +29,29 @@ const ID = /^[\w-]{1,64}$/
 const invalid = (message) => new ChatError('invalid', message)
 const line = (raw) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '')
 const works = (kind) => kind === 'agent' || kind === 'check'
+const PATH = /^(?!.*(?:^|\/)\.)[\w.-]{1,60}(?:\/[\w.-]{1,60}){0,4}$/
+export const MAIN = 'main.py'
+export const BLANK = 'from meldbot import *\n'
+
+/** @param {Record<string, string>} files @param {string} path @param {string | null} text */
+export function putFile(files, path, text) {
+  if (typeof path !== 'string' || !PATH.test(path) || path === 'meldbot.py') throw invalid('This is not a good name for a file.')
+  if (text === null) {
+    if (path === MAIN) throw invalid('main.py is the workflow itself, so it cannot be removed.')
+    const { [path]: gone, ...rest } = files
+    if (gone === undefined) throw new ChatError('not-found', 'This file no longer exists.')
+    return rest
+  }
+  if (typeof text !== 'string') throw invalid('Invalid data.')
+  const next = { ...files, [path]: text.replaceAll('\r\n', '\n') }
+  if (Object.keys(next).length > LIMITS.files) throw new ChatError('limit', 'A workflow can have at most 20 files.')
+  if (Object.values(next).reduce((sum, one) => sum + one.length, 0) > LIMITS.code) throw new ChatError('limit', 'The files of a workflow are too long together.')
+  return next
+}
 export const snap = (/** @type {number} */ value) => Math.round(value / GRID) * GRID || 0
+
+/** @param {Workflow} workflow @param {Record<string, unknown>} agents */
+export const ownerOf = ({ owner }, agents) => (owner && Object.hasOwn(agents, owner) ? owner : LEAD)
 
 /** The id of the chat beside the board, known before the server answers. */
 export const chatOf = (/** @type {string} */ id) => `flow-${id}`
@@ -64,13 +86,13 @@ const readAgent = (kind, agent = LEAD) => {
 
 /**
  * A new, almost empty board.
- * @param {{id: string, name: string, now: number}} options
+ * @param {{id: string, name: string, now: number, owner?: string}} options
  * @returns {Workflow}
  */
-export function newWorkflow({ id, name, now }) {
+export function newWorkflow({ id, name, now, owner }) {
   // The id of the chat has to fit as well.
   if (!ID.test(id) || id.length > 50) throw invalid('Invalid data.')
-  return { id, name: readName(name), steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }], links: [], rev: 0, updatedAt: now, chat: chatOf(id) }
+  return { id, name: readName(name), steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }], links: [], files: { [MAIN]: BLANK }, code: {}, rev: 0, updatedAt: now, chat: chatOf(id), ...(owner && { owner }) }
 }
 
 /** @param {Workflow} workflow @param {string} id */
@@ -143,6 +165,15 @@ const apply = {
     return { links }
   },
   rename: (_, { name }) => ({ name: readName(name) }),
+  own(_, { agent }) {
+    if (!ID.test(agent)) throw invalid('Invalid data.')
+    return { owner: agent }
+  },
+  write: ({ files = {}, code: before = {}, error: old }, { path, text, code, error }) => ({
+    files: putFile(files, path, text),
+    code: code ?? before,
+    error: code ? undefined : error ?? old,
+  }),
 }
 
 /**
@@ -154,6 +185,33 @@ const apply = {
 export function applyOp(workflow, op) {
   if (!Object.hasOwn(apply, op?.op ?? '')) throw invalid('Invalid data.')
   return { ...workflow, ...apply[op.op](workflow, op), rev: workflow.rev + 1 }
+}
+/**
+ * What turns the board into the one its code describes.
+ * @param {Workflow} workflow
+ * @param {{steps: any[], links: FlowLink[]}} plan
+ * @returns {FlowOp[]}
+ */
+export function redraw(workflow, plan) {
+  const ops = []
+  let now = workflow
+  const put = (op) => {
+    now = applyOp(now, op)
+    ops.push(op)
+  }
+  const same = (a) => (b) => a.from === b.from && a.to === b.to && a.when === b.when
+  const next = new Map(plan.steps.map((step) => [step.id, step]))
+  for (const { id, kind } of workflow.steps) if (next.get(id)?.kind !== kind) put({ op: 'remove', id })
+  for (const link of [...now.links]) if (!plan.links.some(same(link))) put({ op: 'unlink', ...link })
+  for (const { id, kind, title, text, agent } of plan.steps) {
+    const known = now.steps.find((one) => one.id === id)
+    const after = plan.links.filter(({ to }) => to === id).map(({ from }) => from)
+    if (!known) put({ op: 'add', step: { id, kind, title, text, ...(agent && { agent }), ...place(now, { after }) } })
+    else if (known.title !== title || known.text !== text.trim() || known.agent !== agent) put({ op: 'change', id, change: { title, text, ...(agent && { agent }) } })
+    for (const link of plan.links) if (link.to === id && !now.links.some(same(link))) put({ op: 'link', link })
+  }
+  if (ops.some(({ op }) => op !== 'change')) for (const move of tidy(now)) put(move)
+  return ops
 }
 export const applyOps = (/** @type {Workflow} */ workflow, /** @type {FlowOp[]} */ ops) => ops.reduce(applyOp, workflow)
 
@@ -238,7 +296,8 @@ export function tidy({ steps, links }) {
  * @param {Record<string, {ready: boolean}>} [agents] `status.agents`; without them nobody checks who works on the steps
  * @returns {{step?: string, text: string}[]}
  */
-export function problems({ steps, links }, agents) {
+export function problems({ steps, links, error }, agents) {
+  if (error) return [{ text: `${error.path}${error.line ? `:${error.line}` : ''} ${error.text}` }]
   const start = steps.find(({ kind }) => kind === 'start')
   const found = steps.flatMap(({ id, kind, text, agent }) => {
     const out = links.filter(({ from }) => from === id)
@@ -265,8 +324,8 @@ export function problems({ steps, links }, agents) {
  * @param {{run: string, input: string, now: number, by?: string}} options
  * @returns {FlowRun}
  */
-export const newRun = ({ id, steps }, { run, input, now, by }) =>
-  ({ ...(by && { by }), id: run, workflow: id, state: 'working', input, steps: Object.fromEntries(steps.map((step) => [step.id, { state: /** @type {const} */ ('waiting') }])), startedAt: now })
+export const newRun = ({ id, rev, steps }, { run, input, now, by }) =>
+  ({ ...(by && { by }), id: run, workflow: id, rev, state: 'working', input, steps: Object.fromEntries(steps.map((step) => [step.id, { state: /** @type {const} */ ('waiting') }])), startedAt: now })
 
 /** The runs worth keeping: the latest ones of each workflow, oldest first. @param {FlowRun[]} runs */
 export function latestRuns(runs) {

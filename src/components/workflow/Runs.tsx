@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { LIMITS } from '../../../core/flow.js'
 import { fromServer, locale, t } from '../../i18n'
+import { inLine } from '../../lib/schedules'
 import { useDismiss } from '../../lib/useDismiss'
 import type { FlowRun, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -93,16 +94,18 @@ export function RunButton({ workflow, runs, problems, onRun, onStop, onShow, onS
 }
 
 /** How the shown run is going. */
-export function RunState({ workflow, run, onAsk, onResult, onClose }: { workflow: Workflow; run: FlowRun; onAsk(step: string): void; onResult(): void; onClose(): void }) {
+export function RunState({ workflow, run, onAsk, onResult, onRetry, onClose }: { workflow: Workflow; run: FlowRun; onAsk(step: string): void; onResult(): void; onRetry(): void; onClose(): void }) {
   const states = Object.values(run.steps)
   const over = states.filter(({ state }) => state === 'done' || state === 'skipped' || state === 'failed').length
   const asking = run.state === 'working' ? workflow.steps.find(({ id }) => run.steps[id]?.state === 'asking') : undefined
+  const waits = inLine(run)
   return (
     <div className="flow-state" data-state={run.state} role="status">
-      {run.state === 'working' ? (asking ? <Icon name="question" size={15} /> : <Spinner />) : <Icon name={signs[run.state]} size={15} bold />}
-      <span>{asking ? t('Waits for you') : t(outcomes[run.state])}</span>
+      {run.state === 'working' ? (asking ? <Icon name="question" size={15} /> : waits ? <Icon name="clock" size={15} /> : <Spinner />) : <Icon name={signs[run.state]} size={15} bold />}
+      <span>{asking ? t('Waits for you') : waits ? t('Waits in line') : t(outcomes[run.state])}</span>
       {run.state === 'working' && <small>{t('{count} of {all}', { count: over, all: states.length })}</small>}
       {asking && <Button size="tiny" label={t('Answer')} onPress={() => onAsk(asking.id)} />}
+      {(run.state === 'failed' || run.state === 'stopped') && <Button size="tiny" icon="retry" label={t('Continue')} about={t('Go on from the step that did not work')} onPress={onRetry} />}
       {run.result && run.state !== 'working' && <Button size="tiny" label={t('See the result')} onPress={onResult} />}
       {run.state !== 'working' && <Round size="small" icon="close" label={t('Close')} onPress={onClose} />}
     </div>

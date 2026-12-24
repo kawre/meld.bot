@@ -196,6 +196,16 @@ export function createBoards(command: Command, onChange: () => void) {
         }
       })
     },
+    async write(id: string, files: Record<string, string | null>, before: Record<string, string | null>) {
+      await inOrder(id, async () => {
+        const { workflow } = await command<{ workflow: Workflow }>('workflow-write', { id, files, before })
+        take({ seq: 0, workflows: [workflow] })
+        changed()
+      })
+    },
+    async retry(run: string) {
+      await command('workflow-retry', { run })
+    },
     async remove(id: string) {
       drafts.set(id, null)
       changed()

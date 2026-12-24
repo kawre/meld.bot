@@ -406,8 +406,8 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       if (row.removed) save(row.chat)
     },
     /** A workflow and the chat beside it come and go together. */
-    addWorkflow({ id, name }) {
-      const workflow = flows.create({ id, name })
+    addWorkflow({ id, name, owner }) {
+      const workflow = flows.create({ id, name, owner })
       const { chat } = workflow
       if (!find(chat)) save(besideChat(workflow, now()))
       // The first message was faster.

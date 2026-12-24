@@ -263,7 +263,32 @@ In the "Agents" tab "+" adds an agent and the pencil turns on editing groups: ag
 
 Open **Servers → Settings** to manage the selected server's accounts, limits, shared instructions, skills, vault, connected apps, pairing and updates. Available options depend on the server. Theme and language changes apply only to this phone and reload the app. Locking a server hides its offline copy until you enter the code again.
 
-Open **Chats → Workflows** with the branching icon at the top right. A dot means a run needs your answer. Create a workflow and tell the workflow editor what to build in the board chat, or add steps yourself. The editor is one model for all workflows; choose it in that chat. It looks for good sources first, fetches them with script steps, and leaves only judgement and writing to agents, so that runs are predictable and use few model calls. Other agents ask it for changes when you want one in any other chat, and the app asks you before a script step changes or a new workflow is created. Tap a step to edit it, hold and drag to move it, or use the list below the board. Choose the next steps for each branch and start a run to see its results. Agents can also run a workflow, or set and change its schedule, when you ask them to, without another question. **Schedule** (the clock on the board) runs a workflow by itself, every hour or once a day on the days you choose. The page **Workflows** shows what is running now and what is scheduled, with the agent that manages it. A schedule works only while Meldbot is running on the server; a run missed by up to three hours starts once when it is back.
+Open **Chats → Workflows** with the branching icon at the top right. A dot means a run needs your answer. Create a workflow and tell its editor in the chat beside the board what you want; a rough idea is enough. The editor plans it, writes it, tries it and explains the result. You watch the code and the board change as it types. You can edit the code yourself too, move steps on the board and undo changes. The editor is one model for all workflows; choose it in that chat.
+
+A workflow is a small folder of files with one `main.py`, which Python reads as a list of steps:
+
+```python
+from meldbot import *
+
+@step(retries=2)
+def fetch(input):
+    return memory.fresh(feed("https://example.com/rss", hours=24), key="url")
+
+rated = agent("Rate", "How much does this matter to a developer?", each=fetch, returns={"title": "text", "score": 1})
+
+@step
+def best(rated):
+    return sorted(rated, key=lambda one: -one["score"])[:5]
+
+summary = agent("Summary", "Write five short points.", after=best)
+result = end("Result", after=summary)
+```
+
+`get`, `feed`, `words` and `parallel` fetch things from the web, `memory` lasts from one run to the next, `returns` makes an agent answer in checked JSON, and `each` asks it once for every item of a list. The whole language is in `server/pipeline/meldbot.py`.
+
+Meldbot saves the result of every step and every item. When a step fails or the server restarts, the run goes on from that step, not from the beginning. Each step also keeps its time, its tries and what it printed, with the line and the values where it failed. You see them by tapping the step, and the editor reads the same when it tests its work or when you tell it that a run went wrong. Up to three runs work at once and the others wait in line. Every run gets its own folder on the agents' computer, separate from the app and its data; workflows share that computer. Without it, the code runs on your own computer, and the app asks you first when an agent wrote it.
+
+The agent that creates a workflow looks after it: only that agent and the lead can have it changed or scheduled, and you can hand it to another agent at the top of the board. Other agents can run it when you ask them to. **Schedule** (the clock on the board) runs a workflow by itself, every hour or once a day on the days you choose. The page **Workflows** shows what is running now and what is scheduled. A schedule works only while Meldbot is running on the server; a run missed by up to three hours starts once when it is back.
 
 The app is in `mobile/`, and takes the chat logic from `src/lib/` and `core/`, shared with the computer version. `mobile/src/servers.ts` keeps the list of servers, `session.ts` the open server and `cache.ts` the copy of chats; none of them knows Expo, which only `connection.ts` plugs in. `mobile/src/crew/` draws the list of agents and the dragging: `lines.ts` works out where things land, and the shared `src/lib/layout.ts` changes the layout.
 

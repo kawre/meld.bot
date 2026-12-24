@@ -74,10 +74,10 @@ function stop(child) {
 }
 
 /** On the computer Meldbot runs on. */
-const runHere = ({ cwd, maxOut, maxErr }) => ({ command, input, env }, signal) =>
+const runHere = ({ cwd, maxOut, maxErr }) => ({ command, program, input, env }, signal) =>
   new Promise((resolve, reject) => {
     const who = identity()
-    const { file, args } = commandFor(command)
+    const { file, args } = program ? { file: program[0], args: program.slice(1) } : commandFor(command)
     const child = spawn(file, args, { cwd, windowsHide: true, detached: !windows, stdio: ['pipe', 'pipe', 'pipe'], ...who, env: { ...who.env, ...env } })
     const [out, err] = [collect(child.stdout, maxOut), collect(child.stderr, maxErr)]
     const abort = () => stop(child)
@@ -116,11 +116,11 @@ const runThere = (computer, fetch) => async (task, signal) => {
  */
 export function createScriptRunner({ computer, cwd = process.env.MELDBOT_AGENT_HOME || os.homedir(), maxOut = MAX_OUT, maxErr = MAX_ERR, fetch = globalThis.fetch } = {}) {
   const run = computer ? runThere(computer, fetch) : runHere({ cwd, maxOut, maxErr })
-  return async ({ command, input = '', env = {} }, signal) => {
+  return async ({ command, program, input = '', env = {} }, signal) => {
     if (signal?.aborted) throw new Error('aborted')
     // No system lets a zero character into a variable.
     const safe = Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value).replaceAll('\0', '')]))
-    const { code, signal: killed, out, err } = await run({ command, input, env: safe }, signal).catch((error) => {
+    const { code, signal: killed, out, err } = await run({ command, ...(program && { program }), input, env: safe }, signal).catch((error) => {
       throw signal?.aborted ? new Error('aborted') : error
     })
     if (signal?.aborted) throw new Error('aborted')

@@ -31,20 +31,17 @@ type Props = {
   selected?: boolean
   held?: boolean
   leaving?: boolean
-  /** A link being pulled would end here. */
-  target?: boolean
   /** Titles of what comes next, for a screen reader. */
   next: string
-  /** Links can start here. */
+  /** Links start here. */
   ports: ('yes' | 'no' | 'on')[]
   onDown?(event: PointerEvent, id: string): void
-  onPort?(event: PointerEvent, id: string, when?: 'yes' | 'no'): void
   onOpen?(id: string): void
   onKey?(event: KeyboardEvent, id: string): void
 }
 
 /** One step on the board. An agent's shows its look, a question to the user looks like the user's bubble. */
-export const Step = memo(function Step({ step, x, y, title, text, run, problem, selected, held, leaving, target, next, ports, onDown, onPort, onOpen, onKey }: Props) {
+export const Step = memo(function Step({ step, x, y, title, text, run, problem, selected, held, leaving, next, ports, onDown, onOpen, onKey }: Props) {
   const { id, kind } = step
   const agent = useAgent(step.agent)
   const works = kind === 'agent' || kind === 'check'
@@ -62,7 +59,6 @@ export const Step = memo(function Step({ step, x, y, title, text, run, problem, 
       data-selected={selected || undefined}
       data-held={held || undefined}
       data-leaving={leaving || undefined}
-      data-target={target || undefined}
       style={{ transform: `translate(${x}px, ${y}px)`, '--agent-color': works ? agent.color : undefined } as CSSProperties}
       onPointerDown={onDown && ((event) => onDown(event, id))}
     >
@@ -85,13 +81,13 @@ export const Step = memo(function Step({ step, x, y, title, text, run, problem, 
           {about && <small data-typing={(typing && title === undefined) || undefined}>{about}</small>}
         </span>
       </Press>
-      {state === 'working' && <span className="step-state"><Spinner /></span>}
+      {state === 'working' && <span className="step-state">{run?.all ? <small>{Object.keys(run.parts ?? {}).length}/{run.all}</small> : null}<Spinner /></span>}
       {(state === 'done' || state === 'failed' || state === 'asking') && (
         <span className="step-state" key={state}><Icon name={state === 'done' ? 'check' : state === 'failed' ? 'warning' : 'question'} size={13} bold /></span>
       )}
       {!state && problem && <span className="step-state" data-problem title={problem}><Icon name="warning" size={13} bold /></span>}
       {ports.map((when) => (
-        <span key={when} className="port" data-when={when} aria-hidden="true" onPointerDown={onPort && ((event) => onPort(event, id, when === 'on' ? undefined : when))}>
+        <span key={when} className="port" data-when={when} aria-hidden="true">
           {when !== 'on' && <small>{when === 'yes' ? t('Yes') : t('No')}</small>}
         </span>
       ))}

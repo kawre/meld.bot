@@ -1,12 +1,17 @@
 // The workflows of the server: what is saved, what changes and what runs. The rules of a board are in flow.js, one run in flow-run.js.
-import { applyOp, latestRuns, LIMITS, newRun, newWorkflow, problems } from './flow.js'
-import { canResume, interrupted, startFlowRun } from './flow-run.js'
+import { applyOp, applyOps, EDITOR, latestRuns, LIMITS, newRun, newWorkflow, problems, putFile, redraw } from './flow.js'
+import { toCode } from './flow-code.js'
+import { askStep, readVerdict, resumed, retried, startFlowRun } from './flow-run.js'
 import { ChatError } from './ports.js'
 
+const TRIAL = 'trial'
+const notesOf = (id) => `memory-${id}`
 export const MAX_WORKFLOWS = 100
 export const MAX_OPS = 200
 /** Questions to agents open at the same time in all runs together, so that one run does not use up an account at once. */
 const PARALLEL = 4
+export const RUNNING = 3
+export const MAX_LINE = 30
 const ID = /^[\w-]{1,64}$/
 const LEAD = 'meldbot'
 const invalid = (message = 'Invalid data.') => new ChatError('invalid', message)
@@ -57,17 +62,26 @@ export function createQueue(limit) {
  * @param {object} ports
  * @param {import('./ports.js').Store} ports.store
  * @param {() => ReturnType<import('./chat.js').createChat>} ports.chat asked for late, because the chat needs the tools for workflows first
- * @param {(request: {command: string, input: string, env: Record<string, string>}, signal: AbortSignal) => Promise<{text: string}>} [ports.runScript]
+ * @param {ReturnType<import('../server/pipeline.js').createPipeline>} ports.pipeline reads and runs the code of workflows
  * @param {Partial<typeof import('./flow-run.js').RUN_LIMITS>} [ports.limits]
  */
-export function createFlows({ store, chat, runScript, limits, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createFlows({ store, chat, pipeline, limits, running = RUNNING, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** @type {Map<string, Workflow>} */
-  const all = new Map((store.readDoc('workflows') ?? []).map((workflow) => [workflow.id, workflow]))
+  const all = new Map((store.readDoc('workflows') ?? []).map((workflow) => [workflow.id, workflow.files ? workflow : { ...workflow, files: toCode(workflow), old: true }]))
+  const writing = new Map()
+  let trusted = new Set(store.readDoc('trusted') ?? [])
+  function trust(id, yes) {
+    if (trusted.has(id) === yes) return
+    trusted = new Set([...trusted].filter((one) => one !== id).concat(yes ? id : []))
+    store.writeDoc('trusted', [...trusted])
+  }
   /** @type {Map<string, FlowRun[]>} */
   const runs = new Map()
   /** @type {Map<string, {plan: Workflow, runner: ReturnType<typeof startFlowRun>}>} */
   const active = new Map()
   const queue = createQueue(PARALLEL)
+  const questions = createQueue(PARALLEL)
+  let asked = 0
   const watchers = new Set()
   let onChange = () => {}
   let closed = false
@@ -112,9 +126,11 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
       // E.g. the disk is full: the run goes on, and is saved with the next change.
       console.error(error)
     }
+    if (run.state === 'done') settle(run, active.get(run.id).plan)
     if (run.state !== 'working') active.delete(run.id)
     news.runs.add(run.id)
     onChange()
+    queueMicrotask(pump)
     for (const watcher of [...watchers]) watcher(shown)
   }
 
@@ -122,7 +138,8 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
     const { agent = LEAD } = step
     // Otherwise the lead would quietly take over its work.
     if (!chat().agents().includes(agent)) throw new ChatError('not-found', 'This agent no longer exists. Choose another one.')
-    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}`, chat: plan.chat } }, signal)
+    const did = []
+    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}-${++asked}`, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
     let text = ''
     let pictures = false
     for await (const part of reply) {
@@ -131,37 +148,131 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
       // What was said before a step was only a progress note.
       else text = ''
     }
-    if (!text.trim()) throw new ChatError('model', 'The model returned no reply.')
-    return { text: text.trim(), pictures }
+    const log = did.join('\n').slice(-4000)
+    if (!text.trim()) throw Object.assign(new ChatError('model', 'The model returned no reply.'), { log })
+    return { text: text.trim(), pictures, log }
+  }
+  const memoryOf = (id) => ({ saved: {}, pending: {}, ...store.readDoc(notesOf(id)) })
+  function recall(id, run, step) {
+    const { saved, pending } = memoryOf(id)
+    return Object.assign({}, saved, ...Object.entries(pending[run] ?? {}).filter(([one]) => one !== step).map(([, changes]) => changes))
+  }
+  function remember(id, run, step, changes) {
+    const { saved, pending } = memoryOf(id)
+    if (!changes && !pending[run]?.[step]) return
+    store.writeDoc(notesOf(id), { saved, pending: { ...pending, [run]: { ...pending[run], [step]: changes ?? {} } } })
+  }
+  /** What a run learned counts only once it has ended well, so that nothing is lost with a failed one. Tests of the editor leave no trace. */
+  function settle({ id: run, workflow: id, by }, plan) {
+    const { saved, pending } = memoryOf(id)
+    if (!pending[run] || by === EDITOR) return
+    const { [run]: learned, ...others } = pending
+    const kept = Object.fromEntries(Object.entries(others).filter(([one]) => find(one)))
+    store.writeDoc(notesOf(id), { saved: Object.assign({}, saved, ...plan.steps.map((step) => learned[step.id])), pending: kept })
+  }
+  function pump() {
+    if (closed) return
+    const line = [...active.values()].filter(({ waits }) => waits).sort((a, b) => a.runner.run.startedAt - b.runner.run.startedAt)
+    for (const one of line) {
+      const going = [...active.values()].filter(({ waits }) => !waits)
+      if (going.filter(({ runner }) => runner.working).length >= running) return
+      if (going.some(({ plan }) => plan.id === one.plan.id)) continue
+      one.waits = false
+      one.runner.go()
+    }
   }
   function launch(plan, run) {
     const runner = startFlowRun({
       plan, run, queue, onChange: changed, newId, now, ...(limits && { limits }),
-      ask: (step, question, signal) => ask(plan, run.id, step, question, signal),
-      runScript: runScript && ((step, input, signal) => runScript({
-        command: step.text,
-        input,
-        env: { WORKFLOW_NAME: plan.name, WORKFLOW_STEP: step.title, WORKFLOW_INPUT: run.input },
-      }, signal)),
+      ask: (step, question, signal) => questions(() => ask(plan, run.id, step, question, signal), signal),
+      runScript: async (step, given, signal) => {
+        const { memory, ...result } = await pipeline.step({ workflow: plan.id, run: run.id, files: plan.files, step: step.id, given, memory: recall(plan.id, run.id, step.id) }, signal)
+        if (!signal.aborted) remember(plan.id, run.id, step.id, memory)
+        return result
+      },
+      readLog: (step) => pipeline.log({ workflow: plan.id, run: run.id, step: step.id }),
     })
-    active.set(run.id, { plan, runner })
+    active.set(run.id, { plan, runner, waits: true })
     return runner
   }
 
   for (const id of all.keys()) {
     const { runs: saved = [], plans = {} } = store.readDoc(docOf(id)) ?? {}
-    const settled = saved.map((run) => (run.state !== 'working' || (canResume(run) && plans[run.id]) ? run : interrupted(run, now())))
+    const settled = saved.map((run) => {
+      if (run.state !== 'working') return run
+      return plans[run.id]?.files ? resumed(run) : { ...run, state: /** @type {const} */ ('failed'), endedAt: now(), steps: Object.fromEntries(Object.entries(run.steps).map(([step, one]) => [step, ['waiting', 'working', 'asking'].includes(one.state) ? { state: /** @type {const} */ ('skipped') } : one])) }
+    })
     runs.set(id, settled)
-    for (const run of settled) {
-      if (run.state !== 'working') continue
-      const runner = launch(plans[run.id], run)
-      // The rest of the server is not there yet.
-      queueMicrotask(runner.go)
-    }
+    for (const run of settled) if (run.state === 'working') launch(plans[run.id], run)
     if (settled.some((run, at) => run !== saved[at])) store.writeDoc(docOf(id), { runs: settled, plans })
   }
+  setImmediate(() => {
+    pump()
+    for (const { id, old, files } of [...all.values()]) if (old && !closed) void write({ id, files }, 'user').then(() => trust(id, true), (error) => console.error(error))
+  })
 
   const find = (id) => [...runs.values()].flat().find((run) => run.id === id)
+  const lineUp = (id, run) => {
+    if ([...active.values()].filter(({ waits }) => waits).length >= MAX_LINE) throw new ChatError('limit', 'Too many runs are waiting already. Try again later.')
+    const plan = get(id)
+    if (problems(plan, chat().status().agents).length > 0) throw invalid('This workflow cannot run yet. The board shows what is missing.')
+    const before = runs.get(id)
+    const first = run(plan)
+    launch(plan, first)
+    try {
+      keep(first)
+    } catch (error) {
+      active.delete(first.id)
+      runs.set(id, before ?? [])
+      throw error
+    }
+    const kept = new Set(runs.get(id).map((one) => one.id))
+    pipeline.clean(id, [TRIAL, ...kept]).catch(() => {})
+    news.runs.add(first.id)
+    onChange()
+    pump()
+  }
+
+  function write({ id, files, before }, by) {
+    const work = async () => {
+      const start = get(id)
+      const paths = Object.entries(Object(files))
+      if (paths.length === 0) throw invalid()
+      for (const [path, text] of Object.entries(before ?? {})) if ((start.files[path] ?? null) !== text) throw new ChatError('conflict', 'Someone has just changed this file. Copy your text and open it again.')
+      const next = paths.reduce((all, [path, text]) => putFile(all, path, text), start.files)
+      const plan = await pipeline.plan(next)
+      const workflow = get(id)
+      const code = plan.steps && Object.fromEntries(plan.steps.map(({ id, line, last, takes, retries, minutes, each, returns }) => [id, { ...(line && { line, last }), ...(takes && { takes }), ...(retries && { retries }), ...(minutes && { minutes }), ...(each && { each }), ...(returns && { returns }) }]))
+      const wrong = plan.error && { path: plan.path, text: plan.error, ...(plan.line && { line: plan.line }) }
+      let ops = paths.map(([path, text], at) => ({ op: 'write', path, text, ...(at === paths.length - 1 && (wrong ? { error: wrong } : { code })) }))
+      if (!wrong) {
+        try {
+          const written = applyOps(workflow, ops)
+          ops = [...ops, ...redraw(written, plan)]
+        } catch (error) {
+          if (!(error instanceof ChatError)) throw error
+          delete ops.at(-1).code
+          ops.at(-1).error = { path: 'main.py', text: error.message }
+        }
+      }
+      if (by !== 'user') trust(id, false)
+      return commit({ ...workflow, old: undefined }, ops, by)
+    }
+    const last = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(work)
+    writing.set(id, last)
+    return last
+  }
+  function commit(workflow, ops, by) {
+    let next = workflow
+    const edits = ops.map((op) => {
+      next = applyOp(next, op)
+      return { rev: next.rev, by, op }
+    })
+    next = { ...next, updatedAt: now() }
+    save(next)
+    news.edits[workflow.id] = [...(news.edits[workflow.id] ?? []), ...edits]
+    return next
+  }
 
   return {
     set onChange(listener) {
@@ -194,12 +305,13 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
     },
 
     /** A repeated request changes nothing. */
-    create({ id, name }) {
+    create({ id, name, owner }) {
       const known = all.get(id)
       if (known) return known
-      const workflow = newWorkflow({ id, name, now: now() })
+      const workflow = newWorkflow({ id, name, now: now(), owner })
       if (all.size >= MAX_WORKFLOWS) throw new ChatError('limit', 'There can be at most 100 workflows. Remove some first.')
       save(workflow)
+      trust(id, true)
       return workflow
     },
     /**
@@ -210,16 +322,33 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
     edit({ id, rev, ops }, by = 'user') {
       const workflow = get(id)
       if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_OPS) throw invalid()
+      if (ops.some((op) => !['move', 'rename', 'own'].includes(op?.op))) throw invalid('Workflows are changed in their code now. Update the app to see it.')
+      if (ops.some((op) => op.op === 'own' && !chat().agents().includes(op.agent))) throw new ChatError('not-found', 'This agent no longer exists. Choose another one.')
       if (rev !== workflow.rev) throw new ChatError('conflict', 'Someone has just changed this workflow. Try again.')
-      let next = workflow
-      const edits = ops.map((op) => {
-        next = applyOp(next, op)
-        return { rev: next.rev, by, op }
-      })
-      next = { ...next, updatedAt: now() }
-      save(next)
-      news.edits[id] = [...(news.edits[id] ?? []), ...edits]
-      return next
+      return commit(workflow, ops, by)
+    },
+    write,
+    trusts: (id) => pipeline.sandboxed || trusted.has(id) || !all.get(id)?.steps.some(({ kind }) => kind === 'script'),
+    trust: (id) => trust(id, true),
+    memory: (id) => memoryOf(id).saved,
+    forget(id) {
+      get(id)
+      store.writeDoc(notesOf(id), {})
+    },
+    async attempt({ id, step: wanted, given }, signal) {
+      const plan = get(id)
+      const step = plan.steps.find((one) => one.id === wanted)
+      if (step?.kind === 'script') return pipeline.step({ workflow: id, run: TRIAL, files: plan.files, step: wanted, given, memory: memoryOf(id).saved }, signal)
+      if (!step?.text || !['agent', 'check', 'end'].includes(step.kind)) throw invalid('This step cannot be tried.')
+      const steps = Object.fromEntries(plan.steps.map((one) => {
+        if (one.kind === 'start') return [one.id, { state: 'done' }]
+        if (!Object.hasOwn(given, one.id) || given[one.id] === null) return [one.id, { state: 'skipped' }]
+        const json = typeof given[one.id] !== 'string'
+        const text = json ? JSON.stringify(given[one.id]) : given[one.id]
+        return [one.id, { state: 'done', text, ...(json && { json }), ...(one.kind === 'check' && { answer: readVerdict(text) }) }]
+      }))
+      const run = { id: `trial-${newId()}`, input: given.input ?? '', steps }
+      return askStep({ plan, run, step, newId, signal, ask: (_step, question, signal) => ask(plan, run.id, step, question, signal) })
     },
     remove({ id }) {
       if (!all.has(id)) return
@@ -227,27 +356,28 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
       save(undefined, id)
       runs.delete(id)
       store.writeDoc(docOf(id), {})
+      store.writeDoc(notesOf(id), {})
+      trust(id, false)
+      pipeline.clean(id, []).catch(() => {})
       delete news.edits[id]
     },
 
     /** Only for the user: from the board, on a schedule they set, or by an agent they asked. A repeated request changes nothing. */
     start({ id, run, input = '' }, by = 'user') {
-      const plan = get(id)
+      get(id)
       if (!ID.test(run)) throw invalid()
       if (find(run)) return
       readInput(input)
-      if (problems(plan, chat().status().agents).length > 0) throw invalid('This workflow cannot run yet. The board shows what is missing.')
-      if ([...active.values()].some((one) => one.plan.id === id)) throw new ChatError('conflict', 'This workflow is already running.')
-      const first = newRun(plan, { run, input: input.trim(), now: now(), by })
-      const runner = launch(plan, first)
-      try {
-        keep(first)
-      } catch (error) {
-        active.delete(run)
-        runs.set(id, runs.get(id).filter((one) => one.id !== run))
-        throw error
-      }
-      runner.go()
+      lineUp(id, (plan) => newRun(plan, { run, input: input.trim(), now: now(), by }))
+      if (by === 'user') trust(id, true)
+    },
+    retry({ run, from }, by = 'user') {
+      const before = find(run)
+      if (!before) throw new ChatError('not-found', 'This run no longer exists.')
+      if (active.has(run)) return
+      if (before.state === 'done' && !from) throw invalid('This run has nothing left to do.')
+      lineUp(before.workflow, (plan) => retried(before, plan, from))
+      if (by === 'user') trust(before.workflow, true)
     },
     get job() {
       return {
@@ -256,7 +386,11 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
           get(id)
           readInput(input)
         },
-        run: ({ id, input, by }) => this.start({ id, run: newId(), input }, by),
+        run: ({ id, input, by }) => {
+          if (!this.trusts(id)) throw new ChatError('conflict', 'The code has changed since you last ran it. Run it once yourself.')
+          if ([...active.values()].some(({ plan, waits }) => waits && plan.id === id)) throw new ChatError('conflict', 'This workflow is already waiting in line.')
+          this.start({ id, run: newId(), input }, by)
+        },
       }
     },
     /** A repeated request changes nothing. */
@@ -280,6 +414,25 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
         if (!run) return resolve(undefined)
         watchers.add(watch)
         watch(run)
+      })
+    },
+    /** Waits until a run is over or only the user can move it. After `time` it gives back whatever there is. */
+    settled(id, signal, time) {
+      const stands = (run) => run.state !== 'working' || (Object.values(run.steps).some(({ state }) => state === 'asking') && !active.get(id)?.runner.working)
+      return new Promise((resolve) => {
+        const finish = () => {
+          clearTimeout(timer)
+          watchers.delete(watch)
+          signal.removeEventListener('abort', finish)
+          resolve(find(id))
+        }
+        const watch = (run) => run.id === id && stands(run) && finish()
+        const timer = setTimeout(finish, time)
+        timer.unref?.()
+        watchers.add(watch)
+        signal.addEventListener('abort', finish, { once: true })
+        const run = find(id)
+        if (!run || signal.aborted || stands(run)) finish()
       })
     },
     close() {

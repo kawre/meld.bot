@@ -1,28 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { applyOp, leads, LIMITS } from '../../../core/flow.js'
-import { fromServer, t, type Text } from '../../i18n'
+import { LIMITS } from '../../../core/flow.js'
+import { fromServer, t } from '../../i18n'
 import { agentOf, useAgents } from '../../lib/agents'
-import { freeWay } from '../../lib/flow/geometry'
 import type { Mirror } from '../../lib/mirror'
-import type { FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
+import type { FlowRun, FlowStep, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Icon } from '../../ui/Icon'
-import { Press } from '../../ui/Press'
 import { Round } from '../../ui/Round'
-import { Row } from '../../ui/Row'
 import { Avatar } from '../Agents'
 import { Prose } from '../Thread'
+import { lasted } from '../../lib/flow/time'
 import { kinds, runTexts } from './Step'
 
-const questions: Record<StepKind, Text> = {
-  start: 'What you give at the beginning',
-  agent: 'What to do',
-  script: 'Command to run',
-  check: 'A question with the answer yes or no',
-  ask: 'What to ask you',
-  end: 'How to show the result (optional)',
-}
 const GAP = 12
 /** The tools at the bottom of the board stay free. */
 const TOOLS = 72
@@ -35,20 +25,18 @@ type Props = {
   step: FlowStep
   run?: FlowRun
   problems: string[]
-  onChange(ops: FlowOp[], key?: string): boolean
-  onConnect(to: string): void
-  onRemove(): void
+  onCode(): void
   onNotice(text: string): void
   onClose(): void
 }
 
-/** The chosen step: its few fields, or during a run what it said or asks about. */
+/** The chosen step: what it does, or during a run what it said or asks about. */
 export function StepPanel(props: Props) {
   const { anchor, step, run, onClose } = props
   const box = useRef<HTMLDivElement>(null)
   const own = run?.steps[step.id]
   const said = own && own.state !== 'waiting'
-  const [editing, setEditing] = useState(!said)
+  const [about, setAbout] = useState(!said)
   // Beside the step, wherever there is space.
   useLayoutEffect(() => {
     const { style, offsetWidth: width, offsetHeight: height, parentElement } = box.current!
@@ -59,7 +47,7 @@ export function StepPanel(props: Props) {
     style.top = `${Math.max(64, Math.min(anchor.y, tall - height - TOOLS))}px`
   })
   useEffect(() => {
-    if (own?.state === 'asking') setEditing(false)
+    if (own?.state === 'asking') setAbout(false)
   }, [own?.state])
   return (
     <div
@@ -70,24 +58,22 @@ export function StepPanel(props: Props) {
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
-        // A field saves what is in it when it loses focus.
-        ;(document.activeElement as HTMLElement | null)?.blur()
         onClose()
       }}
     >
       <header>
         <Icon name={kinds[step.kind].icon} size={15} />
-        <h2>{said && !editing ? step.title : t(kinds[step.kind].name)}</h2>
-        {said && !editing && <small data-state={own.state}>{t(runTexts[own.state])}</small>}
+        <h2>{step.title}</h2>
+        {said && !about && <small data-state={own.state}>{t(runTexts[own.state])}</small>}
         <Round size="small" icon="close" label={t('Close')} onPress={onClose} />
       </header>
-      {said && !editing ? <Outcome {...props} run={run!} onEdit={() => setEditing(true)} /> : <Fields {...props} />}
+      {said && !about ? <Outcome {...props} run={run!} onAbout={() => setAbout(true)} /> : <Details {...props} />}
     </div>
   )
 }
 
-function Outcome({ mirror, step, run, onNotice, onEdit, onClose }: Props & { run: FlowRun; onEdit(): void }) {
-  const { state, text, error, note, answer } = run.steps[step.id]
+function Outcome({ mirror, step, run, onNotice, onAbout, onClose }: Props & { run: FlowRun; onAbout(): void }) {
+  const { state, text, error, note, answer, tries, json, log, startedAt, endedAt } = run.steps[step.id]
   const reply = useRef<HTMLTextAreaElement>(null)
   function send(event: FormEvent) {
     event.preventDefault()
@@ -109,108 +95,33 @@ function Outcome({ mirror, step, run, onNotice, onEdit, onClose }: Props & { run
     <div className="flow-panel-body">
       <div className="flow-said" tabIndex={0}>
         {answer && <p><strong>{answer === 'yes' ? t('Yes') : t('No')}</strong></p>}
-        {text && <div className="from-bot"><Prose text={text} /></div>}
+        {text && (json ? <pre className="command">{JSON.stringify(JSON.parse(text), null, 2)}</pre> : <div className="from-bot"><Prose text={text} /></div>)}
+        {(tries || (startedAt && endedAt)) && <p><small>{[tries && t('Try {count}', { count: tries }), startedAt && endedAt && t('Took {time}', { time: lasted(endedAt - startedAt) })].filter(Boolean).join(' · ')}</small></p>}
         {error && <p className={state === 'failed' ? 'error' : undefined}>{fromServer(error)}</p>}
+        {log && step.kind === 'script' && <details open={state === 'failed'}><summary>{t('What it printed')}</summary><pre className="command">{log}</pre></details>}
         {note?.split('\n').map((line) => <p key={line}><small>{fromServer(line)}</small></p>)}
         {!answer && !text && !error && (
           <p><small>{state === 'working' ? t('What it says will show here.') : state === 'skipped' ? t('The work went another way.') : t('Nothing to show.')}</small></p>
         )}
       </div>
-      {run.state !== 'working' && <Button kind="soft" size="tiny" icon="edit" label={t('Change the step')} onPress={onEdit} />}
+      <Button kind="soft" size="tiny" label={t('What it does')} onPress={onAbout} />
     </div>
   )
 }
 
-function Fields({ workflow, step, problems, onChange, onConnect, onRemove }: Props) {
+function Details({ workflow, step, problems, onCode }: Props) {
   const agents = useAgents()
-  const { id, kind, title, text } = step
-  const [connecting, setConnecting] = useState(false)
+  const { id, kind, text } = step
   const works = kind === 'agent' || kind === 'check'
-  const change = (change: Partial<Pick<FlowStep, 'title' | 'text' | 'agent' | 'kind'>>) => onChange([{ op: 'change', id, change }])
-  const next = workflow.links.filter(({ from }) => from === id)
-  const free = freeWay(workflow, step)
-  const titleOf = (one: string) => workflow.steps.find((step) => step.id === one)?.title ?? ''
-  const reachable = workflow.steps.filter((one) => one.id !== id && one.kind !== 'start' && !next.some(({ to }) => to === one.id) && !leads(workflow.links, one.id, id))
-  const fits = (kind: StepKind) => {
-    try {
-      return Boolean(applyOp(workflow, { op: 'change', id, change: { kind } }))
-    } catch {
-      return false
-    }
-  }
+  const { retries } = workflow.code[id] ?? {}
   return (
     <div className="flow-panel-body">
       {problems.map((problem) => <p key={problem} className="flow-problem"><Icon name="warning" size={14} />{fromServer(problem)}</p>)}
-      {kind !== 'start' && (
-        <Saved label={t('Title')} value={title} most={LIMITS.title} needed onSave={(title) => change({ title })} />
-      )}
-      {kind !== 'start' && kind !== 'end' && (
-        <div className="flow-kinds" role="group" aria-label={t('Kind of step')}>
-          {(['agent', 'script', 'check', 'ask'] as const).map((one) => (
-            <Button key={one} kind="quiet" size="tiny" label={t(one === 'ask' ? 'Question' : kinds[one].name)} about={t(kinds[one].name)} pressed={kind === one} disabled={!fits(one)} onPress={() => kind !== one && change({ kind: one })} />
-          ))}
-        </div>
-      )}
-      {works && (
-        <div className="flow-crew" role="group" aria-label={t('Who does it')}>
-          {Object.entries(agents).map(([one, { name }]) => (
-            <Press key={one} label={name} title={name} pressed={step.agent === one} onPress={() => step.agent !== one && change({ agent: one })}><Avatar agent={one} size={26} glance="off" /></Press>
-          ))}
-          <span>{agentOf(agents, step.agent).name}</span>
-        </div>
-      )}
-      <Saved label={t(questions[kind])} value={text} most={LIMITS.text} long code={kind === 'script'} onSave={(text) => change({ text })} />
-      {(next.length > 0 || (free && reachable.length > 0)) && (
-        <ul className="flow-next" aria-label={t('What comes next')}>
-          {next.map(({ to, when }) => (
-            <li key={`${to} ${when}`}>
-              <Icon name="forward" size={14} />
-              {when && <small>{when === 'yes' ? t('Yes') : t('No')}</small>}
-              <span>{titleOf(to)}</span>
-              <Round size="tiny" icon="close" label={t('Remove the link to {name}', { name: titleOf(to) })} onPress={() => onChange([{ op: 'unlink', from: id, to, ...(when && { when }) }])} />
-            </li>
-          ))}
-          {free && reachable.length > 0 && (
-            <li>
-              <Button kind="quiet" size="tiny" icon="add" label={free.when ? (free.when === 'yes' ? t('Connect: yes') : t('Connect: no')) : t('Connect')} aria-expanded={connecting} onPress={() => setConnecting(!connecting)} />
-            </li>
-          )}
-        </ul>
-      )}
-      {connecting && free && (
-        <div className="flow-reach">
-          {reachable.map((one) => <Row key={one.id} size="small" icon={kinds[one.kind].icon} title={one.title} onPress={() => {
-            setConnecting(false)
-            onConnect(one.id)
-          }} />)}
-        </div>
-      )}
-      {kind !== 'start' && <Button kind="quiet" size="tiny" danger icon="remove" label={t('Remove the step')} onPress={onRemove} />}
+      {works && <div className="flow-crew"><Avatar agent={step.agent} size={26} glance="off" /><span>{agentOf(agents, step.agent).name}</span></div>}
+      {text && <div className={kind === 'script' ? 'flow-said command' : 'flow-said'} tabIndex={0}>{text}</div>}
+      {!text && <p><small>{kind === 'end' ? t('Shows what came out') : t('What you give at the beginning')}</small></p>}
+      {retries ? <p><small>{t('Tries again when it fails, up to {count} times', { count: retries })}</small></p> : null}
+      <Button kind="soft" size="tiny" icon="command" label={t('Show in the code')} onPress={onCode} />
     </div>
-  )
-}
-
-/** A field that saves when the user leaves it. Until something is typed, it follows what agents change. */
-function Saved({ label, value, most, long, code, needed, onSave }: { label: string; value: string; most: number; long?: boolean; code?: boolean; needed?: boolean; onSave(value: string): void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const latest = useRef({ draft, value, onSave })
-  useEffect(() => {
-    latest.current = { draft, value, onSave }
-  })
-  function save() {
-    const { draft, value, onSave } = latest.current
-    if (draft === null) return
-    latest.current.draft = null
-    setDraft(null)
-    const next = draft.trim()
-    if (next !== value && (next || !needed)) onSave(next)
-  }
-  // The panel may close before the field loses focus.
-  useEffect(() => save, [])
-  const common = { label, above: true, value: draft ?? value, maxLength: most, onBlur: save, ...(code && { className: 'command', spellCheck: false }) }
-  return long ? (
-    <Field {...common} multiline rows={3} onChange={({ target }) => setDraft(target.value)} />
-  ) : (
-    <Field {...common} size="small" onChange={({ target }) => setDraft(target.value)} onKeyDown={({ key, currentTarget }) => key === 'Enter' && currentTarget.blur()} />
   )
 }
