@@ -67,7 +67,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
-  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask, shell: shellOf(computer) })
+  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask, shell: shellOf(computer) })
   const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory })

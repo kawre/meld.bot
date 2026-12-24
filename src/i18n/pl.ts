@@ -2,6 +2,11 @@
 
 /** Messages the server sends in English: errors, notes and names. A test checks that every one is here. */
 export const server = {
+  'Workflow created: {name}': 'Proces gotowy: {name}',
+  'Workflow finished: {name}': 'Proces zakończony: {name}',
+  'Workflow did not finish: {name}': 'Proces się nie udał: {name}',
+  'Workflow editor replied: {name}': 'Edytor procesów odpowiedział: {name}',
+  'Workflow editor did not finish: {name}': 'Edytor procesów nie skończył pracy: {name}',
   'This workflow no longer exists.': 'Tego procesu już nie ma.',
   'There can be at most 100 workflows. Remove some first.': 'Procesów może być najwyżej 100. Najpierw usuń niektóre.',
   'Someone has just changed this workflow. Try again.': 'Ktoś właśnie zmienił ten proces. Spróbuj ponownie.',
@@ -345,6 +350,7 @@ export const ui = {
   'The work went another way.': 'Praca poszła inną drogą.',
   'Nothing to show.': 'Nic do pokazania.',
   'Running in the background': 'Działa w tle',
+  'Being built': 'W budowie',
   'Steps: {count}': 'Kroki: {count}',
   'Writing the reply': 'Pisze odpowiedź',
   'Searching the web': 'Szuka w internecie',

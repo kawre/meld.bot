@@ -6,6 +6,7 @@ import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
+import { isNotice } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -189,6 +190,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
+          if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
           const mine = item.role === 'user'
           const delivered = mine ? deliveryOf(item) : undefined
           // Until a message arrives and its reply ends, the server has nothing to change.
@@ -225,7 +227,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
             {failed && retry && (
               <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
             )}
-            {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
+            {delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
           </View>
         }
       />

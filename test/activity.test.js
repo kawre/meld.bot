@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { createActions } from '../core/actions.js'
 import { setLanguage } from '../src/i18n/index.ts'
 import { describeAction, statusOf } from '../src/lib/activity.ts'
-import { backgroundOf } from '../src/lib/background.ts'
+import { backgroundOf, isNotice } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
@@ -42,6 +42,13 @@ test('an action is described by its kind, and an unknown kind looks like a tool'
   assert.equal(told('teleport'), 'Pracuje nad tym')
 })
 
+test('a workflow the editor is working on shows as background work, and its news as a notice', () => {
+  const flows = [{ id: 'f', name: 'Report', chat: 'flow-f', steps: [] }, { id: 'g', name: 'Other', chat: 'flow-g', steps: [] }]
+  const turns = { 'flow-f': { accepted: true, tail: [], doing: { editor: 'Looking for sources' } }, c: { accepted: true, tail: [] } }
+  assert.deepEqual(backgroundOf(flows, [], turns), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
+  assert.deepEqual([{ role: 'user', by: 'editor' }, { role: 'user', by: 'byte' }, { role: 'user' }].map(isNotice), [true, false, false])
+})
+
 test('only workflows still running show as background work, with the step they are on', () => {
   const steps = [{ id: 's', title: 'Start' }, { id: 'a', title: 'Collect invoices' }, { id: 'b', title: 'Pick a month' }]
   const flows = [{ id: 'f', name: 'Monthly report', steps }]
@@ -52,7 +59,7 @@ test('only workflows still running show as background work, with the step they a
     run('3', ['done', 'done', 'done'], { state: 'done' }),
     run('4', ['done', 'working', 'waiting'], { workflow: 'removed' }),
   ]
-  assert.deepEqual(backgroundOf(flows, all), [
+  assert.deepEqual(backgroundOf(flows, all, {}), [
     { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', asking: false },
     { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', asking: true },
   ])

@@ -2,7 +2,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { radius } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { backgroundOf } from '../../src/lib/background'
-import type { FlowRun, Workflow } from '../../src/types'
+import type { FlowRun, Turn, Workflow } from '../../src/types'
 import { colors } from './theme'
 import { Glass } from './ui/Glass'
 import { Icon } from './ui/Icon'
@@ -11,10 +11,10 @@ import { Press } from './ui/Press'
 
 const MAX_SHOWN = 4
 
-type Props = { workflows: Workflow[]; runs: FlowRun[]; onOpen(workflow: string): void }
+type Props = { workflows: Workflow[]; runs: FlowRun[]; turns: Record<string, Turn>; onOpen(workflow: string): void }
 
-export function Background({ workflows, runs, onOpen }: Props) {
-  const tasks = backgroundOf(workflows, runs)
+export function Background({ workflows, runs, turns, onOpen }: Props) {
+  const tasks = backgroundOf(workflows, runs, turns)
   if (tasks.length === 0) return null
   return (
     <View style={styles.seat} accessibilityLabel={t('Running in the background')}>

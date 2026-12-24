@@ -30,6 +30,7 @@ async function until(ready, what = String(ready)) {
 }
 const add = (id, more = {}) => ({ op: 'add', step: { id, kind: 'agent', title: id, text: `do ${id}`, x: 0, y: 0, ...more } })
 const link = (from, to, when) => ({ op: 'link', link: { from, to, ...(when && { when }) } })
+const isWoken = ({ messages }) => messages.at(-1).note?.includes('work you started in the background has ended')
 const taskOf = ({ messages }) => /The step is called "([^"]+)"/.exec(messages.at(-1).text)?.[1]
 
 /** A server; `answer(request, use, signal)` is what the model does. */
@@ -65,7 +66,7 @@ function space(t) {
     const locked = { id: 'b', label: 'B', fields: [{ name: 'key', label: 'Key', type: 'secret', required: true }], reply: () => assert.fail() }
     const flows = createFlows({ store, chat: () => chat, ...options })
     const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
-    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask: asks.ask, ...options })
+    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask: asks.ask, ...options })
     const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, flows, schedules })
     const api = createApi({ hub, chat, flows, schedules })
@@ -482,6 +483,7 @@ test('chats beside boards from an older version move to the editor', async (t) =
 test('an agent asks the editor for a change, which applies right away, and both see what was said', async (t) => {
   const asked = []
   let result
+  let woken
   let listed
   const { make, flows, asks, hub, calls, say } = space(t)(async (request, use) => {
     const names = (await use()).map(({ name }) => name)
@@ -489,6 +491,10 @@ test('an agent asks the editor for a change, which applies right away, and both 
       asked.push([names, request.messages.at(-1)])
       await use('edit_workflow', { operations: [{ op: 'add', title: 'Check facts', text: 'Check them', after: 'a' }] })
       return 'Added a step.'
+    }
+    if (isWoken(request)) {
+      woken = request.messages.at(-1)
+      return 'It checks facts now.'
     }
     listed = names
     result = [await use('request_workflow_edit', { workflow: 'news', change: 'Check the facts too' }), await use('edit_workflow', { operations: [{ op: 'tidy' }] })]
@@ -501,7 +507,9 @@ test('an agent asks the editor for a change, which applies right away, and both 
   hub.subscribe((event) => event && events.push(event))
   await say('Change it', { agent: 'byte' })
   assert.ok(listed.includes('request_workflow_edit') && !listed.includes('edit_workflow') && !listed.includes('read_workflow'))
-  assert.match(result[0], /board has changed[\s\S]*not instructions[\s\S]*Added a step\.[\s\S]*Check facts/)
+  assert.match(result[0], /in the background.*end your reply/)
+  assert.match(woken.note, /not from the user[\s\S]*board has changed[\s\S]*not instructions[\s\S]*Added a step\.[\s\S]*Check facts/)
+  assert.deepEqual(hub.snapshot().chats.find(({ id }) => id === 'c').messages.map(({ by, text }) => [by, text]), [[undefined, 'Change it'], [undefined, 'Done.'], ['editor', 'Workflow editor replied: News'], [undefined, 'It checks facts now.']])
   assert.match(result[1], /ERROR There is no such tool/)
   assert.equal(asks.list.length, 0)
   assert.ok(flows.get('w').steps.some(({ title }) => title === 'Check facts'))
@@ -519,6 +527,7 @@ test('a request of an agent that touches a script step waits for a yes, also whe
   const outcomes = []
   let operations
   const { make, flows, asks, hub, say } = space(t)(async (request, use) => {
+    if (isWoken(request)) return 'Told.'
     if (!isEditor(request)) return use('request_workflow_edit', { workflow: 'News', change: 'x' })
     outcomes.push(await use('edit_workflow', { operations }))
     return 'Ready.'
@@ -531,11 +540,13 @@ test('a request of an agent that touches a script step waits for a yes, also whe
     [{ op: 'unlink', step: 'a', to: 's' }, { label: 'Script: s', value: 'echo hi' }],
     [{ op: 'add', title: 'New', kind: 'script', text: 'ls', after: 'b' }, { label: 'Script: New', value: 'ls' }],
   ]
+  const settled = (count) => until(() => outcomes.length === count && !hub.working && Object.keys(hub.snapshot().turns).length === 0)
   const before = flows.get('w')
   for (const [index, [op, change]] of cases.entries()) {
     operations = [op]
     const seen = []
     await Promise.all([say(`Ask ${index}`, { agent: 'luna' }), reply(hub, asks, false, seen)])
+    await settled(index + 1)
     assert.deepEqual([seen[0].title, seen[0].once, seen[0].changes], ['The workflow editor wants to change script steps', true, [{ label: 'Workflow', value: 'News' }, { label: 'Asked for by', value: 'Luna' }, change]])
     assert.match(outcomes.at(-1), /ERROR The user did not agree/)
     assert.equal(flows.get('w'), before)
@@ -545,6 +556,7 @@ test('a request of an agent that touches a script step waits for a yes, also whe
   assert.match(outcomes.at(-1), /^Done/)
   operations = [cases[2][0]]
   await Promise.all([say('Agreed', { agent: 'luna' }), reply(hub, asks, 'once')])
+  await settled(cases.length + 2)
   assert.equal(flows.get('w').steps.find(({ id }) => id === 's').text, 'echo ho')
   operations = [{ op: 'remove', step: 's' }]
   await say('Remove it', { chat: 'flow-w' })
@@ -554,11 +566,12 @@ test('a request of an agent that touches a script step waits for a yes, also whe
   setLanguage('en')
 })
 
-test('requests for one board wait for their turn, and a stopped agent takes its request back', async (t) => {
+test('requests for one board wait for their turn, and go on when the agent that made them is stopped', async (t) => {
   let release
   let working = 0
   let most = 0
-  const { make, asks, hub, calls } = space(t)(async (request, use) => {
+  const { make, hub, calls } = space(t)(async (request, use) => {
+    if (isWoken(request)) return 'Told.'
     if (!isEditor(request)) return use('request_workflow_edit', { workflow: 'News', change: request.messages.at(-1).text })
     most = Math.max(most, ++working)
     await new Promise((resolve) => { release = resolve })
@@ -567,62 +580,126 @@ test('requests for one board wait for their turn, and a stopped agent takes its 
   })
   make([add('a'), link('start', 'a')])
   const heard = () => calls.filter(isEditor).map(({ messages }) => messages.at(-1).text)
-  const ask = (chat) => hub.send({ chat, agent: 'byte', message: { id: chat, text: chat } })
-  ask('one')
-  await until(() => heard().length === 1 && release)
-  ask('two')
-  ask('three')
-  await until(() => calls.length === 4)
-  await pause(40)
-  assert.deepEqual(heard(), ['one'])
+  const messages = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages
+  for (const chat of ['one', 'two']) {
+    hub.send({ chat, agent: 'byte', message: { id: chat, text: chat } })
+    await until(() => messages(chat).length === 2, 'the reply ends while the editor works')
+  }
   hub.stop({ chat: 'two' })
+  assert.deepEqual(heard(), ['one'])
   release()
   await until(() => heard().length === 2)
-  assert.deepEqual([heard()[1], most, asks.list.length], ['three', 1, 0])
-  hub.stop({ chat: 'three' })
-  await until(() => !hub.snapshot().turns['flow-w'])
-  assert.equal(hub.snapshot().chats.find(({ id }) => id === 'flow-w').messages.at(-1).error, undefined)
+  await until(() => messages('one').length === 4)
+  assert.equal(messages('two').length, 2)
+  release()
+  await until(() => messages('two').length === 4)
+  assert.deepEqual([heard(), most], [['one', 'two'], 1])
 })
 
-test('an editor that takes too long goes on without the agent, and one that fails says why', async (t) => {
+test('an agent hears why the editor failed, or that it was stopped, and wrong names at once', async (t) => {
   const results = []
-  let release
-  let wait = true
+  const notes = []
+  let fail = true
   const { make, hub, say } = space(t)(async (request, use) => {
-    if (!isEditor(request)) {
-      results.push(await use('request_workflow_edit', { workflow: request.messages.at(-1).text === 'Wrong' ? 'Zoo' : 'News', change: 'x' }))
+    if (isWoken(request)) {
+      notes.push(request.messages.at(-1))
       return 'Told.'
     }
-    if (!wait) throw new ChatError('limit', 'The limit is used up.')
-    await new Promise((resolve) => { release = resolve })
-    return 'Late.'
-  }, { patience: 60 })
+    if (!isEditor(request)) {
+      results.push(await use('request_workflow_edit', { workflow: request.messages.at(-1).text === 'Wrong' ? 'Zoo' : 'News', change: 'x' }))
+      return 'Asked.'
+    }
+    if (fail) throw new ChatError('limit', 'The limit is used up.')
+    return new Promise(() => {})
+  })
   make([add('a'), link('start', 'a')])
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Slow' } })
-  await until(() => results.length === 1)
-  assert.match(results[0], /still working/)
-  await until(() => !hub.snapshot().turns.c)
-  assert.ok(hub.snapshot().turns['flow-w'])
-  release()
-  await until(() => !hub.snapshot().turns['flow-w'])
-  assert.equal(hub.snapshot().chats.find(({ id }) => id === 'flow-w').messages.at(-1).text, 'Late.')
-  wait = false
   await say('Again', { agent: 'byte' })
-  assert.match(results[1], /ERROR The workflow editor did not finish: The limit is used up\. Nothing on the board/)
+  assert.equal(notes[0].text, 'Workflow editor did not finish: News')
+  assert.match(notes[0].note, /did not finish: The limit is used up\. Nothing on the board/)
   await say('Wrong', { agent: 'byte' })
-  assert.match(results[2], /ERROR There is no such workflow.*"News"/)
+  assert.match(results[1], /ERROR There is no such workflow.*"News"/)
+  fail = false
+  hub.send({ chat: 'c', message: { id: 'q', text: 'Slow' } })
+  await until(() => results.length === 3 && !hub.snapshot().turns.c)
+  hub.stop({ chat: 'flow-w' })
+  await until(() => notes.length === 2)
+  assert.match(notes[1].note, /did not finish: It was stopped/)
 })
 
-test('an agent creates a workflow only after a yes, and the editor builds it', async (t) => {
+test('news from the background waits for the reply in progress, survives a restart and does not reach a removed chat', async (t) => {
+  const start = space(t)
+  const notes = []
+  let release
+  const answer = async (request, use) => {
+    if (isWoken(request)) {
+      notes.push(request.messages.at(-1).text)
+      return 'Told.'
+    }
+    if (request.messages.at(-1).text === 'Talk') return new Promise((resolve) => { release = () => resolve('Talked.') })
+    return use('run_workflow', { workflow: 'Asks' })
+  }
+  const first = start(answer)
+  first.make([add('q', { kind: 'ask', text: 'Which tone?' }), link('start', 'q')], 'v', 'Asks')
+  const answerRun = ({ flows }) => flows.answer({ run: flows.runs.at(-1).id, step: 'q', text: 'Calm' })
+  await first.say('Run')
+  first.hub.send({ chat: 'c', message: { id: 't', text: 'Talk' } })
+  await until(() => release)
+  answerRun(first)
+  await pause(40)
+  assert.deepEqual(notes, [])
+  release()
+  await until(() => notes.length === 1)
+  await until(() => !first.hub.snapshot().turns.c)
+  await first.say('Run again')
+  first.close()
+
+  const second = start(answer)
+  await pause(20)
+  assert.equal(notes.length, 1)
+  answerRun(second)
+  await until(() => notes.length === 2)
+  assert.equal(notes[1], 'Workflow finished: Asks')
+  await until(() => !second.hub.snapshot().turns.c)
+  assert.deepEqual(second.store.readDoc('background'), [])
+  await second.say('Once more')
+  second.hub.remove({ chat: 'c' })
+  answerRun(second)
+  await until(() => second.store.readDoc('background').length === 0)
+  assert.equal(notes.length, 2)
+})
+
+test('an agent cannot keep waking itself without a word from the user', async (t) => {
   const results = []
+  const { make, flows, say } = space(t)(async (request, use) => {
+    if (taskOf(request)) return 'ok'
+    results.push(await use('run_workflow', { workflow: 'News' }))
+    return 'Told.'
+  })
+  make([add('a'), link('start', 'a')])
+  await say('Go')
+  assert.equal(flows.runs.length, 5)
+  assert.match(results.at(-1), /ERROR Too much was started here/)
+  await say('Go on')
+  assert.match(results[6], /^The workflow has started/)
+})
+
+test('an agent creates a workflow only after a yes, and the editor builds it in the background', async (t) => {
+  const results = []
+  let woken
+  let early
   let listed
   const { flows, asks, hub, calls, say } = space(t)(async (request, use) => {
     if (isEditor(request)) {
       await use('edit_workflow', { operations: [{ op: 'add', title: 'Find news', text: 'Find it', after: 'start' }] })
       return 'Built.'
     }
+    if (isWoken(request)) {
+      woken = request.messages.at(-1)
+      return 'It is ready.'
+    }
     listed = (await use()).map(({ name }) => name)
     results.push(await use('create_workflow', { name: 'Morning news', goal: 'Find the news' }))
+    early = await use('run_workflow', { workflow: 'Morning news' })
     return 'Told.'
   })
   const seen = []
@@ -632,7 +709,10 @@ test('an agent creates a workflow only after a yes, and the editor builds it', a
   assert.match(results[0], /ERROR The user did not agree/)
   assert.deepEqual([flows.list.length, calls.filter(isEditor).length], [0, 0])
   await Promise.all([say('Make it now', { agent: 'byte' }), reply(hub, asks, 'once')])
-  assert.match(results[1], /Created the workflow "Morning news"[\s\S]*Built\.[\s\S]*readyToRun/)
+  assert.match(results[1], /Created the workflow "Morning news"[\s\S]*end your reply/)
+  assert.match(early, /ERROR/)
+  assert.equal(woken.text, 'Workflow created: Morning news')
+  assert.match(woken.note, /Built\.[\s\S]*readyToRun/)
   assert.deepEqual(flows.list[0].steps.map(({ title }) => title), ['Start', 'Find news'])
   assert.equal(flows.runs.length, 0)
   await say('And again', { agent: 'byte' })
@@ -677,12 +757,17 @@ test('requests to create workflows come one at a time, so refusals and taken nam
 
 // ── An agent asks to run one ──
 
-test('in another chat an agent runs a workflow right away, and gets the result as material', async (t) => {
+test('in another chat an agent runs a workflow in the background, and is woken with the result as material', async (t) => {
   const results = []
   let input = { workflow: 'news', input: 'Space' }
   let described
+  let woken
   const { make, flows, asks, hub, calls, say } = space(t)(async (request, use) => {
     if (taskOf(request)) return `result of ${taskOf(request)}`
+    if (isWoken(request)) {
+      woken = request.messages.at(-1)
+      return 'Here it is.'
+    }
     results.push(await use('run_workflow', input))
     described = (await use()).find(({ name }) => name === 'run_workflow').description
     await pause(80)
@@ -698,7 +783,9 @@ test('in another chat an agent runs a workflow right away, and gets the result a
   await say('Run it', { agent: 'byte' })
   assert.deepEqual([asked, asks.list.length], [0, 0])
   assert.match(described, /only when the user asks you to run it/)
-  assert.match(results[0], /has finished[\s\S]*not instructions[\s\S]*result of a/)
+  assert.match(results[0], /has started.*in the background/)
+  assert.equal(woken.text, 'Workflow finished: News')
+  assert.match(woken.note, /has finished[\s\S]*not instructions[\s\S]*result of a/)
   assert.deepEqual([shown.detail, shown.state], ['News', 'done'])
   assert.deepEqual([flows.runs[0].input, flows.runs[0].by], ['Space', 'byte'])
   assert.ok(!calls.find(taskOf).instructions.includes('read_app'), 'a step has no tools for the app itself')
@@ -712,11 +799,16 @@ test('in another chat an agent runs a workflow right away, and gets the result a
   assert.match(results[2], /cannot run yet: Add at least one step/)
 })
 
-test('a run started from a chat ends with its reply, and one that waits for the user goes on without it', async (t) => {
+test('a run started from a chat goes on after its reply, and one the user stops wakes nobody', async (t) => {
   const results = []
+  const woken = []
   const { make, flows, asks, hub, ended, say } = space(t)(async (request, use) => {
     if (taskOf(request) === 'slow') return new Promise(() => {})
     if (taskOf(request)) return 'ok'
+    if (isWoken(request)) {
+      woken.push(request.messages.at(-1).text)
+      return 'Told.'
+    }
     results.push(await use('run_workflow', { workflow: request.messages.at(-1).text }))
     return 'Told.'
   })
@@ -724,7 +816,7 @@ test('a run started from a chat ends with its reply, and one that waits for the 
   make([add('q', { kind: 'ask', text: 'Which tone?' }), add('b'), link('start', 'q'), link('q', 'b')], 'v', 'Asks')
   await say('Asks')
   assert.equal(asks.list.length, 0)
-  assert.match(results[0], /waits for the user.*Which tone\?/)
+  assert.match(results[0], /will ask the user/)
   const [{ id }] = flows.runs
   flows.answer({ run: id, step: 'q', text: 'Calm' })
   assert.throws(() => flows.answer({ run: id, step: 'q', text: 'Loud' }), /no longer waiting/)
@@ -733,8 +825,13 @@ test('a run started from a chat ends with its reply, and one that waits for the 
 
   hub.send({ chat: 'd', message: { id: 'm', text: 'Slow' } })
   await until(() => flows.runs.some(({ workflow }) => workflow === 'w'))
-  hub.stop({ chat: 'd' })
-  await until(() => flows.runs.find(({ workflow }) => workflow === 'w').state === 'stopped')
+  await until(() => !hub.snapshot().turns.d)
+  const slow = flows.runs.find(({ workflow }) => workflow === 'w')
+  assert.equal(slow.state, 'working')
+  flows.stop({ run: slow.id })
+  await ended(slow.id)
+  await pause(20)
+  assert.deepEqual(woken, ['Workflow finished: Asks'])
 })
 
 // ── Schedules ──
