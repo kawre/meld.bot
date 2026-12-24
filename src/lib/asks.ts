@@ -6,6 +6,13 @@ const say = (value: string | boolean) => (typeof value === 'boolean' ? t(value ?
 /** One changed thing, ready to be shown. `long` ones need a place of their own for the old and the new text. */
 export type Shown = { label: string; value?: string; before?: string; after?: string; long: boolean }
 
+/** The request picked by the user, or the one that took its place after an answer. */
+export function shownAsk(asks: Ask[], picked?: { id: string; index: number }) {
+  if (!picked) return 0
+  const found = asks.findIndex(({ id }) => id === picked.id)
+  return found < 0 ? Math.max(0, Math.min(picked.index, asks.length - 1)) : found
+}
+
 /** What a request would change, in the language of the device. */
 export const changesOf = ({ changes = [] }: Ask): Shown[] =>
   changes.map(({ label, value, before, after }: Change) => {
