@@ -1,22 +1,24 @@
 // PDFs in messages: reading them, what the model and the devices get, and how long the server keeps them.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { inspect } from 'node:util'
 import { deflateSync } from 'node:zlib'
 import jpeg from 'jpeg-js'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { createPapers, describePdf, MAX_PDF } from '../core/papers.js'
+import { ChatError } from '../core/ports.js'
 import { toParts } from '../providers/transcript.js'
 import { createApi } from '../server/api.js'
 import { createPdfReader } from '../server/pdf.js'
 import { createSettings } from '../server/settings.js'
 import { openStore } from '../server/store.js'
-import { aboutPdf, isPdf, isUnread, readPdf, unread, warnPdf } from '../src/lib/pdf.ts'
-import { assemble, lock, makeForm, makePdf, photograph } from './pdfs.js'
+import { addPdf, aboutPdf, isLocked, isPdf, isUnread, readPdf, unread, warnPdf } from '../src/lib/pdf.ts'
+import { assemble, lock, lockOld, makeForm, makePdf, photograph } from './pdfs.js'
 
 const reader = createPdfReader()
 const HOUR = 60 * 60 * 1000
@@ -92,7 +94,7 @@ test('the model gets text and pictures in the order of pages, and hears what is 
 })
 
 /** The whole server with a real database and a model that answers "Yes". */
-function setup(t, { clock = { now: 1_000_000 } } = {}) {
+function setup(t, { clock = { now: 1_000_000 }, pdfs = reader } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
   const store = openStore(folder)
   t.after(() => {
@@ -110,7 +112,7 @@ function setup(t, { clock = { now: 1_000_000 } } = {}) {
     },
   }
   const now = () => clock.now
-  const papers = createPapers({ store, reader, now })
+  const papers = createPapers({ store, reader: pdfs, now })
   const chat = createChat({ providers: [provider], papers, settings: createSettings({ store, providers: [provider], env: {} }) })
   const open = () => createHub({ chat, store, asks: createAsks(), papers, now })
   const hub = open()
@@ -119,7 +121,7 @@ function setup(t, { clock = { now: 1_000_000 } } = {}) {
   const post = async (name, body) => {
     const response = await call(name, body)
     const data = await response.json()
-    if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status })
+    if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status, code: data.code })
     return data
   }
   const chatOf = (id) => hub.snapshot().chats.find((one) => one.id === id)
@@ -129,7 +131,7 @@ function setup(t, { clock = { now: 1_000_000 } } = {}) {
   }
   /** The connection of a device. */
   const device = { origin: 'http://localhost', password: '', fetch: (url, init) => api(new Request(url, init)) }
-  return { store, papers, hub, open, api, call, post, answered, asked, clock, device }
+  return { folder, store, papers, hub, open, api, call, post, answered, asked, clock, device }
 }
 const attach = (app, name, bytes) => readPdf({ name, size: bytes.length }, async () => bytes.toString('base64'), app.device)
 
@@ -202,7 +204,6 @@ test('chats from another server keep the card, and the agent hears that the file
 
 test('a problem is reported while attaching, in plain words', async (t) => {
   const app = setup(t)
-  await assert.rejects(attach(app, 'bank.pdf', await lock(makePdf(['Secret']), 'abc')), /^Error: bank\.pdf: This PDF is protected with a password/)
   await assert.rejects(attach(app, 'blank.pdf', makePdf(['', ''])), /This PDF is empty/)
   await assert.rejects(readPdf({ name: 'big.pdf', size: MAX_PDF + 1 }, () => assert.fail('It must not be sent.')), /too large \(limit 25 MB\)/)
   await assert.rejects(app.papers.add(new Uint8Array(MAX_PDF + 1)), /too large/)
@@ -214,6 +215,121 @@ test('a problem is reported while attaching, in plain words', async (t) => {
   // Every page is too much for the reader, so there is nothing to give the agent.
   const papers = createPapers({ store: app.store, reader: { read: async () => ({ pages: 1, sheets: [{ text: '', missed: true }] }) } })
   await assert.rejects(papers.add(new Uint8Array(1)), /too complicated/)
+})
+
+/** The message field of an app, with one PDF in it. */
+function field(app, name, bytes, device = app.device) {
+  const card = unread(name)
+  const state = { files: [card], notices: [] }
+  const settled = async () => {
+    while (state.files.some((file) => isUnread(file) && !isLocked(file))) await new Promise((resolve) => setTimeout(resolve, 5))
+    return state.files[0]
+  }
+  void addPdf({ name, size: bytes.length }, async () => bytes.toString('base64'), card, {
+    edit: (change) => (state.files = change(state.files)),
+    onRefuse: ({ message }) => state.notices.push(message),
+    onWarn: (_, warning) => state.notices.push(warning),
+  }, device)
+  return { state, settled }
+}
+
+test('a locked PDF asks for its password until it is right, and the password is left nowhere', async (t) => {
+  const app = setup(t)
+  const [right, wrong] = ['Zażółć-gęślą-7', 'not-this-one-8']
+  const bytes = await lock(makePdf(['The balance is 120']), right)
+  const answers = []
+  const events = []
+  app.hub.subscribe((event) => events.push(event))
+  const lines = []
+  for (const name of ['log', 'warn', 'error']) t.mock.method(console, name, (...all) => lines.push(all))
+  const device = { ...app.device, fetch: async (url, init) => {
+    const response = await app.device.fetch(url, init)
+    answers.push(await response.clone().text())
+    return response
+  } }
+  const { state, settled } = field(app, 'bank.pdf', bytes, device)
+  const first = await settled()
+  assert.ok(isLocked(first) && isUnread(first), 'it cannot be sent yet')
+  assert.equal(first.problem, undefined)
+  assert.equal(app.store.listPapers().length, 0)
+
+  first.unlock(wrong)
+  assert.ok(!isLocked(state.files[0]), 'it is being read')
+  const second = await settled()
+  assert.equal(second.problem, 'Wrong password. Try again.')
+  second.unlock(right)
+  const ready = await settled()
+  assert.deepEqual(ready, { name: 'bank.pdf', kind: 'pdf', data: ready.data, pages: 1 })
+  assert.deepEqual(state.notices, [])
+
+  await app.post('send', { chat: 'c1', agent: 'atlas', message: { id: 'm1', text: 'How much?', files: [ready] } })
+  await app.answered('c1')
+  assert.match(app.asked[0][0].files[0].parts[0].text, /The balance is 120/)
+  const original = Buffer.from(app.papers.file(ready.data))
+  assert.ok(original.equals(bytes), 'the original stays locked')
+  await assert.rejects(reader.read(original), { code: 'locked' })
+
+  app.store.close()
+  const kept = readdirSync(app.folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => readFileSync(path.join(one.parentPath, one.name)))
+  assert.ok(kept.length > 0 && events.length > 0 && answers.length === 3)
+  for (const password of [right, wrong]) {
+    const everywhere = [...kept, ...[answers, events, app.asked, lines, state].map((one) => Buffer.from(inspect(one, { depth: null, maxStringLength: null, maxArrayLength: null })))]
+    assert.ok(everywhere.every((one) => !one.includes(password)))
+  }
+})
+
+test('passwords with other letters open new and old files, and a file that only limits printing does not ask', async () => {
+  const text = async (bytes, password) => (await reader.read(bytes, password)).sheets[0].text
+  const file = await lock(makePdf(['New']), 'Łódź café')
+  for (const form of ['NFC', 'NFD']) assert.equal(await text(file, 'Łódź café'.normalize(form)), 'New')
+  assert.equal(await text(lockOld('Old', Buffer.from('wróbel', 'latin1')), 'wróbel'), 'Old')
+  assert.equal(await text(lockOld('Old', Buffer.from('żółw')), 'żółw'), 'Old')
+  await assert.rejects(text(lockOld('Old', Buffer.from('wróbel', 'latin1')), 'wrobel'), { code: 'wrong-password' })
+  const limited = await lock(makePdf(['Not for printing']), '')
+  assert.ok(limited.includes('/Encrypt'))
+  assert.equal(await text(limited), 'Not for printing')
+})
+
+test('an app or a server from before the password field says what it did before', async (t) => {
+  const app = setup(t)
+  const bytes = await lock(makePdf(['Secret']), 'abc')
+  const before = 'This PDF is protected with a password. Save a copy without the password and attach that.'
+  await assert.rejects(app.post('read-pdf', { data: bytes.toString('base64') }), { message: before, code: 'locked', status: 400 })
+  const old = { ...app.device, fetch: async () => Response.json({ code: 'invalid', error: before }, { status: 400 }) }
+  const { state, settled } = field(app, 'bank.pdf', bytes, old)
+  assert.equal(await settled(), undefined)
+  assert.deepEqual(state.notices, [`bank.pdf: ${before}`])
+})
+
+test('guessing passwords is limited, also many at once, and a lost connection keeps the card', async (t) => {
+  const works = 'right'
+  const guess = { read: async (_, password) => {
+    if (password === works) return { pages: 1, sheets: [{ text: 'Open' }] }
+    throw new ChatError(password ? 'wrong-password' : 'locked', 'No')
+  } }
+  const app = setup(t, { pdfs: guess })
+  const one = new Uint8Array(1)
+  const add = (password) => app.papers.add(one, password).then(() => 'ok', ({ code }) => code)
+  for (let count = 0; count < 15; count++) assert.equal(await add('right'), 'ok')
+  const codes = await Promise.all(Array.from({ length: 12 }, () => add('wrong')))
+  assert.deepEqual([codes.filter((code) => code === 'wrong-password').length, codes.at(-1)], [10, 'limit'])
+  assert.deepEqual([await add('right'), await add()], ['limit', 'locked'])
+
+  const { settled } = field(app, 'a.pdf', Buffer.from('a'))
+  const waiting = await settled()
+  waiting.unlock('right')
+  const later = await settled()
+  assert.match(later.problem, /Try again in a minute/)
+  app.clock.now += 61_000
+  const { fetch } = app.device
+  app.device.fetch = async () => { throw new TypeError('offline') }
+  later.unlock('right')
+  const offline = await settled()
+  assert.match(offline.problem, /Could not connect/)
+  app.device.fetch = fetch
+  offline.unlock('right')
+  assert.equal((await settled()).pages, 1)
+  for (const password of [5, {}, 'a'.repeat(501)]) await assert.rejects(app.post('read-pdf', { data: 'AA==', password }), /Invalid data/)
 })
 
 test('the card says how many pages there are and which ones agents do not see', async (t) => {
