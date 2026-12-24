@@ -45,7 +45,18 @@ export type Message = {
   heard?: string
   /** What the app told the model beside these words; the chat does not show it. */
   note?: string
+  choice?: Choice
 }
+
+export type Choice = {
+  question: string
+  kind: 'one' | 'many' | 'confirm'
+  options: { label: string; description?: string; recommended?: true }[]
+  other?: true
+  answer?: ChoiceAnswer & { message: string }
+  closed?: true
+}
+export type ChoiceAnswer = { picked: number[]; other?: string }
 
 export type Member = {
   agent: import('./lib/agents').AgentId

@@ -1,6 +1,7 @@
 // What agents can do inside Meldbot during one reply: read a skill, message one another, show a picture, a feeling or a status, react to the user's message and name the chat.
 // What they can do to Meldbot itself is in control.js.
 import { createChannel } from './channel.js'
+import { readChoice, SHOW_CHOICE } from './choice.js'
 import { readEmoji } from './emoji.js'
 import { run } from './lead.js'
 import { createAlbum } from './pictures.js'
@@ -106,7 +107,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, app, outside, files, pictures, tokens, onSecret, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, pictures, tokens, onSecret, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -246,6 +247,14 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return 'Renamed. The user sees it, so do not mention it.'
   }
 
+  const chooses = (chain) => Boolean(onChoice) && chain.length === 1
+  function showChoice(chain, input) {
+    if (!chooses(chain)) throw refuse('Only the agent the user talks to can show a choice.')
+    const problem = onChoice(readChoice(input))
+    if (problem) throw refuse(problem)
+    return 'Shown. End your reply now, without repeating the question or the answers. The pick comes as the next message from the user.'
+  }
+
   function end() {
     over.abort()
     for (const link of links.splice(0)) link.close()
@@ -262,7 +271,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
       const own = chain.length === 1 && app ? app.tools : []
       const apart = outside?.tools(linked) ?? []
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
@@ -270,6 +279,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
           if (name === EXPRESS.name) return express(chain, input)
           if (name === REACT.name) return react(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
+          if (name === SHOW_CHOICE.name) return showChoice(chain, hide(Object(input)))
           // An address can carry a token out.
           if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
           if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)

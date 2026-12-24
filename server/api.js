@@ -132,6 +132,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       schedules?.locate(body.zone)
       return hub.send(body)
     },
+    choose: hub.choose,
     stop: hub.stop,
     react: hub.react,
     retry: hub.retry,

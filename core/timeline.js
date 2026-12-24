@@ -1,3 +1,4 @@
+import { shut, textOf } from './choice.js'
 import { withReaction } from './reactions.js'
 
 /** @typedef {import('../src/types.ts').Message} Message */
@@ -16,22 +17,26 @@ export function createTimeline({ newId, now }) {
   /** @type {Message[]} */
   let tail = []
 
-  const place = (message) => {
+  const edge = () => tail.findLastIndex((message) => !isWaiting(message) && !message.choice) + 1
+  const place = (message, at = edge()) => {
+    tail = tail.toSpliced(at, 0, message)
+  }
+  const placeLast = (message) => {
     const at = tail.findIndex(isWaiting)
-    tail = at < 0 ? [...tail, message] : [...tail.slice(0, at), message, ...tail.slice(at)]
+    place(message, at < 0 ? tail.length : at)
   }
   const swap = (old, next) => {
     tail = tail.map((message) => (message === old ? next : message))
   }
   /** The agent message that is still growing. */
   const current = () => {
-    const last = tail.filter((message) => !isWaiting(message)).at(-1)
+    const last = tail[edge() - 1]
     return last?.role === 'assistant' && !last.step && !last.team && !last.files ? last : undefined
   }
   /** Pictures shown one after another make one message. The reply being written stays last, so that it is not torn in two. */
   const hang = (picture) => {
     const open = current()
-    const last = tail.filter((message) => !isWaiting(message) && message !== open).at(-1)
+    const last = tail.slice(0, edge()).filter((message) => message !== open).at(-1)
     if (last?.role === 'assistant' && last.files) return swap(last, { ...last, files: [...last.files, picture] })
     const message = { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }
     if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
@@ -46,11 +51,14 @@ export function createTimeline({ newId, now }) {
     /** Whether there is a real reply yet, not just progress notes. A picture can be all of it. */
     get answered() {
       const last = tail.findLast((message) => !isWaiting(message))
-      return Boolean(current()?.text || (last?.role === 'assistant' && last.files))
+      return Boolean(current()?.text || (last?.role === 'assistant' && (last.files || last.choice)))
     },
-    /** Replaces one message. @param {(message: Message) => Message} next */
-    change(id, next) {
-      tail = tail.map((message) => (message.id === id ? next(message) : message))
+    /** Replaces messages. @param {(message: Message) => Message} next */
+    change(next) {
+      tail = tail.map(next)
+    },
+    choose(choice) {
+      placeLast({ id: newId(), role: 'assistant', text: textOf(choice), at: now(), choice })
     },
     /** @param {Message} message */
     add(message) {
@@ -82,7 +90,7 @@ export function createTimeline({ newId, now }) {
         const message = tail.find(({ id }) => id === part.steered)
         if (!message) return
         tail = tail.filter((other) => other !== message)
-        place({ ...message, delivery: 'received' })
+        placeLast({ ...message, delivery: 'received' })
       }
     },
     /** Closes the reply. Returns it and the follow-ups the agent did not get to. */
@@ -92,9 +100,10 @@ export function createTimeline({ newId, now }) {
         .filter((message) => !isWaiting(message))
         .map((message) => (message.team ? { ...message, team: settled(message.team) } : message))
         .map((message) => (message.files?.some(isLoading) ? { ...message, files: message.files.map((file) => (isLoading(file) ? { ...file, state: 'failed' } : file)) } : message))
-      const open = current()
+      if (problem) tail = tail.map(shut)
+      const open = tail.at(-1)?.choice ? undefined : current()
       if (problem && open) swap(open, { ...open, ...problem })
-      else if (problem) say(problem)
+      else if (problem) placeLast({ id: newId(), role: 'assistant', text: '', at: now(), ...problem })
       return { messages: tail, missed }
     },
   }

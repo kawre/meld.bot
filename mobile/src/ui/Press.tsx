@@ -6,7 +6,8 @@ import { colors, hasGlass } from '../theme'
 export type PressExtras = Omit<PressableProps, keyof PressProps | 'style' | 'accessibilityLabel' | 'accessibilityState' | 'accessibilityRole'> & {
   onPress?: PressableProps['onPress']
   style?: StyleProp<ViewStyle>
-  role?: 'button' | 'menuitem'
+  role?: 'button' | 'menuitem' | 'checkbox'
+  checked?: boolean
   selected?: boolean
   expanded?: boolean
   busy?: boolean
@@ -14,12 +15,12 @@ export type PressExtras = Omit<PressableProps, keyof PressProps | 'style' | 'acc
   feedback?: 'dim' | 'fill' | 'glass' | 'none'
 }
 
-export function Press({ label, disabled, selected, expanded, busy, role = 'button', feedback = 'dim', style, ...rest }: PressProps & PressExtras) {
+export function Press({ label, disabled, selected, checked, expanded, busy, role = 'button', feedback = 'dim', style, ...rest }: PressProps & PressExtras) {
   return (
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={label}
-      accessibilityState={{ disabled, selected, expanded, busy }}
+      accessibilityState={{ disabled, selected, checked, expanded, busy }}
       disabled={disabled}
       style={({ pressed }) => [
         style,

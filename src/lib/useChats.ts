@@ -1,7 +1,7 @@
 import { looksLikeEmoji, USER } from '../../core/reactions.js'
 import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Answer, Attachment, Chat, Message } from '../types'
+import type { Answer, Attachment, Chat, ChoiceAnswer, Message } from '../types'
 import type { ApiError } from './api'
 import { LEAD, useAgents } from './agents'
 import { arrange, type Layout } from './layout'
@@ -89,6 +89,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   }
   /** Loads a picture from an agent. The server fetches it and sends it to all devices with the chat. */
   const loadPicture = useCallback((message: Message, index: number) => command('picture', { chat: activeId, message: message.id, index }), [command, activeId])
+  const answerChoice = useCallback((message: Message, answer: ChoiceAnswer, reply: string, think = false) => {
+    asked.current = activeId
+    return command('choose', { chat: activeId, message: message.id, ...answer, reply, think })
+  }, [command, activeId])
   /** Choosing the same emoji again takes it back. */
   function react(message: Message, emoji: string) {
     if (!active) return
@@ -102,7 +106,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
-    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, loadPicture, react,
+    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
     /** Older servers have no reactions. */
     canReact: Boolean(status?.reactions),
     /** Older servers cannot change what was already sent. */

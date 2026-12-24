@@ -320,7 +320,7 @@ test('pictures keep their place in the reply and never tear a sentence in two', 
   timeline.apply({ step: true })
   timeline.add({ id: 'u', role: 'user', text: 'more' })
   timeline.apply({ picture: { name: 'D', kind: 'image', data: 'x' } })
-  timeline.change('u', (message) => ({ ...message, text: 'More' }))
+  timeline.change((message) => (message.id === 'u' ? { ...message, text: 'More' } : message))
   assert.deepEqual(see(), ['Looking|', 'A+b:loading+c:loading', 'Here it is|', 'D', 'More'])
   const { messages } = timeline.finish()
   assert.deepEqual(messages[1].files.map(({ state }) => state), [undefined, 'failed', 'failed'])
