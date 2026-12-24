@@ -44,7 +44,8 @@ const steps = {
 
     assert.equal((await get('status')).vault, 'apart', 'the vault is not in a container of its own')
     const VALUE = 'made-up-token-for-the-install-check'
-    await post('token-save', { name: 'Check', hosts: ['api.github.com'], agents: ['meldbot'], reveal: false, value: VALUE })
+    const { rev } = await get('tokens')
+    await post('token-save', { rev, name: 'Check', hosts: ['api.github.com'], agents: ['meldbot'], reveal: false, value: VALUE })
     const shown = JSON.stringify(await get('tokens'))
     assert.ok(shown.includes('"Check"'), 'the token was not saved')
     assert.ok(!shown.includes(VALUE), 'the token came back to the device')
