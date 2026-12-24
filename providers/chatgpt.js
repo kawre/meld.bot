@@ -209,7 +209,7 @@ export function createChatGPT({
     note: computer
       ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
       : "Replies use up your account's limits. Without full access the agent asks for permission before running a command or changing a file.",
-    fields: [{ name: 'model', label: 'Model', type: 'select' }],
+    fields: [{ name: 'model', label: 'Model', type: 'select' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async limits() {
       const { link } = await connect()
@@ -240,7 +240,7 @@ export function createChatGPT({
       }
     },
 
-    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, quiet }, { model }, signal) {
+    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, quiet }, { model, effort = 'low' }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
@@ -258,7 +258,7 @@ export function createChatGPT({
         baseInstructions: instructions,
         config: { project_doc_max_bytes: 0, web_search: quiet || guard?.strict ? 'disabled' : 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture, quiet, guard, mark)
+      return answer(link, thread.id, messages, think ? 'high' : effort, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
     stop: () => connection.stop(),

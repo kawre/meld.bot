@@ -8,6 +8,7 @@
  * @property {'secret' | 'url' | 'text' | 'select'} type `secret` never goes back to the interface
  * @property {boolean} [required]
  * @property {string} [default]
+ * @property {string[]} [options] the only values a `select` with a fixed list accepts
  * @property {string} [placeholder]
  * @property {string} [env] name of the environment variable on the server
  * @property {string} [boundTo] for a secret: the field with the address it may be sent to

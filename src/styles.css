@@ -199,28 +199,33 @@ ul { list-style: none; }
 .subscriptions[data-open='true'] .island-trigger { translate: -12px 10px; }
 .subscriptions .island-trigger .ui-press { height: 28px; padding: 0 4px; --under: var(--raised); }
 .subscriptions .island-extra { left: 17px; top: 11px; display: flex; align-items: center; height: 28px; font-size: var(--text-subheadline); }
-.subscriptions .island-content { margin-top: 22px; }
+.subscriptions .island-content { margin-top: 16px; }
+.subscription-card { line-height: 1.3; }
 .subscription-card section { margin-inline: 16px; }
-.subscription-card section:last-child { padding-bottom: 16px; }
-.subscription-card section + section { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.subscription-card section:last-child { padding-bottom: 12px; }
+.subscription-card section + section { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .subscription-name { display: flex; align-items: center; gap: 8px; font-size: var(--text-subheadline); font-weight: 600; }
 .subscription-name > span:first-of-type { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .subscription-name small { font-weight: 500; color: var(--muted); }
-.subscription-name .ui-round { margin-left: auto; }
+.subscription-name .ui-round { --box: var(--round-tiny); margin-left: auto; }
 .subscription-name [aria-busy='true'] { opacity: .6; cursor: progress; }
 @media (prefers-reduced-motion: no-preference) {
   .subscription-name [aria-busy='true'] svg { animation: refresh-limits .8s linear infinite; }
   @keyframes refresh-limits { to { transform: rotate(360deg); } }
 }
-.subscription-card p { display: flex; align-items: center; gap: 7px; margin: 6px 0 10px; color: var(--muted); }
+.subscription-card p { display: flex; align-items: center; gap: 7px; margin: 2px 0 6px; color: var(--muted); }
 .subscription-card p[data-full='true'] { color: var(--error); }
-.quota-row { display: grid; grid-template-columns: 48px 1fr 36px; align-items: center; gap: 8px; }
-.quota-row + .quota-row { margin-top: 7px; }
+.quota-row { display: grid; grid-template-columns: 48px 1fr 36px; align-items: center; gap: 1px 8px; }
+.quota-row + .quota-row { margin-top: 4px; }
 .quota-row span { text-align: right; font-variant-numeric: tabular-nums; }
 .quota-track { position: relative; height: 6px; background: var(--firm); border-radius: 3px; }
 .quota-track i { display: block; height: 100%; border-radius: inherit; background: var(--meter); }
 .quota-track b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
-.quota-row small { grid-column: 2 / -1; margin-top: -4px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quota-row small { grid-column: 2 / -1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.subscription-effort { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.subscription-effort > div { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: var(--radius-small); background: var(--soft); }
+.subscription-effort .ui-button { min-height: 22px; padding: 0 4px; border-radius: calc(var(--radius-small) - 2px); font-size: var(--text-caption1); }
+@media (pointer: coarse) { .subscription-effort .ui-button { min-height: var(--control-tiny); } }
 .chat-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline: 12px; }
 .chat-title h1 { overflow: hidden; font-size: var(--text-footnote); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .chat-title .ui-menu { top: 34px; left: 0; }

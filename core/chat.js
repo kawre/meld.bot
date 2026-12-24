@@ -168,10 +168,11 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
             dynamic: Boolean(describe),
             downloads: Boolean(provider.download),
             signsIn: Boolean(provider.signIn),
-            fields: fields.map(({ name, label, type, required, placeholder, env }) => ({
+            fields: fields.map(({ name, label, type, required, placeholder, env, options }) => ({
               name,
               label,
               type,
+              options,
               required,
               placeholder,
               env,
@@ -457,8 +458,9 @@ function readValues(fields, values, current) {
   const given = ({ name }) => (typeof values[name] === 'string' ? values[name].trim() : '')
   const next = {}
   for (const field of fields) {
-    const { name, label, type, default: fallback = '' } = field
+    const { name, label, type, default: fallback = '', options } = field
     next[name] = given(field) || (type === 'secret' || !(name in values) ? current[name] : fallback)
+    if (options && !options.includes(next[name])) throw invalid(`${label} is invalid.`)
     if (type === 'secret' && !/^[\x21-\x7e]*$/.test(next[name])) throw invalid(`${label} contains characters that are not allowed.`)
     if (type === 'url') {
       next[name] = next[name].replace(/\/+$/, '')

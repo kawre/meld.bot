@@ -27,6 +27,19 @@ async function run(chat, agent, stop = signal) {
   return parts
 }
 
+test('a setting with a fixed list is saved alone and takes no other value', () => {
+  const effort = { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'high'] }
+  const a = { ...fake('a'), fields: [...fake('a').fields, effort] }
+  const chat = createChat({ providers: [a], settings: memory({ values: { a: { model: 'a1' } } }) })
+  const shown = () => Object.fromEntries(chat.status().providers[0].fields.map(({ name, value }) => [name, value]))
+
+  assert.deepEqual(shown(), { model: 'a1', effort: 'low' })
+  chat.configure({ provider: 'a', values: { effort: 'high' } })
+  assert.deepEqual(shown(), { model: 'a1', effort: 'high' })
+  assert.throws(() => chat.configure({ provider: 'a', values: { effort: 'huge' } }), { code: 'invalid' })
+  assert.deepEqual(chat.status().providers[0].fields[1].options, ['low', 'high'])
+})
+
 test('each agent uses its own account and model, the rest use the default', async () => {
   const a = fake('a', () => 'z a')
   const b = fake('b', () => 'z b')

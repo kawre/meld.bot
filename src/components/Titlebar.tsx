@@ -1,11 +1,13 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { fromServer, locale, t } from '../i18n'
+import { saveSettings } from '../lib/api'
 import type { Account } from '../lib/useAccounts'
 import { remainingQuota, untilReset } from '../lib/quota'
 import { useMinute } from '../lib/useMinute'
 import { useIsland } from '../lib/useIsland'
 import { type LimitState, useLimits } from '../lib/useLimits'
-import type { QuotaWindow } from '../types'
+import type { Provider, QuotaWindow, Status } from '../types'
+import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Round } from '../ui/Round'
@@ -16,6 +18,9 @@ export type View = 'agents' | 'workflows' | 'connections'
 
 type Props = {
   accounts: Account[]
+  /** The version of the server settings, sent along with a change. */
+  rev?: number
+  onStatus(status: Status): void
   narrow: boolean
   view?: View
   onView?(view: View): void
@@ -32,7 +37,7 @@ type Props = {
 }
 
 /** The top bar: views, navigation, the chat title and space for the window buttons. */
-export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflows, hasConnections, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
+export function Titlebar({ accounts, rev, onStatus, narrow, view = 'agents', onView, hasWorkflows, hasConnections, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
   const connected = accounts.filter(({ details }) => details)
   return (
     <>
@@ -72,7 +77,7 @@ export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflo
         {children}
         {!narrow && connected.length > 0 && <div className="titlebar-right" style={{ width: connected.length * 28 + 34 }} aria-hidden="true" />}
       </div>
-      {!narrow && <Subscriptions accounts={connected} />}
+      {!narrow && <Subscriptions accounts={connected} rev={rev} onStatus={onStatus} />}
     </>
   )
 }
@@ -80,7 +85,7 @@ export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflo
 const exhausted = (quota: LimitState) =>
   quota?.rejected || [quota?.fiveHour, quota?.weekly].some((w) => w && w.used >= 100)
 
-function Subscriptions({ accounts }: { accounts: Account[] }) {
+function Subscriptions({ accounts, rev, onStatus }: Pick<Props, 'accounts' | 'rev' | 'onStatus'>) {
   const state = useIsland()
   const { limits, refresh } = useLimits(accounts.map(({ provider }) => provider.id))
 
@@ -126,11 +131,47 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
               <p data-full={full}>{quota === undefined && <Spinner />}{note}</p>
               <QuotaBar hours={5} value={quota?.fiveHour} />
               <QuotaBar hours={168} value={quota?.weekly} />
+              <Effort provider={provider} rev={rev} onStatus={onStatus} />
             </section>
           )
         })}
       </div>
     </DynamicIsland>
+  )
+}
+
+const EFFORTS: Record<string, () => string> = { low: () => t('Low'), medium: () => t('Medium'), high: () => t('High') }
+
+function Effort({ provider, rev, onStatus }: { provider: Provider } & Pick<Props, 'rev' | 'onStatus'>) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const field = provider.fields?.find(({ name }) => name === 'effort')
+  if (!field?.options || rev === undefined) return null
+
+  const pick = async (effort: string) => {
+    if (busy || effort === field.value) return
+    setBusy(true)
+    setProblem('')
+    try {
+      onStatus(await saveSettings(provider.id, { effort }, rev))
+    } catch (error) {
+      setProblem(fromServer((error as Error).message))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <>
+      <div className="subscription-effort" role="group" aria-label={`${t('Effort')} · ${provider.label}`} title={t('Longer thinking always uses high effort')}>
+        {t('Effort')}
+        <div>
+          {field.options.map((effort) => (
+            <Button key={effort} kind="quiet" size="tiny" label={EFFORTS[effort]?.() ?? effort} pressed={field.value === effort} aria-busy={busy} aria-disabled={busy} onPress={() => void pick(effort)} />
+          ))}
+        </div>
+      </div>
+      {problem && <p role="alert" data-full="true">{problem}</p>}
+    </>
   )
 }
 
