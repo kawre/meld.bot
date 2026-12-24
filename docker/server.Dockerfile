@@ -22,6 +22,8 @@ COPY server server
 COPY docker/gateway.js docker/update-programs.js docker/busy.js docker/
 COPY --from=build /app/dist dist
 COPY --from=build /app/node_modules/qr node_modules/qr
+COPY --from=build /app/node_modules/@embedpdf/pdfium node_modules/@embedpdf/pdfium
+COPY --from=build /app/node_modules/jpeg-js node_modules/jpeg-js
 # Programs behind the subscriptions are chosen and downloaded in Meldbot. Their folder comes last,
 # so nothing in it can stand in for a system command.
 ENV NODE_ENV=production DISABLE_AUTOUPDATER=1 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/programs/bin

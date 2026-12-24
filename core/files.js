@@ -83,7 +83,9 @@ function kindOf(data) {
   const type = imageType(data)
   if (type) return { kind: 'image', type }
   try {
-    if (!new TextDecoder('utf-8', { fatal: true }).decode(data).includes('\0')) return { kind: 'text', type: 'text/plain' }
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
+    // A small PDF can pass for a text, but its insides say nothing to anyone.
+    if (!text.includes('\0') && !text.startsWith('%PDF-')) return { kind: 'text', type: 'text/plain' }
   } catch {
     // Not a text.
   }

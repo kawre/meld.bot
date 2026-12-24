@@ -1,17 +1,22 @@
 import { Image, StyleSheet, View } from 'react-native'
 import { t } from '../../src/i18n'
 import type { Attachment } from '../../src/types'
+import { PdfCard } from './PdfCard'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Round } from './ui/Round'
 import { colors } from './theme'
 
-/** Attachments: photo thumbnails and file names. `onRemove` only before sending. */
+/** Attachments: photo thumbnails, PDF cards and file names. `onRemove` only before sending. */
 export function Files({ files, size, onRemove }: { files: Attachment[]; size: number; onRemove?(index: number): void }) {
-  return files.map(({ name, kind, data }, index) => (
+  return files.map((file, index) => {
+    const { name, kind, data } = file
+    return (
     <View key={index}>
       {kind === 'image' ? (
         <Image source={{ uri: data }} accessible accessibilityLabel={name} style={[styles.item, { width: size, height: size }]} />
+      ) : kind === 'pdf' ? (
+        <PdfCard file={file} height={onRemove && size} removable={Boolean(onRemove)} />
       ) : (
         <View style={[styles.item, styles.file, onRemove && { height: size }]}>
           <Icon name="file" size={16} color={colors.muted} />
@@ -22,7 +27,8 @@ export function Files({ files, size, onRemove }: { files: Attachment[]; size: nu
         <Round kind="strong" size="tiny" icon="close" label={t('Remove file {name}', { name })} style={styles.remove} onPress={() => onRemove(index)} />
       )}
     </View>
-  ))
+    )
+  })
 }
 
 const styles = StyleSheet.create({

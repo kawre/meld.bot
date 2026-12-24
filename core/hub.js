@@ -1,6 +1,7 @@
 // The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
+import { papersIn } from './papers.js'
 import { ChatError } from './ports.js'
 import { startRun } from './run.js'
 import { titleOf } from './title.js'
@@ -16,9 +17,10 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./chat.js').createChat>} ports.chat
  * @param {import('./ports.js').Store} ports.store
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
+ * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers]
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  */
-export function createHub({ chat, store, asks, files, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -93,12 +95,17 @@ export function createHub({ chat, store, asks, files, newId = () => crypto.rando
     touch('chats', chat.id)
   }
   function purge() {
+    const dropped = new Set()
     for (const row of rows.values()) {
       if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
+      for (const id of papersIn(row.chat.messages)) dropped.add(id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
       rows.set(row.id, empty)
     }
+    const kept = [...rows.values()].flatMap(({ chat }) => chat?.messages ?? [])
+    const coming = [...turns.values()].flatMap(({ tail }) => tail)
+    papers?.sweep(new Set(papersIn([...kept, ...coming])), dropped)
   }
 
   const find = (id) => {
@@ -192,7 +199,7 @@ export function createHub({ chat, store, asks, files, newId = () => crypto.rando
       const same = (other) => other.id === message.id
       const known = find(id)
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
-      const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files }) }
+      const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       const run = runs.get(id)
       if (run) return run.steer(next)
       if (rows.has(id)) get(id)
@@ -368,12 +375,16 @@ function readChat(raw, spare) {
   }
   return isDangling(chat) ? settle(chat, spare) : chat
 }
+function readFile({ name, kind, data, pages, missed }) {
+  const file = { name: String(name), kind: ['image', 'pdf'].includes(kind) ? kind : 'text', data: String(data ?? '') }
+  return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
+}
 function readSaved({ id, role, text, at, files, delivery, step, team, error }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
   return {
     id, role, text,
     ...(Number.isFinite(at) && { at }),
-    ...(Array.isArray(files) && { files: files.map(({ name, kind, data }) => ({ name: String(name), kind: kind === 'image' ? kind : 'text', data: String(data ?? '') })) }),
+    ...(Array.isArray(files) && { files: files.map(readFile) }),
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
     ...(step === true && { step }),
     ...(Array.isArray(team) && { team }),
