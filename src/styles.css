@@ -378,13 +378,13 @@ ul { list-style: none; }
 /* What runs in the background: a card tucked behind the message field */
 .background { margin: 0 14px; padding: 5px 5px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--paper); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
 @keyframes background-in { from { opacity: 0; translate: 0 8px; } }
-.background .ui-press { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border-radius: 12px; text-align: left; white-space: nowrap; }
+.background .background-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border-radius: 12px; text-align: left; white-space: nowrap; }
 .background-sign { flex: none; display: grid; place-items: center; width: 18px; }
 .background strong { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .background-step { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
 .background small { flex: none; color: var(--muted); font-size: var(--text-footnote); font-variant-numeric: tabular-nums; }
 .background [data-asking='true'] small { color: var(--ink); font-weight: 500; }
-.background .ui-press > svg { flex: none; color: var(--muted); }
+.background .background-line > svg { flex: none; color: var(--muted); }
 .background-more { padding: 4px 8px; color: var(--muted); font-size: var(--text-footnote); }
 @media (hover: hover) { .background .ui-press:hover { background: var(--hover); } }
 @media (prefers-reduced-motion: reduce) { .background { animation: none; } }
