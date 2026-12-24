@@ -12,7 +12,7 @@ type Props = {
   /** The server we are connecting to. Null while the phone's storage is being read. */
   server: Server | null
   /** What is missing: the code or a connection to the server. Null while still checking. */
-  problem: 'code' | 'network' | null
+  problem: 'code' | 'network' | 'blocked' | null
   onRetry(): void
 }
 
@@ -26,6 +26,7 @@ export function Pair({ server, problem, onRetry }: Props) {
     >
       <Face size={160} />
       {problem === null && <ActivityIndicator color={colors.muted} />}
+      {problem === 'blocked' && <Label kind="title1" style={styles.center}>{t('This device is blocked on this server.')}</Label>}
       {problem === 'network' && (
         <>
           <Label kind="title1" style={styles.center}>{t('The server is not responding')}</Label>

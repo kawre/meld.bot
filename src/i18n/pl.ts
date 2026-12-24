@@ -2,6 +2,7 @@
 
 /** Messages the server sends in English: errors, notes and names. A test checks that every one is here. */
 export const server = {
+  'This device is blocked on this server.': 'To urządzenie jest zablokowane na tym serwerze.',
   'This workflow no longer exists.': 'Tego procesu już nie ma.',
   'There can be at most 100 workflows. Remove some first.': 'Procesów może być najwyżej 100. Najpierw usuń niektóre.',
   'Someone has just changed this workflow. Try again.': 'Ktoś właśnie zmienił ten proces. Spróbuj ponownie.',
@@ -520,6 +521,15 @@ export const ui = {
   Accounts: 'Konta',
   'Instructions and skills': 'Instrukcje i umiejętności',
   Devices: 'Urządzenia',
+  'This device': 'To urządzenie',
+  'Older clients (grouped)': 'Starsze aplikacje (grupa)',
+  'Last login {date}': 'Ostatnie logowanie {date}',
+  Block: 'Zablokuj',
+  Unblock: 'Odblokuj',
+  Blocked: 'Zablokowane',
+  Online: 'Online',
+  Offline: 'Offline',
+  'Blocking disconnects this app or browser profile. Anyone with the access code can connect from a new profile.': 'Blokada rozłącza tę aplikację lub profil przeglądarki. Każdy, kto zna kod dostępu, może połączyć się z nowego profilu.',
   'Everything here applies to all devices connected to this server.': 'To, co tu ustawisz, dotyczy wszystkich urządzeń połączonych z tym serwerem.',
   'No connection to the server. Changes cannot be saved now.': 'Brak połączenia z serwerem. Teraz nie da się zapisać zmian.',
   "Every agent gets these. An agent's own instructions and skills come first and are in that agent's settings.": 'Dostaje je każdy agent. Własne instrukcje i umiejętności agenta mają pierwszeństwo i są w jego ustawieniach.',
@@ -761,7 +771,8 @@ export const ui = {
   'Latest steps': 'Ostatnie kroki',
   Light: 'Jasny',
   'Limit used up': 'Limit wyczerpany',
-  'Limits used': 'Wykorzystanie limitów',
+  'Quota remaining': 'Pozostały limit',
+  'Estimated at reset · {percent}%': 'Prognoza na koniec okresu · {percent}%',
   'Listening…': 'Słucham…',
   'Lock on this device': 'Zablokuj na tym urządzeniu',
   'Make a plan': 'Ułóż plan',

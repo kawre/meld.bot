@@ -7,6 +7,7 @@ import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { createGrok } from './grok.js'
 import { createApi, doorAt, guard, isPrivate, toMiddleware } from '../server/api.js'
+import { createDevices } from '../server/devices.js'
 import { createSettings, plainVault } from '../server/settings.js'
 
 const grok = { apiKey: 'xai-secret', baseUrl: 'https://api.example/v1', model: 'grok-test' }
@@ -31,6 +32,33 @@ const post = (path, body, headers = {}, host = 'localhost') =>
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
+test('blocking a profile closes its streams and survives reopening the server', { timeout: 5000 }, async () => {
+  const store = memoryStore()
+  const { hub } = setup()
+  const open = () => guard(createApi({ hub, chat: { status: () => ({}) }, devices: createDevices(store) }), { password: 'example' })
+  let api = open()
+  const headers = key => ({ authorization: 'Bearer example', 'x-meldbot-device': key.repeat(32) })
+  const get = (key, name) => api(new Request('http://localhost/api/' + name, { headers: headers(key) }))
+  const change = (id, blocked) => api(post('/api/device-block', { id, blocked }, headers('a')))
+  const reader = (await get('b', 'events')).body.getReader()
+  await reader.read()
+  const rows = await (await get('a', 'devices')).json()
+  const other = rows.find(row => !row.current)
+  assert.equal(rows.length, 2)
+  assert.ok(other.online && other.lastLogin > 0)
+  assert.equal(other.digest, undefined)
+  assert.equal((await change(rows.find(row => row.current).id, true)).status, 400)
+  const disconnected = reader.read().catch(() => ({ done: true }))
+  assert.equal((await change(other.id, true)).status, 200)
+  assert.ok((await disconnected).done)
+  api = open()
+  assert.equal((await get('b', 'status')).status, 403)
+  assert.equal((await get('b', 'events')).status, 403)
+  assert.equal((await change(other.id, false)).status, 200)
+  assert.equal((await get('b', 'status')).status, 200)
+  hub.close()
+})
+
 let count = 0
 const message = (text = 'Hello') => ({ id: `m${++count}`, text })
 /** Sends a message and waits for the reply to end. Returns the last message of the chat. */

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 import { t, type Text } from '../i18n'
 import { getPassword } from '../lib/api'
+import { describeDevice, useDevices } from '../lib/useDevices'
 import { summaryOf } from '../lib/server'
 import type { Account } from '../lib/useAccounts'
 import type { Status } from '../types'
@@ -78,7 +79,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
     vault: () => <VaultSettings place={status!.vault!} online={online} />,
     // Only when it is open: the state of the apps comes from Composio.
     apps: () => <AppsSettings place={status!.apps!} online={online} open={shown === 'apps'} />,
-    devices: () => <Devices status={status} online={online} onPair={onPair} />,
+    devices: () => <Devices status={status} online={online} onPair={onPair} open={shown === 'devices'} />,
   }
 
   return (
@@ -134,10 +135,23 @@ function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'onli
   )
 }
 
-function Devices({ status, online, onPair }: Pick<Props, 'status' | 'online' | 'onPair'>) {
+function Devices({ status, online, onPair, open }: Pick<Props, 'status' | 'online' | 'onPair'> & { open: boolean }) {
   const code = status?.protected && getPassword()
+  const { devices, busy, change, error } = useDevices(open && !!online && !!status?.devices)
   return (
     <div className="ui-sheet-content">
+      {online && status?.devices && <>
+        {devices.map(device => {
+          const { title, note, action } = describeDevice(device)
+          return <div key={device.id} className="device-row">
+            <div><strong>{title}</strong><p>{note}</p></div>
+            {!device.current && <Button kind="soft" size="small" danger={!device.blocked} disabled={busy}
+              label={action} about={`${action} ${title}`} onPress={() => void change(device)} />}
+          </div>
+        })}
+        {error && <p className="error" role="alert">{error}</p>}
+        <p>{t('Blocking disconnects this app or browser profile. Anyone with the access code can connect from a new profile.')}</p>
+      </>}
       {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
       {code && !isLocal() ? (
         <>

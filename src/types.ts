@@ -253,6 +253,8 @@ export type Status = {
   /** The server is waiting for an access code. */
   locked: boolean
   protected: boolean
+  blocked?: boolean
+  devices?: boolean
   /** An agent's command can be allowed over this connection. */
   safe: boolean
   /** Agents have a browser of their own that can be watched. Older servers do not send this. */

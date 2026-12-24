@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
+import { View } from 'react-native'
+import { remainingQuota } from '../../src/lib/quota'
+import { colors } from './theme'
 import { fromServer, t } from '../../src/i18n'
 import { getLimits, saveSettings } from '../../src/lib/api'
 import { isEncrypted } from '../../src/lib/server'
 import { type Account, problemOf, useAccounts } from '../../src/lib/useAccounts'
 import { useDownload, useSignIn } from '../../src/lib/useSignIn'
-import type { Provider, Quota, Status } from '../../src/types'
+import type { Provider, Quota, QuotaWindow, Status } from '../../src/types'
 import { useConversations } from './chats'
 import { Action, Group, Problem, Website } from './Panel'
 import { Button } from './ui/Button'
@@ -37,7 +40,10 @@ function Subscription({ provider, details, error, check }: Account & { check(): 
   return <Group title={label}>
     <Label muted>{details ? [t('Connected'), fromServer(details.plan ?? '')].filter(Boolean).join(' · ') : error ? problemOf(error, provider) : t('Checking…')}</Label>
     {details && <Label>{quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…') :
-      quota.rejected ? t('Limit used up') : [quota.fiveHour && t('5 h') + ' · ' + quota.fiveHour.used + '%', quota.weekly && t('Week') + ' · ' + quota.weekly.used + '%'].filter(Boolean).join('     ') || t('No data from the provider')}</Label>}
+      quota.rejected || quota.fiveHour?.used === 100 || quota.weekly?.used === 100 ? t('Limit used up') :
+      quota.fiveHour || quota.weekly ? t('Quota remaining') : t('No data from the provider')}</Label>}
+    {details && quota?.fiveHour && <QuotaBar hours={5} value={quota.fiveHour} />}
+    {details && quota?.weekly && <QuotaBar hours={168} value={quota.weekly} />}
     {error?.code === 'missing' && (provider.downloads ?
       <Button kind="raised" busy={download.busy} disabled={!online} label={t('Download {name}', { name: via ?? label })} onPress={download.start} />
       : install && <Website url={install} label={t('Install')} />)}
@@ -45,6 +51,19 @@ function Subscription({ provider, details, error, check }: Account & { check(): 
     {error?.code === 'setup' && (provider.signsIn ? <SignIn id={id} check={check} /> : <Label selectable>{t('Run in a terminal:')} {login}</Label>)}
     <Button kind="quiet" icon="retry" disabled={!online} label={t('Check again')} onPress={check} />
   </Group>
+}
+
+function QuotaBar({ hours, value }: { hours: 5 | 168; value: QuotaWindow }) {
+  const { remaining, projected } = remainingQuota(value, hours)
+  if (remaining === undefined) return null
+  return <View style={{ gap: 7 }}>
+    <Label>{hours === 5 ? t('5 h') : t('Week')} · {remaining}%</Label>
+    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.edge }}>
+      <View style={{ height: 6, borderRadius: 3, width: `${remaining}%`, backgroundColor: colors.meter }} />
+      {projected !== undefined && <View style={{ position: 'absolute', top: -3, left: `${projected}%`, marginLeft: -1, height: 12, width: 2, backgroundColor: colors.ink }} />}
+    </View>
+    {projected !== undefined && <Label muted kind="footnote">{t('Estimated at reset · {percent}%', { percent: projected })}</Label>}
+  </View>
 }
 
 function SignIn({ id, check }: { id: string; check(): void }) {

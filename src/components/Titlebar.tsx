@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { fromServer, locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
+import { remainingQuota } from '../lib/quota'
 import { useIsland } from '../lib/useIsland'
 import { type LimitState, useLimits } from '../lib/useLimits'
 import type { QuotaWindow } from '../types'
@@ -106,7 +107,7 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
           const { quota, busy } = limits[provider.id] ?? {}
           const full = exhausted(quota)
           const note = quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…')
-            : full ? t('Limit used up') : quota.fiveHour || quota.weekly ? t('Limits used') : t('No data from the provider')
+            : full ? t('Limit used up') : quota.fiveHour || quota.weekly ? t('Quota remaining') : t('No data from the provider')
           return (
             <section key={provider.id}>
               <div className="subscription-name">
@@ -122,8 +123,8 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
                 />
               </div>
               <p data-full={full}>{quota === undefined && <Spinner />}{note}</p>
-              <QuotaBar label={t('5 h')} value={quota?.fiveHour} />
-              <QuotaBar label={t('Week')} value={quota?.weekly} />
+              <QuotaBar hours={5} value={quota?.fiveHour} />
+              <QuotaBar hours={168} value={quota?.weekly} />
             </section>
           )
         })}
@@ -132,16 +133,18 @@ function Subscriptions({ accounts }: { accounts: Account[] }) {
   )
 }
 
-function QuotaBar({ label, value }: { label: string; value?: QuotaWindow }) {
-  const used = value && Math.min(100, Math.max(0, value.used))
+function QuotaBar({ hours, value }: { hours: 5 | 168; value?: QuotaWindow }) {
+  const { remaining, projected } = remainingQuota(value, hours)
   const reset = value?.resetsAt && new Date(value.resetsAt * 1000)
   return (
     <div className="quota-row" title={reset ? t('Resets: {time}', { time: reset.toLocaleString(locale()) }) : undefined}>
-      {label}
+      {hours === 5 ? t('5 h') : t('Week')}
       <div className="quota-track">
-        {used !== undefined && <i data-full={used >= 100} style={{ width: `${used}%` }} />}
+        {remaining !== undefined && <i style={{ width: `${remaining}%` }} />}
+        {projected !== undefined && <b style={{ left: `${projected}%` }} />}
       </div>
-      <span>{used === undefined ? '—' : `${used}%`}</span>
+      <span>{remaining === undefined ? '—' : `${remaining}%`}</span>
+      {projected !== undefined && <small>{t('Estimated at reset · {percent}%', { percent: projected })}</small>}
     </div>
   )
 }

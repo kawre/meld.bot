@@ -83,7 +83,7 @@ function Main({ server, mirror, connection }: Session) {
   return (
     <Pair
       server={server}
-      problem={status?.locked ? 'code' : online === false ? 'network' : null}
+      problem={status?.blocked ? 'blocked' : status?.locked ? 'code' : online === false ? 'network' : null}
       onRetry={mirror.wake}
     />
   )

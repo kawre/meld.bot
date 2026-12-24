@@ -9,7 +9,7 @@ import { Avatar } from './Agents'
 import { NoDevices } from './NoDevices'
 
 /** Shown instead of chats until this device has the server's access code. */
-export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
+export function Unlock({ onStatus, blocked }: { onStatus(status: Status): void; blocked?: boolean }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const connect = window.desktop?.openServers
@@ -22,6 +22,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
     try {
       setPassword(code)
       const status = await getStatus()
+      if (status.blocked) throw new Error(t('This device is blocked on this server.'))
       if (status.locked) throw new Error(t('This code does not match this server.'))
       onStatus(status)
     } catch (reason) {
@@ -36,11 +37,10 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
     <main className="onboarding" style={{ '--tint': useAgent(LEAD).color } as CSSProperties}>
       <div className="onboarding-column">
         <Avatar size={112} />
-        <h1>{t('Enter the access code')}</h1>
-        <p>{connect ? t('The server {host} is waiting for a code.', { host: location.host }) : t('A connected device shows the code: Server settings → Connect a device. Scanned with a camera, it opens Meldbot right away.')}</p>
-        {connect ? (
-          <Button className="unlock" label={t('Connect')} onPress={() => connect('renew')} />
-        ) : (
+        <h1>{blocked ? t('This device is blocked on this server.') : t('Enter the access code')}</h1>
+        {!blocked && <p>{connect ? t('The server {host} is waiting for a code.', { host: location.host }) : t('A connected device shows the code: Server settings → Connect a device. Scanned with a camera, it opens Meldbot right away.')}</p>}
+        {connect && <Button className="unlock" label={blocked ? t('Change server') : t('Connect')} onPress={() => connect(blocked ? undefined : 'renew')} />}
+        {!blocked && !connect && (
           <form className="unlock" onSubmit={(event) => void submit(event)}>
             <Field name="code" type="password" label={t('Access code')} placeholder={t('Access code')} autoComplete="current-password" autoFocus required />
             {error && (
@@ -51,7 +51,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
             <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
           </form>
         )}
-        {!connect && <NoDevices />}
+        {!blocked && !connect && <NoDevices />}
       </div>
     </main>
   )

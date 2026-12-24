@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { uuid } from 'expo'
 import Constants from 'expo-constants'
 import * as SecureStore from 'expo-secure-store'
 import { fetch } from 'expo/fetch'
-import { Linking } from 'react-native'
+import { Linking, Platform } from 'react-native'
 import { createEntrance } from '../../core/entrance.js'
 import { createServers } from './servers'
 import { createSession } from './session'
@@ -22,7 +23,16 @@ export const servers = createServers({
   erase: (id) => cacheOf(id).erase(),
 })
 
-export const session = createSession({ servers, cacheOf, fetch: fetch as unknown as typeof globalThis.fetch })
+let deviceSeed: string | undefined
+async function deviceFor(url: string) {
+  if (!deviceSeed) {
+    deviceSeed = await SecureStore.getItemAsync('meldbot.device').catch(() => null) ?? uuid.v4()
+    await SecureStore.setItemAsync('meldbot.device', deviceSeed).catch(() => {})
+  }
+  return { key: uuid.v5(url, deviceSeed), name: Platform.OS === 'ios' ? 'Meldbot iOS' : 'Meldbot Android' }
+}
+
+export const session = createSession({ servers, cacheOf, deviceFor, fetch: fetch as unknown as typeof globalThis.fetch })
 
 /** Opens the last server, or the one whose QR code was just scanned. */
 export async function start() {

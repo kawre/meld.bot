@@ -14,6 +14,7 @@ import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
+import { createDevices } from './devices.js'
 import { openShelf } from './files.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
@@ -74,7 +75,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, files, vaulted, flows, schedules,
+      hub, chat, papers, files, vaulted, flows, schedules, devices: createDevices(store),
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
     }),

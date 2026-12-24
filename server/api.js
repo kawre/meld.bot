@@ -14,7 +14,7 @@ const MAX_BODY = 60 * 1024 * 1024
 const BEAT = 15_000
 /** This many events can wait for a slow device. After that it reconnects and gets just the result. */
 const MAX_WAITING = 500
-const STATUS = { invalid: 400, locked: 400, 'wrong-password': 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
+const STATUS = { invalid: 400, locked: 400, 'wrong-password': 400, forbidden: 403, blocked: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
 
 const STREAM = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }
 
@@ -40,7 +40,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
     ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
@@ -49,6 +49,9 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
   const apps = vaulted?.apps
 
   const commands = {
+    ...(devices && {
+      'device-block': (body, door, current) => devices.change(current, body),
+    }),
     ...(tokens && {
       'token-save'(body, { safe = true }) {
         // In a container the door cannot tell; there the address of the server is already an encrypted one.
@@ -125,11 +128,11 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       if (body.answer && !safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       hub.approve(body)
     },
-    settings(body, door) {
+    settings(body, door, current) {
       if (body.shared) hub.share(body.shared)
       else if (body.agents) hub.assign(body.agents)
       else hub.configure(body)
-      return status(door)
+      return { ...status(door), ...(current && { devices: true }) }
     },
   }
 
@@ -137,19 +140,27 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
     const url = new URL(req.url)
     const [, , name, id, item] = url.pathname.split('/')
     try {
+      if (req.method === 'GET' && name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
+      const current = devices?.identify(req.headers, req.method === 'GET' && name === 'events')
       if (req.method === 'GET') {
-        if (name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
-        if (name === 'status') return json(status(door))
+        if (name === 'devices' && current) return json(devices.list(current))
+        if (name === 'status') return json({ ...status(door), ...(current && { devices: true }) })
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
-        if (name === 'events') return watch(hub, url.searchParams)
+        if (name === 'events') {
+          const open = () => watch(hub, url.searchParams)
+          return current ? await devices.connect(current, true, open) : open()
+        }
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
-        if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
+        if (name === 'browser' && view) {
+          const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
+          return current ? await devices.connect(current, false, open) : await open()
+        }
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
         return fail(404, 'not-found', 'There is no such address.')
@@ -158,7 +169,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       if (!req.headers.get('content-type')?.startsWith('application/json')) return fail(415, 'invalid', 'Expected JSON data.')
       const body = await req.json().catch(() => null)
       if (typeof body !== 'object' || !body) return fail(400, 'invalid', 'Invalid data.')
-      return json((await commands[name](body, door)) ?? {})
+      return json((await commands[name](body, door, current)) ?? {})
     } catch (error) {
       if (error instanceof ChatError) return fail(STATUS[error.code] ?? 502, error.code, error.message)
       console.error(error)
@@ -291,7 +302,7 @@ export const toMiddleware = (handle, doorOf = doorAt()) => async (req, res, next
     const url = new URL(req.url, `http://${req.headers.host || 'invalid'}`)
     const options = {
       method: req.method,
-      headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type'].includes(name)),
+      headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type', 'user-agent', 'x-meldbot-device', 'x-meldbot-client'].includes(name)),
       signal: gone.signal,
     }
     let response = await handle.refuse?.(new Request(url, options))
