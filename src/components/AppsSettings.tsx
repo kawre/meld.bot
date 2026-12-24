@@ -79,22 +79,22 @@ export function AppsSettings({ place, online, open }: Props) {
       {online && !off && !apps && !error && <div className="loading"><Spinner label={t('Loading…')} /></div>}
       {apps?.state === 'sealed' && <p>{t('The saved key cannot be opened. Enter it again and connect the apps anew.')}</p>}
       {apps && (!apps.key || changing) && (
-        <SaveForm
-          inline
-          action={t('Save key')}
-          disabled={!online}
-          onSave={async (field) => {
-            setApps(await saveAppKey(field('key').trim()))
-            setChanging(false)
-            setError('')
-          }}
-          extra={changing && <Button kind="quiet" size="small" label={t('Cancel')} onPress={() => setChanging(false)} />}
-        >
-          <Field above type="password" label={t('API key of your Composio project')} name="key" maxLength={LIMITS.key} required autoComplete="new-password" />
-          <p>
-            <a href="https://dashboard.composio.dev" target="_blank" rel="noreferrer">{t('Get a key at Composio')} <Icon name="openLink" size={14} /></a>
-          </p>
-        </SaveForm>
+        <>
+          <div className="account-help"><a href="https://dashboard.composio.dev" target="_blank" rel="noreferrer">{t('Get a key at Composio')} <Icon name="openLink" size={14} /></a></div>
+          <SaveForm
+            inline
+            action={t('Save key')}
+            disabled={!online}
+            onSave={async (field) => {
+              setApps(await saveAppKey(field('key').trim()))
+              setChanging(false)
+              setError('')
+            }}
+            extra={changing && <Button kind="quiet" size="small" label={t('Cancel')} onPress={() => setChanging(false)} />}
+          >
+            <Field above type="password" label={t('API key of your Composio project')} name="key" maxLength={LIMITS.key} required autoComplete="new-password" />
+          </SaveForm>
+        </>
       )}
       {apps?.key && !changing && (
         <>

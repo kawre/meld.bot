@@ -373,7 +373,7 @@ test('a change waits for a yes to this one call, with everything shown', async (
   const { seen, text } = await talk('luna', ['all', false])
   assert.equal(seen.length, 2, '"until the reply ends" does not count')
   assert.equal(seen[0].once, true)
-  assert.equal(seen[0].title, 'luna wants to do something in a connected app')
+  assert.equal(seen[0].title, 'Luna wants to do something in a connected app')
   assert.deepEqual(seen[0].changes, [
     { label: 'App', value: 'Gmail' }, { label: 'Account', value: 'gmail_red-castle' }, { label: 'What it does', value: 'Send Email (GMAIL_SEND_EMAIL)' },
     { label: 'recipient_email:', value: 'ann@example.com' }, { label: 'subject:', value: 'Hi' }, { label: 'body:', value: 'See you\non Friday' },

@@ -1,6 +1,6 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
 import { describeApps } from './apps.js'
-import { GUIDE as APP } from './control.js'
+import { BUILT_IN, GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
 import { GUIDE } from './files.js'
@@ -296,7 +296,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       // A question outside a chat has no one to show a request to.
       const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const nameOf = (id) => customOf(id)?.name ?? id
-      const outside = thread ? connected?.open({ nameOf, onAction: reportAction }) : undefined
+      const outside = thread ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
         files: cabinet, app, outside: outside && { tools: connected.tools, call: outside }, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,

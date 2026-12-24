@@ -14,7 +14,7 @@ const MAX_CHATS = 50
 const MAX = { name: 24, role: 40, title: 80 }
 const LEAD = 'meldbot'
 /** The agents that come with the app have a fixed name and look. The interface has its own, translated descriptions. */
-const BUILT_IN = {
+export const BUILT_IN = {
   meldbot: ['Meld Bot', 'leads the team'],
   byte: ['Byte', 'programming'],
   luna: ['Luna', 'writing'],
