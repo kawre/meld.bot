@@ -11,6 +11,7 @@ umask 077
 releases=${MELDBOT_RELEASES:-https://github.com/kawre/meld.bot/releases}
 state=${MELDBOT_STATE:-/var/lib/meldbot}
 backup=${MELDBOT_BACKUP:-/usr/local/lib/meldbot/backup}
+key=${MELDBOT_KEY:-/usr/local/lib/meldbot/release.pub}
 # The exit code of "agents are writing now", also in docker/busy.js and install.sh.
 later=75
 
@@ -74,6 +75,21 @@ replace() {
 # It replaces the whole folder, which must never happen to a copy of the project.
 installed() { [ ! -e "$folder/.git" ] && [ ! -e "$folder/src" ] || die "$folder is a copy of the project, so update it yourself."; }
 
+signed() {
+  local from="$releases/download/v$1" name listed
+  for name in meldbot.sums meldbot.sums.sig; do
+    curl -fsSL "$from/$name" -o "$work/$name" || die "Meldbot $1 is not signed, so nothing was changed."
+  done
+  for name in install.sh meldbot-server.tgz; do
+    curl -fsSL "$from/$name" -o "$work/$name" || die "could not download Meldbot."
+  done
+  echo "meldbot $(head -n 1 "$key")" > "$work/signers"
+  ssh-keygen -Y verify -f "$work/signers" -I meldbot -n meldbot-release -s "$work/meldbot.sums.sig" < "$work/meldbot.sums" >/dev/null ||
+    die "the signature of Meldbot $1 is wrong, so nothing was changed."
+  listed=$(echo "meldbot $1"; cd "$work" && sha256sum install.sh meldbot-server.tgz)
+  [ "$(cat "$work/meldbot.sums")" = "$listed" ] || die "the files of Meldbot $1 are not the signed ones, so nothing was changed."
+}
+
 release() {
   installed
   tell checking
@@ -96,9 +112,14 @@ release() {
 
   tell updating "$latest"
   echo "Updating Meldbot from $current to $latest."
-  local code=0
-  curl -fsSL "$releases/download/v$latest/install.sh" -o "$work/install.sh" || die "could not download Meldbot."
-  replace "$releases/download/v$latest" "$work/install.sh" || code=$?
+  local code=0 from="$releases/download/v$latest"
+  if [ -e "$key" ]; then
+    signed "$latest"
+    from="file://$work"
+  else
+    curl -fsSL "$from/install.sh" -o "$work/install.sh" || die "could not download Meldbot."
+  fi
+  replace "$from" "$work/install.sh" || code=$?
   if [ "$code" = 0 ]; then
     rm -f "$state/failed"
     tell done "$latest"

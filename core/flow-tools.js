@@ -4,6 +4,7 @@
 import { BUILT_IN } from './control.js'
 import { applyOp, EDITOR, GAP, KINDS, leads, LIMITS, place, readName, problems, SIZE, tidy } from './flow.js'
 import { MAX_OPS, MAX_WORKFLOWS } from './flows.js'
+import { isPlain } from './plain.js'
 import { ALL_DAYS, EVERY, isZone } from './schedule.js'
 
 const MAX_OPERATIONS = 60
@@ -314,6 +315,8 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
               ...(by ? [{ label: 'Workflow', value: workflow.name }, { label: 'Asked for by', value: nameOf(by) }] : []),
               ...scripts.map(({ title, text, gone }) => ({ label: `Script: ${title}`, [gone ? 'before' : 'value']: text })),
             ]
+            const unclear = hiddenIn(changes)
+            if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
             const answer = await ask({ title: 'The workflow editor wants to change script steps', detail: changes.map(({ label, value, before }) => `${label}: ${value ?? `${before} (removed)`}`).join('\n\n'), once: true, changes }, stop)
             if (stop.aborted) throw refuse('The reply has ended.')
             if (!answer) {
@@ -378,6 +381,8 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
         const wish = goal == null || goal === '' ? '' : readWish(goal, 'goal')
         if (taken(name)) throw refuse(`There is already a workflow called ${JSON.stringify(name)}. Give another name, or ask for a change of that one.`)
         const changes = [{ label: 'Workflow', value: name }, ...(wish ? [{ label: 'What it should do', value: wish }] : [])]
+        const unclear = hiddenIn(changes)
+        if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
         const answer = await ask({ title: `${nameOf(agent)} wants to create a workflow`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
         if (stop.aborted) throw refuse('The reply has ended.')
         if (!answer) {
@@ -401,6 +406,16 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
         })
       }
 
+      function checkSeen({ name, steps }, input, outcome) {
+        const unclear = hiddenIn([
+          { label: 'Workflow', value: name },
+          ...steps.map(({ title }) => ({ label: 'Steps', value: title })),
+          ...steps.filter(({ kind }) => kind === 'script').map(({ title, text }) => ({ label: `Script: ${title}`, value: text })),
+          { label: 'What it gets', value: input.trim() },
+        ])
+        if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see, so ${outcome}. If they are in the workflow itself, the user can fix it or run it on its board.`)
+      }
+
       async function run({ workflow: wanted, input = '' }, stop) {
         if (runs >= MAX_RUNS) throw refuse('No more runs in this reply.')
         if (typeof input !== 'string' || input.length > LIMITS.input) throw refuse(`\`input\` must be a text of at most ${LIMITS.input} characters.`)
@@ -408,6 +423,7 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
         const { id, name, steps } = found
         const missing = problems(found, status().agents)
         if (missing.length > 0) throw refuse(`This workflow cannot run yet: ${missing.map(({ text }) => text).join(' ')} The user can fix it on its board.`)
+        checkSeen(found, input, 'nothing was run')
         return during('workflow', name, async () => {
           if (stop.aborted) throw refuse('The reply has ended.')
           runs++
@@ -442,6 +458,7 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
           const days = given.days === undefined ? undefined : [given.days].flat().map((day) => DAY_NAMES.indexOf(String(day).toLowerCase().slice(0, 3)) + 1)
           if (days && (days.length === 0 || days.includes(0))) throw refuse(`\`days\` must be a list with some of: ${DAY_NAMES.join(', ')}.`)
           const { on = true, every = 'day', time, days: before = ALL_DAYS, zone = schedules.zone, input = '' } = known ?? {}
+          if (given.on ?? on) checkSeen(flows().get(id), String(given.input ?? input), 'nothing was scheduled')
           schedules.save({ on, every, time, zone, input, ...given, ...(given.time && { time: given.time.padStart(5, '0') }), days: days ?? before, ...job }, agent)
           planned++
           return `Done. The user sees it on the board of the workflow. ${tell(name, schedules.find(job), flows().get(id))}`
@@ -475,6 +492,8 @@ export function createFlowTools({ flows, hub, schedules, status, ask, newId = ()
     },
   }
 }
+
+const hiddenIn = (changes) => changes.find(({ label, value, before }) => !isPlain(label) || !isPlain(value ?? before))?.label
 
 function scriptChanges(before, after) {
   return after.steps.flatMap((step) => {

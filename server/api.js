@@ -249,21 +249,22 @@ const same = (a, b) => {
 /**
  * Checks the password. Without one, only the same computer is let in. Anyone may know the server version.
  * @param {Handle} handle
- * @returns {Handle}
+ * @returns {Handle & {refuse(req: Request): Promise<Response | undefined>}}
  */
-export const guard = (handle, { password } = {}) => async (req, door) => {
-  const url = new URL(req.url)
-  if (url.pathname === '/api/info') return handle(req, door)
-  if (password) {
-    const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
-    if (!same(encodeURIComponent(password), given)) {
+export const guard = (handle, { password } = {}) => {
+  async function refuse(req) {
+    const url = new URL(req.url)
+    if (url.pathname === '/api/info' && req.method === 'GET') return undefined
+    if (password) {
+      const given = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
+      if (same(encodeURIComponent(password), given)) return undefined
       if (given) await wait(1000)
       return fail(401, 'password', 'Enter the access code.')
     }
-  } else if (!isLocal(url)) {
-    return fail(403, 'forbidden', 'Access from another computer requires a password on the server.')
+    return isLocal(url) ? undefined : fail(403, 'forbidden', 'Access from another computer requires a password on the server.')
   }
-  return handle(req, { ...door, locked: Boolean(password) })
+  const guarded = async (req, door) => (await refuse(req)) ?? handle(req, { ...door, locked: Boolean(password) })
+  return Object.assign(guarded, { refuse })
 }
 
 /** A connection from the same computer or over Tailscale, which encrypts by itself. HTTPS ends on this same computer. */
@@ -273,33 +274,38 @@ export const isPrivate = (address = '') => {
   return a === 127 || ip === '::1' || (a === 100 && b >= 64 && b < 128) || ip.startsWith('fd7a:115c:a1e0:')
 }
 
+export const doorAt = (published) => ({ socket }) => ({ safe: isPrivate(published || socket.localAddress) })
+
 /**
  * Attaches the API to a Node.js HTTP server (`next` gets everything outside /api/).
- * @param {Handle} handle
+ * @param {Handle & {refuse?(req: Request): Promise<Response | undefined>}} handle
  * @param {(req: import('node:http').IncomingMessage) => Door} [doorOf]
  */
-export const toMiddleware = (handle, doorOf = ({ socket }) => ({ safe: isPrivate(socket.localAddress) })) => async (req, res, next) => {
+export const toMiddleware = (handle, doorOf = doorAt()) => async (req, res, next) => {
   if (!req.url.startsWith('/api/')) return next()
   const gone = new AbortController()
   res.on('close', () => gone.abort())
   try {
-    if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return tooLarge(res)
-    const chunks = []
-    let size = 0
-    for await (const chunk of req) {
-      size += chunk.length
-      if (size > MAX_BODY) return tooLarge(res)
-      chunks.push(chunk)
+    const url = new URL(req.url, `http://${req.headers.host || 'invalid'}`)
+    const options = {
+      method: req.method,
+      headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type'].includes(name)),
+      signal: gone.signal,
     }
-    const response = await handle(
-      new Request(new URL(req.url, `http://${req.headers.host || 'invalid'}`), {
-        method: req.method,
-        headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type'].includes(name)),
-        body: chunks.length && req.method !== 'GET' && req.method !== 'HEAD' ? Buffer.concat(chunks) : undefined,
-        signal: gone.signal,
-      }),
-      doorOf(req),
-    )
+    let response = await handle.refuse?.(new Request(url, options))
+    if (!response) {
+      if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return tooLarge(res)
+      const chunks = []
+      let size = 0
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > MAX_BODY) return tooLarge(res)
+          chunks.push(chunk)
+        }
+      }
+      response = await handle(new Request(url, { ...options, body: chunks.length ? Buffer.concat(chunks) : undefined }), doorOf(req))
+    }
     res.writeHead(response.status, Object.fromEntries(response.headers))
     res.flushHeaders()
     if (!response.body) return res.end()

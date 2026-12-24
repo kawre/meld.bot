@@ -287,6 +287,8 @@ test('the user sees the input whole, or it is not sent', () => {
     assert.throws(() => showInput({ text }), /invisible characters/)
     assert.throws(() => showInput({ deep: [{ [text]: 1 }] }), /invisible characters/)
   }
+  assert.throws(() => showInput({ text: 'seen\rhidden' }), /invisible characters/)
+  assert.doesNotThrow(() => showInput({ text: 'one\r\ntwo' }))
   assert.throws(() => showInput({ text: 'x'.repeat(20_001) }), /too long/)
   assert.equal(describeApps([]), false)
 })

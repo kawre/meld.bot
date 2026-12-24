@@ -6,6 +6,7 @@ name: Release
 # package-lock.json, and CHANGELOG.md. Merging it saves the GitHub release as a
 # draft, without a tag; the assets job then builds the files of the server and
 # the Windows installer, attaches them and publishes it, which makes the tag.
+# With docker/release.pub in the project, `npm run release:sign` publishes it.
 #
 # Its pull request needs CI to pass like any other. A pull request opened with
 # the default GITHUB_TOKEN starts no workflow, so set RELEASE_PLEASE_TOKEN: a
@@ -35,7 +36,7 @@ jobs:
       tag: ${{ steps.release.outputs.tag_name }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: googleapis/release-please-action@v5
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           skip-github-pull-request: true
@@ -62,7 +63,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: googleapis/release-please-action@v5
+      - name: Look for a draft that waits for its signature
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "waiting=$(gh release list --json isDraft --jq 'any(.isDraft)' --repo "$GITHUB_REPOSITORY")" >> "$GITHUB_OUTPUT"
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        if: steps.draft.outputs.waiting != 'true'
         with:
           skip-github-release: true
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
