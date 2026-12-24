@@ -64,7 +64,7 @@ function space(t) {
     const locked = { id: 'b', label: 'B', fields: [{ name: 'key', label: 'Key', type: 'secret', required: true }], reply: () => assert.fail() }
     const flows = createFlows({ store, chat: () => chat, ...options })
     const flowTools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask: asks.ask, ...options })
-    const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
+    const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, flows })
     const api = createApi({ hub, chat, flows })
     const server = { store, asks, calls, flows, chat, hub, api, close: () => { hub.close(); tools.close() } }
@@ -321,6 +321,24 @@ test('a token an agent has read in a step is neither saved nor passed on', async
   flows.start({ id: 'w', run: 'r' })
   assert.equal((await ended('r')).steps.a.text, 'It is •••')
   assert.ok(!JSON.stringify([calls[1].messages, flows.runs]).includes('hunter2'))
+})
+
+test('in a step an agent has its own connected apps, not those of others, and nothing for the app itself', async (t) => {
+  const connected = {
+    held: async (agent) => (agent === 'byte' ? [{ id: 'mail', name: 'Mail' }] : []),
+    tools: (held) => held.map(() => ({ name: 'use_app', inputSchema: { type: 'object' } })),
+    open: () => async (chain, held) => `${chain} ${held[0].id}`,
+  }
+  const { make, flows, ended } = space(t)(async (_request, use) => {
+    const names = (await use()).map(({ name }) => name)
+    assert.ok(!names.some((name) => ['run_workflow', 'edit_workflow', 'change_app', 'rename_chat'].includes(name)))
+    return use('use_app', {})
+  }, { connected })
+  make([add('a', { agent: 'byte' }), add('b', { agent: 'luna' }), link('start', 'a'), link('a', 'b')])
+  flows.start({ id: 'w', run: 'r' })
+  const { steps } = await ended('r')
+  assert.equal(steps.a.text, 'byte mail')
+  assert.match(steps.b.text, /ERROR There is no such tool/)
 })
 
 // ── The agent beside the board ──
