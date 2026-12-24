@@ -23,8 +23,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
   const { command } = mirror
   const { chats: all, turns, asks, files, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   const [activeId, setActiveId] = useState<string | null>(null)
-  const chats = useMemo(() => all.map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
-  const active = chats.find((chat) => chat.id === activeId) ?? null
+  // The chat beside a board can be open, but it is not on the list.
+  const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
+  const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
   const inFlight = Object.keys(turns)
   const replying = inFlight.filter((id) => turns[id].accepted)
   /** Agents busy with a task from the lead. */

@@ -3,6 +3,7 @@ import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
 import type { AgentFile, Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
+import { createBoards } from './boards.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
 export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; error?: string }
@@ -74,6 +75,7 @@ export async function openMirror(storage: Storage, to = api.here) {
   const drafts = new Map<string, Chat | null>()
   /** Layout changes the server has not accepted yet. */
   let edits: Edit[] = []
+  const boards = createBoards(command, () => set({}))
   let shown = view()
 
   let closed = false
@@ -91,7 +93,7 @@ export async function openMirror(storage: Storage, to = api.here) {
   function view() {
     const { asks, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, files, status, online, loaded }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -117,6 +119,8 @@ export async function openMirror(storage: Storage, to = api.here) {
   /** Gives the server what was saved only here. The copy stays on the device. */
   async function adopt() {
     for (const chat of state.chats) {
+      // Its workflow is not here, so there is nothing for it to stand beside.
+      if (chat.workflow) continue
       await command('adopt', { chats: [chat] }).catch((error: api.ApiError) => {
         // A damaged chat must not hold up the others.
         if (error.code !== 'invalid') throw error
@@ -163,6 +167,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     // During our own change, only the answer to it will bring the new layout.
     if (layout && edits.length > 0) later = layout
     const unsent = state.unsent.filter((item) => !arrived(item, chats.get(item.chat), turns[item.chat]))
+    boards.apply(event)
     seq = event.seq
     store = event.store ?? store
     set({
@@ -331,6 +336,12 @@ export async function openMirror(storage: Storage, to = api.here) {
       if (known(id)) await change(id, null, 'remove')
       if (state.unsent.some(({ chat }) => chat === id)) set({ unsent: state.unsent.filter(({ chat }) => chat !== id) })
     },
+    createWorkflow: boards.create,
+    editWorkflow: boards.edit,
+    removeWorkflow: boards.remove,
+    runWorkflow: boards.run,
+    stopRun: boards.stop,
+    answerStep: boards.answer,
     restore: (chat: Chat) => change(chat.id, chat, 'restore'),
     /** The user's reaction to a finished message; null removes it. */
     async react(id: string, message: string, emoji: string | null) {
