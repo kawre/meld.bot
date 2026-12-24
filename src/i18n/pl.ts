@@ -220,6 +220,7 @@ export const server = {
   'This network is not encrypted, so add the key in the app on your computer.': 'Ta sieć nie jest szyfrowana, więc klucz dodasz w aplikacji na komputerze.',
   '{name} wants to do something in a connected app': '{name} chce coś zrobić w połączonej aplikacji',
   'It will be done outside Meldbot, so Meldbot cannot undo it.': 'Stanie się to poza Meldbotem, więc Meldbot tego nie cofnie.',
+  'It will be done outside Meldbot, so Meldbot cannot undo it. The coding agent can send pictures back to this chat.': 'Stanie się to poza Meldbotem, więc Meldbot tego nie cofnie. Agent programujący może przysłać obrazy do tego czatu.',
   'The system offers no secure password store, so the key was not saved.': 'System nie udostępnia bezpiecznego magazynu haseł, więc klucza nie zapisano.',
   'This agent no longer exists.': 'Tego agenta już nie ma.',
   '{name} wants to create an agent': '{name} chce utworzyć agenta',
