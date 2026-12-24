@@ -340,7 +340,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const { provider, config } = jobOf(id)
       if (!isReady(provider)) return null
       const reply = await provider.reply(
-        { chat: '', place: { chat: '', agent: id }, messages: [{ role: 'user', text: mask.hide(text), files: [] }], think: false, profile, instructions },
+        { chat: '', place: { chat: '', agent: id }, messages: [{ role: 'user', text: mask.hide(text), files: [] }], think: false, profile, instructions, quiet: true },
         config,
         signal,
       )

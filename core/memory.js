@@ -188,6 +188,8 @@ export function createMemory({ store, chat, files, limits: extra }) {
           if (closed || revision.get(chatId) !== rev || raw === null) return
           const next = normalizeMemory(chat().hide(raw), limits.maxChars)
           if (files.state() !== 'on' || !chat().agents().includes(agent)) return
+          // The agent or the user may have changed the file in the meantime. Then their version stays, and these turns wait for the next time.
+          if (readExisting(agent) !== existing) return
           if (next && next !== existing.trim()) {
             files.call(agent, 'write_file', { name: MEMORY_FILE, text: next })
           }

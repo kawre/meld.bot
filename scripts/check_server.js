@@ -41,6 +41,27 @@ async function reads() {
   assert.equal(pages, 2)
   console.log('The server reads a PDF.')
 }
+/** A script step works on the agents' computer, and not next to the accounts and the chats. */
+async function scripts(id) {
+  const { workflow } = await post('workflow-create', { id, name: 'Install check' })
+  await post('workflow-edit', { id, rev: workflow.rev, ops: [
+    { op: 'add', step: { id: 'where', kind: 'script', title: 'Where', text: 'cat; echo; whoami; hostname; ls -d /home/agents /data 2>/dev/null; true', x: 300, y: 0 } },
+    { op: 'link', link: { from: workflow.steps[0].id, to: 'where' } },
+  ] })
+  const run = `${id}-run`
+  await post('workflow-run', { id, run, input: 'hello' })
+  for (let left = 60; ; left--) {
+    const { state, result, steps } = (await snapshot()).runs.find((one) => one.id === run)
+    if (state !== 'working') {
+      assert.equal(state, 'done', steps.where.error)
+      assert.equal(result, 'hello\nagent\ncomputer')
+      break
+    }
+    assert.ok(left, 'the script did not finish')
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  console.log("A script step runs on the agents' computer.")
+}
 
 const steps = {
   async before() {
@@ -53,10 +74,12 @@ const steps = {
   async code() {
     await survived()
     await reads()
+    await scripts('check-code')
   },
   async after() {
     await survived()
     await reads()
+    await scripts('check-full')
 
     assert.equal((await get('status')).vault, 'apart', 'the vault is not in a container of its own')
     const VALUE = 'made-up-token-for-the-install-check'

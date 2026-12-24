@@ -1,13 +1,15 @@
-// Runs local script steps of workflows directly, without spending model tokens.
+// Runs script steps of workflows directly, without spending model tokens.
 import { spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import os from 'node:os'
 import { ChatError } from '../core/ports.js'
 import { killTree } from '../providers/process.js'
 
-const MAX_OUT = 64 * 1024
+/** More than a step keeps, so that a cut is always noticed and mentioned there. */
+const MAX_OUT = 128 * 1024
 const MAX_ERR = 8 * 1024
 const ERR_TEXT = 500
+const windows = process.platform === 'win32'
 
 function identity() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('MELDBOT_')))
@@ -18,68 +20,108 @@ function identity() {
 }
 
 function commandFor(script) {
-  if (process.platform !== 'win32') return { file: '/bin/sh', args: ['-c', script] }
+  if (!windows) return { file: '/bin/sh', args: ['-c', script] }
+  // As in other shells, a script ends the way its last command did.
   const wrapped = [
     '[Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+    "$ProgressPreference = 'SilentlyContinue'",
     '$global:LASTEXITCODE = $null',
     script,
-    'if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }',
-    'if (-not $?) { exit 1 }',
+    '$meldbotOk = $?',
+    'if ($meldbotOk) { exit 0 }',
+    'if ($LASTEXITCODE) { exit $LASTEXITCODE }',
+    'exit 1',
   ].join('\n')
   const encoded = Buffer.from(wrapped, 'utf16le').toString('base64')
   return { file: 'powershell.exe', args: ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded] }
+}
+
+const ENTITIES = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }
+/** PowerShell writes its errors as XML when a program reads them. The end may be cut off. */
+function readErrors(text) {
+  const at = text.indexOf('#< CLIXML')
+  if (at < 0) return text
+  const lines = text.slice(at).matchAll(/<S S="Error">([^<]*)/g)
+  const errors = [...lines].map(([, line]) => line
+    .replace(/&(lt|gt|quot|apos|amp);/g, (_, name) => ENTITIES[name])
+    .replace(/_x([0-9A-F]{4})_/g, (_, code) => String.fromCharCode(parseInt(code, 16)))).join('')
+  return `${text.slice(0, at)}${errors}`.replaceAll('\r\n', '\n')
 }
 
 function collect(stream, limit) {
   const chunks = []
   let size = 0
   stream.on('data', (chunk) => {
-    if (size >= limit) return
-    const part = chunk.length > limit - size ? chunk.subarray(0, limit - size) : chunk
-    chunks.push(part)
-    size += part.length
+    if (size < limit) chunks.push(chunk.subarray(0, limit - size))
+    size += chunk.length
   })
-  return () => Buffer.concat(chunks).toString('utf8')
+  return () => new TextDecoder().decode(Buffer.concat(chunks), { stream: true })
 }
 
-export function createScriptRunner({ cwd = process.env.MELDBOT_AGENT_HOME || os.homedir(), maxOut = MAX_OUT, maxErr = MAX_ERR } = {}) {
-  return ({ command, input = '', env = {} }, signal) =>
-    new Promise((resolve, reject) => {
-      if (signal?.aborted) return reject(new Error('aborted'))
-      const who = identity()
-      const { file, args } = commandFor(command)
-      const child = spawn(file, args, {
-        cwd,
-        windowsHide: true,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        ...who,
-        env: { ...who.env, ...env },
-      })
-      const readOut = collect(child.stdout, maxOut)
-      const readErr = collect(child.stderr, maxErr)
-      let done = false
-      const onAbort = () => killTree(child)
-      const finish = (fn) => {
-        if (done) return
-        done = true
-        signal?.removeEventListener('abort', onAbort)
-        fn()
-      }
-      signal?.addEventListener('abort', onAbort, { once: true })
-      child.stdin.on('error', () => {})
-      if (input) child.stdin.write(input, 'utf8')
-      child.stdin.end()
-      child.on('error', () => finish(() => reject(new ChatError('model', 'The script could not be started.'))))
-      child.on('close', (code, sig) => finish(() => {
-        if (signal?.aborted) return reject(new Error('aborted'))
-        const out = readOut()
-        const err = readErr()
-        if (code !== 0) {
-          const exit = code ?? sig ?? 1
-          const detail = (err.trim() || out.trim()).slice(0, ERR_TEXT).replace(/[\ud800-\udbff]$/, '')
-          return reject(new ChatError('model', detail ? `The script failed (exit ${exit}): ${detail}` : `The script failed (exit ${exit}).`))
-        }
-        resolve({ text: out.trimEnd() })
-      }))
+/** Ends the script together with what it started. */
+function stop(child) {
+  if (windows || !child.pid) return killTree(child)
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // Already finished.
+  }
+}
+
+/** On the computer Meldbot runs on. */
+const runHere = ({ cwd, maxOut, maxErr }) => ({ command, input, env }, signal) =>
+  new Promise((resolve, reject) => {
+    const who = identity()
+    const { file, args } = commandFor(command)
+    const child = spawn(file, args, { cwd, windowsHide: true, detached: !windows, stdio: ['pipe', 'pipe', 'pipe'], ...who, env: { ...who.env, ...env } })
+    const [out, err] = [collect(child.stdout, maxOut), collect(child.stderr, maxErr)]
+    const abort = () => stop(child)
+    signal?.addEventListener('abort', abort, { once: true })
+    child.on('close', () => signal?.removeEventListener('abort', abort))
+    child.stdin.on('error', () => {}).end(input, 'utf8')
+    child.on('error', () => reject(new ChatError('model', 'The script could not be started.')))
+    child.on('close', (code, killed) => resolve({ code, signal: killed, out: out(), err: windows ? readErrors(err()) : err() }))
+  })
+
+/**
+ * On the agents' separate computer. The server has the sign-ins of the accounts next to it, so with that computer
+ * nothing agents had a hand in runs here.
+ */
+const runThere = (computer, fetch) => async (task, signal) => {
+  const response = await fetch(new URL('/script', computer), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(task), redirect: 'error', signal,
+  }).catch(() => {
+    throw new ChatError('model', "The agents' computer is not responding. Try again in a moment.")
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    // It refuses addresses it does not know.
+    throw new ChatError('model', response.status === 403 ? "The agents' computer is older than Meldbot and cannot run scripts yet. Update the whole server." : 'The script could not be started.')
+  }
+  const ended = await response.json().catch(() => {
+    throw new ChatError('model', "The agents' computer stopped responding during this script.")
+  })
+  if (ended.failed) throw new ChatError('model', 'The script could not be started.')
+  return ended
+}
+
+/**
+ * @param {object} [options]
+ * @param {string} [options.computer] address of the agents' separate computer, if they have one
+ */
+export function createScriptRunner({ computer, cwd = process.env.MELDBOT_AGENT_HOME || os.homedir(), maxOut = MAX_OUT, maxErr = MAX_ERR, fetch = globalThis.fetch } = {}) {
+  const run = computer ? runThere(computer, fetch) : runHere({ cwd, maxOut, maxErr })
+  return async ({ command, input = '', env = {} }, signal) => {
+    if (signal?.aborted) throw new Error('aborted')
+    // No system lets a zero character into a variable.
+    const safe = Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value).replaceAll('\0', '')]))
+    const { code, signal: killed, out, err } = await run({ command, input, env: safe }, signal).catch((error) => {
+      throw signal?.aborted ? new Error('aborted') : error
     })
+    if (signal?.aborted) throw new Error('aborted')
+    if (code === 0) return { text: out.trimEnd() }
+    const exit = code ?? killed ?? 1
+    const detail = (err.trim() || out.trim()).slice(0, ERR_TEXT).replace(/[\ud800-\udbff]$/, '')
+    throw new ChatError('model', detail ? `The script failed (exit ${exit}): ${detail}` : `The script failed (exit ${exit}).`)
+  }
 }

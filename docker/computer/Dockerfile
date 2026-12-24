@@ -8,7 +8,7 @@ RUN apt-get update \
 WORKDIR /opt/computer
 COPY package.json npm-shrinkwrap.json ./
 RUN npm ci --omit=dev --no-fund --no-audit && npm cache clean --force
-COPY server.js screens.js handoff.js file.js check.js start.sh ./
+COPY server.js screens.js handoff.js file.js script.js check.js start.sh ./
 USER agent
 WORKDIR /home/agent
 CMD ["bash", "/opt/computer/start.sh"]

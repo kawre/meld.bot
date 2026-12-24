@@ -116,14 +116,14 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
    * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
    */
-  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture) {
+  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
     let text = ''
     let part
     let open = true
-    const turn = { signal, tools: session.tools, denied: false, consent: createConsent(ask) }
+    const turn = { signal, tools: session.tools, denied: false, consent: quiet ? async () => false : createConsent(ask) }
 
     const settle = (step) => {
       if (!text) return
@@ -232,7 +232,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, onPicture, profile = 'meldbot' }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -249,7 +249,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         // so with a better way a file from an older Meldbot must go too.
         if (meta) rmSync(file, { force: true })
         else writeFileSync(file, text)
-        const servers = [computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
+        const servers = [quiet ? undefined : computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
         const result = await open(link, cwd, servers, meta)
         session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
@@ -258,7 +258,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         }
       }
       await configure(link, session, model, think)
-      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture)
+      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet)
     },
 
     stop: () => connection.stop(),
