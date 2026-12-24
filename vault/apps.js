@@ -21,11 +21,14 @@ const invalid = (message) => new ChatError('invalid', message)
 const refuse = (text) => new ChatError('forbidden', text)
 const line = (text, max) => (typeof text === 'string' ? text.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, max) : '')
 
-/** Composio marks what each action does, "on a best-effort basis". A name that says otherwise wins, and so does the lack of a mark. */
+/** Composio marks what each action does, "on a best-effort basis", so its name must say the same. Whatever is unclear needs the user's yes. */
 const OTHER_MARKS = ['createHint', 'updateHint', 'destructiveHint']
 const CHANGING = /(^|_)(ADD|APPEND|APPLY|APPROVE|ARCHIVE|BATCH|BUY|CANCEL|CLEAR|COPY|CREATE|DELETE|DISABLE|DUPLICATE|EDIT|EMPTY|ENABLE|EXECUTE|FORWARD|IMPORT|INSERT|INVITE|JOIN|LEAVE|MODIFY|MOVE|ORDER|PATCH|PAY|POST|PUBLISH|PURCHASE|PUT|REMOVE|RENAME|REPLACE|REPLY|RUN|SAVE|SCHEDULE|SEND|SET|SHARE|START|STOP|SUBSCRIBE|TRASH|UNSUBSCRIBE|UNTRASH|UPDATE|UPLOAD|UPSERT|WATCH|WRITE)(_|$)/
-export const onlyReads = ({ slug, tags }) =>
-  Array.isArray(tags) && tags.includes('readOnlyHint') && !tags.some((tag) => OTHER_MARKS.includes(tag)) && !CHANGING.test(String(slug).toUpperCase())
+const READING = /_(CHECK|COUNT|DESCRIBE|DOWNLOAD|EXPORT|FETCH|FIND|GET|LIST|LOOKUP|QUERY|READ|RETRIEVE|SEARCH|SHOW|VIEW)(_|$)/
+export function onlyReads({ slug, tags }) {
+  const name = String(slug).toUpperCase()
+  return Array.isArray(tags) && tags.includes('readOnlyHint') && !tags.some((tag) => OTHER_MARKS.includes(tag)) && READING.test(name) && !CHANGING.test(name)
+}
 
 /** The description of an input without what only takes up room. */
 function brief(schema, depth = 0) {

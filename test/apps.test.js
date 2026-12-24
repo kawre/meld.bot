@@ -150,6 +150,7 @@ test('only a sure reading runs without a yes', () => {
   assert.ok(onlyReads(tool('GMAIL_FETCH_EMAILS', 'readOnlyHint', 'important', 'idempotentHint')))
   for (const one of [
     tool('GMAIL_FETCH_EMAILS'), { slug: 'GMAIL_FETCH_EMAILS' }, tool('GMAIL_FETCH_EMAILS', 'readOnlyHint', 'destructiveHint'), tool('GMAIL_SEND_EMAIL', 'readOnlyHint'), tool('GMAIL_X', 'createHint'), tool('gmail_delete_x', 'readOnlyHint'),
+    tool('GMAIL_ACCEPT_REQUEST', 'readOnlyHint'), tool('READ_ODD_THING', 'readOnlyHint'),
   ]) assert.ok(!onlyReads(one), JSON.stringify(one))
 })
 
