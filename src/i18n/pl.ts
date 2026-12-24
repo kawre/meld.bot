@@ -112,6 +112,7 @@ export const server = {
   'The connection was interrupted.': 'Połączenie zostało przerwane.',
   'The model returned no reply.': 'Model nie zwrócił odpowiedzi.',
   'The model returned no reply. Try again.': 'Model nie zwrócił odpowiedzi. Ponów.',
+  'The connection to the model was interrupted. Run the workflow again.': 'Połączenie z modelem zostało przerwane. Uruchom proces ponownie.',
   'The connection to the model was interrupted. Retry the reply.': 'Połączenie z modelem zostało przerwane. Ponów odpowiedź.',
   'Reply stopped.': 'Odpowiedź zatrzymana.',
   'Work interrupted.': 'Praca przerwana.',

@@ -209,7 +209,7 @@ export function startFlowRun({ plan, run, ask, queue, onChange, newId, now, limi
       if (!(error instanceof ChatError) && !late.signal.aborted) console.error(error)
       next = {
         state: 'failed',
-        error: late.signal.aborted ? 'This step took too long.' : error instanceof ChatError ? error.message : 'The connection to the model was interrupted.',
+        error: late.signal.aborted ? 'This step took too long.' : error instanceof ChatError ? error.message : 'The connection to the model was interrupted. Run the workflow again.',
       }
     } finally {
       clearTimeout(alarm)
