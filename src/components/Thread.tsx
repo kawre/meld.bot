@@ -13,6 +13,7 @@ import { Files } from './Files'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Feelings } from '../lib/feelings'
 
@@ -42,6 +43,8 @@ type ThreadProps = {
   chat: Chat
   turn?: Turn
   onRetry(): void
+  /** Loads a picture that waits for the user. */
+  onPicture(message: Message, index: number): Promise<unknown>
   /** Missing when the server cannot change what was sent. */
   changes?: {
     /** Asks a question again with a new text. */
@@ -57,7 +60,7 @@ type ThreadProps = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, onRetry, changes, goal, react }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
@@ -193,7 +196,7 @@ export function Thread({ chat, turn, onRetry, changes, goal, react }: ThreadProp
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
-                    pending={message.role === 'user' && deliveryOf(message) === 'pending'}
+                    onPicture={onPicture} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
                     onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
                   {!mine && reactable(message) && (isLast || !message.text || message.step) && <div className="actions">{reactButton(message)}</div>}
                   {!isLast && !mine && message.text && !message.step && (
@@ -299,6 +302,7 @@ function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean;
 type BubbleProps = {
   message: Message
   pending: boolean
+  onPicture: ThreadProps['onPicture']
   /** Only for a message with a team. */
   doing?: Turn['doing']
   target?: RefObject<HTMLDivElement | null>
@@ -307,7 +311,7 @@ type BubbleProps = {
   onHold?(message: Message, element: HTMLElement): void
 }
 
-const Bubble = memo(function Bubble({ message, pending, doing, target, onReact, onHold }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
   const [had] = useState(message.reactions)
   const held = useHold(onHold && ((element) => onHold(message, element)))
@@ -323,6 +327,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, target, onReact, 
       </div>
     )
   }
+  if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
   return (
     <div className="from-bot" ref={target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
@@ -342,12 +347,11 @@ function Prose({ text }: { text: string }) {
     <Markdown
       remarkPlugins={[remarkGfm]}
       components={{
-        a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-        // Images from the web could reveal the chat to strangers' servers, so we only show the link.
+        // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
+        a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
+        // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.
         img: ({ src, alt }) => (
-          <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">
-            {alt || t('Image')}
-          </a>
+          src ? <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || t('Image')}</a> : <span>{alt || t('Image')}</span>
         ),
         pre: ({ node, children }) => {
           const code = node?.children[0]

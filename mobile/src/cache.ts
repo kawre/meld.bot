@@ -49,6 +49,8 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
   /** Photos are saved in files and only their names in the database: on Android it cannot hold large records. */
   function pack(chatId: string, messages: Message[]) {
     const keep = (file: Attachment, name: string) => {
+      // A picture that has not been loaded yet. A saved file is never overwritten, so an empty one would stay for good.
+      if (!file.data) return file
       try {
         files.save([...root, chatId], name, file.data)
         return { ...file, data: undefined }
