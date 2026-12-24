@@ -12,6 +12,14 @@ const list = (pattern, ...exempt) =>
 /** Comments can mention anything. */
 const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
+test('on Windows only the title bar can start dragging the window', () => {
+  const css = bare(read('src/styles.css'))
+  const handles = [...css.matchAll(/([^{}]+)\{[^{}]*-webkit-app-region:\s*drag\s*;/g)]
+    .flatMap(match => match[1].split(',').map(selector => selector.trim()))
+    .filter(selector => !selector.includes("[data-desktop='darwin']"))
+  assert.deepEqual(handles, ['[data-desktop] .titlebar'])
+})
+
 function check(files, rules) {
   assert.ok(files.length > 0, 'The pattern matches no file.')
   const found = files.flatMap((file) => {
