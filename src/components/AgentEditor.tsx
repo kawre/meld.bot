@@ -70,7 +70,7 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
         {own && (
           <>
             <div className="look">
-              <Face look={{ ...look, expression: 'curious' }} size={120} plush />
+              <Face look={{ ...look, expression: 'curious' }} size={88} />
               <div className="swatches" role="group" aria-label={t('Color')}>
                 {agentColors.map((color, index) => (
                   <Press

@@ -11,11 +11,8 @@ export type Appearance = {
   expression: string
 }
 
-/**
- * A small avatar, a large character on the start screen, or a character below the last reply.
- * The large one leaves about 10% of empty space around the drawing, because texts reach under its box.
- */
-export type Variant = 'flat' | 'large' | 'companion'
+/** An avatar of any size, or the character below the last reply. */
+export type Variant = 'flat' | 'companion'
 
 /** The character stands, makes an expression on hover, or works. The app decides when and for how long. */
 export type Activity = 'idle' | 'glance' | 'working'

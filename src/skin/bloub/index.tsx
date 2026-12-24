@@ -1,5 +1,4 @@
-import { BloubBot, type BotLayerContext, EXPRESSIONS } from '@meowsora/bloub'
-import { PlushBot } from '@meowsora/bloub/plush'
+import { BloubBot, type BotLayerContext } from '@meowsora/bloub'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { Direction, FigureProps, Skin } from '../contract'
 import './bloub.css'
@@ -52,19 +51,10 @@ function useHead(gaze?: Direction) {
   return { gaze: script, paused: resting === script }
 }
 
-/** The plush has no gaze of its own to set, only one that belongs to its expression. */
-function plushFace(id: ReturnType<typeof dress>['expression'], gaze?: Direction) {
-  const face = gaze && EXPRESSIONS.find((one) => one.id === id)
-  if (!face) return id
-  const { yaw, pitch } = toward(gaze)
-  return { ...face, gaze: { yaw, pitch, roll: 0 } }
-}
-
 function Figure({ look, variant, activity, feeling, gaze, size }: FigureProps) {
   const head = useHead(gaze)
   const working = activity === 'working'
   const face = { ...dress(look), size, initialPhase: 1, paused: true }
-  if (variant === 'large') return <PlushBot {...face} expression={plushFace(face.expression, gaze)} fps={30} eyeScale={1.2} />
   if (variant === 'flat') {
     if (working) return <Drops color={look.color} feeling={feeling} inFace />
     return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={flatLayer} gaze={lookAhead} />

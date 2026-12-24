@@ -170,6 +170,5 @@ test('saved agents keep their look, and an unknown shape does not break the char
   assert.deepEqual(skin.shapes, saved)
   assert.equal(new Set(saved.map(shape)).size, saved.length)
   assert.equal(shape('unknown'), shape('circle'))
-  assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 200, plush: true }), /<svg/)
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
 })
