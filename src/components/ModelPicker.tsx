@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { type FocusEvent, type KeyboardEvent, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
+import { row, titlebar } from '../design/tokens'
 import { t } from '../i18n'
 import { modelsOf } from '../lib/models'
-import type { Account } from '../lib/useAccounts'
+import { type Account, problemOf } from '../lib/useAccounts'
 import type { Assignment, Status } from '../types'
 import { Icon } from '../ui/Icon'
+import { Press } from '../ui/Press'
 import { Row } from '../ui/Row'
 import { Spinner } from '../ui/Spinner'
 import { ModelIcon } from './ModelIcon'
@@ -15,57 +17,189 @@ type Props = {
   onChange(value: Assignment): void
 }
 
-/** Models from all working accounts in one list. */
+/** Distance of the list from its button and from the edge of the screen. */
+const gap = 6
+const edge = 12
+/** The accounts above the models, with the padding around both. */
+const head = 58
+
+type Place = { up: boolean; left: number; width: number; offset: number; room: number }
+
+/** The list opens where the longest one fits, so it stays on the same side for every account. */
+function placeAt(anchor: HTMLElement, longest: number): Place {
+  const { left, width, top, bottom } = anchor.getBoundingClientRect()
+  const below = innerHeight - bottom - gap - edge
+  const above = top - gap - titlebar
+  const up = below < head + longest * row.desktop.small && above > below
+  return { up, left, width, offset: gap + (up ? innerHeight - top : bottom), room: up ? above : below }
+}
+
+/** The current model and a list to change it: accounts side by side, with the models of one of them. */
 export function ModelPicker({ status, accounts, value, onChange }: Props) {
-  const [open, setOpen] = useState(false)
-  const list = useRef<HTMLDivElement>(null)
-  // An open list starts at the selected model.
-  useLayoutEffect(() => {
-    const chosen = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (open && chosen) list.current!.scrollTop = chosen.offsetTop - 84
-  }, [open])
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
-  const loading = accounts.some(({ details, error }) => !details && !error)
+  const tabs = status.providers.flatMap((provider) => {
+    const account = accounts.find((item) => item.provider.id === provider.id)
+    const models = groups.find((group) => group.provider.id === provider.id)?.models
+    return account || models ? [{ provider, models, error: account?.error }] : []
+  })
+  const [place, setPlace] = useState<Place | null>(null)
+  const [picked, setPicked] = useState(value.provider)
+  const shown = tabs.find(({ provider }) => provider.id === picked) ?? tabs[0]
+  const anchor = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
+  const id = useId()
+  const open = place !== null
+
+  const measure = () => setPlace(placeAt(anchor.current!, Math.max(0, ...tabs.map(({ models }) => models?.length ?? 0))))
+  const onResize = useEffectEvent(measure)
+  const close = () => layer.current?.hidePopover()
+  const options = () => [...layer.current!.querySelectorAll<HTMLElement>('[role="option"]')]
+  const focusTab = () => layer.current!.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+  const focusModel = () => {
+    const all = options()
+    const target = all.find((item) => item.ariaSelected === 'true') ?? all[0]
+    if (target) target.focus()
+    else focusTab()
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return
+    // The browser gives focus back to what had it before opening, and Safari does not focus a pressed button.
+    trigger.current!.focus()
+    if (!layer.current!.matches(':popover-open')) layer.current!.showPopover()
+    focusModel()
+    addEventListener('resize', onResize)
+    return () => removeEventListener('resize', onResize)
+  }, [open])
+
+  // Another account keeps focus on the same level: among the models or among the accounts.
+  const inModels = useRef(false)
+  useLayoutEffect(() => {
+    if (!open) return
+    if (inModels.current) focusModel()
+    else focusTab()
+  }, [picked])
+
+  function show(next: string, models: boolean) {
+    inModels.current = models
+    setPicked(next)
+  }
+
+  function onKey(event: KeyboardEvent) {
+    const all = options()
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const side = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (side && shown) show(tabs[(tabs.indexOf(shown) + side + tabs.length) % tabs.length].provider.id, at >= 0)
+    else if (step && at < 0) focusModel()
+    else if (step) all[(at + step + all.length) % all.length].focus()
+    else if (event.key === 'Home') all[0]?.focus()
+    else if (event.key === 'End') all.at(-1)?.focus()
+    // The browser may count the list and the window under it as one, and close both.
+    else if (event.key === 'Escape') close()
+    else return
+    event.preventDefault()
+  }
+
+  function onBlur({ relatedTarget, currentTarget }: FocusEvent) {
+    if (relatedTarget && !currentTarget.contains(relatedTarget)) close()
+  }
+
+  const chosen = shown?.models?.findIndex((item) => shown.provider.id === value.provider && item.value === model) ?? -1
 
   return (
-    <div className="picker">
+    <div className="picker" ref={anchor}>
       <Row
+        ref={trigger}
         className="picker-current"
         label={`Model: ${name}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
         lead={<ModelIcon provider={value.provider} model={model} size={20} />}
         title={name}
         note={provider}
         trail={<Icon name="chevronDown" />}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          if (open) return close()
+          show(value.provider, true)
+          measure()
+        }}
       />
-      {open && (
-        <div className="picker-list" ref={list}>
-          {groups.map(({ provider, models }) => (
-            <div key={provider.id} role="group" aria-label={provider.label}>
-              <small>{provider.label}</small>
-              {models.map((item) => {
-                const chosen = provider.id === value.provider && item.value === model
-                return (
-                  <Row
-                    key={item.value}
-                    size="small"
-                    pressed={chosen}
-                    selected={chosen}
-                    lead={<ModelIcon provider={provider.id} model={item.value} size={17} />}
-                    title={item.name}
-                    trail={chosen && <Icon name="check" size={15} />}
-                    onPress={() => {
-                      onChange({ provider: provider.id, model: item.value })
-                      setOpen(false)
-                    }}
-                  />
-                )
-              })}
-            </div>
-          ))}
-          {loading && <div className="loading"><Spinner label={t('Checking…')} /></div>}
-          {groups.length === 0 && !loading && <p>{t('Connect an account in the server settings first.')}</p>}
+      {place && (
+        // Covers the whole screen, so a click outside closes only the list and not the window under it.
+        <div
+          ref={layer}
+          className="picker-layer"
+          popover="auto"
+          // Without it a press outside would move focus to the window, and that press would close the window too.
+          tabIndex={-1}
+          role="dialog"
+          aria-label={t('Pick a model')}
+          onToggle={(event) => event.newState === 'closed' && setPlace(null)}
+          onClick={(event) => event.target === event.currentTarget && close()}
+          onKeyDown={onKey}
+          onBlur={onBlur}
+        >
+          <div
+            className="ui-menu picker-menu"
+            data-up={place.up || undefined}
+            style={{ left: place.left, width: place.width, maxHeight: place.room, [place.up ? 'bottom' : 'top']: place.offset }}
+          >
+            {shown ? (
+              <>
+                <div className="picker-tabs" role="tablist" aria-label={t('Subscriptions')}>
+                  {tabs.map(({ provider, error }) => (
+                    <Press
+                      key={provider.id}
+                      role="tab"
+                      id={`${id}-${provider.id}`}
+                      label={error ? `${provider.label}: ${problemOf(error, provider)}` : undefined}
+                      aria-selected={provider === shown.provider}
+                      aria-controls={`${id}-models`}
+                      tabIndex={provider === shown.provider ? 0 : -1}
+                      onPress={() => show(provider.id, false)}
+                    >
+                      {/* A warning takes the icon's place, so that three accounts fit side by side on a phone. */}
+                      {error ? <Icon name="warning" size={15} /> : <ModelIcon provider={provider.id} size={15} />}
+                      <span>{provider.label}</span>
+                    </Press>
+                  ))}
+                </div>
+                <div className="picker-models" role="tabpanel" id={`${id}-models`} aria-labelledby={`${id}-${shown.provider.id}`}>
+                  {shown.models ? (
+                    <div role="listbox" aria-label={shown.provider.label}>
+                      {shown.models.map((item, index) => (
+                        <Row
+                          key={item.value}
+                          size="small"
+                          role="option"
+                          aria-selected={index === chosen}
+                          selected={index === chosen}
+                          tabIndex={index === Math.max(0, chosen) ? 0 : -1}
+                          title={item.name}
+                          trail={index === chosen && <Icon name="check" size={15} />}
+                          onPress={() => {
+                            onChange({ provider: shown.provider.id, model: item.value })
+                            close()
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : shown.error ? (
+                    <div className="picker-problem">
+                      <strong>{problemOf(shown.error, shown.provider)}</strong>
+                      <p>{shown.error.code === 'missing' || shown.error.code === 'setup' ? t('Connect an account in the server settings first.') : shown.error.message}</p>
+                    </div>
+                  ) : (
+                    <div className="loading"><Spinner label={t('Checking…')} /></div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="picker-problem">{t('Connect an account in the server settings first.')}</p>
+            )}
+          </div>
         </div>
       )}
     </div>
