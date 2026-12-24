@@ -62,3 +62,17 @@ export function wheel(view: View, { deltaX, deltaY, deltaMode, ctrlKey }: Wheel,
   const pixels = deltaMode === 0 ? deltaY : deltaY * 33
   return zoomAt(view, point, Math.exp(-Math.max(-120, Math.min(120, pixels)) * (ctrlKey && !notched ? 0.01 : 0.0016)))
 }
+
+/** Below this the texts on the steps cannot be read. */
+const READABLE = 0.5
+/** All the steps, or, when they would be too small to read, the place that matters now. */
+export function look(box: Box, size: Size, room: Room, place: Point): View {
+  const whole = fit(box, size, room)
+  if (whole.zoom >= READABLE) return whole
+  const zoom = 0.75
+  return {
+    x: room.left + (size.width - room.left - room.right) / 2 - place.x * zoom,
+    y: room.top + (size.height - room.top - room.bottom) / 2 - place.y * zoom,
+    zoom,
+  }
+}

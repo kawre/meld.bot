@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Activity } from './components/Activity'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { PanelResize } from './components/PanelResize'
@@ -24,7 +24,7 @@ import { Starters, Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
-import { t, useLanguage } from './i18n'
+import { fromServer, t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { useAccounts } from './lib/useAccounts'
 import { makeLink } from '../core/link.js'
@@ -40,6 +40,9 @@ import type { Chat, Theme } from './types'
 import { Button } from './ui/Button'
 import { Round } from './ui/Round'
 import { Spinner } from './ui/Spinner'
+
+/** Loaded only when needed, so that the chat starts as fast as without it. */
+const Workflows = lazy(() => import('./components/workflow/Workflows'))
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
@@ -74,6 +77,12 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
+  const { workflows, runs, edits } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  /** The open workflow, '' on the list of them, and null in the chats. */
+  const [place, setPlace] = useState<string | null>(null)
+  const flow = workflows.find(({ id }) => id === place)
+  const [flowChat, setFlowChat] = useStored('meldbot.boardChat', true)
+  const [flowTalk, setFlowTalk] = useState(false)
   const known = loaded || online === false
   const showAccounts = !welcomed || tuning || online !== false
   const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
@@ -130,10 +139,21 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   /** No chat: a clean screen with the given agent, the lead by default. */
   function go(id: string | null, who = LEAD) {
+    setPlace(null)
     setGoal(undefined)
     open(id)
     choose(who)
     if (narrow) setSidebar(false)
+  }
+
+  function goToFlows(id = '') {
+    setPlace(id)
+    setFlowTalk(false)
+    if (narrow) setSidebar(false)
+  }
+  function removeFlow(id: string) {
+    if (place === id) setPlace('')
+    mirror.removeWorkflow(id).catch((error: Error) => onProblem(fromServer(error.message)))
   }
 
   /** In a narrow window the panels lie over the chat. */
@@ -240,7 +260,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   }
 
   return (
-    <div className="app" data-sidebar={sidebar} data-aside={aside}>
+    <div className="app" data-sidebar={sidebar} data-aside={place === null ? aside : Boolean(flow) && flowChat && !narrow}>
       <MarkFilter />
       {titlebar && (
         <Titlebar
@@ -249,10 +269,13 @@ export function App({ mirror }: { mirror: Mirror }) {
           sidebar={sidebar}
           onSidebar={setSidebar}
           onSearch={() => setSearching(true)}
-          back={back}
-          forward={forward}
+          workflows={place !== null}
+          onWorkflows={status?.workflows ? () => (place === null ? goToFlows() : setPlace(null)) : undefined}
+          back={place === null ? back : () => setPlace(flow ? '' : null)}
+          forward={place === null ? forward : undefined}
         >
-          {active && (
+          {flow && <ChatTitle key={flow.id} workflow title={flow.name} onRename={(name) => void mirror.editWorkflow(flow.id, [{ op: 'rename', name }]).catch((error: Error) => onProblem(fromServer(error.message)))} onRemove={() => removeFlow(flow.id)} />}
+          {place === null && active && (
             <ChatTitle
               key={active.id}
               title={active.title}
@@ -271,10 +294,11 @@ export function App({ mirror }: { mirror: Mirror }) {
         <Sidebar
           open={sidebar}
           onSearch={() => setSearching(true)}
+          onWorkflows={status?.workflows ? () => goToFlows() : undefined}
           narrow={narrow}
           chats={chats}
           latest={latest}
-          agent={agent}
+          agent={place === null ? agent : ''}
           layout={layout}
           onLayout={setLayout}
           busy={inFlight}
@@ -290,6 +314,28 @@ export function App({ mirror }: { mirror: Mirror }) {
         {sidebar && !narrow && <PanelResize side="left" />}
         <div className="scrim" onClick={closePanels} />
 
+        {place !== null ? (
+          <Suspense fallback={<main className="main"><div className="loading"><Spinner size="large" label={t('Loading…')} /></div></main>}>
+            <Workflows
+              mirror={mirror}
+              status={status}
+              workflows={workflows}
+              runs={runs}
+              edits={edits}
+              open={flow}
+              accounts={accounts}
+              narrow={narrow}
+              chatOpen={narrow ? flowTalk : flowChat}
+              onChat={narrow ? setFlowTalk : setFlowChat}
+              onOpen={goToFlows}
+              onRemove={removeFlow}
+              onSidebar={() => setSidebar(true)}
+              onNotice={onProblem}
+              onAccounts={() => openServerSettings('accounts')}
+            />
+          </Suspense>
+        ) : (
+        <>
         <main className="main" data-empty={first || undefined}>
           <header className="topbar">
             {narrow && (
@@ -371,6 +417,8 @@ export function App({ mirror }: { mirror: Mirror }) {
             ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
             : <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />}
         </Aside>
+        </>
+        )}
       </div>
 
       <div className="toast-area" role="status">
