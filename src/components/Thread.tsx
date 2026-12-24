@@ -74,6 +74,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const seen = useRef(0)
   const [away, setAway] = useState(false)
 
   function jumpToLatest() {
@@ -112,7 +113,8 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
       setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
     }
     const observer = new ResizeObserver(follow)
-    observer.observe(column.current!)
+    // With its padding, which leaves room for what floats over the end of the chat.
+    observer.observe(column.current!, { box: 'border-box' })
     observer.observe(panel)
     follow()
     return () => observer.disconnect()
@@ -166,7 +168,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           if ((target as Element).closest('summary')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+          // Only moving up is leaving the end. The chat growing or its window shrinking is not.
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) pinned.current = true
+          else if (el.scrollTop < seen.current) pinned.current = false
+          seen.current = el.scrollTop
           setAway(!pinned.current)
         }}
       >

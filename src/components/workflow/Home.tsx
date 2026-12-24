@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { t, type Text } from '../../i18n'
 import { LEAD } from '../../lib/agents'
-import type { Attachment, FlowRun, Status, Workflow } from '../../types'
+import type { Answer, Ask, Attachment, FlowRun, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { Round } from '../../ui/Round'
@@ -9,6 +9,7 @@ import { Row } from '../../ui/Row'
 import { Avatar } from '../Agents'
 import { Companion } from '../Companion'
 import { Composer } from '../Composer'
+import { Consent } from '../Consent'
 import { outcomes, whenOf } from './Runs'
 
 const examples: [title: Text, text: Text][] = [
@@ -29,6 +30,8 @@ type Props = {
   workflows: Workflow[]
   runs: FlowRun[]
   status: Status | null
+  asks: Ask[]
+  onAnswer(id: string, answer: Answer): void
   onSidebar(): void
   onOpen(id: string): void
   /** Makes a workflow from an idea. False when nobody could work on it now. */
@@ -39,7 +42,7 @@ type Props = {
 }
 
 /** The workflows. A new one begins with an idea. */
-export function Home({ narrow, workflows, runs, status, onSidebar, onOpen, onIdea, onEmpty, onRemove, onNotice }: Props) {
+export function Home({ narrow, workflows, runs, status, asks, onAnswer, onSidebar, onOpen, onIdea, onEmpty, onRemove, onNotice }: Props) {
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const [think, setThink] = useState(false)
@@ -53,6 +56,8 @@ export function Home({ narrow, workflows, runs, status, onSidebar, onOpen, onIde
         <div className="peek"><Companion agent={LEAD} working={false} size={104} /></div>
       </div>
       <div className="column dock">
+        {/* An agent in a run may be waiting for an answer while its board is closed. */}
+        <Consent asks={asks} safe={status?.safe ?? false} onAnswer={onAnswer} />
         <Composer
           busy={false}
           input={input}
