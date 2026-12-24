@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -124,6 +124,15 @@ export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value
 export const removeToken = (id: string, rev: number) => command<Tokens>('token-remove', { id, rev })
 /** Deletes tokens that can no longer be opened. */
 export const resetTokens = () => command<Tokens>('token-reset', {})
+
+export const getApps = async (): Promise<Apps> => (await call('/api/apps')).json()
+/** Saves the key to Composio; an empty one forgets it. */
+export const saveAppKey = (key: string) => command<Apps>('app-key', { key })
+export const searchApps = (query: string) => command<{ apps: FoundApp[] }>('app-search', { query })
+/** Returns the page where the user signs in to the app. */
+export const connectApp = (app: string) => command<{ url: string }>('app-connect', { app })
+export const disconnectApp = (app: string) => command<Apps>('app-disconnect', { app })
+export const allowApp = (app: string, change: { agent: string; on: boolean } | { label: string }) => command<Apps>('app-allow', { app, ...change })
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {

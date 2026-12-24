@@ -1057,6 +1057,12 @@ ul { list-style: none; }
 .settings .sign-in .ui-input { background: var(--raised); }
 .token-log { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--ink); list-style: none; overflow-wrap: anywhere; }
 .token-log small { display: block; color: var(--muted); font-size: var(--text-footnote); }
+.app-search { display: flex; gap: 8px; }
+.app-search .ui-input { flex: 1; }
+.app-choice { display: grid; gap: 4px; margin: 0; padding: 0; color: var(--ink); list-style: none; }
+.app-choice li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.app-choice span { min-width: 0; overflow-wrap: anywhere; }
+.app-choice small { display: block; color: var(--muted); font-size: var(--text-footnote); }
 
 /* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }
@@ -1096,10 +1102,10 @@ ul { list-style: none; }
   [data-aside='true'] .aside { width: min(84vw, 320px); margin: 0; border: 0; transform: none; visibility: visible; }
   .aside-content { flex: 1; width: 100%; min-height: 0; padding: 14px 0 0; }
   .main { margin: 0; border: 0; border-radius: 0; }
-  /* The server settings' navigation becomes a strip of equal tabs above the page. */
+  /* The server settings' navigation becomes two rows of equal tabs above the page. */
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .settings-nav { flex-direction: row; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .settings-nav .ui-row { flex: 1 1 0; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; padding: 8px 2px; font-size: var(--text-caption1); text-align: center; }
+  .settings-nav { flex-flow: row wrap; padding: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .settings-nav .ui-row { flex: 1 0 30%; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; padding: 6px 2px; font-size: var(--text-caption1); text-align: center; }
   .settings-nav .ui-row-text { flex: none; max-width: 100%; }
   .settings .ui-sheet-actions { justify-items: stretch; }
   .topbar { padding-inline: 12px; }

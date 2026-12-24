@@ -7,7 +7,7 @@ const isSet = (value) => (value ? 'set' : 'not set')
  * Settings that are always there. `where` is the way to it in the words of the interface; a test checks that they exist
  * and that no page of the settings is missing here.
  * @type {{name: string, does: string, where: string[], value: (state: {status: object, facts: Facts}) => string}[]}
- * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, vault?: 'apart' | 'here' | 'off'}} Facts what the server knows about itself
+ * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, vault?: 'apart' | 'here' | 'off', apps?: string[]}} Facts what the server knows about itself
  */
 const FIXED = [
   { name: 'Theme', does: 'A light or dark look, or the same as the system.', where: ['User settings', 'Theme'], value: () => ON_DEVICE },
@@ -25,6 +25,10 @@ const FIXED = [
   {
     name: 'Vault', does: 'Private tokens, where each may be sent and which agents may use it. Only the user sees the list.', where: ['Server settings', 'Vault'],
     value: ({ facts }) => ({ apart: 'on, in a place agents cannot get into', here: 'on, in the app on this computer' })[facts.vault] ?? 'off, because this server has no safe place for tokens',
+  },
+  {
+    name: 'Connected apps', does: "The user's other apps, e.g. Gmail, connected through Composio, and which agents may use each. Only the user connects them.", where: ['Server settings', 'Connected apps'],
+    value: ({ facts }) => (facts.apps ? `connected: ${facts.apps.join(', ') || 'none'}` : 'off or not responding'),
   },
   {
     name: 'Instructions and skills for all agents', does: 'What every agent knows. Not locked: read them with read_app and change them with change_app.',

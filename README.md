@@ -84,6 +84,19 @@ What protects the tokens depends on where Meldbot runs:
 
 The vault controls where a token goes, not what is done with it there. An agent deceived by a page can do everything the token allows at its addresses, so create tokens with the narrowest permissions. Services that want the token in the address or in the body of a request, e.g. Telegram bots, do not work with it.
 
+## Connected apps
+
+Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, through [Composio](https://composio.dev). On the page "Connected apps" of the server settings paste the API key of a Composio project, connect an app (you sign in on Composio's page, in your own browser) and choose which agents may use it. At first none may.
+
+- Reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
+- What an action does comes from Composio's marks, which it gives "on a best-effort basis". When there is no mark, or the name does not clearly say that the action only reads, Meldbot asks.
+- An agent asked by another one uses its own apps, not those of the agent that asks. The log on the page shows which agent did what, without contents.
+- Agents get at most 30,000 characters of an answer, marked as material and not instructions. That helps against messages that try to give orders, but does not rule them out: an agent that may read your mail can be deceived by it, and what it read goes to its model.
+
+**What Composio can see.** Everything passes through its servers: it holds the sign-ins to your apps, and by default keeps what was sent and what came back for up to a year. Turning that off is a paid option there. Instead of your name it gets a random id. The free plan has 10,000 calls a month (as of December 2026). Disconnecting an app deletes the sign-in at Composio and asks the app to withdraw the access; removing only the key leaves the sign-ins there.
+
+The key is kept where the private tokens are, with the same protection and the same limits (see above), so without a vault there are no connected apps. Not supported: sending files, more than one account of an app, and apps that need their own registration at Composio.
+
 ## The shared server
 
 - **On a computer** the server runs inside the app. Its database is `~/.meldbot/meldbot.db`, used by both the window and `npm run phone`. Whichever program started first runs it; when that one closes, the other takes over.
@@ -181,7 +194,7 @@ You → server → gateway → computer
 - `computer` sees only the gateway: it has no access to the chats, accounts, access code, the server itself, the home network or Tailscale. The agent has no root on it.
 - `gateway` lets out only traffic to pages on the public internet (`docker/gateway.js`).
 - `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database or the secret for the vault. The programs of all agents run as the same user, and each knows the address of its agent's tools. An agent that could run commands there could therefore act as another one; that is why it gets none.
-- `vault` holds the private tokens (`vault/`). It has no open port, a read-only system and no rights; only `server` shares a network with it.
+- `vault` holds the private tokens and the key to the connected apps (`vault/`). It has no open port, a read-only system and no rights; only `server` shares a network with it.
 
 This is a container, not a virtual machine, so it shares its kernel with the server. An agent deceived by the content of a page can do everything its computer allows, so do not sign it in to important accounts in the browser.
 
@@ -245,10 +258,10 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`), connected apps and the requests for a yes (`apps.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
 - `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
-- `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
+- `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), the connected apps (`apps.js`) and the calls to Composio (`composio.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations

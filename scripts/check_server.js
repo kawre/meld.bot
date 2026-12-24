@@ -51,6 +51,10 @@ const steps = {
     assert.ok(!shown.includes(VALUE), 'the token came back to the device')
     console.log('The vault saves a token and does not give it back.')
 
+    const apps = await get('apps')
+    assert.deepEqual([apps.state, apps.key, apps.apps], ['on', false, []], 'the vault does not answer for connected apps')
+    console.log('The vault answers for connected apps.')
+
     const { makePdf } = await import('../test/pdfs.js')
     const { pages } = await post('read-pdf', { data: Buffer.from(makePdf(['One', 'Two'])).toString('base64') })
     assert.equal(pages, 2)

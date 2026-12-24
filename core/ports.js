@@ -147,6 +147,27 @@
  * @property {(claim: Claim) => {value: string}} reveal
  */
 
+/** A connected app, as the agents that may use it see it. @typedef {{id: string, name: string}} HeldApp */
+
+/**
+ * The user's apps connected through Composio. It holds the key, checks every permission itself and keeps a log.
+ * An action is first prepared and then run: what `prepare` returned is what `run` sends, once. Any method may also return a promise.
+ * @typedef {object} AppStore
+ * @property {() => import('../src/types.ts').Apps} show everything but the key
+ * @property {() => string[]} names
+ * @property {(change: {key: string}) => import('../src/types.ts').Apps} key saves the key once Composio has accepted it; an empty one forgets it
+ * @property {(what: {query: string}) => {apps: import('../src/types.ts').FoundApp[]}} search
+ * @property {(what: {app: string}) => {url: string}} connect the page where the user signs in
+ * @property {(what: {app: string}) => import('../src/types.ts').Apps} disconnect
+ * @property {(change: {app: string, agent?: string, on?: boolean, label?: string}) => import('../src/types.ts').Apps} allow
+ * @property {(who: {agent: string}) => HeldApp[]} held
+ * @property {(what: {agent: string, app: string, query: string}, signal?: AbortSignal) => {actions: object[], more: boolean}} find
+ * @property {(what: {agent: string, asker?: string, app: string, action: string, input: object}, signal?: AbortSignal) => {ticket: string, name: string, account: string, action: string, title: string, changes: boolean, input: object}} prepare
+ *   `changes` means that the user has to agree first
+ * @property {(what: {ticket: string, agent: string}) => object} drop
+ * @property {(what: {ticket: string, agent: string}, signal?: AbortSignal) => {ok: boolean, text: string, cut?: number}} run
+ */
+
 /**
  * The port that brings the pictures agents show.
  * @typedef {object} Pictures

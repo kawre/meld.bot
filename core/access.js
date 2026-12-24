@@ -54,6 +54,11 @@ export const COMMANDS = {
   'token-save': never('Decides which agents may use a private token, and where it goes.'),
   'token-remove': never('A private token cannot be brought back.'),
   'token-reset': never('Deletes all private tokens.'),
+  'app-key': never('A setting: the key to all connected apps.'),
+  'app-search': never('A part of connecting an app.'),
+  'app-connect': never("Signs in to the user's app."),
+  'app-disconnect': never('A setting: connected apps.'),
+  'app-allow': never('Decides which agents may use a connected app.'),
 }
 
 /** What the interface reads from the server. */
@@ -68,6 +73,7 @@ export const READS = {
   files: never("One agent must not read another's files."),
   pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
+  apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
 }
 
 /** What happens on the device alone, without a command. */

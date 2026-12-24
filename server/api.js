@@ -34,15 +34,16 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/papers.js').createPapers>} [options.papers] PDFs attached to messages
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
  * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
- * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens agents may use
+ * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps agents may use
  * @returns {Handle}
  */
 export function createApi({ hub, chat, papers, view, updates, files, vaulted }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
+  const apps = vaulted?.apps
 
   const commands = {
     ...(tokens && {
@@ -53,6 +54,16 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
       },
       'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
       'token-reset': () => tokens.reset(),
+    }),
+    ...(apps && {
+      'app-key'({ key }, { safe = true }) {
+        if (key && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        return apps.key({ key })
+      },
+      'app-search': ({ query }) => apps.search({ query }),
+      'app-connect': ({ app }) => apps.connect({ app }),
+      'app-disconnect': ({ app }) => apps.disconnect({ app }),
+      'app-allow': ({ app, agent, on, label }) => apps.allow({ app, agent, on, label }),
     }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
@@ -117,6 +128,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
+        if (name === 'apps' && apps) return json(await apps.show())
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {

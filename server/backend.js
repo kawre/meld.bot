@@ -1,4 +1,5 @@
 // Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
+import { createApps } from '../core/apps.js'
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
@@ -54,9 +55,11 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   })
   const vaulted = openTokens({ folder, vault, env })
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
-  const facts = () => ({ version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
+  // Only names, and a vault that is down must not hide the other settings.
+  const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
+  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
-  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, control, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const hub = createHub({ chat, store, asks, papers, files, pictures })
   return {
     hub,
