@@ -2,6 +2,7 @@
 // the user to run one. The operations are made for small models: steps go by their titles, and places on the board are found here.
 import { BUILT_IN } from './control.js'
 import { applyOp, GAP, KINDS, leads, LIMITS, place, problems, SIZE, tidy } from './flow.js'
+import { isPlain } from './plain.js'
 
 const MAX_OPERATIONS = 60
 /** One reply can build a whole board, but not rebuild it endlessly. */
@@ -259,6 +260,8 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
           if (scripts.length > 0) {
             if (refusals >= MAX_REFUSALS) throw refuse('The user keeps refusing, so ask no more in this reply.')
             const changes = scripts.map(({ title, text }) => ({ label: `Script: ${title}`, value: text }))
+            const unclear = hiddenIn(changes)
+            if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
             const answer = await ask({ title: `${nameOf(agent)} wants to add or change a script step`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
             if (stop.aborted) throw refuse('The reply has ended.')
             if (!answer) {
@@ -288,6 +291,8 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
           ...steps.filter(({ kind }) => kind === 'script').map(({ title, text }) => ({ label: `Script: ${title}`, value: text })),
           ...(input.trim() ? [{ label: 'What it gets', value: input.trim() }] : []),
         ]
+        const unclear = hiddenIn(changes)
+        if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see, so nothing was run. If they are in the workflow itself, the user can fix it or run it on its board.`)
         return during('workflow', name, async () => {
           const answer = await ask({ title: `${nameOf(agent)} wants to run a workflow`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
           if (stop.aborted) throw refuse('The reply has ended.')
@@ -317,6 +322,8 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
     },
   }
 }
+
+const hiddenIn = (changes) => changes.find(({ label, value }) => !isPlain(label) || !isPlain(value))?.label
 
 function scriptChanges(before, after) {
   return after.steps.flatMap((step) => {

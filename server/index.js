@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { guard, toMiddleware } from './api.js'
+import { doorAt, guard, toMiddleware } from './api.js'
 import { createBackend } from './backend.js'
 import { CSP } from './csp.js'
 import { plainVault } from './settings.js'
@@ -41,7 +41,7 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 }
 
-const api = toMiddleware(guard(backend.api, { password }))
+const api = toMiddleware(guard(backend.api, { password }), doorAt(env.MELDBOT_PUBLISHED))
 
 async function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()

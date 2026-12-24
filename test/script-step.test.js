@@ -168,6 +168,34 @@ test('workflow runs script -> agent -> end passing stdout directly as material w
   assert.equal(run.result, 'Investigate: Headline 1')
 })
 
+test('a script the user could not see whole is never offered for approval', async (t) => {
+  const store = openStore(temporary())
+  t.after(() => store.close())
+  const provider = { id: 'a', label: 'A', fields: [], reply: async () => (async function* () { yield 'ok' })() }
+  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
+  const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner() })
+  t.after(() => flows.close())
+  const tools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask: () => assert.fail('the user was asked') })
+  const stop = new AbortController().signal
+  const { chat: beside } = flows.create({ id: 'w', name: 'News' })
+  const board = tools.open({ chat: beside, agent: 'meldbot', onAction() {} })
+  const add = (title, text) => board.call('edit_workflow', { operations: [{ op: 'add', kind: 'script', title, text, after: 'start' }] }, stop)
+  for (const text of ['echo ok \u202Efdp', 'echo\u200B ok', 'echo ok # \recho hidden', `echo ok${'\n'.repeat(60)}echo hidden`, `echo ok${' '.repeat(200)}; echo hidden`]) {
+    await assert.rejects(add('Fetch', text), /could not see/)
+  }
+  await assert.rejects(add('Fetch \u202Efdp', 'echo ok'), /could not see/)
+  assert.equal(flows.get('w').steps.length, 1)
+
+  const { rev } = flows.get('w')
+  flows.edit({ id: 'w', rev, ops: [
+    { op: 'add', step: { id: 's', kind: 'script', title: 'Fetch', text: `echo ok${'\n'.repeat(60)}echo hidden`, x: 300, y: 0 } },
+    { op: 'link', link: { from: flows.get('w').steps[0].id, to: 's' } },
+  ] })
+  const elsewhere = tools.open({ chat: 'c', agent: 'meldbot', onAction() {} })
+  await assert.rejects(elsewhere.call('run_workflow', { workflow: 'News' }, stop), /nothing was run/)
+  assert.equal(flows.runs.length, 0)
+})
+
 test('agent editing a script step requires user approval while moving/renaming or editing agent steps does not', async (t) => {
   const folder = temporary()
   const store = openStore(folder)

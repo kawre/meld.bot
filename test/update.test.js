@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bundle, connect, deploy, installCommand, parcel } from '../docker/deploy.js'
+import { listFiles, readDraft, release, sign, start } from '../docker/sign.js'
 import app from '../package.json' with { type: 'json' }
 import { createApi } from '../server/api.js'
 import { createUpdates } from '../server/updates.js'
@@ -28,6 +29,76 @@ async function run(command, args, env) {
 test('an update replaces, refuses and brings back versions', { skip: process.platform !== 'linux' && 'needs Linux' }, async () => {
   const { code, out } = await run('bash', ['test/update.sh'])
   assert.equal(code, 0, out)
+})
+
+test('a release is signed whole, with its version, and only while it is a draft', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const key = path.join(folder, 'key')
+  for (const name of ['key', 'other']) assert.equal((await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(folder, name)])).code, 0)
+  for (const name of ['install.sh', 'meldbot-server.tgz']) writeFileSync(path.join(folder, name), name)
+  const publicKey = (name) => readFileSync(path.join(folder, `${name}.pub`), 'utf8')
+  const names = sign(folder, '1.5.0', key, publicKey('key')).map((file) => path.basename(file))
+  assert.deepEqual(names, ['install.sh', 'meldbot-server.tgz', 'meldbot.sums', 'meldbot.sums.sig'])
+  const sum = (text) => createHash('sha256').update(text).digest('hex')
+  assert.equal(readFileSync(path.join(folder, 'meldbot.sums'), 'utf8'), `meldbot 1.5.0\n${sum('install.sh')}  install.sh\n${sum('meldbot-server.tgz')}  meldbot-server.tgz\n`)
+  assert.equal(listFiles('1.5.0', []), 'meldbot 1.5.0\n')
+  assert.throws(() => sign(folder, '1.5.0', key, publicKey('other')), /nothing was published/)
+
+  const commit = 'a'.repeat(40)
+  assert.equal(readDraft('v1.5.0', { isDraft: true, targetCommitish: commit }), commit)
+  assert.throws(() => readDraft('v1.5.0', { isDraft: false, targetCommitish: commit }), /already published/)
+  assert.throws(() => readDraft('v1.5.0', { isDraft: true, targetCommitish: 'main' }), /which commit/)
+})
+
+test('a draft is built from its own commit, signed after a yes, and only then published', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const key = path.join(folder, 'key')
+  assert.equal((await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key])).code, 0)
+  const commit = 'b'.repeat(40)
+  async function publish({ tag = 'v1.5.0', answer = tag, built = '1.5.0', signed = true, own = key } = {}) {
+    const calls = []
+    let copy
+    const fake = (command, args, options = {}) => {
+      if (command === 'ssh-keygen') return start(command, args, options)
+      calls.push([command, ...args].join(' '))
+      if (args[1] === 'view') return JSON.stringify({ isDraft: true, targetCommitish: commit })
+      if (args[0] === 'describe') return 'v1.4.1'
+      if (args.includes('worktree')) {
+        assert.equal(args.at(-1), commit)
+        copy = args.at(-2)
+        mkdirSync(path.join(copy, 'docker'), { recursive: true })
+        writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ version: built }))
+        if (signed) writeFileSync(path.join(copy, 'docker', 'release.pub'), readFileSync(`${key}.pub`))
+      }
+      if (command === 'npm run package:server') {
+        assert.equal(options.cwd, copy)
+        mkdirSync(path.join(copy, 'release', 'server'), { recursive: true })
+        for (const name of ['install.sh', 'meldbot-server.tgz']) writeFileSync(path.join(copy, 'release', 'server', name), name)
+      }
+      if (args[1] === 'upload') for (const name of ['install.sh', 'meldbot-server.tgz', 'meldbot.sums', 'meldbot.sums.sig']) assert.ok(args.some((file) => path.basename(file) === name && existsSync(file)), name)
+      return ''
+    }
+    const error = await release(tag, { key: own, run: fake, ask: async () => answer, say() {} }).then(() => null, ({ message }) => message)
+    if (copy) assert.equal(existsSync(copy), false, 'the copy was left behind')
+    return { error, calls, sent: calls.filter((call) => /release (upload|edit)/.test(call)).map((call) => call.split(' ').slice(0, 4).join(' ')) }
+  }
+
+  assert.deepEqual((await publish()).sent, ['gh release upload v1.5.0', 'gh release edit v1.5.0'])
+  for (const [options, message] of [
+    [{ answer: 'yes' }, /Nothing was signed/],
+    [{ built: '1.4.1' }, /has version 1\.4\.1/],
+    [{ signed: false }, /no docker\/release\.pub/],
+    [{ tag: 'latest' }, /Which release/],
+    [{ own: path.join(folder, 'none') }, /no key/],
+  ]) {
+    const { error, sent } = await publish(options)
+    assert.match(error, message)
+    assert.deepEqual(sent, [])
+  }
+  assert.ok(!(await publish({ answer: '' })).calls.some((call) => call.includes('worktree')), 'something was built without a yes')
+  assert.throws(() => start('no-such-program', []), /Could not start/)
 })
 
 test('a version in progress is one line about it and separate code for the server and the computer', () => {

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 script=$PWD/docker/update.sh
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-export ROOT=$root MELDBOT_LOCK=$root/lock MELDBOT_STATE=$root/state MELDBOT_RELEASES=https://releases.test MELDBOT_BACKUP=$PWD/docker/backup.sh
+export ROOT=$root MELDBOT_LOCK=$root/lock MELDBOT_STATE=$root/state MELDBOT_RELEASES=https://releases.test MELDBOT_BACKUP=$PWD/docker/backup.sh MELDBOT_KEY=$root/release.pub
 folder=$root/meldbot
 mkdir -p "$root/bin" "$root/tags" "$root/images"
 
@@ -36,7 +36,9 @@ esac
 TEXT
 cat > "$root/bin/curl" <<'TEXT'
 #!/usr/bin/env bash
-if [[ $* == *url_effective* ]]; then printf 'https://releases.test/tag/%s' "$(cat "$ROOT/latest")"; else cp "$ROOT/install.sh" "${@: -1}"; fi
+if [[ $* == *url_effective* ]]; then printf 'https://releases.test/tag/%s' "$(cat "$ROOT/latest")"
+elif [ -d "$ROOT/release" ]; then cp "$ROOT/release/$(basename "${@: -1}")" "${@: -1}" 2>/dev/null
+else cp "$ROOT/install.sh" "${@: -1}"; fi
 TEXT
 # The installer of the new release, which replaces the folder the way docker/get.sh does.
 cat > "$root/install.sh" <<'TEXT'
@@ -96,6 +98,33 @@ expect "a newer release" 0 "1.10.0 is running" update
 status "done 1.10.0"
 same "where it came from" "$(cat "$root/installs")" "https://releases.test/download/v1.10.0 1"
 [ ! -e "$folder.old" ] || fail "the old folder was left behind"
+
+ssh-keygen -q -t ed25519 -N '' -f "$root/mine"
+ssh-keygen -q -t ed25519 -N '' -f "$root/other"
+publish() {
+  rm -rf "$root/release"; mkdir "$root/release"
+  cp "$root/install.sh" "$root/release/"; echo code > "$root/release/meldbot-server.tgz"
+  (cd "$root/release" && { echo "meldbot $1"; sha256sum install.sh meldbot-server.tgz; } > meldbot.sums && ssh-keygen -q -Y sign -f "$root/$2" -n meldbot-release meldbot.sums 2>/dev/null)
+}
+refused() {
+  expect "$1" 1 "$2" update
+  status error
+  [ ! -e "$root/installs" ] || fail "$1: it was installed"
+  same "the version running after $1" "$(cat "$root/running")" old-server
+}
+cp "$root/mine.pub" "$root/release.pub"
+reset; publish 1.10.0 mine
+expect "a signed release" 0 "1.10.0 is running" update
+[[ $(cat "$root/installs") == file://* ]] || fail "it was downloaded again after the check"
+reset; publish 1.10.0 other
+refused "a release signed with another key" "signature of Meldbot 1.10.0 is wrong"
+publish 1.10.0 mine; rm "$root/release/meldbot.sums.sig"
+refused "a release without a signature" "is not signed"
+publish 1.10.0 mine; echo changed > "$root/release/meldbot-server.tgz"
+refused "a release with a changed file" "are not the signed ones"
+publish 1.9.5 mine
+refused "an older signed release under a newer number" "are not the signed ones"
+rm -r "$root/release" "$root/release.pub"
 
 reset; mkdir "$folder/src"
 expect "a copy of the project" 1 "copy of the project" update
