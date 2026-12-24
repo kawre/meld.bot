@@ -63,6 +63,18 @@ export function wheel(view: View, { deltaX, deltaY, deltaMode, ctrlKey }: Wheel,
   return zoomAt(view, point, Math.exp(-Math.max(-120, Math.min(120, pixels)) * (ctrlKey && !notched ? 0.01 : 0.0016)))
 }
 
+/** Moves the view when there would be no space for the panel of a step: beside it, or on a narrow screen under it. */
+export function beside(view: View, step: Box, size: Size, room: Room, panel: number, narrow: boolean): View {
+  const { x, y } = toScreen(view, step)
+  const [width, height] = [step.width * view.zoom, step.height * view.zoom]
+  if (narrow) {
+    const seen = x >= 0 && x + width <= size.width && y >= room.top && y + height <= size.height - panel
+    return seen ? view : moveBy(view, (size.width - width) / 2 - x, room.top + 8 - y)
+  }
+  if (x + width + panel <= size.width || x - panel >= 0) return view
+  return moveBy(view, Math.max(room.left / 4, size.width - panel - width) - x, 0)
+}
+
 /** Below this the texts on the steps cannot be read. */
 const READABLE = 0.5
 /** All the steps, or, when they would be too small to read, the place that matters now. */

@@ -164,7 +164,7 @@
   display: flex;
   flex-direction: column;
   width: min(288px, calc(100% - 24px));
-  max-height: calc(100% - 76px);
+  max-height: calc(100% - 136px);
   border: 1px solid var(--line);
   border-radius: 22px;
   background: var(--raised);
@@ -210,8 +210,7 @@
 .ui-sheet .flow-result p { color: var(--ink); font-size: inherit; }
 
 /* An empty board */
-.flow-invitation { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 0 24px 40%; text-align: center; pointer-events: none; animation: flow-late 0.4s 0.5s ease-out backwards; }
-.flow-invitation { padding-bottom: min(280px, 40%); }
+.flow-invitation { position: absolute; right: 0; bottom: calc(50% + 72px); left: 0; display: grid; justify-items: center; gap: 10px; padding: 0 24px; text-align: center; pointer-events: none; animation: flow-late 0.4s 0.5s ease-out backwards; }
 .flow-invitation h1 { font-size: var(--text-title2); font-weight: 500; letter-spacing: -0.03em; line-height: 1.2; text-wrap: balance; }
 .flow-invitation p { color: var(--muted); }
 .flow-invitation .flow-examples { justify-content: center; margin-top: 8px; pointer-events: auto; }

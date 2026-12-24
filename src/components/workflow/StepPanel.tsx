@@ -23,6 +23,8 @@ const questions: Record<StepKind, Text> = {
   end: 'How to show the result (optional)',
 }
 const GAP = 12
+/** The tools at the bottom of the board stay free. */
+const TOOLS = 72
 
 type Props = {
   /** Where the step is on the screen. */
@@ -53,7 +55,7 @@ export function StepPanel(props: Props) {
     const right = anchor.x + anchor.width + GAP
     const left = right + width + GAP <= wide ? right : anchor.x - width - GAP
     style.left = `${Math.max(GAP, Math.min(left, wide - width - GAP))}px`
-    style.top = `${Math.max(64, Math.min(anchor.y, tall - height - GAP))}px`
+    style.top = `${Math.max(64, Math.min(anchor.y, tall - height - TOOLS))}px`
   })
   useEffect(() => {
     if (own?.state === 'asking') setEditing(false)

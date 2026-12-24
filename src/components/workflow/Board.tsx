@@ -6,7 +6,7 @@ import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/f
 import { boundsOf, freeWay, into, linkId, outOf, type Point, stepAt } from '../../lib/flow/geometry'
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
-import { between, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
+import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
 import type { Mirror } from '../../lib/mirror'
 import type { FlowEdit, FlowLink, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -23,6 +23,8 @@ const PORTS = { start: ['on'], agent: ['on'], ask: ['on'], check: ['yes', 'no'],
 /** The pointer has to go this far before a press becomes a drag. */
 const SLACK = 4
 const REST = 1500
+/** The panel of a step with the space around it. */
+const PANEL = 312
 const newId = () => crypto.randomUUID().slice(0, 8)
 
 type Gesture =
@@ -115,7 +117,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     if (!change(moves)) return
     const after = applyOps(workflow, moves).steps
     slideFrom(board.steps, after)
-    glide(look(boundsOf(after), size.current, room, after[0]))
+    glide(fit(boundsOf(after), size.current, room))
   }
 
   // ── The view ──
@@ -158,6 +160,13 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
       cancelAnimationFrame(sliding.current)
     }
   }, [])
+  const makeRoom = useEffectEvent(() => {
+    const step = board.steps.find(({ id }) => id === selected)
+    if (!step) return
+    const next = beside(goal.current, { ...SIZE, x: step.x, y: step.y }, size.current, room, narrow ? size.current.height * 0.62 : PANEL, narrow)
+    if (next !== goal.current) glide(next)
+  })
+  useEffect(() => makeRoom(), [selected, narrow])
   const zoomBy = (times: number) => {
     touched.current = true
     glide(zoomAt(goal.current, { x: size.current.width / 2, y: size.current.height / 2 }, times))
@@ -250,10 +259,19 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     spot.current = at
     requestAnimationFrame(() => requestAnimationFrame(() => setHand((now) => now && { ...now, at: spot.current ?? at })))
   })
+  /** The agent has just worked, so at the end the user sees all of it. */
+  const worked = useRef(false)
+  const finish = useEffectEvent(() => {
+    const all = boundsOf(workflow.steps)
+    if (worked.current && !touched.current && !sees(goal.current, all, size.current, room)) glide(fit(all, size.current, room))
+    worked.current = false
+    touched.current = false
+  })
   useEffect(() => {
+    if (playing || working) worked.current = true
     if (playing) return
     if (working) return come()
-    touched.current = false
+    finish()
     const leave = setTimeout(() => setHand((now) => now && { ...now, gone: true }), REST)
     const forget = setTimeout(() => {
       spot.current = null
@@ -429,8 +447,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   }
   function whole() {
     touched.current = true
-    const { width } = size.current
-    glide(look(boundsOf(board.steps), size.current, room, { x: width / 1.5, y: board.steps[0].y }))
+    glide(fit(boundsOf(board.steps), size.current, room))
   }
 
   // Steps are drawn again only when they change, so what they call has to stay the same.
