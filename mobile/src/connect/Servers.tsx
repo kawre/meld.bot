@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fromServer, t } from '../../../src/i18n'
 import { CODE_COMMAND } from '../../../src/lib/server'
+import { useAddressCheck } from '../../../src/lib/useAddressCheck'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -93,6 +94,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
   /** Camera permission can now be granted only in the phone's settings. */
   const [blocked, setBlocked] = useState(false)
   const { bottom } = useSafeAreaInsets()
+  const target = useAddressCheck(address, step.name === 'address' && !busy, servers.check, (server) => server.code && setCode(server.code))
 
   async function run(job: () => Promise<unknown>) {
     if (busy) return
@@ -160,8 +162,14 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
   }
   function submitAddress() {
     const text = code.trim()
+    if (!target.server) return target.retry()
     if (/^https?:\/\//i.test(text)) return scan(text)
-    void check(address, text)
+    if (!text && !target.server.open) return
+    const { url } = target.server
+    void run(async () => {
+      await servers.connect(url, text)
+      finish()
+    })
   }
   async function openScanner() {
     Keyboard.dismiss()
@@ -261,13 +269,23 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
                 placeholder="meldbot.your-network.ts.net"
                 keyboardType="url"
                 value={address}
-                onChangeText={setAddress}
+                onChangeText={(text) => {
+                  setAddress(text)
+                  setCode('')
+                  setError('')
+                }}
                 onSubmitEditing={submitAddress}
               />
-              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />
-              {problem}
+              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} editable={target.server !== undefined} style={!target.server && styles.locked} />
+              {problem || (target.error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{fromServer(target.error)}</Label>)}
+              {error === '' && !busy && (target.checking || target.server) && (
+                <View style={styles.connected} accessible accessibilityLiveRegion="polite">
+                  {target.server ? <Icon name="check" size={14} color={colors.muted} /> : <ActivityIndicator size="small" color={colors.muted} />}
+                  <Label kind="subheadline" muted style={styles.shrink}>{target.server ? t('Server found: {name}', { name: target.server.name }) : t('Checking the connection…')}</Label>
+                </View>
+              )}
               {settings}
-              {address.trim() !== '' && <Button label={busy ? t('Checking the connection…') : code.trim() !== '' ? t('Connect') : t('Next')} busy={busy} onPress={submitAddress} />}
+              {address.trim() !== '' && <Button label={busy ? t('Connecting…') : target.error ? t('Try again') : t('Connect')} disabled={target.checking || (target.server !== undefined && !target.server.open && code.trim() === '')} busy={busy} onPress={submitAddress} />}
               <Hint />
             </>
           )}
@@ -348,6 +366,7 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
+  locked: { opacity: 0.4 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },

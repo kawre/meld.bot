@@ -7,6 +7,8 @@ import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { Spinner } from '../ui/Spinner'
+import { useAddressCheck } from '../lib/useAddressCheck'
 import { Command } from '../components/Command'
 import { NoDevices } from '../components/NoDevices'
 import { Scanner } from './Scanner'
@@ -26,6 +28,8 @@ export function Connect({ initial }: { initial: List }) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(fromServer(initial.problem ?? ''))
+
+  const target = useAddressCheck(address, step.name === 'address' && !busy, checkServer, (server) => server.code && setCode(server.code))
 
   const start: Step = list.setup ? { name: 'setup' } : { name: 'add' }
   const toStart = { onBack: () => go(start), back: t('Back to the choice') }
@@ -95,7 +99,8 @@ export function Connect({ initial }: { initial: List }) {
       autoComplete="off"
       spellCheck={false}
       autoFocus={step.name === 'code'}
-      required={step.name === 'code'}
+      disabled={step.name === 'address' && !target.server}
+      required={step.name === 'code' || (target.server !== undefined && !target.server.open)}
     />
   )
 
@@ -181,22 +186,39 @@ export function Connect({ initial }: { initial: List }) {
           className="server-address"
           onSubmit={(event) => {
             event.preventDefault()
-            void check(address, code.trim())
+            const text = code.trim()
+            if (!target.server) target.retry()
+            else if (/^https?:\/\//i.test(text)) scan(text)
+            else void run(() => connectTo(target.server!.url, text))
           }}
         >
           <Field
             label={t('Server URL')}
             placeholder={t('Server URL')}
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => {
+              setAddress(event.target.value)
+              setCode('')
+              setError('')
+            }}
             autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}
             required
           />
           {codeField}
-          {problem}
-          <Button submit label={busy ? t('Checking the connection…') : t('Connect')} busy={busy} />
+          {problem || (target.error && (
+            <p className="error" role="alert">
+              {target.error}
+            </p>
+          ))}
+          {!error && !busy && (target.checking || target.server) && (
+            <p className="connected" role="status">
+              {target.server ? <Icon name="check" size={15} /> : <Spinner />}
+              {target.server ? t('Server found: {name}', { name: target.server.name }) : t('Checking the connection…')}
+            </p>
+          )}
+          <Button submit label={busy ? t('Connecting…') : target.error ? t('Try again') : t('Connect')} disabled={target.checking} busy={busy} />
         </form>
         {!step.installed && <NoDevices />}
       </Frame>
