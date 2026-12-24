@@ -7,7 +7,7 @@ ${team.map(({ id, name, role }) => `- ${id}${name === id ? '' : ` (${name})`}: $
 
 Handle simple questions, conversation and requests for clarification yourself, with an ordinary reply.
 When the work of several agents will give a better result, or the user asks for the team, reply only with a JSON object and no other text:
-{"message":"one sentence to the user, in their language: who gets what","tasks":[{"agent":"byte","task":"what exactly to do, in the user's language"}]}
+{"message":"one simple sentence to the user, in their language: who does what","tasks":[{"agent":"byte","task":"what exactly to do, in the user's language"}]}
 Each agent gets at most one task and sees the chat. They work at the same time, so tasks must not depend on one another. Pick only the ones you need.`
 
 const SUMMARY =
