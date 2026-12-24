@@ -1,7 +1,7 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
-  Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, Square,
+  Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
   Pin, PinOff, SquarePen, SquareTerminal, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
@@ -38,6 +38,7 @@ const glyphs = {
   retry: [RotateCw],
   share: [Share],
   branch: [GitFork],
+  react: [SmilePlus],
   file: [FileText],
   browser: [Globe],
   command: [SquareTerminal],

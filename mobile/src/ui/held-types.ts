@@ -6,7 +6,7 @@ import type { IconName } from './Icon'
 type Named = { title: string; icon?: IconName }
 export type Command = Named & { destructive?: boolean; checked?: boolean; onPress(): void; items?: undefined }
 /** One action, or a submenu with more. */
-export type HeldAction = Command | Named & { items: HeldAction[] }
+export type HeldAction = Command | Named & { items: HeldAction[]; /** Android shows them side by side, each by its title or else its icon. */ row?: boolean }
 
 export type HeldProps = {
   /** Actions in the long-press menu. */

@@ -242,7 +242,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
     },
 
     /** `report` is told about everything besides the reply itself; each part can be missing. */
-    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle } = {}) {
+    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const history = withSkill(withPapers(readMessages(messages)), skillsOf(id))
@@ -286,13 +286,14 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           // Other agents' words are among them, and a token one may read is not for the rest.
           return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction }, config, signal)
         }
-        return createTalk(ask, messages, stop)
+        // Notes about reactions speak to the agent the user talks to, not to its helpers.
+        return createTalk(ask, chain.length > 1 ? messages.map(({ note: _, ...message }) => message) : messages, stop)
       }
       const cabinet = files?.state() === 'on' ? files : undefined
       // A question outside a chat has no one to show a request to.
       const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, app, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, app, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,
@@ -395,11 +396,11 @@ export function readMessages(messages) {
   }
   check(Array.isArray(messages) && messages.at(-1)?.role === 'user')
   return messages.map((message) => {
-    const { role, text, files = [] } = message ?? {}
+    const { role, text, files = [], note } = message ?? {}
     check((role === 'user' || role === 'assistant') && typeof text === 'string' && Array.isArray(files))
     for (const file of files) {
       check(typeof file?.data === 'string' && (file.kind !== 'image' || file.data.startsWith('data:image/')))
     }
-    return { role, text, files: files.map(({ name, kind, data }) => ({ name: String(name), kind, data })) }
+    return { role, text, files: files.map(({ name, kind, data }) => ({ name: String(name), kind, data })), ...(typeof note === 'string' && { note }) }
   })
 }

@@ -1,3 +1,5 @@
+import { withReaction } from './reactions.js'
+
 /** @typedef {import('../src/types.ts').Message} Message */
 
 /** Once it is over, nobody is working any more. */
@@ -38,6 +40,12 @@ export function createTimeline({ newId, now }) {
     /** @param {Message} message */
     add(message) {
       tail = [...tail, message]
+    },
+    /** Puts a reaction on the latest follow-up the agent has read; false when there is none. */
+    react(who, emoji) {
+      const heard = tail.findLast(({ role, delivery }) => role === 'user' && delivery === 'received')
+      if (heard) swap(heard, withReaction(heard, who, emoji))
+      return Boolean(heard)
     },
     /** @param {import('./ports.js').Part} part */
     apply(part) {

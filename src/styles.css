@@ -489,6 +489,32 @@ ul { list-style: none; }
   .row.user .actions { opacity: 0; transition: opacity 0.14s; }
   .row.user:is(:hover, :focus-within) .actions { opacity: 1; }
 }
+/* Reactions sit on the lower edge of a bubble; the margin keeps what follows clear of them. */
+.from-user, .from-bot { position: relative; }
+:is(.from-user, .from-bot):has(> .reactions) { margin-bottom: 18px; }
+.reactions { position: absolute; bottom: -18px; left: 10px; display: flex; gap: 4px; }
+.from-user > .reactions { left: auto; right: 10px; }
+.from-bot > .reactions { margin: 0; }
+.from-bot > :has(+ .reactions) { margin-bottom: 0; }
+.reaction { display: grid; place-items: center; min-width: 30px; height: 24px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-size: var(--text-subheadline); line-height: 1; white-space: nowrap; }
+.ui-press.reaction { border: 1px solid var(--edge); background: var(--raised); padding: 0 6px; font-size: var(--text-subheadline); }
+.row[data-step='true']:has(.reactions) + .row.assistant { margin-top: 0; }
+.row:has(.reactions) + .reply-seat { margin-top: 0; }
+.picker-row { position: fixed; z-index: 6; inset: 0 auto auto 0; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--edge); border-radius: 22px; background: var(--raised); box-shadow: var(--shadow-low); }
+.ui-press.emoji { display: grid; place-items: center; width: var(--round-medium); height: var(--round-medium); border-radius: 50%; font-size: var(--text-title3); line-height: 1; }
+.ui-press.emoji[aria-pressed='true'] { background: var(--firm); }
+.ui-press.emoji:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+  .ui-press.emoji:hover { background: var(--soft); }
+  .row .react { opacity: 0; transition: opacity 0.14s; }
+  .row:is(:hover, :focus-within) .react, .row .react[aria-expanded='true'] { opacity: 1; }
+}
+/* A finger presses the bubble itself instead. */
+@media (hover: none) { .row .react { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
+  @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
+}
 .row[data-found] > :is(.from-user, .from-bot) { border-radius: 19px; animation: found 2.4s ease-out; }
 @keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
 .rewrite { align-self: flex-end; width: min(100%, 560px); padding: 10px 10px 8px 14px; border: 1px solid var(--edge); border-radius: 19px; background: var(--raised); }
@@ -960,6 +986,8 @@ ul { list-style: none; }
   .group-head:hover { color: var(--ink); }
   .found li:hover :is(time, .ui-dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
+  /* Its row of emoji lies outside the message, so the pointer there must not hide the button. */
+  .row .actions:has([aria-expanded='true']) { opacity: 1; }
 }
 @media (hover: none) {
   /* The bin is always visible here, so the date and dot must fit next to it. */
@@ -1060,6 +1088,8 @@ ul { list-style: none; }
   .row { flex-wrap: wrap; }
   .from-bot { max-width: 92%; }
   .row.assistant .actions { padding-top: 0; }
+  /* On a line of its own, this button would leave a gap while it is hidden. */
+  .row.assistant:has(> .actions > .react:only-child) { flex-wrap: nowrap; }
   .scrim {
     display: block;
     position: absolute;

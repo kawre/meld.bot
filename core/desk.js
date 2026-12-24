@@ -1,6 +1,7 @@
-// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling or a status and name the chat.
+// What agents can do inside Meldbot during one reply: read a skill, message one another, show a feeling or a status, react to the user's message and name the chat.
 // What they can do to Meldbot itself is in control.js.
 import { createChannel } from './channel.js'
+import { readEmoji } from './emoji.js'
 import { run } from './lead.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
@@ -53,6 +54,12 @@ const SHOW_STATUS = {
     required: ['status'],
   },
 }
+const REACT = {
+  name: 'react',
+  description:
+    'Puts one emoji on the latest message of the user, as a person does in a messenger. When the user shares good news, thanks you or makes you laugh, call it before you answer. Most other messages get none. It never replaces an answer: always answer in words as well.',
+  inputSchema: { type: 'object', properties: { emoji: { type: 'string', description: 'Exactly one emoji, e.g. "🎉".' } }, required: ['emoji'] },
+}
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
@@ -94,8 +101,9 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(text: string) => string} [options.hide] takes such tokens out of what one agent answers another
  * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself, only for the agent the user talks to
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
+ * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, app, files, tokens, onSecret, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, app, files, tokens, onSecret, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -209,6 +217,16 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return 'Shown.'
   }
 
+  /** Only the agent the user talks to reacts to what the user wrote. */
+  const reacts = (chain) => Boolean(onReact) && chain.length === 1
+  function react(chain, { emoji }) {
+    const value = readEmoji(emoji)
+    if (!reacts(chain)) throw refuse('Only the agent the user talks to can react.')
+    if (!value) throw refuse('Give exactly one emoji.')
+    onReact(chain.at(-1), value)
+    return 'The user sees your reaction, so do not mention it. Answer in words as well.'
+  }
+
   /** The chat belongs to the agent the user talks to, so only that one names it. */
   const names = (chain) => Boolean(onTitle) && chain.length === 1
   function renameChat(chain, { title }) {
@@ -238,12 +256,13 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     async open(chain, held = []) {
       const own = chain.length === 1 && app ? app.tools : []
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held), ...own],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held), ...own],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
           if (name === SHOW_STATUS.name) return showStatus(chain, input)
           if (name === EXPRESS.name) return express(chain, input)
+          if (name === REACT.name) return react(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
           if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
           if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)

@@ -1,8 +1,10 @@
 // The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
-import { papersIn } from './papers.js'
+import { readEmoji } from './emoji.js'
 import { ChatError } from './ports.js'
+import { papersIn } from './papers.js'
+import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
 import { titleOf } from './title.js'
 
@@ -118,6 +120,16 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
     return chat
   }
 
+  /** Saves one reaction to a saved message; false when there is no such message. Nothing else about the chat changes. */
+  function react(id, message, who, emoji) {
+    const chat = get(id)
+    const at = chat.messages.findIndex((other) => other.id === message)
+    if (at < 0) return false
+    const next = withReaction(chat.messages[at], who, emoji)
+    if (next !== chat.messages[at]) save({ ...chat, messages: chat.messages.with(at, next) })
+    return true
+  }
+
   function answer(id, history, think) {
     let next
     const run = startRun({
@@ -131,6 +143,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       onNext(message) {
         next = message
       },
+      onReaction: (message, who, emoji) => void react(id, message, who, emoji),
       onChange(turn) {
         turns.set(id, turn)
         touch('turns', id)
@@ -140,15 +153,19 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
     void run.done.then((outcome) => {
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
-      finish(id, messages, !again, again ? undefined : next)
-      if (again) answer(id, messages, think)
+      const saved = finish(id, messages, !again, again ? undefined : next)
+      if (!again) return
+      const told = tell(saved)
+      if (told !== saved) save({ ...get(id), messages: told })
+      answer(id, told, think)
     })
   }
   function finish(id, messages, unread = false, next) {
     runs.delete(id)
     turns.delete(id)
     touch('turns', id)
-    const chat = { ...get(id), messages, updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
+    const before = get(id)
+    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
     try {
       save(chat)
     } catch (error) {
@@ -157,6 +174,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
     }
+    return chat.messages
   }
   function stop(id, reason) {
     const run = runs.get(id)
@@ -215,10 +233,15 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       const run = runs.get(id)
-      if (run) return run.steer(next)
+      if (run) {
+        const before = [...get(id).messages, next]
+        const told = tell(before)
+        if (told !== before) save({ ...get(id), messages: told.slice(0, -1) })
+        return run.steer(told.at(-1))
+      }
       if (rows.has(id)) get(id)
       const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
-      const messages = [...chat.messages, next]
+      const messages = tell([...chat.messages, next])
       save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
     },
@@ -228,7 +251,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw moved()
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
-      const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
+      const messages = tell([...chat.messages.slice(0, last), ask(chat.messages[last])])
       save({ ...heard(chat), messages })
       answer(id, messages, Boolean(think))
     },
@@ -246,11 +269,13 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       const [{ text }] = readMessages([{ role: 'user', text: next.text }])
       const old = chat.messages[at]
       if (!text.trim() && !old.files) throw invalid()
-      const question = { ...ask(old), id: next.id, text, at: now() }
-      const messages = [...chat.messages.slice(0, at), question]
+      // Reactions belonged to the old words.
+      const { reactions: _, heard: __, ...said } = ask(old)
+      const question = { ...said, id: next.id, text, at: now() }
+      const messages = tell([...chat.messages.slice(0, at), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
-      const { unread: _, ...rest } = heard(chat)
+      const { unread: ___, ...rest } = heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
     },
@@ -264,6 +289,12 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
     },
     stop: ({ chat }) => stop(chat),
+    /** The user's reaction to a finished message; null removes it. A repeated request changes nothing. */
+    react({ chat: id, message, emoji }) {
+      const value = emoji === null ? null : readEmoji(emoji)
+      if (value === null && emoji !== null) throw new ChatError('invalid', 'Choose a single emoji.')
+      if (!react(id, message, USER, value)) throw moved()
+    },
     rename({ chat: id, title }) {
       const name = nameFrom(title)
       if (!name) throw invalid()
@@ -393,10 +424,14 @@ function readFile({ name, kind, data, pages, missed }) {
   const file = { name: String(name), kind: ['image', 'pdf'].includes(kind) ? kind : 'text', data: String(data ?? '') }
   return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
 }
-function readSaved({ id, role, text, at, files, delivery, step, team, error }) {
+function readSaved({ id, role, text, at, files, delivery, step, team, error, reactions, heard, note }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
+  const emojis = Object.entries(Object(reactions)).flatMap(([who, emoji]) => (ID.test(who) && readEmoji(emoji) ? [[who, readEmoji(emoji)]] : []))
   return {
     id, role, text,
+    ...(emojis.length > 0 && { reactions: Object.fromEntries(emojis) }),
+    ...(readEmoji(heard) && { heard: readEmoji(heard) }),
+    ...(typeof note === 'string' && { note: note.slice(0, 4000) }),
     ...(Number.isFinite(at) && { at }),
     ...(Array.isArray(files) && { files: files.map(readFile) }),
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),

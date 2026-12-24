@@ -22,6 +22,7 @@ const glyphs = {
   stop: both('stop.fill', 'stop'),
   file: both('doc.text', 'description'),
   branch: both('arrow.triangle.branch', 'fork_right'),
+  react: both('face.smiling', 'add_reaction'),
   browser: both('globe', 'language'),
   command: both('terminal', 'terminal'),
   skill: both('book', 'menu_book'),

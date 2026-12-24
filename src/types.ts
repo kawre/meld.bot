@@ -29,6 +29,12 @@ export type Message = {
   error?: string
   /** A key or sign-in was missing, so only changing the settings will help. */
   refused?: boolean
+  /** One emoji from the user, under `user`, and one from each agent, under its id. */
+  reactions?: Record<string, string>
+  /** The user's reaction the model already knows about. */
+  heard?: string
+  /** What the app told the model beside these words; the chat does not show it. */
+  note?: string
 }
 
 export type Member = {
@@ -164,6 +170,8 @@ export type Status = {
   safe: boolean
   /** Agents have a browser of their own that can be watched. Older servers do not send this. */
   browser?: boolean
+  /** Messages can get emoji reactions. Older servers do not send this. */
+  reactions?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
   /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
