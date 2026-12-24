@@ -12,6 +12,8 @@ export function summaryOf(ready: boolean, { label, fields }: Provider) {
   return t('Connected: {model}. Change the model on the server, in the .env file.', { model: model || label })
 }
 
+export const CODE_COMMAND = 'sudo docker exec meldbot-server-1 node server/code.js'
+
 /** Whether nobody on the way can read what goes to this address: HTTPS, Tailscale or the same computer. */
 export function isEncrypted(origin: string) {
   try {

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
 import { readQr } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { fromServer, t } from '../i18n'
+import { CODE_COMMAND } from '../lib/server'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
@@ -234,7 +235,7 @@ export function Connect({ initial }: { initial: List }) {
       <details>
         <summary>{t('Where do I find the code?')}</summary>
         <p>
-          {t('On a device that is already connected: Server settings → Connect a device. Or on the server, with the command')} <code>npm run code</code>.
+          {t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')} {t('With no device connected, run this on the server (without Docker: npm run code):')} <code>{CODE_COMMAND}</code>
         </p>
       </details>
     </Frame>

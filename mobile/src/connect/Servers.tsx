@@ -4,6 +4,7 @@ import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'r
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fromServer, t } from '../../../src/i18n'
+import { CODE_COMMAND } from '../../../src/lib/server'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -77,10 +78,11 @@ type FlowProps = {
   onClose?(): void
   /** A server has been picked and needs to be opened. */
   onOpen(): void
+  onPair?(): void
 }
 
 /** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
-export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
+export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
@@ -107,6 +109,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   function go(next: Step) {
     setError('')
     setBlocked(false)
+    if (next.name === 'address' && !next.full && step.name !== 'scan') setCode('')
     setStep(next)
   }
   function finish() {
@@ -154,7 +157,11 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       finish()
     })
   }
-  const submitAddress = () => void check(address, step.name === 'address' && step.full ? code.trim() : '')
+  function submitAddress() {
+    const text = code.trim()
+    if (/^https?:\/\//i.test(text)) return scan(text)
+    void check(address, text)
+  }
   async function openScanner() {
     Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
@@ -221,6 +228,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>}
               <Label muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              {onPair && <Button kind="raised" icon="qr" label={t('Connect a device')} onPress={onPair} />}
               {!onClose && <Button kind="raised" icon="tool" label={t('Settings')} onPress={() => router.push('/settings')} />}
               {problem}
               <View style={styles.list}>
@@ -255,13 +263,11 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                 onChangeText={setAddress}
                 onSubmitEditing={submitAddress}
               />
-              {step.full && <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />}
+              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />
               {problem}
               {settings}
-              {address.trim() !== '' && <Button label={busy ? t('Checking the connection…') : step.full ? t('Connect') : t('Next')} busy={busy} onPress={submitAddress} />}
-              <Label kind="footnote" muted style={styles.center}>
-                {t('A device that is already connected shows the QR code: Server settings → Connect a device. On the server: the command npm run code.')}
-              </Label>
+              {address.trim() !== '' && <Button label={busy ? t('Checking the connection…') : code.trim() !== '' ? t('Connect') : t('Next')} busy={busy} onPress={submitAddress} />}
+              <Hint />
             </>
           )}
           {step.name === 'code' && (
@@ -279,9 +285,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               {problem}
               {settings}
               {code.trim() !== '' && <Button label={busy ? t('Connecting…') : t('Connect')} busy={busy} onPress={() => submit(step.server)} />}
-              <Label kind="footnote" muted style={styles.center}>
-                {t('You will find the code on a device that is already connected: Server settings → Connect a device. Or on the server: with the command npm run code and, on a home network, below the QR code from npm run phone.')}
-              </Label>
+              <Hint />
             </>
           )}
           {step.name === 'scan' && (
@@ -300,6 +304,17 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
           )}
         </Animated.View>
       </ScrollView>
+    </View>
+  )
+}
+
+function Hint() {
+  return (
+    <View style={styles.hint}>
+      <Label kind="footnote" muted style={styles.center}>{t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')}</Label>
+      <Label kind="footnote" muted style={styles.center}>{t('With no device connected, run this on the server (without Docker: npm run code):')}</Label>
+      <Label kind="footnote" selectable style={styles.center}>{CODE_COMMAND}</Label>
+      <Label kind="footnote" muted style={styles.center}>{t('With npm run phone, the access code is below the QR code.')}</Label>
     </View>
   )
 }
@@ -324,6 +339,7 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
+  hint: { alignItems: 'center', gap: 6 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },

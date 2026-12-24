@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import encodeQR from 'qr'
@@ -5,7 +6,7 @@ import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
 import { saveShared } from '../../../src/lib/api'
-import { summaryOf } from '../../../src/lib/server'
+import { isEncrypted, summaryOf } from '../../../src/lib/server'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
 import type { Shared } from '../../../src/types'
 import { Accounts } from '../Accounts'
@@ -78,12 +79,23 @@ function Pairing() {
   const { connection, online } = useConversations()
   const [show, set] = useState(false)
   const { origin, password } = connection
+  if (!isEncrypted(origin)) return <Label>{t('This server works only on the home network. Connect another phone with the QR code from npm run phone.')}</Label>
   return <>
     <Label>{t('Connect a phone or another computer by scanning a QR code. A device with the code has access to all chats.')}</Label>
-    {show && online && !!password ?
-      <SvgXml style={{ backgroundColor: colors.white }} xml={encodeQR(makeLink(origin, password), 'svg')} width="100%" height={280} accessibilityLabel={t('QR code for connecting')} /> :
+    {show && online && !!password ? <>
+      <SvgXml style={{ backgroundColor: colors.white }} xml={encodeQR(makeLink(origin, password), 'svg')} width="100%" height={280} accessibilityLabel={t('QR code for connecting')} />
+      <Copyable label={t('Address')} value={origin} />
+      <Copyable label={t('Access code')} value={password} />
+    </> :
       <Action label={t('Connect a device')} disabled={!online || !password} work={async () => set(true)} />}
   </>
+}
+
+function Copyable({ label, value }: { label: string; value: string }) {
+  return <Group title={label}>
+    <Label selectable>{value}</Label>
+    <Action label={t('Copy')} work={() => Clipboard.setStringAsync(value)} />
+  </Group>
 }
 
 function Updates() {
