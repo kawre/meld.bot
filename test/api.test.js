@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { createGrok } from './grok.js'
-import { createApi, guard, isPrivate, toMiddleware } from '../server/api.js'
+import { createApi, doorAt, guard, isPrivate, toMiddleware } from '../server/api.js'
 import { createSettings, plainVault } from '../server/settings.js'
 
 const grok = { apiKey: 'xai-secret', baseUrl: 'https://api.example/v1', model: 'grok-test' }
@@ -230,6 +230,37 @@ test('a command can be allowed only over a safe connection, and refused always',
 
   for (const address of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '100.101.2.3', 'fd7a:115c:a1e0::1']) assert.ok(isPrivate(address), address)
   for (const address of ['192.168.1.5', '100.20.1.1', '10.0.0.1', '0.0.0.0', undefined]) assert.ok(!isPrivate(address), address)
+})
+
+test('in a container the published address says whether the connection is safe', () => {
+  const inside = { socket: { localAddress: '172.18.0.3' } }
+  assert.equal(doorAt('100.101.2.3')(inside).safe, true)
+  assert.equal(doorAt('127.0.0.1')(inside).safe, true)
+  for (const published of ['0.0.0.0', '192.168.1.5', '', undefined]) assert.equal(doorAt(published)(inside).safe, false, published)
+  assert.equal(doorAt()({ socket: { localAddress: '127.0.0.1' } }).safe, true)
+})
+
+test('without the access code a request is refused before its body arrives', { timeout: 10_000 }, async (t) => {
+  let handled = 0
+  const handle = guard(async (req) => {
+    handled++
+    return Response.json({ size: (await req.text()).length })
+  }, { password: 'secret' })
+  const server = createServer(toMiddleware(handle)).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const { port } = server.address()
+  for (const path of ['/api/send', '/api/info']) {
+    const sent = request({ port, path, method: 'POST', headers: { 'content-type': 'application/json', 'content-length': 50_000_000 } })
+    sent.on('error', () => {})
+    sent.write('{')
+    const [response] = await once(sent, 'response')
+    assert.equal(response.statusCode, 401, path)
+    sent.destroy()
+  }
+  assert.equal(handled, 0)
+  const good = await fetch(`http://127.0.0.1:${port}/api/send`, { method: 'POST', headers: { authorization: 'Bearer secret' }, body: 'x'.repeat(100_000) })
+  assert.deepEqual(await good.json(), { size: 100_000 })
 })
 
 test('disconnecting a device does not interrupt the reply', { timeout: 10_000 }, async () => {

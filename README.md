@@ -164,6 +164,23 @@ The installer sets the access code itself, builds the images, starts everything 
 
 A server installed with the command above looks for a new release every hour and installs it by itself. It waits until agents finish writing, and when the new version does not start, it brings the previous one back and waits for the next release. `systemctl list-timers meldbot-update.timer` shows when it looks next and `journalctl -u meldbot-update` what it did. The server settings (desktop app and browser) show the server's version next to the newest release. When the release is newer, **Update** there installs it at once, also when it did not start before. To turn off the hourly updates, add `MELDBOT_AUTO_UPDATE=0` to `.env` in the install folder and run `docker/updates.sh` from it with `sudo`. A server installed from a copy of the project does not update itself.
 
+#### Signed releases
+
+A server that has `docker/release.pub` installs by itself only releases signed with the matching private key, so a stolen GitHub account is not enough to change it. Until the project has that file, updates are not checked. To turn the check on, make the key once on your own computer, with a passphrase, and commit only the public half:
+
+```bash
+ssh-keygen -t ed25519 -C meldbot-release -f ~/.ssh/meldbot-release
+cp ~/.ssh/meldbot-release.pub docker/release.pub
+```
+
+From then on a release stays a draft on GitHub until you sign it. This shows what is new, builds the server's files on your computer from the commit of the release, signs them and publishes the release (it needs `gh`, signed in):
+
+```bash
+npm run release:sign -- v1.5.0
+```
+
+`MELDBOT_RELEASE_KEY` points to a key kept elsewhere. The first signed release is still installed without a check, because it brings the key. The install command, run by hand, and the Windows installer are not checked either. Keep a copy of the private key: without it, servers have to be updated once with the install command to accept a new one.
+
 To try a version in progress, allow it once for a user who can connect over SSH with a key:
 
 ```bash

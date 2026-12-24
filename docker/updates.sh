@@ -14,6 +14,7 @@ install -d -m 755 /usr/local/lib/meldbot
 install -m 755 docker/update.sh /usr/local/lib/meldbot/update.new
 mv /usr/local/lib/meldbot/update.new /usr/local/lib/meldbot/update
 install -m 755 docker/backup.sh /usr/local/lib/meldbot/backup
+[ ! -f docker/release.pub ] || install -m 644 docker/release.pub /usr/local/lib/meldbot/release.pub
 
 if [ -n "$user" ]; then
   [[ $user =~ ^[a-z_][a-z0-9_-]*$ ]] && id "$user" >/dev/null || { echo "Error: there is no user $user." >&2; exit 1; }

@@ -81,7 +81,9 @@ const steps = {
     await reads()
     await scripts('check-full')
 
-    assert.equal((await get('status')).vault, 'apart', 'the vault is not in a container of its own')
+    const { vault, safe } = await get('status')
+    assert.equal(vault, 'apart', 'the vault is not in a container of its own')
+    assert.equal(safe, true, 'the server does not let devices allow anything')
     const VALUE = 'made-up-token-for-the-install-check'
     const { rev } = await get('tokens')
     await post('token-save', { rev, name: 'Check', hosts: ['api.github.com'], agents: ['meldbot'], reveal: false, value: VALUE })

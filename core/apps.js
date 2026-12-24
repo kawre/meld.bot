@@ -2,6 +2,7 @@
 // The other side, vault/apps.js, holds the key, decides who may use what and sends only what it has shown here.
 import { ChatError } from './ports.js'
 import { LIMITS } from './appCatalog.js'
+import { isPlain } from './plain.js'
 export { LIMITS, POPULAR } from './appCatalog.js'
 /** Enough for real work, too few for a loop to use up the month's calls. */
 const MAX_USES = 40
@@ -33,11 +34,6 @@ export const describeApps = (held) =>
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
 const refuse = (text) => new Error(text)
 
-/** Characters nobody sees, or that change the direction of a text. Two of them join emoji and letters, so they are fine. */
-const HIDDEN = /[[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0]--[\n\r\t\u200C\u200D]]/v
-/** Empty space that could push the rest of a text out of view. */
-const GAP = /(?:[^\S\n]*\n){6,}|[^\S\n]{40,}/
-
 /**
  * The input as the user sees it, whole and in the order it is sent. What could not be shown honestly is refused rather than changed,
  * so that the user agrees to exactly what is sent.
@@ -48,7 +44,7 @@ export function showInput(input) {
   return Object.entries(input).map(([label, value]) => {
     const shown = typeof value === 'string' ? value : JSON.stringify(value, null, 1)
     // JSON writes some of them down as \u0000, so nested texts are checked one by one.
-    if (textsIn({ [label]: value }).some((one) => HIDDEN.test(one) || GAP.test(one))) throw refuse(`\`${label}\` has invisible characters or long empty gaps, which the user could not see. Remove them.`)
+    if (textsIn({ [label]: value }).some((one) => !isPlain(one))) throw refuse(`\`${label}\` has invisible characters or long empty gaps, which the user could not see. Remove them.`)
     return { label: `${label}:`, value: shown || '""' }
   })
 }

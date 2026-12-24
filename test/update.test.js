@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bundle, connect, deploy, installCommand, parcel } from '../docker/deploy.js'
+import { listFiles, readDraft, sign } from '../docker/sign.js'
 import app from '../package.json' with { type: 'json' }
 import { createApi } from '../server/api.js'
 import { createUpdates } from '../server/updates.js'
@@ -28,6 +29,26 @@ async function run(command, args, env) {
 test('an update replaces, refuses and brings back versions', { skip: process.platform !== 'linux' && 'needs Linux' }, async () => {
   const { code, out } = await run('bash', ['test/update.sh'])
   assert.equal(code, 0, out)
+})
+
+test('a release is signed whole, with its version, and only while it is a draft', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const key = path.join(folder, 'key')
+  for (const name of ['key', 'other']) assert.equal((await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', path.join(folder, name)])).code, 0)
+  for (const name of ['install.sh', 'meldbot-server.tgz']) writeFileSync(path.join(folder, name), name)
+  const publicKey = (name) => readFileSync(path.join(folder, `${name}.pub`), 'utf8')
+  const names = sign(folder, '1.5.0', key, publicKey('key')).map((file) => path.basename(file))
+  assert.deepEqual(names, ['install.sh', 'meldbot-server.tgz', 'meldbot.sums', 'meldbot.sums.sig'])
+  const sum = (text) => createHash('sha256').update(text).digest('hex')
+  assert.equal(readFileSync(path.join(folder, 'meldbot.sums'), 'utf8'), `meldbot 1.5.0\n${sum('install.sh')}  install.sh\n${sum('meldbot-server.tgz')}  meldbot-server.tgz\n`)
+  assert.equal(listFiles('1.5.0', []), 'meldbot 1.5.0\n')
+  assert.throws(() => sign(folder, '1.5.0', key, publicKey('other')), /nothing was published/)
+
+  const commit = 'a'.repeat(40)
+  assert.equal(readDraft('v1.5.0', { isDraft: true, targetCommitish: commit }), commit)
+  assert.throws(() => readDraft('v1.5.0', { isDraft: false, targetCommitish: commit }), /already published/)
+  assert.throws(() => readDraft('v1.5.0', { isDraft: true, targetCommitish: 'main' }), /which commit/)
 })
 
 test('a version in progress is one line about it and separate code for the server and the computer', () => {

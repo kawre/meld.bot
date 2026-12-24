@@ -20,6 +20,7 @@ services:
       HOST: 0.0.0.0
       MELDBOT_PASSWORD: ${MELDBOT_PASSWORD:?Run docker/install.sh first}
       MELDBOT_URL: ${MELDBOT_URL:-}
+      MELDBOT_PUBLISHED: ${MELDBOT_BIND:-127.0.0.1}
       MELDBOT_ACCOUNTS: "1"
       MELDBOT_DATA: /data
       MELDBOT_COMPUTER: http://gateway:8931/mcp
