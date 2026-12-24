@@ -1,13 +1,12 @@
 import type { ReactNode } from 'react'
 import { fromServer, t } from '../../i18n'
+import { newId } from '../../lib/ids'
 import type { Mirror } from '../../lib/mirror'
 import type { Account } from '../../lib/useAccounts'
 import type { Answer, Ask, FlowEdit, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import './workflow.css'
-
-const newId = () => crypto.randomUUID()
 
 type Props = {
   mirror: Mirror
