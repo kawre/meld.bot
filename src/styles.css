@@ -86,6 +86,17 @@ ul { list-style: none; }
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
 .aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
+.aside-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+
+/* The files an agent keeps */
+.agent-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
+.agent-files ul { margin: 0; padding: 0; list-style: none; }
+@media (min-width: 761px) { .agent-files ul { margin-inline: -8px; } }
+.agent-files p { padding-inline: 2px; color: var(--muted); font-size: var(--text-footnote); }
+.agent-files-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-view pre { margin: 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--text-footnote); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-view img { display: block; max-width: 100%; margin: auto; border-radius: var(--radius-small); }
+
 /* The agents' browser, live */
 .browser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
 .browser > p { color: var(--muted); font-size: var(--text-footnote); }

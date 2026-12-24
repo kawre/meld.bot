@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { t } from '../i18n'
+import { Button } from '../ui/Button'
 import { Round } from '../ui/Round'
 
 type ButtonProps = { open: boolean; onPress(): void }
@@ -16,6 +17,18 @@ export function AsideButton({ open, onPress }: ButtonProps) {
       aria-controls="aside"
       onPress={onPress}
     />
+  )
+}
+
+type View = 'browser' | 'files'
+
+/** What the panel shows, when there is more than one thing. */
+export function AsideTabs({ shown, onPick }: { shown: View; onPick(view: View): void }) {
+  return (
+    <div className="aside-tabs" role="group" aria-label={t('Chat panel')}>
+      <Button kind="quiet" size="tiny" icon="browser" label={t('Browser')} pressed={shown === 'browser'} onPress={() => onPick('browser')} />
+      <Button kind="quiet" size="tiny" icon="file" label={t('Files')} pressed={shown === 'files'} onPress={() => onPick('files')} />
+    </div>
   )
 }
 

@@ -16,8 +16,9 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./chat.js').createChat>} ports.chat
  * @param {import('./ports.js').Store} ports.store
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
+ * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  */
-export function createHub({ chat, store, asks, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, files, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -45,7 +46,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   let dirty = null
   function touch(part, id) {
     if (!dirty) {
-      dirty = { chats: new Set(), turns: new Set() }
+      dirty = { chats: new Set(), turns: new Set(), files: new Set() }
       queueMicrotask(flush)
     }
     if (id === undefined) dirty[part] = true
@@ -75,9 +76,11 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     if (rest.layout) event.layout = layout
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
+    if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
   asks.onChange = () => touch('asks')
+  if (files) files.onChange = (agent) => touch('files', agent)
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -168,6 +171,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
         turns: Object.fromEntries([...shown].map(([id, turn]) => [id, { ...turn, from: 0 }])),
         layout,
         asks: asks.list,
+        ...(files && { files: files.lists() }),
         status: true,
       }
     },

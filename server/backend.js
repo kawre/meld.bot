@@ -1,9 +1,11 @@
 // Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
+import { createFiles } from '../core/files.js'
 import { createHub } from '../core/hub.js'
 import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
+import { openShelf } from './files.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
@@ -28,13 +30,16 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
         folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
   const tools = createTools()
-  const chat = createChat({ providers, tools, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
-  const hub = createHub({ chat, store, asks })
+  // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
+  const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
+  const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
+  const chat = createChat({ providers, tools, files, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const hub = createHub({ chat, store, asks, files })
   return {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat,
+      hub, chat, files,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
     }),

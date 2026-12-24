@@ -32,11 +32,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {object} options
  * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
+ * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
  * @returns {Handle}
  */
-export function createApi({ hub, chat, view, updates }) {
+export function createApi({ hub, chat, view, updates, files }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()), files: files?.state() })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const commands = {
@@ -48,6 +49,14 @@ export function createApi({ hub, chat, view, updates }) {
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
       return update(updates.ask())
     } }),
+    ...(files && {
+      'file-add': ({ agent, name, data }) => {
+        if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
+        return files.add(agent, name, Buffer.from(data, 'base64'))
+      },
+      'file-remove': ({ agent, id }) => files.remove(agent, id),
+      'file-clear': ({ agent }) => files.clear(agent),
+    }),
     send: hub.send,
     stop: hub.stop,
     retry: hub.retry,
@@ -77,7 +86,7 @@ export function createApi({ hub, chat, view, updates }) {
 
   return async function handle(req, door = {}) {
     const url = new URL(req.url)
-    const [, , name, id] = url.pathname.split('/')
+    const [, , name, id, item] = url.pathname.split('/')
     try {
       if (req.method === 'GET') {
         if (name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
@@ -86,6 +95,7 @@ export function createApi({ hub, chat, view, updates }) {
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'events') return watch(hub, url.searchParams)
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
+        if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
@@ -102,6 +112,20 @@ export function createApi({ hub, chat, view, updates }) {
       return fail(500, 'server', 'Application error. Try again.')
     }
   }
+}
+
+/** Always as a download: a file may hold a page or a script, and it must never run at the app's address. */
+function download({ file, data }) {
+  const plain = file.name.replace(/[^\w. ()-]/g, '_')
+  const full = encodeURIComponent(file.name).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)
+  return new Response(data, { headers: {
+    'content-type': file.kind === 'image' ? file.type : 'text/plain; charset=utf-8',
+    'content-length': String(data.length),
+    'content-disposition': `attachment; filename="${plain}"; filename*=UTF-8''${full}`,
+    'content-security-policy': "default-src 'none'; sandbox",
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+  } })
 }
 
 /** First everything the device does not have, then live changes. */

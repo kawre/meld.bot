@@ -19,7 +19,7 @@ type Options = {
 /** Chats from the shared server and what can be done with them. */
 export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Options) {
   const { command } = mirror
-  const { chats: all, turns, asks, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { chats: all, turns, asks, files, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   const [activeId, setActiveId] = useState<string | null>(null)
   const chats = useMemo(() => all.map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
   const active = chats.find((chat) => chat.id === activeId) ?? null
@@ -88,7 +88,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
   }
 
   return {
-    chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, status, online, loaded,
+    chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
     open: setActiveId, send, retry, remove, edit, branch, continuesInCopy,
     /** Older servers cannot change what was already sent. */
     canEdit: Boolean(status?.shared) && online !== false,
