@@ -479,6 +479,12 @@ ul { list-style: none; }
   padding-bottom: calc(24px + var(--thread-overlap));
 }
 .stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); }
+.notice { display: flex; align-items: flex-start; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--text-footnote); overflow-wrap: anywhere; }
+.notice > svg { flex: none; margin-top: 0.15lh; }
+.messages > .notice { align-self: center; max-width: min(100%, 560px); padding-inline: 14px; }
+.notice.error { padding: 2px 14px; color: var(--error); }
+.failed { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(100% - 76px, 640px); }
+.failed > .from-bot { max-width: 100%; }
 .row { display: flex; align-items: center; gap: 6px; }
 .row.user { flex-direction: row-reverse; }
 .from-user { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: min(85%, 560px); }
@@ -574,7 +580,7 @@ ul { list-style: none; }
   .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
   @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
 }
-.row[data-found] > :is(.from-user, .from-bot) { border-radius: 19px; animation: found 2.4s ease-out; }
+.row[data-found] > :is(.from-user, .from-bot, .failed) { border-radius: 19px; animation: found 2.4s ease-out; }
 @keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
 .rewrite { align-self: flex-end; width: min(100%, 560px); padding: 10px 10px 8px 14px; border: 1px solid var(--edge); border-radius: 19px; background: var(--raised); }
 .rewrite .ui-input { display: block; width: 100%; max-height: 40vh; field-sizing: content; }
@@ -582,8 +588,8 @@ ul { list-style: none; }
 .rewrite-actions small { flex: 1 1 180px; color: var(--muted); font-size: var(--text-footnote); }
 /* Adjacent parts of a reply join on the left. A question or timestamp ends the group. */
 .row[data-step='true'] + .row.assistant { margin-top: -12px; }
-.row[data-step='true']:has(+ .row.assistant) > .from-bot { border-bottom-left-radius: 6px; }
-.row[data-step='true'] + .row.assistant > .from-bot { border-top-left-radius: 6px; }
+.row[data-step='true']:has(+ .row.assistant > .from-bot) > .from-bot { border-bottom-left-radius: 6px; }
+.row[data-step='true']:has(> .from-bot) + .row.assistant > .from-bot { border-top-left-radius: 6px; }
 .row { transform-origin: left top; }
 .row.user { transform-origin: right top; }
 .row.assistant { align-items: flex-start; }
@@ -597,7 +603,7 @@ ul { list-style: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .from-user p { transition: background-color .24s, box-shadow .24s; }
 .from-user[data-pending='true'] p { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
-.deeds { display: grid; gap: 1px; width: min(560px, 100%); max-width: min(100% - 76px, 640px); padding: 5px 0; border: 1px solid var(--line); border-radius: 19px; background: var(--raised); font-size: var(--text-subheadline); }
+.deeds { display: grid; gap: 1px; width: min(560px, 100%); max-width: min(100% - 76px, 640px); color: var(--muted); font-size: var(--text-footnote); }
 .deeds ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .deeds .deeds-more { min-height: 32px; margin-inline: 5px; padding-inline: 9px; justify-content: flex-start; color: var(--muted); }
 .deeds-more svg { transition: transform 0.18s var(--ease); }
@@ -617,7 +623,7 @@ ul { list-style: none; }
 .deed-work :is(p, dl, dd) { margin: 0; }
 .deed-work dl { display: grid; gap: 8px; }
 .deed-work :is(dt, p) { color: var(--muted); font-size: var(--text-footnote); }
-.deed-work pre { max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.deed-work pre { color: var(--ink); max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 @media (hover: hover) { .deed summary:hover { background: var(--soft); } }
 
 .receipt {
@@ -1244,7 +1250,8 @@ ul { list-style: none; }
   .topbar { padding-inline: 12px; }
   .themes svg { display: none; }
   .row { flex-wrap: wrap; }
-  .from-bot, .pictures { max-width: 92%; }
+  .from-bot, .pictures, .failed { max-width: 92%; }
+  .failed > .from-bot { max-width: 100%; }
   .deeds { max-width: 100%; }
   .deed summary { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 5px; }
   .deed-detail { grid-area: 2 / 2 / auto / -1; }

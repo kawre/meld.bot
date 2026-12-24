@@ -23,7 +23,7 @@ export function Deeds({ deeds, talker }: { deeds: Deed[]; talker: string }) {
       {fold > 0 && (
         <Press style={styles.line} expanded={all} onPress={() => setAll(!all)}>
           <Icon name={all ? 'chevronDown' : 'chevronRight'} size={12} color={colors.muted} />
-          <Label kind="subheadline" muted>
+          <Label kind="footnote" muted>
             {[t('Earlier actions: {count}', { count: fold }), missed > 0 && t('not done: {count}', { count: missed })].filter(Boolean).join(' · ')}
           </Label>
         </Press>
@@ -46,7 +46,7 @@ export function Deeds({ deeds, talker }: { deeds: Deed[]; talker: string }) {
             >
               <Icon name={iconOf(deed)} size={16} color={colors.muted} />
               <View style={styles.text}>
-                <Label kind="subheadline" numberOfLines={1} style={styles.name}>{helper ? `${who}: ${name}` : name}</Label>
+                <Label kind="footnote" muted numberOfLines={1} style={styles.name}>{helper ? `${who}: ${name}` : name}</Label>
                 {detail ? <Label kind="footnote" muted numberOfLines={1}>{detail}</Label> : null}
               </View>
               {state !== 'done' && <Label kind="footnote" muted={state === 'working'} style={bad && styles.bad}>{t(deedStates[state])}</Label>}
@@ -81,7 +81,7 @@ function Part({ title, text }: { title: string; text?: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { alignSelf: 'stretch', paddingVertical: 3, borderRadius: 21, borderCurve: 'continuous', backgroundColor: colors.raised },
+  root: { alignSelf: 'stretch' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14, paddingVertical: 4 },
   text: { flex: 1 },
   name: { fontWeight: '500' },

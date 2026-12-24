@@ -5,7 +5,7 @@ import { createActions } from '../core/actions.js'
 import { NEWS } from '../core/background.js'
 import { setLanguage } from '../src/i18n/index.ts'
 import { describeAction, statusOf } from '../src/lib/activity.ts'
-import { backgroundOf, isNotice } from '../src/lib/background.ts'
+import { backgroundOf, isNotice, noticeIcon } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
@@ -53,6 +53,7 @@ test('a workflow the editor is working on shows as background work, and its news
 test('news about tasks in other programs is a notice too, and not a message of the user', () => {
   assert.equal(isNotice({ role: 'user', by: NEWS, text: 'Task finished: Login' }), true)
   assert.equal(isNotice({ role: 'user', text: 'Task finished: Login' }), false)
+  assert.deepEqual([{ by: 'editor' }, { by: NEWS }].map(noticeIcon), ['workflow', 'info'])
 })
 
 test('a task in another program shows only in the chat that started it', () => {

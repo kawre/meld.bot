@@ -15,7 +15,7 @@ import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice } from '../lib/background'
+import { isNotice, noticeIcon } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
@@ -202,7 +202,12 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
-            if (isNotice(message)) return <p key={message.id} id={`message-${message.id}`} className="stamp">{fromServer(message.text)}</p>
+            if (isNotice(message)) return (
+              <p key={message.id} id={`message-${message.id}`} className="notice">
+                <Icon name={noticeIcon(message)} size={14} />
+                <span>{fromServer(message.text)}</span>
+              </p>
+            )
             if (deeds) {
               return (
                 <Fragment key={message.id}>
@@ -368,18 +373,21 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
   }
   if (message.choice) return <Choice choice={message.choice} target={target} onChoose={(answer, reply) => onChoose(message, answer, reply)} />
   if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
-  return (
-    <div className="from-bot" ref={target} {...held}>
+  const failure = message.error && (
+    <p className="notice error" role="alert">
+      <Icon name="warning" size={14} />
+      <span>{fromServer(message.error)}</span>
+    </p>
+  )
+  if (failure && !message.text && !message.team) return <div className="failed" ref={target}>{failure}</div>
+  const bubble = (
+    <div className="from-bot" ref={failure ? undefined : target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
-      {message.error && (
-        <p className="error" role="alert">
-          {fromServer(message.error)}
-        </p>
-      )}
       {pills}
     </div>
   )
+  return failure ? <div className="failed" ref={target}>{bubble}{failure}</div> : bubble
 })
 
 /** Text from a model. */
