@@ -48,6 +48,7 @@ export const COMMANDS = {
   'file-add': never("The user's side of an agent's private files. An agent has its own tools for its own."),
   'file-remove': never("The user's side of an agent's private files."),
   'file-clear': never("The user's side of an agent's private files."),
+  'read-pdf': never('Attaches a PDF to a message of the user. An agent gets it with the message.'),
   'token-save': never('Decides which agents may use a private token, and where it goes.'),
   'token-remove': never('A private token cannot be brought back.'),
   'token-reset': never('Deletes all private tokens.'),

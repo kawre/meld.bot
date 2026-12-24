@@ -21,6 +21,7 @@ export function openStore(folder) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, removed INTEGER, data TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS docs (name TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, at INTEGER NOT NULL, card TEXT NOT NULL, reading TEXT NOT NULL, data BLOB NOT NULL) STRICT;
       PRAGMA user_version = ${VERSION};
       COMMIT`)
   } catch (error) {
@@ -34,6 +35,16 @@ export function openStore(folder) {
   const put = db.prepare('INSERT OR REPLACE INTO chats (id, rev, removed, data) VALUES (?, ?, ?, ?)')
   const get = db.prepare('SELECT data FROM docs WHERE name = ?')
   const set = db.prepare('INSERT OR REPLACE INTO docs (name, data) VALUES (?, ?)')
+  const addPaper = db.prepare('INSERT INTO papers (id, at, card, reading, data) VALUES (?, ?, ?, ?, ?)')
+  // Each part is read alone, because the file can be large.
+  const readPart = (name) => {
+    const one = db.prepare(`SELECT ${name} AS value FROM papers WHERE id = ?`)
+    return (id) => one.get(id)?.value
+  }
+  const [readCard, readReading, readPaper] = ['card', 'reading', 'data'].map(readPart)
+  const parsed = (text) => text && JSON.parse(text)
+  const listPapers = db.prepare('SELECT id, at FROM papers')
+  const removePaper = db.prepare('DELETE FROM papers WHERE id = ?')
   const store = {
     readChats: () => all.all().map(({ data, ...row }) => ({ ...row, chat: data && JSON.parse(data) })),
     writeChat: ({ id, rev, removed, chat }) => void put.run(id, rev, removed, chat && JSON.stringify(chat)),
@@ -42,6 +53,12 @@ export function openStore(folder) {
       return row && JSON.parse(row.data)
     },
     writeDoc: (name, data) => void set.run(name, JSON.stringify(data)),
+    addPaper: ({ id, at, card, reading, data }) => void addPaper.run(id, at, JSON.stringify(card), JSON.stringify(reading), data),
+    readCard: (id) => parsed(readCard(id)),
+    readReading: (id) => parsed(readReading(id)),
+    readPaper,
+    listPapers: () => listPapers.all(),
+    removePaper: (id) => void removePaper.run(id),
     close: () => db.isOpen && db.close(),
   }
   if (!store.readDoc('id')) store.writeDoc('id', crypto.randomUUID())

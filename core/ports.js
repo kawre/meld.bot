@@ -14,10 +14,15 @@
  */
 
 /**
+ * An attachment. For a PDF `data` is its id, and `parts` is what the model gets instead.
+ * @typedef {{name: string, kind: 'image' | 'text' | 'pdf', data: string, parts?: ({text: string} | {image: string})[]}} ChatFile
+ */
+
+/**
  * @typedef {object} ChatRequest
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
  * @property {{chat: string, agent: string}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching
- * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text', data: string}[]}[]} messages
+ * @property {{role: 'user' | 'assistant', text: string, files: ChatFile[]}[]} messages
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
@@ -87,6 +92,12 @@
  * @property {(row: ChatRow) => void} writeChat
  * @property {(name: string) => any} readDoc `undefined` when nothing was saved
  * @property {(name: string, data: any) => void} writeDoc
+ * @property {(paper: {id: string, at: number, card: PdfCard, reading: Reading, data: Uint8Array}) => void} addPaper keeps a PDF
+ * @property {(id: string) => PdfCard | undefined} readCard
+ * @property {(id: string) => Reading | undefined} readReading
+ * @property {(id: string) => Uint8Array | undefined} readPaper the original file
+ * @property {() => {id: string, at: number}[]} listPapers
+ * @property {(id: string) => void} removePaper
  * @property {() => void} close
  */
 
@@ -135,6 +146,18 @@
 /**
  * The API key vault port. Without it keys can be neither read nor saved.
  * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault
+ */
+
+/**
+ * What is in a PDF. `sheets` are its first pages; `image` is a page's picture as a data URL when its text says little,
+ * and `missed` means that something from the page is not here.
+ * @typedef {{pages: number, sheets: {text: string, image?: string, missed?: boolean}[]}} Reading
+ */
+/** What the screen shows about a PDF; `missed` are the pages agents do not see. @typedef {{pages: number, missed?: string}} PdfCard */
+
+/**
+ * The PDF reading port. A file that cannot be read is a ChatError.
+ * @typedef {{read: (bytes: Uint8Array) => Promise<Reading>}} PdfReader
  */
 
 /** An error the user can understand. */
