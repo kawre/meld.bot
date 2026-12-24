@@ -13,7 +13,7 @@ export const icons = [
   // Workflows
   'run', 'end', 'question', 'undo', 'redo', 'fit', 'tidy', 'less',
   // Status
-  'check', 'received', 'clock', 'cancelled', 'warning', 'consent', 'star', 'context',
+  'check', 'received', 'clock', 'cancelled', 'info', 'warning', 'consent', 'star', 'context',
   // Agents and groups
   'newAgent', 'group', 'moveToGroup', 'addGroup', 'settings', 'pin', 'unpin',
   // Servers and the device

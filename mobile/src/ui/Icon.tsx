@@ -54,6 +54,7 @@ const glyphs = {
   unpin: both('pin.slash', 'keep_off'),
   server: both('cloud', 'cloud'),
   computer: both('desktopcomputer', 'desktop_windows'),
+  info: both('info.circle', 'info'),
   warning: both('exclamationmark.circle', 'error'),
   qr: both('qrcode.viewfinder', 'qr_code_scanner'),
   add: both('plus', 'add'),

@@ -6,6 +6,7 @@ import type { Status } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Avatar } from './Agents'
+import { NoDevices } from './NoDevices'
 
 /** Shown instead of chats until this device has the server's access code. */
 export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
@@ -50,6 +51,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
             <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
           </form>
         )}
+        {!connect && <NoDevices />}
       </div>
     </main>
   )

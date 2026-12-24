@@ -1,9 +1,12 @@
+import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fromServer, t } from '../../../src/i18n'
+import { CODE_COMMAND } from '../../../src/lib/server'
+import { useAddressCheck } from '../../../src/lib/useAddressCheck'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -77,10 +80,11 @@ type FlowProps = {
   onClose?(): void
   /** A server has been picked and needs to be opened. */
   onOpen(): void
+  onPair?(): void
 }
 
 /** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
-export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
+export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
@@ -90,6 +94,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   /** Camera permission can now be granted only in the phone's settings. */
   const [blocked, setBlocked] = useState(false)
   const { bottom } = useSafeAreaInsets()
+  const target = useAddressCheck(address, step.name === 'address' && !busy, servers.check, (server) => server.code && setCode(server.code))
 
   async function run(job: () => Promise<unknown>) {
     if (busy) return
@@ -107,6 +112,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   function go(next: Step) {
     setError('')
     setBlocked(false)
+    if (next.name === 'address' && !next.full && step.name !== 'scan') setCode('')
     setStep(next)
   }
   function finish() {
@@ -154,7 +160,17 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
       finish()
     })
   }
-  const submitAddress = () => void check(address, step.name === 'address' && step.full ? code.trim() : '')
+  function submitAddress() {
+    const text = code.trim()
+    if (!target.server) return target.retry()
+    if (/^https?:\/\//i.test(text)) return scan(text)
+    if (!text && !target.server.open) return
+    const { url } = target.server
+    void run(async () => {
+      await servers.connect(url, text)
+      finish()
+    })
+  }
   async function openScanner() {
     Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
@@ -221,6 +237,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>}
               <Label muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              {onPair && <Button kind="raised" icon="qr" label={t('Connect a device')} onPress={onPair} />}
               {!onClose && <Button kind="raised" icon="tool" label={t('Settings')} onPress={() => router.push('/settings')} />}
               {problem}
               <View style={styles.list}>
@@ -252,16 +269,24 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
                 placeholder="meldbot.your-network.ts.net"
                 keyboardType="url"
                 value={address}
-                onChangeText={setAddress}
+                onChangeText={(text) => {
+                  setAddress(text)
+                  setCode('')
+                  setError('')
+                }}
                 onSubmitEditing={submitAddress}
               />
-              {step.full && <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} />}
-              {problem}
+              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} editable={target.server !== undefined} style={!target.server && styles.locked} />
+              {problem || (target.error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{fromServer(target.error)}</Label>)}
+              {error === '' && !busy && (target.checking || target.server) && (
+                <View style={styles.connected} accessible accessibilityLiveRegion="polite">
+                  {target.server ? <Icon name="check" size={14} color={colors.muted} /> : <ActivityIndicator size="small" color={colors.muted} />}
+                  <Label kind="subheadline" muted style={styles.shrink}>{target.server ? t('Server found: {name}', { name: target.server.name }) : t('Checking the connection…')}</Label>
+                </View>
+              )}
               {settings}
-              {address.trim() !== '' && <Button label={busy ? t('Checking the connection…') : step.full ? t('Connect') : t('Next')} busy={busy} onPress={submitAddress} />}
-              <Label kind="footnote" muted style={styles.center}>
-                {t('A device that is already connected shows the QR code: Server settings → Connect a device. On the server: the command npm run code.')}
-              </Label>
+              {address.trim() !== '' && <Button label={busy ? t('Connecting…') : target.error ? t('Try again') : t('Connect')} disabled={target.checking || (target.server !== undefined && !target.server.open && code.trim() === '')} busy={busy} onPress={submitAddress} />}
+              <Hint />
             </>
           )}
           {step.name === 'code' && (
@@ -279,9 +304,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
               {problem}
               {settings}
               {code.trim() !== '' && <Button label={busy ? t('Connecting…') : t('Connect')} busy={busy} onPress={() => submit(step.server)} />}
-              <Label kind="footnote" muted style={styles.center}>
-                {t('You will find the code on a device that is already connected: Server settings → Connect a device. Or on the server: with the command npm run code and, on a home network, below the QR code from npm run phone.')}
-              </Label>
+              <Hint />
             </>
           )}
           {step.name === 'scan' && (
@@ -304,6 +327,25 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
   )
 }
 
+function explain() {
+  Alert.alert(t('Get the code from the server'), [
+    t('Open a terminal on the server, for example over SSH, and run this command:'),
+    CODE_COMMAND,
+    t('It shows the access code, and a QR code too if the server knows its address. Scan the QR code or enter the address and code by hand.'),
+    t('Without Docker, run npm run code in the Meldbot folder. With npm run phone, the access code is below the QR code.'),
+  ].join('\n\n'), [
+    { text: t('Copy the command'), onPress: () => void Clipboard.setStringAsync(CODE_COMMAND) },
+    { text: t('Close'), style: 'cancel' },
+  ], { cancelable: true })
+}
+
+function Hint() {
+  return <>
+    <Label kind="footnote" muted style={styles.center}>{t('In Meldbot, open Server settings and choose Connect a device.')}</Label>
+    <Button kind="quiet" size="medium" icon="info" label={t('I have no connected devices')} onPress={explain} />
+  </>
+}
+
 type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRemove(): void }
 
 function ServerRow({ server: { id, name, url }, first, current, onPick, onRemove }: RowProps) {
@@ -324,6 +366,7 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
+  locked: { opacity: 0.4 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },

@@ -7,6 +7,10 @@ import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { Spinner } from '../ui/Spinner'
+import { useAddressCheck } from '../lib/useAddressCheck'
+import { Command } from '../components/Command'
+import { NoDevices } from '../components/NoDevices'
 import { Scanner } from './Scanner'
 import { checkServer, connectTo, type Found, INSTALL, type List, listServers, pickServer, removeServer } from './servers'
 
@@ -22,9 +26,10 @@ export function Connect({ initial }: { initial: List }) {
   const [step, setStep] = useState<Step>(initial.setup ? { name: 'setup' } : initial.servers.length > 1 && !initial.add ? { name: 'list' } : { name: 'add' })
   const [address, setAddress] = useState(initial.renew ? here.url : '')
   const [code, setCode] = useState('')
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(fromServer(initial.problem ?? ''))
+
+  const target = useAddressCheck(address, step.name === 'address' && !busy, checkServer, (server) => server.code && setCode(server.code))
 
   const start: Step = list.setup ? { name: 'setup' } : { name: 'add' }
   const toStart = { onBack: () => go(start), back: t('Back to the choice') }
@@ -94,7 +99,8 @@ export function Connect({ initial }: { initial: List }) {
       autoComplete="off"
       spellCheck={false}
       autoFocus={step.name === 'code'}
-      required={step.name === 'code'}
+      disabled={step.name === 'address' && !target.server}
+      required={step.name === 'code' || (target.server !== undefined && !target.server.open)}
     />
   )
 
@@ -161,17 +167,7 @@ export function Connect({ initial }: { initial: List }) {
       <Frame {...toStart}>
         <h1>{t('Install Meldbot on a server')}</h1>
         <p>{t('Paste this command in the terminal of your Linux server. It installs Meldbot and shows a QR code.')}</p>
-        <div className="install">
-          <code tabIndex={0}>
-            {INSTALL.split(/(\s+)/).map((token, index) => {
-              if (token.startsWith('https://')) return <span key={index} className="url">{token}</span>
-              if (token.startsWith('-')) return <span key={index} className="flag">{token}</span>
-              if (token === '|') return <span key={index} className="pipe">{token}</span>
-              return token
-            })}
-          </code>
-          <Button kind="soft" size="small" icon={copied ? 'check' : 'copy'} label={copied ? t('Copied') : t('Copy')} onPress={() => void navigator.clipboard.writeText(INSTALL).then(() => setCopied(true), () => {})} />
-        </div>
+        <Command text={INSTALL} />
         <p>{t('Once the QR code appears, continue to connect this computer.')}</p>
         <Button label={t('Continue to connection')} onPress={() => go({ name: 'address', installed: true })} />
       </Frame>
@@ -190,23 +186,41 @@ export function Connect({ initial }: { initial: List }) {
           className="server-address"
           onSubmit={(event) => {
             event.preventDefault()
-            void check(address, code.trim())
+            const text = code.trim()
+            if (!target.server) target.retry()
+            else if (/^https?:\/\//i.test(text)) scan(text)
+            else void run(() => connectTo(target.server!.url, text))
           }}
         >
           <Field
             label={t('Server URL')}
             placeholder={t('Server URL')}
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => {
+              setAddress(event.target.value)
+              setCode('')
+              setError('')
+            }}
             autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}
             required
           />
           {codeField}
-          {problem}
-          <Button submit label={busy ? t('Checking the connection…') : t('Connect')} busy={busy} />
+          {problem || (target.error && (
+            <p className="error" role="alert">
+              {target.error}
+            </p>
+          ))}
+          {!error && !busy && (target.checking || target.server) && (
+            <p className="connected" role="status">
+              {target.server ? <Icon name="check" size={15} /> : <Spinner />}
+              {target.server ? t('Server found: {name}', { name: target.server.name }) : t('Checking the connection…')}
+            </p>
+          )}
+          <Button submit label={busy ? t('Connecting…') : target.error ? t('Try again') : t('Connect')} disabled={target.checking} busy={busy} />
         </form>
+        {!step.installed && <NoDevices />}
       </Frame>
     )
   }
@@ -234,6 +248,7 @@ export function Connect({ initial }: { initial: List }) {
         <Icon name="check" size={15} /> {t('Connected to {name}', { name: server.name })}
       </p>
       <h1>{t('Enter the access code')}</h1>
+      <p>{t('In Meldbot, open Server settings and choose Connect a device.')}</p>
       <Button kind="raised" icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => go({ name: 'scan', from: step })} />
       <div className="or">{t('or')}</div>
       <form
@@ -249,12 +264,7 @@ export function Connect({ initial }: { initial: List }) {
         {problem}
         <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
       </form>
-      <details>
-        <summary>{t('Where do I find the code?')}</summary>
-        <p>
-          {t('On a device that is already connected: Server settings → Connect a device. Or on the server, with the command')} <code>npm run code</code>.
-        </p>
-      </details>
+      <NoDevices />
     </Frame>
   )
 }
