@@ -4,8 +4,8 @@
 [data-desktop='darwin'] .connect .titlebar { padding-left: 78px; }
 .connect main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; padding: 8px 32px calc(var(--titlebar) + 8px); overflow-y: auto; text-align: center; }
 .connect main:has(.servers) { padding-bottom: 28px; }
-.connect main:has(.install, .server-address) { justify-content: flex-start; gap: 20px; padding-block: 28px; }
-.connect main:has(.install) > .ui-button { margin-top: auto; }
+.connect main:has(> .command-box, > .server-address) { justify-content: flex-start; gap: 20px; padding-block: 28px; }
+.connect main:has(> .command-box) > .ui-button { margin-top: auto; }
 .connect form.server-address { flex: 1; display: flex; flex-direction: column; gap: 14px; }
 .server-address .ui-button { margin-top: auto; }
 .connect h1 { font-size: var(--text-title2); font-weight: 550; line-height: 1.2; letter-spacing: -0.035em; }
@@ -21,30 +21,6 @@
 .connect code { color: var(--ink); font-size: var(--text-footnote); }
 .places { display: grid; gap: 8px; margin-block: 6px; text-align: left; }
 .places .ui-row { min-height: 64px; padding-inline: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
-.install {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--raised);
-  text-align: left;
-}
-.install code {
-  min-width: 0;
-  overflow-x: auto;
-  white-space: pre;
-  line-height: 1.5;
-  padding-block: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
-  user-select: all;
-}
-.install .url { color: color-mix(in oklab, var(--good) 55%, var(--ink)); }
-.install .flag { color: color-mix(in oklab, var(--meter) 70%, var(--ink)); }
-.install .pipe { color: color-mix(in oklab, var(--accent) 60%, var(--ink)); }
 .servers { flex: 1; min-height: 0; display: grid; align-content: start; gap: 4px; margin-inline: -10px; overflow-y: auto; text-align: left; }
 .servers li { display: flex; align-items: center; gap: 4px; }
 .scanner { align-self: center; width: min(100%, 320px); aspect-ratio: 1; border-radius: 28px; overflow: hidden; background: var(--raised); }

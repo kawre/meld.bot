@@ -7,6 +7,7 @@ import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { Command } from '../components/Command'
 import { NoDevices } from '../components/NoDevices'
 import { Scanner } from './Scanner'
 import { checkServer, connectTo, type Found, INSTALL, type List, listServers, pickServer, removeServer } from './servers'
@@ -23,7 +24,6 @@ export function Connect({ initial }: { initial: List }) {
   const [step, setStep] = useState<Step>(initial.setup ? { name: 'setup' } : initial.servers.length > 1 && !initial.add ? { name: 'list' } : { name: 'add' })
   const [address, setAddress] = useState(initial.renew ? here.url : '')
   const [code, setCode] = useState('')
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(fromServer(initial.problem ?? ''))
 
@@ -162,17 +162,7 @@ export function Connect({ initial }: { initial: List }) {
       <Frame {...toStart}>
         <h1>{t('Install Meldbot on a server')}</h1>
         <p>{t('Paste this command in the terminal of your Linux server. It installs Meldbot and shows a QR code.')}</p>
-        <div className="install">
-          <code tabIndex={0}>
-            {INSTALL.split(/(\s+)/).map((token, index) => {
-              if (token.startsWith('https://')) return <span key={index} className="url">{token}</span>
-              if (token.startsWith('-')) return <span key={index} className="flag">{token}</span>
-              if (token === '|') return <span key={index} className="pipe">{token}</span>
-              return token
-            })}
-          </code>
-          <Button kind="soft" size="small" icon={copied ? 'check' : 'copy'} label={copied ? t('Copied') : t('Copy')} onPress={() => void navigator.clipboard.writeText(INSTALL).then(() => setCopied(true), () => {})} />
-        </div>
+        <Command text={INSTALL} />
         <p>{t('Once the QR code appears, continue to connect this computer.')}</p>
         <Button label={t('Continue to connection')} onPress={() => go({ name: 'address', installed: true })} />
       </Frame>
