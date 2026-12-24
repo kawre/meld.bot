@@ -101,6 +101,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     if (rest.flows) Object.assign(event, flows.changes())
     if (rest.schedules) event.schedules = schedules.list
     if (rest.tasks) event.tasks = adapters.tasks
+    if (rest.references) event.references = adapters.references
     if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
@@ -108,7 +109,10 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   if (files) files.onChange = (agent) => touch('files', agent)
   if (flows) flows.onChange = () => touch('flows')
   if (schedules) schedules.onChange = () => touch('schedules')
-  if (adapters) adapters.onChange = () => touch('tasks')
+  if (adapters) {
+    adapters.onChange = () => touch('tasks')
+    adapters.onReferences = () => touch('references')
+  }
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -271,7 +275,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         ...(files && { files: files.lists() }),
         ...(flows && { workflows: flows.list, runs: flows.runs }),
         ...(schedules && { schedules: schedules.list }),
-        ...(adapters && { tasks: adapters.tasks }),
+        ...(adapters && { tasks: adapters.tasks, references: adapters.references }),
         status: true,
       }
     },

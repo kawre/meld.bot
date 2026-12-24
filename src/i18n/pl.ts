@@ -398,6 +398,8 @@ export const ui = {
   Skipped: 'Pominięty',
   'Did not work': 'Nie udało się',
   Stopped: 'Zatrzymany',
+  'Was stopped': 'Zatrzymane',
+  'State unknown': 'Stan nieznany',
   'Waits for you': 'Czeka na Ciebie',
   Run: 'Uruchom',
   'Run the workflow': 'Uruchom proces',

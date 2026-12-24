@@ -110,8 +110,8 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
     const about = `The task ${JSON.stringify(label)}`
     // A newer message to the same task has a state of its own.
     const replaced = () => background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)
-    const settle = (state) => {
-      if (!signal.aborted && !replaced()) log.mark(adapter, task, state)
+    const settle = (state, model) => {
+      if (!signal.aborted && !replaced()) log.mark(adapter, task, state, model)
     }
     let delay = FIRST_PAUSE
     let told = false
@@ -148,12 +148,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           continue
         }
         if (state === 'stopped') return settle('stopped')
-        const { messages, branch, goesOn } = await adapters.worker(adapter).read({ task, run }, signal)
+        const { messages, branch, goesOn, model } = await adapters.worker(adapter).read({ task, run }, signal)
         if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done'
         const more = ended && run && goesOn && !replaced()
-        settle(more ? 'working' : ended ? 'done' : 'failed')
+        settle(more ? 'working' : ended ? 'done' : 'failed', model)
         const news = {
           text: `${more ? 'News from the task' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
           note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : ended ? 'has finished' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
@@ -191,9 +191,18 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting }] : []
       })
     },
+    get references() {
+      return log.list.flatMap(({ adapter, number, title, state, project, model, chats }) => {
+        const held = adapters.find(adapter)
+        return held ? [{ number, title, state, program: held.name, chats, ...(project && { project }), ...(model && { model }) }] : []
+      })
+    },
     /** @param {() => void} listener */
     set onChange(listener) {
       background.onChange = listener
+    },
+    set onReferences(listener) {
+      log.onChange = listener
     },
     /**
      * For one reply, with all the agents working on it. Outside a chat there is nobody to wake later.
@@ -274,9 +283,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         if (starts >= MAX_STARTS) throw refuse('No more work can be started in this reply.')
         if (background.full(chat)) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
       }
-      function follow(held, { task, run }, title) {
+      function follow(held, { task, run }, title, about) {
         const known = background.list.some((job) => job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
-        const { number } = log.add({ adapter: held.id, task, title, chat })
+        const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
         if (!known) background.begin({ chat, adapter: held.id, task, run, title, at: now() })
         return number
       }
@@ -326,7 +335,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           checkStarts()
           starts++
           const made = await worker.start({ place: place.id, title, text, model: model?.id, base, ...(sent.length > 0 && { files: sent }), request: newId() }, stop)
-          const number = follow(held, made, title)
+          const number = follow(held, made, title, { project: place.name, model: model?.id })
           return `The task has started. It is #${number} ${JSON.stringify(title)}, and the user sees this number. ${HANDED(held)}`
         },
         async read_task({ held, worker, input, stop }) {
@@ -338,11 +347,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           const id = readTask(input.task)
           const text = readText(input.message, 'message', LIMITS.task)
           const sent = readFiles(held, who, input.attachments)
-          const { title } = await worker.read({ task: id }, stop)
+          const { title, model } = await worker.read({ task: id }, stop)
           await allow(held, `${nameOf(who)} wants to give work to another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }, { label: 'Message', value: text }, ...describeFiles(sent)], stop)
           checkStarts()
           starts++
-          const number = follow(held, await worker.send({ task: id, text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title)
+          const number = follow(held, await worker.send({ task: id, text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title, { model })
           return `The message was sent to #${number} ${JSON.stringify(title)}. ${HANDED(held)}`
         },
         async stop_task({ held, worker, who, input, stop }) {
