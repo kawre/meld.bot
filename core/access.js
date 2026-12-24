@@ -34,6 +34,7 @@ export const COMMANDS = {
   stop: ask('The rest of the reply is lost.', 'stop_reply'),
   layout: free('Only the order of agents in the panel.', 'place_agent', 'edit_group', 'remove_group'),
   send: never('Speaks as the user.'),
+  choose: never('Speaks as the user. An agent only shows the choice, with its own tool, `show_choice`.'),
   edit: never("Rewrites the user's own words."),
   retry: never('Asks again as the user and replaces the last reply.'),
   read: never('Says what the user has seen.'),

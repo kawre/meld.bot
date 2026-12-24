@@ -42,6 +42,7 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
             turn={turn}
             onRetry={() => chat.retry(think)}
             onPicture={chat.loadPicture}
+            onChoose={(message, answer, reply) => chat.answerChoice(message, answer, reply, think)}
             react={chat.canReact ? chat.react : undefined}
           />
         ) : <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>}

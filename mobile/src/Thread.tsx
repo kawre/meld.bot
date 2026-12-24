@@ -11,8 +11,9 @@ import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { useReplyView } from '../../src/lib/useReplyView'
-import type { Chat, Member, Message, Turn } from '../../src/types'
+import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
+import { Choice } from './Choice'
 import { Companion } from './Companion'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
@@ -52,6 +53,7 @@ type Props = {
   onRetry?(): void
   /** Loads a picture that waits for the user. Missing in the list preview. */
   onPicture?(message: Message, index: number): Promise<unknown>
+  onChoose?(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
   /** Missing in the list preview and when the server cannot change what was sent. */
   changes?: {
     /** Asks a question again with a new text. */
@@ -65,11 +67,16 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, changes, react }: Props) {
+export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
   const reacting = useRef(react)
   useEffect(() => {
     reacting.current = react
   })
+  const choosing = useRef(onChoose)
+  useEffect(() => {
+    choosing.current = onChoose
+  })
+  const choose = useCallback((message: Message, answer: ChoiceAnswer, reply: string) => choosing.current?.(message, answer, reply) ?? Promise.resolve(), [])
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   // The rows get functions that never change, so they are not redrawn with every word of a reply.
   const latest = useRef(changes)
@@ -199,7 +206,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
           return (
             <Bubble
               message={item}
-              onReact={react && finished && (item.text || item.files) ? toggle : undefined}
+              onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
               pending={delivered === 'pending'}
               animate={item === tail && Boolean(turn || beat) && !still}
               time={startsAt(index)}
@@ -208,6 +215,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
               below={joined(index + 1)}
               doing={item.team && turn?.doing}
               onPicture={onPicture}
+              onChoose={onChoose && choose}
               onRetry={item === tail ? retry : undefined}
               onEdit={fixed && mine ? rewrite : undefined}
               onBranch={fixed && !mine && !item.step ? branch : undefined}
@@ -239,9 +247,9 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onPicture: Props['onPicture']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -286,7 +294,11 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
       {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
     </>
   )
-  const row = (
+  const row = message.choice ? (
+    <View style={above ? styles.near : styles.far}>
+      <Choice choice={message.choice} onChoose={onChoose && ((answer, reply) => onChoose(message, answer, reply))} />
+    </View>
+  ) : (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
       {files && !mine && <Pictures files={files} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
       {files && mine && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
