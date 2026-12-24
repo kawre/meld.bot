@@ -99,6 +99,17 @@ export function Connect({ initial }: { initial: List }) {
     />
   )
 
+  const codeHelp = (
+    <details>
+      <summary>{t('Where do I find the code?')}</summary>
+      <p>
+        {step.name === 'code' && `${t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')} `}
+        {t('With no device connected, run this on the server (without Docker: npm run code):')}
+        <code>{CODE_COMMAND}</code>
+      </p>
+    </details>
+  )
+
   if (step.name === 'setup' || step.name === 'add') {
     return (
       <Frame {...(step.name === 'add' ? { onBack: () => go({ name: 'list' }), back: t('Server list') } : {})}>
@@ -205,6 +216,7 @@ export function Connect({ initial }: { initial: List }) {
             required
           />
           {codeField}
+          {!step.installed && codeHelp}
           {problem}
           <Button submit label={busy ? t('Checking the connection…') : t('Connect')} busy={busy} />
         </form>
@@ -250,12 +262,7 @@ export function Connect({ initial }: { initial: List }) {
         {problem}
         <Button submit label={busy ? t('Connecting…') : t('Connect')} busy={busy} />
       </form>
-      <details>
-        <summary>{t('Where do I find the code?')}</summary>
-        <p>
-          {t('A connected device shows the QR code and the access code: Server settings → Devices → Connect a device.')} {t('With no device connected, run this on the server (without Docker: npm run code):')} <code>{CODE_COMMAND}</code>
-        </p>
-      </details>
+      {codeHelp}
     </Frame>
   )
 }
