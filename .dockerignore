@@ -1,5 +1,7 @@
 **/node_modules
 !node_modules/qr
+!node_modules/@embedpdf
+!node_modules/jpeg-js
 .git
 .claude
 .env
