@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef, useState } from 'react'
-import { Platform, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
 import { radius } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
-import { activityOf, describeAction, elapsed } from '../../src/lib/activity'
+import { activityOf, elapsed, type Line } from '../../src/lib/activity'
 import { type AgentId, agentOf, useAgents } from '../../src/lib/agents'
-import type { Action, Turn } from '../../src/types'
+import type { Turn } from '../../src/types'
 import { Face } from './Face'
 import { colors } from './theme'
 import { Button } from './ui/Button'
@@ -18,8 +18,6 @@ import { Press } from './ui/Press'
 const MAX_NOW = 4
 /** A time shows only for what takes a while. */
 const LONG = 3000
-
-const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
 /** Whether the finished steps are expanded; kept between replies and launches. */
 const KEY = 'meldbot.activity'
@@ -41,13 +39,13 @@ export function Activity({ turn, agent, onBrowser }: Props) {
   const agents = useAgents()
   const [open, setOpen] = useState(expanded)
   const log = useRef<ScrollViewInstance>(null)
-  const { now, past, writing } = activityOf(turn)
-  const time = useClock(now.length > 0)
   const nameOf = (id?: AgentId) => agentOf(agents, id).name
+  const { now, past } = activityOf(turn, agent, nameOf)
+  const time = useClock(now.some(({ at }) => at))
   /** Faces matter only when somebody else is working too. */
-  const crowd = turn.actions?.some((action) => action.agent !== agent)
+  const crowd = [...now, ...past].some((line) => line.agent !== agent)
 
-  if (!turn.actions?.length) return null
+  if (!turn.actions?.length && !turn.tasks?.length) return null
 
   const toggle = () => {
     expanded = !open
@@ -55,25 +53,32 @@ export function Activity({ turn, agent, onBrowser }: Props) {
     void AsyncStorage.setItem(KEY, String(expanded)).catch(() => {})
   }
 
-  function line(action: Action) {
-    const { icon, text } = describeAction(action, nameOf)
-    const { id, kind, detail, state, at } = action
+  function current({ id, agent, text, at, browser }: Line) {
     const content = (
       <>
-        {crowd && <Face agent={action.agent} size={20} variant="flat" />}
-        <Icon name={state === 'failed' ? 'warning' : icon} size={14} color={agentOf(agents, action.agent).color} />
-        <Label kind="subheadline" numberOfLines={1} style={styles.text}>
-          {crowd && <Label kind="subheadline" style={styles.name}>{`${nameOf(action.agent)} `}</Label>}
+        <Face agent={agent} size={24} variant="flat" />
+        <Label kind="subheadline" numberOfLines={2} style={styles.text}>
+          {crowd && <Label kind="subheadline" style={styles.name}>{`${nameOf(agent)}  `}</Label>}
           {text}
-          {detail ? <Label kind="footnote" muted style={kind === 'command' && styles.code}>{`  ${detail.replace(/\s+/g, ' ')}`}</Label> : null}
         </Label>
-        {state === 'working' && time - at > LONG && <Label kind="footnote" muted style={styles.time}>{elapsed(at, time)}</Label>}
+        {at && time - at > LONG ? <Label kind="footnote" muted style={styles.time}>{elapsed(at, time)}</Label> : null}
       </>
     )
-    return kind === 'browser' && onBrowser
+    return browser && onBrowser
       ? <Press key={id} label={`${text}. ${t('Watch the browser')}`} style={styles.line} onPress={onBrowser}>{content}</Press>
       : <View key={id} style={styles.line}>{content}</View>
   }
+
+  const finished = ({ id, agent, text, detail, failed }: Line) => (
+    <View key={id} style={styles.line}>
+      <Icon name={failed ? 'warning' : 'check'} size={14} color={colors.muted} />
+      <Label kind="subheadline" muted numberOfLines={1} style={styles.text}>
+        {crowd && `${nameOf(agent)}  `}
+        {text}
+        {detail ? `: ${detail.replace(/\s+/g, ' ')}` : null}
+      </Label>
+    </View>
+  )
 
   return (
     <View style={styles.seat}>
@@ -87,20 +92,14 @@ export function Activity({ turn, agent, onBrowser }: Props) {
             // The newest is at the bottom, next to what is happening now.
             onContentSizeChange={() => log.current?.scrollToEnd({ animated: false })}
           >
-            {past.map(line)}
+            {past.map(finished)}
           </ScrollView>
         )}
         <View style={styles.now}>
           <View style={styles.lines}>
-            {now.slice(0, MAX_NOW).map(line)}
+            {now.slice(0, MAX_NOW).map(current)}
             {now.length > MAX_NOW && (
               <View style={styles.line}><Label kind="subheadline" muted>{t('{count} more', { count: now.length - MAX_NOW })}</Label></View>
-            )}
-            {now.length === 0 && (
-              <View style={styles.line}>
-                <Icon name={writing ? 'edit' : 'think'} size={14} color={agentOf(agents, agent).color} />
-                <Label kind="subheadline" numberOfLines={1} style={styles.text}>{writing ? t('Writing the reply') : t('Thinking')}</Label>
-              </View>
             )}
           </View>
           {past.length > 0 && (
@@ -137,11 +136,10 @@ const styles = StyleSheet.create({
   seat: { paddingBottom: 6 },
   box: { overflow: 'hidden', borderRadius: radius.large, borderCurve: 'continuous' },
   log: { maxHeight: 220, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
-  now: { flexDirection: 'row', alignItems: 'flex-end' },
+  now: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: 6 },
   lines: { flex: 1, paddingVertical: 4 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30, paddingHorizontal: 12 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingHorizontal: 12 },
   text: { flex: 1 },
   name: { fontWeight: '600' },
-  code: { fontFamily: mono },
   time: { fontVariant: ['tabular-nums'] },
 })

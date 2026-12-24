@@ -5,6 +5,7 @@ import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
+import { statusOf } from '../../src/lib/activity'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -104,7 +105,8 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
-  const doing = turn?.doing?.[chat.agent ?? 'meldbot']
+  const agents = useAgents()
+  const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
   // A longer chat appears only once it is at its end, without flashing its beginning.
   const [settled, setSettled] = useState(rows.length < 3)

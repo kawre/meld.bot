@@ -6,6 +6,7 @@ import { createTimeline } from './timeline.js'
 
 /** Small pieces are merged, because every change goes to all devices. */
 const PACE = 64
+const MAX_TASKS = 60
 /** What an agent says this soon after a status was sent together with it, so the status stays. */
 const TOGETHER = 1500
 
@@ -52,12 +53,15 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
   }
   /** @type {import('../src/types.ts').Turn['doing']} */
   let doing
+  /** @type {import('../src/types.ts').Turn['tasks']} */
+  let tasks
   let since = 0
   function reportStatus(who, text) {
     if (over || signal.aborted || (doing?.[who] ?? '') === text) return
     const { [who]: _, ...others } = doing ?? {}
     doing = text ? { ...others, [who]: text } : others
     since = now()
+    if (text && tasks?.findLast((task) => task.agent === who)?.text !== text) tasks = [...(tasks ?? []), { agent: who, text, at: since }].slice(-MAX_TASKS)
     if (accepted) refresh()
   }
   const reportTitle = (title) => !over && !signal.aborted && onTitle(hide(title))
@@ -81,7 +85,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: hide(timeline.tail), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }) })
+    onChange({ accepted, tail: hide(timeline.tail), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }), ...(tasks && { tasks: hide(tasks) }) })
   }
   /** Shows the change right away or together with the next ones. */
   function refresh() {

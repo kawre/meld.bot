@@ -67,7 +67,9 @@ export type Member = {
  * A reply in progress. `tail` is everything after the question: progress notes, the team, the reply
  * and the user's follow-ups. A follow-up without `delivery` waits for the agent to take it into account.
  */
-export type Turn = { accepted: boolean; tail: Message[]; /** What the agents did and are doing in this reply. Older servers do not send it. */ actions?: Action[]; /** How the agents feel right now, by agent. */ feelings?: Record<string, Feeling>; /** A few words from the agents about the step they are on, by agent. */ doing?: Record<string, string> }
+export type Turn = { accepted: boolean; tail: Message[]; /** What the agents did and are doing in this reply. Older servers do not send it. */ actions?: Action[]; /** How the agents feel right now, by agent. */ feelings?: Record<string, Feeling>; /** A few words from the agents about the step they are on, by agent. */ doing?: Record<string, string>; tasks?: Task[] }
+
+export type Task = { agent: import('./lib/agents').AgentId; text: string; at: number }
 
 /** `kind` is open, like that of an action: a look draws one it does not know as usual work. */
 export type Feeling = { kind: string; /** When it was shown, so that the same one again is a new one. */ at: number }
@@ -137,7 +139,7 @@ export type HubEvent = {
   chats?: (Chat & { from?: number })[]
   removed?: string[]
   /** `more` is text appended to the last message; null is the end of the reply. */
-  turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing'] } & ({ from: number; tail: Message[] } | { more: string })) | null>
+  turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing']; tasks?: Task[] } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
   /** Workflows and runs that have changed, or all of them in the first event. Older servers do not send them. */

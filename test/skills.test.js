@@ -409,6 +409,7 @@ test('an agent shows which step it is on, and what it says next replaces it', as
   await use(own, 'show_status', { status: 'Counting' })
   await pause(100)
   assert.deepEqual(hub.snapshot().turns.c.doing, { byte: 'Counting' })
+  assert.deepEqual(hub.snapshot().turns.c.tasks.map(({ agent, text }) => [agent, text]), [['byte', 'x'.repeat(80)], ['byte', 'Counting']])
   finish('Done')
   await settled()
   assert.equal(hub.snapshot().turns.c, undefined)

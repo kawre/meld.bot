@@ -48,7 +48,7 @@ const EXPRESS = {
 const SHOW_STATUS = {
   name: 'show_status',
   description:
-    'Shows a few words beside your moving dots: the step you are on. The next status or message replaces them, and they are not kept in the chat. Call it at the same time as the tool that does the step, never on its own.',
+    'Shows a few words beside your moving dots: the step you are on. The next status or message replaces them, and they are not kept in the chat. Call it at the same time as the first tool of every step, never on its own, so that the status always matches what you are doing.',
   inputSchema: {
     type: 'object',
     properties: { status: { type: 'string', description: 'Two to six words in the language of the user, e.g. "Comparing three sources", without a full stop.' } },

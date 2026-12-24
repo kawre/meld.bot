@@ -11,6 +11,7 @@ import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Files } from './Files'
+import { statusOf } from '../lib/activity'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
@@ -89,7 +90,8 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const { name, color, greeting } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
-  const doing = turn?.doing?.[agent]
+  const agents = useAgents()
+  const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
   const reactable = (message: Message) =>
     Boolean(react && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
