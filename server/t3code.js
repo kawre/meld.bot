@@ -1,0 +1,95 @@
+// T3 Code (https://github.com/pingdotgg/t3code) as a program with coding agents: it runs Claude Code, Codex and others, and lets outside agents in through MCP.
+import { createClient, createSignIn } from './mcp.js'
+
+const NAME = 'T3 Code'
+const PATH = '/mcp'
+const PAGES = 5
+const TASKS = 30
+const MESSAGES = 12
+const MAX_TEXT = 20_000
+/** The longest wait T3 Code allows is 45 seconds. */
+const WAIT = 40_000
+
+const STATES = {
+  idle: 'idle', completed: 'done', failed: 'failed', interrupted: 'stopped', cancelled: 'stopped', rolled_back: 'stopped', waiting: 'waiting',
+}
+const stateOf = (status) => STATES[status] ?? 'working'
+/** A provider and its model in one word, e.g. "codex/gpt-6-luna". */
+const modelOf = ({ providerInstanceId, model }) => (providerInstanceId && model ? `${providerInstanceId}/${model}` : undefined)
+
+/** @returns {import('../core/ports.js').AdapterKind} */
+export function createT3Code() {
+  return {
+    id: 't3code',
+    name: NAME,
+    about: 'Runs Claude Code, Codex and other coding agents in your projects.',
+    example: 'https://computer.tailnet.ts.net',
+    ...createSignIn({ name: NAME, path: PATH }),
+    open(address, { token }) {
+      const client = createClient({ name: NAME, url: new URL(PATH, address).href, token })
+
+      async function projects(signal) {
+        const found = []
+        let cursor
+        for (let page = 0; page < PAGES; page++) {
+          const { projects = [], nextCursor } = await client.call('t3_project_list', cursor == null ? {} : { cursor }, { signal })
+          found.push(...projects.map(({ id, title, workspaceRoot }) => ({ id, name: title, path: workspaceRoot })))
+          cursor = nextCursor
+          if (cursor == null) break
+        }
+        return found
+      }
+
+      return {
+        async places(signal) {
+          const [places, { providers = [] }] = await Promise.all([projects(signal), client.call('orchestrator_capabilities', {}, { signal })])
+          return {
+            places,
+            models: providers.filter(({ models, canRunChildTask }) => canRunChildTask !== false && models?.length > 0).flatMap(({ providerInstanceId, displayName, models }) =>
+              models.map(({ id, label }) => ({ id: `${providerInstanceId}/${id}`, name: `${displayName ?? providerInstanceId}: ${label ?? id}` }))),
+          }
+        },
+        async tasks({ place }, signal) {
+          const { threads = [] } = await client.call('t3_thread_list', { ...(place ? { projectId: place } : { allProjects: true }), limit: TASKS }, { signal })
+          return threads.map((thread) => ({ id: thread.threadId, title: thread.title, place: thread.projectId, state: thread.waitingForInput ? 'waiting' : stateOf(thread.status), model: modelOf(thread) }))
+        },
+        async start({ place, title, text, model, base, request }, signal) {
+          const at = model?.indexOf('/')
+          const { threadId, runId } = await client.call('t3_thread_launch', {
+            projectId: place, title, message: text, clientRequestId: request,
+            ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1) } }),
+            ...(base && { workspaceStrategy: { type: 'worktree', baseRef: base, startFromOrigin: base.startsWith('origin/') } }),
+          }, { signal, patience: 60_000 })
+          return { task: threadId, run: runId ?? undefined }
+        },
+        async read({ task, run }, signal) {
+          const { thread, items = [] } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: MESSAGES, maxCharsPerItem: MAX_TEXT }, { signal })
+          return {
+            title: thread.title,
+            state: thread.pendingRequestCount > 0 ? 'waiting' : stateOf(thread.status),
+            model: modelOf(thread),
+            ...(thread.branch && { branch: thread.branch }),
+            messages: items.filter(({ text, runId }) => text && (!run || runId === run)).flatMap(({ type, text }) =>
+              (type === 'assistant_message' ? [{ from: 'agent', text }] : type === 'user_message' ? [{ from: 'user', text }] : [])),
+          }
+        },
+        async send({ task, text, request }, signal) {
+          const { runId } = await client.call('t3_thread_send', { threadId: task, message: text, mode: 'auto', clientRequestId: request }, { signal })
+          return { task, run: runId ?? undefined }
+        },
+        async wait({ task, run }, signal) {
+          const { status, timedOut, pendingQuestionRequestIds = [] } = await client.call('t3_thread_wait', { threadId: task, ...(run && { runId: run }), timeoutMs: WAIT }, { signal, patience: WAIT + 20_000 })
+          if (pendingQuestionRequestIds.length > 0) return { state: 'waiting' }
+          const state = stateOf(status)
+          if (!timedOut) return { state: state === 'idle' ? 'done' : state }
+          // A request for a permission does not end the wait.
+          const { thread } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: 1, maxCharsPerItem: 1 }, { signal })
+          return { state: state === 'waiting' || thread.pendingRequestCount > 0 ? 'waiting' : 'working' }
+        },
+        async stop({ task }, signal) {
+          await client.call('t3_thread_interrupt', { threadId: task }, { signal })
+        },
+      }
+    },
+  }
+}

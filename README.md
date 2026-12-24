@@ -97,6 +97,22 @@ Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, th
 
 The key is kept where the private tokens are, with the same protection and the same limits (see above), so without a vault there are no connected apps. Not supported: sending files, more than one account of an app, and apps that need their own registration at Composio.
 
+## Custom adapters
+
+Agents can lead coding agents in other programs: hand out tasks, read the answers and send corrections until the work is done. The first adapter is for [T3 Code](https://github.com/pingdotgg/t3code), which itself runs Claude Code, Codex and others in the projects on your computer.
+
+1. On the "Connections" page add T3 Code with its `https://` address, the one your phone uses, e.g. in your Tailscale network. The computer with T3 Code has to be on, and the server has to reach it.
+2. Press "Sign in", open the page and choose how much agents may do there. With "Read only" they can only look.
+3. The browser ends at an address on `127.0.0.1` that does not open. Copy it whole and paste it in Meldbot within a minute.
+4. In the settings of the adapter choose which agents may use it. At first none may.
+
+- By default every task, message and stop needs your yes, with the whole text shown. You can turn that off for an adapter; then agents work with it on their own, and coding agents there can change files and run commands.
+- A task goes on in the background. When it ends, the agent that started it hears of it in the same chat, also after a restart of the server or when the computer was asleep. When a coding agent waits for you, you hear of that once.
+- T3 Code gives access for 30 days, then you sign in again. You can end it earlier in T3 Code, or by removing the adapter. The access is kept like the keys of models and never reaches agents or devices.
+- Adapters work in chats, not in steps of workflows.
+
+Agents have the same five tools for every program: `list_tasks`, `start_task`, `read_task`, `message_task` and `stop_task`. To add another program, write an `AdapterKind` (`core/ports.js`), as `server/t3code.js` does, and add it to `kinds` in `server/adapters.js`; the page, the permissions and the waiting come with it.
+
 ## The shared server
 
 - **On a computer** the server runs inside the app. Its database is `~/.meldbot/meldbot.db`, used by both the window and `npm run phone`. Whichever program started first runs it; when that one closes, the other takes over.
@@ -314,9 +330,9 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`), connected apps and the requests for a yes (`apps.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`), connected apps and the requests for a yes (`apps.js`), other programs with coding agents (`adapters.js`), work that outlives a reply (`background.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), connections to other programs with coding agents (`adapters.js`, `t3code.js`) over MCP (`mcp.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
 - `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), the connected apps (`apps.js`) and the calls to Composio (`composio.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the screen shown while a server loads (`connecting.js`, `loading.js`), the SSH tunnel (`remote.js`)

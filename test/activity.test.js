@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createActions } from '../core/actions.js'
+import { NEWS } from '../core/background.js'
 import { setLanguage } from '../src/i18n/index.ts'
 import { describeAction, statusOf } from '../src/lib/activity.ts'
 import { backgroundOf, isNotice } from '../src/lib/background.ts'
@@ -47,6 +48,11 @@ test('a workflow the editor is working on shows as background work, and its news
   const turns = { 'flow-f': { accepted: true, tail: [], doing: { editor: 'Looking for sources' } }, c: { accepted: true, tail: [] } }
   assert.deepEqual(backgroundOf(flows, [], turns), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
   assert.deepEqual([{ role: 'user', by: 'editor' }, { role: 'user', by: 'byte' }, { role: 'user' }].map(isNotice), [true, false, false])
+})
+
+test('news about tasks in other programs is a notice too, and not a message of the user', () => {
+  assert.equal(isNotice({ role: 'user', by: NEWS, text: 'Task finished: Login' }), true)
+  assert.equal(isNotice({ role: 'user', text: 'Task finished: Login' }), false)
 })
 
 test('only workflows still running show as background work, with the step they are on', () => {

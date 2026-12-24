@@ -72,6 +72,7 @@ export function createApps({ apps, ask }) {
         return []
       }
     },
+    describe: describeApps,
     tools: (held) => (held.length > 0 ? [FIND_ACTION, USE_APP] : []),
     /**
      * For one reply, with all the agents working on it.

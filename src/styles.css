@@ -91,11 +91,18 @@ ul { list-style: none; }
 .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .pane-head h1 { font-size: var(--text-title2); font-weight: 550; letter-spacing: -0.03em; line-height: 1.2; }
 .pane-views { display: flex; gap: 6px; }
-.connections-pane .ui-sheet-content { padding: 0; overflow: visible; }
+.connections-pane .pane-body > .ui-sheet-content { padding: 0; overflow: visible; }
 .connections-pane p { font-size: var(--text-subheadline); }
 .connections-pane p:not(.error) { color: var(--muted); }
 .connections-pane a { color: var(--ink); text-underline-offset: 3px; }
 .connections-pane .accounts { margin: 0; }
+.connections-pane h2 { margin-bottom: -8px; font-size: var(--text-title3); font-weight: 600; }
+.adapters { display: grid; gap: 16px; margin-top: 16px; padding-top: 28px; border-top: 1px solid var(--line); }
+.adapter-sign-in { display: grid; justify-items: start; gap: 10px; margin-top: 10px; font-size: var(--text-subheadline); }
+.adapter-sign-in ol { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--muted); }
+.adapter-sign-in ol li + li, .adapter-sign-in ol li { padding: 0; border: 0; }
+.adapter-sign-in .app-search { width: 100%; }
+.adapter-sign-in .ui-input { background: var(--paper); }
 
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
 .aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }

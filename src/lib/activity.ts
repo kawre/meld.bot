@@ -19,6 +19,11 @@ const texts: Record<string, Text> = {
   edit_workflow: 'Changing the workflow',
   token: 'Using a token',
   app: 'Using an app',
+  list_tasks: 'Looking through tasks',
+  start_task: 'Handing out a task',
+  read_task: 'Reading a task',
+  message_task: 'Writing to a coding agent',
+  stop_task: 'Stopping a task',
   title: 'Renaming the chat',
   // Changes in the app itself, named like the actions in core/control.js.
   read_app: 'Looking around Meldbot',

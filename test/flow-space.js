@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { createAdapters } from '../core/adapters.js'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { applyOps, problems } from '../core/flow.js'
@@ -14,6 +15,7 @@ import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { ChatError } from '../core/ports.js'
 import { createScheduler } from '../core/scheduler.js'
+import { openAdapters } from '../server/adapters.js'
 import { createApi } from '../server/api.js'
 import { createPipeline } from '../server/pipeline.js'
 import { createSettings, plainVault } from '../server/settings.js'
@@ -69,10 +71,12 @@ export function space(t) {
     const flows = createFlows({ store, chat: () => chat, pipeline: { ...createPipeline({ home }), ...(options.trusts && { sandboxed: true }) }, ...options })
     const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
     const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask: asks.ask, ...options })
-    const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
+    const links = openAdapters({ store, vault: plainVault, ...options })
+    const adapters = createAdapters({ adapters: links, ask: asks.ask, hub: () => hub, store, ...options })
+    const chat = createChat({ providers: [provider, locked], tools, adapters, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, flows, schedules })
-    const api = createApi({ hub, chat, flows, schedules })
-    const server = { schedules, store, asks, calls, flows, chat, hub, api, close: () => { hub.close(); tools.close() } }
+    const api = createApi({ hub, chat, flows, schedules, adapters: links })
+    const server = { links, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
     open.push(server)
     const make = (ops, id = 'w', name = 'News') => {
       const { workflow } = hub.addWorkflow({ id, name, owner: 'byte' })

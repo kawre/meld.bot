@@ -102,6 +102,12 @@ export type TokenUse = { at: number; agent: string; asker?: string; token: strin
 /** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
 export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
 
+/** A kind of program with coding agents that can be connected. */
+export type AdapterKind = { id: string; name: string; about: string; example: string }
+/** A connected program. `asks` means that the user agrees to each task, and `until` is when the sign-in ends. */
+export type Adapter = { id: string; kind: string; name: string; address: string; agents: string[]; asks: boolean; state: 'new' | 'on' | 'expired'; until?: number }
+export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
+
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
 export type App = { id: string; name: string; label: string; agents: string[]; state: 'on' | 'waiting' | 'expired' | 'failed' | 'unknown' }
 export type FoundApp = { id: string; name: string; about: string }
@@ -286,6 +292,8 @@ export type Status = {
   vault?: 'apart' | 'here' | 'off'
   /** The same for the key to the connected apps, which the vault keeps too. */
   apps?: 'apart' | 'here' | 'off'
+  /** Other programs with coding agents can be connected. Older servers do not send it. */
+  adapters?: boolean
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../types'
 import { Spinner } from '../ui/Spinner'
+import { AdaptersSettings } from './AdaptersSettings'
 import { AppsSettings } from './AppsSettings'
 
 type Props = {
@@ -12,7 +13,7 @@ type Props = {
   onSetup(): void
 }
 
-/** Connected apps through Composio, as its own top-level pane. */
+/** Connected apps through Composio and other programs with coding agents, as a top-level pane of their own. */
 export function Connections({ narrow, nav, status, online, onSetup }: Props) {
   return (
     <main className="main pane connections-pane">
@@ -24,7 +25,11 @@ export function Connections({ narrow, nav, status, online, onSetup }: Props) {
         {!status && online ? (
           <div className="loading"><Spinner size="large" label={t('Loading…')} /></div>
         ) : (
-          <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open onSetup={onSetup} />
+          <>
+            <h2>{t('Apps')}</h2>
+            <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open onSetup={onSetup} />
+            {status?.editable && status.adapters && <AdaptersSettings online={online} />}
+          </>
         )}
       </div>
     </main>

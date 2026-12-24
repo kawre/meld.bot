@@ -1,5 +1,4 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
-import { describeApps } from './apps.js'
 import { BUILT_IN, GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
@@ -59,12 +58,13 @@ const skills = {
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').TokenVault} [ports.tokens]
  * @param {ReturnType<import('./apps.js').createApps>} [ports.connected] the user's apps outside Meldbot
+ * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters] other programs with coding agents
  * @param {ReturnType<import('./control.js').createControl>} [ports.control] what agents can do in the app itself
  * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {ReturnType<import('./flow-tools.js').createFlowTools>} [ports.flows] tools for workflows
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, papers, files, tokens, connected, control, flows, pictures, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -293,13 +293,13 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         const ask = async (messages, signal) => {
           // A vault that is down does not stop an ordinary reply.
           const held = desk && tokens && !editing ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
-          const linked = desk && outside ? await connected.held(who) : []
+          const linked = desk && outside ? await outside.held(who) : []
           // Programs number their actions anew in every reply.
           const own = ++count
           const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
           const tools = desk && await desk.open(chain, held, linked)
           // The ending comes last, because models follow the last instructions most closely.
-          const full = [instructions, describeTokens(held), describeApps(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
+          const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
           // Other agents' words are among them, and a token one may read is not for the rest.
           return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
         }
@@ -311,10 +311,10 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const app = thread && !editing ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const nameOf = (id) => customOf(id)?.name ?? id
       // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
-      const outside = (thread || task) && !editing ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
+      const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
       const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, pictures, app: together(app, board), outside: outside && { tools: connected.tools, call: outside }, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, pictures, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
         lead: editing ? EDITOR : LEAD,
         nameOf,
         messages: history,
@@ -363,6 +363,23 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const talk = talks.get(chat)
       if (!talk) throw new ChatError('not-found', 'This reply has already ended.')
       talk.steer({ ...read, id: message.id })
+    },
+  }
+}
+
+/** Everything the user connected outside Meldbot as one: `linked` holds what an agent may use of each. */
+function beyond(all, reply) {
+  const open = all.flatMap((one) => {
+    const call = one?.open(reply)
+    return call ? [{ ...one, call }] : []
+  })
+  return open.length === 0 ? undefined : {
+    held: (agent) => Promise.all(open.map(({ held }) => held(agent))),
+    describe: (linked) => linked.map((held, index) => open[index].describe(held)).filter(Boolean).join('\n'),
+    tools: (linked) => linked.flatMap((held, index) => open[index].tools(held)),
+    call(chain, linked, name, ...rest) {
+      const index = linked.findIndex((held, at) => open[at].tools(held).some((tool) => tool.name === name))
+      return open[index].call(chain, linked[index], name, ...rest)
     },
   }
 }

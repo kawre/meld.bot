@@ -99,7 +99,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {import('./ports.js').Pictures} [options.pictures] missing when agents cannot show pictures here
  * @param {ReturnType<import('./files.js').createFiles>} [options.files] missing when agents cannot keep files here
  * @param {import('./ports.js').TokenVault} [options.tokens]
- * @param {{tools: ReturnType<import('./apps.js').createApps>['tools'], call: ReturnType<ReturnType<import('./apps.js').createApps>['open']>}} [options.outside] the user's connected apps
+ * @param {{tools(linked: object[][]): object[], call(chain: string[], linked: object[][], name: string, input: object, stop: AbortSignal): Promise<string>}} [options.outside] the user's connected apps and other programs
  * @param {(value: string) => void} [options.onSecret] a token whose text an agent has just been given
  * @param {(text: string) => string} [options.hide] takes such tokens out of what one agent answers another
  * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself, only for the agent the user talks to
@@ -256,7 +256,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     colleaguesOf,
     /**
      * Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session.
-     * `held` are the tokens and `linked` the connected apps this agent may use.
+     * `held` are the tokens and `linked` the connected apps and programs this agent may use.
      */
     async open(chain, held = [], linked = []) {
       const own = chain.length === 1 && app ? app.tools : []

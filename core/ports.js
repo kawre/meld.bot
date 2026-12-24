@@ -169,6 +169,44 @@
  * @property {(what: {ticket: string, agent: string}, signal?: AbortSignal) => {ok: boolean, text: string, cut?: number}} run
  */
 
+/** Another program with coding agents, as the agents that may use it see it. `asks` means that the user agrees to each task. @typedef {{id: string, name: string, kind: string, asks: boolean}} HeldAdapter */
+
+/**
+ * What every program with coding agents looks like from here, e.g. T3 Code. A place is a project, a task is one conversation with a coding agent
+ * and a run is one of its answers. An error with the code `network` is worth trying again.
+ * @typedef {'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped'} TaskState `waiting` is for the user, on the other side
+ * @typedef {object} Worker
+ * @property {(signal?: AbortSignal) => Promise<{places: {id: string, name: string, path?: string}[], models: {id: string, name: string}[]}>} places
+ * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string}[]>} tasks the latest first
+ * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
+ *   `base` is the branch of a separate copy, and the same `request` never starts a second task
+ * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, messages: {from: 'user' | 'agent', text: string}[]}>} read
+ * @property {(what: {task: string, text: string, request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
+ * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState}>} wait gives up after a while with `working`
+ * @property {(what: {task: string}, signal?: AbortSignal) => Promise<void>} stop
+ */
+
+/**
+ * One kind of such a program. A new one needs only this. `begin` returns the page where the user agrees and what `finish` needs later.
+ * @typedef {object} AdapterKind
+ * @property {string} id
+ * @property {string} name
+ * @property {string} about
+ * @property {string} example of an address
+ * @property {(address: string) => Promise<{url: string, pending: object}>} begin
+ * @property {(pending: object, answer: string) => Promise<{access: object, until?: number}>} finish
+ * @property {(access: object) => Promise<void>} [end] gives the access back
+ * @property {(address: string, access: object) => Worker} open
+ */
+
+/**
+ * The connected programs. The access to them never leaves this port.
+ * @typedef {object} Adapters
+ * @property {(agent: string) => HeldAdapter[]} held
+ * @property {(id: string) => HeldAdapter | undefined} find
+ * @property {(id: string) => Worker} worker
+ */
+
 /**
  * The port that brings the pictures agents show.
  * @typedef {object} Pictures

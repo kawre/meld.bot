@@ -1,0 +1,122 @@
+// A stand-in for T3 Code: its sign-in and the tools it gives to agents from outside, with the same shapes.
+import { createHash, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+
+export async function startT3() {
+  const state = { url: '', token: '', codes: new Map(), revoked: [], calls: [], threads: new Map(), sessions: new Set(), stream: false, down: false, refuse: undefined }
+  let count = 0
+
+  const metadata = {
+    '/.well-known/oauth-protected-resource/mcp': () => ({ resource: `${state.url}/mcp`, authorization_servers: [state.url], scopes_supported: ['orchestration:read', 'orchestration:operate'] }),
+    '/.well-known/oauth-authorization-server': () => ({
+      issuer: state.url, authorization_endpoint: `${state.url}/oauth/mcp/authorize`, token_endpoint: `${state.elsewhere ?? state.url}/oauth/mcp/token`,
+      registration_endpoint: `${state.url}/oauth/mcp/register`, revocation_endpoint: `${state.url}/oauth/mcp/revoke`,
+    }),
+  }
+  const tools = {
+    t3_project_list: ({ cursor }) => (cursor ? { projects: [{ id: 'p2', title: 'Shop', workspaceRoot: '/code/shop' }], nextCursor: null } : { projects: [{ id: 'p1', title: 'Meldbot', workspaceRoot: '/code/meldbot' }], nextCursor: 1 }),
+    orchestrator_capabilities: () => ({ providers: [
+      { providerInstanceId: 'codex', displayName: 'Codex', canRunChildTask: true, models: [{ id: 'gpt-x' }] },
+      { providerInstanceId: 'claudeAgent', displayName: 'Claude', canRunChildTask: true, models: [{ id: 'sonnet-x', label: 'Sonnet X' }] },
+      { providerInstanceId: 'off', displayName: 'Off', canRunChildTask: false, models: [{ id: 'z' }] },
+    ] }),
+    t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status }) => ({ threadId, title, projectId: 'p1', status, providerInstanceId: 'codex', model: 'gpt-x' })) }),
+    t3_thread_launch({ title, message }) {
+      const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
+      state.threads.set(thread.threadId, thread)
+      return { threadId: thread.threadId, runId: thread.run, status: 'starting' }
+    },
+    t3_thread_read: ({ threadId }) => {
+      const { title, status, items } = find(threadId)
+      return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', pendingRequestCount: find(threadId).permission ? 1 : 0 }, items }
+    },
+    t3_thread_send({ threadId, message }) {
+      const thread = find(threadId)
+      Object.assign(thread, { status: 'running', run: `r${++count}` })
+      thread.items.push({ type: 'user_message', text: message, runId: thread.run })
+      return { threadId, runId: thread.run, status: 'starting', delivery: 'started' }
+    },
+    async t3_thread_wait({ threadId, runId }) {
+      const thread = find(threadId)
+      if (thread.asking) return { threadId, runId, status: 'running', timedOut: false, pendingQuestionRequestIds: ['q'] }
+      if (thread.status === 'running') await Promise.race([new Promise((resolve) => thread.waiting.push(resolve)), new Promise((resolve) => setTimeout(resolve, 30))])
+      return { threadId, runId, status: thread.status, timedOut: thread.status === 'running' }
+    },
+    t3_thread_interrupt({ threadId }) {
+      state.end(threadId, undefined, 'interrupted')
+      return { threadId, status: 'interrupt_requested' }
+    },
+  }
+  function find(id) {
+    const thread = state.threads.get(id)
+    if (!thread) throw Object.assign(new Error('Thread was not found.'), { code: 'thread_not_found' })
+    return thread
+  }
+  state.end = (id, text, status = 'completed') => {
+    const thread = state.threads.get(id)
+    thread.status = status
+    if (text) thread.items.push({ type: 'assistant_message', text, runId: thread.run })
+    for (const go of thread.waiting.splice(0)) go()
+  }
+  /** What the user does in the browser: agrees, and copies the address it ended at. */
+  state.agree = (page) => {
+    const query = new URL(page).searchParams
+    const code = randomUUID()
+    state.codes.set(code, query)
+    return `${query.get('redirect_uri')}?${new URLSearchParams({ code, state: query.get('state'), iss: state.url })}`
+  }
+
+  async function rpc(req, res, body) {
+    if (req.headers.authorization !== `Bearer ${state.token}` || !state.token) return res.writeHead(401).end()
+    if (state.down) return res.writeHead(502).end()
+    const { id, method, params } = JSON.parse(body)
+    if (method === 'initialize') {
+      const session = randomUUID()
+      state.sessions.add(session)
+      return res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': session }).end(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18', capabilities: {} } }))
+    }
+    if (!state.sessions.has(req.headers['mcp-session-id'])) return res.writeHead(404).end()
+    if (id === undefined) return res.writeHead(202).end()
+    state.calls.push({ tool: params.name, input: params.arguments })
+    let result
+    try {
+      if (state.refuse) throw Object.assign(new Error(state.refuse), { code: 'capability_denied' })
+      result = { content: [{ type: 'text', text: JSON.stringify(await tools[params.name](params.arguments)) }] }
+    } catch ({ code, message }) {
+      result = { isError: true, content: [{ type: 'text', text: JSON.stringify({ _tag: 'OrchestratorMcpFailure', code, message }) }] }
+    }
+    const answer = JSON.stringify({ jsonrpc: '2.0', id, result })
+    if (!state.stream) return res.writeHead(200, { 'content-type': 'application/json' }).end(answer)
+    res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\nevent: message\ndata: ${answer}\n\n`)
+  }
+
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const { pathname } = new URL(req.url, 'http://x')
+    const json = (data, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
+    if (metadata[pathname]) return json(metadata[pathname]())
+    if (pathname === '/mcp') return rpc(req, res, body)
+    if (pathname === '/oauth/mcp/register') return json({ client_id: 'client-1', redirect_uris: JSON.parse(body).redirect_uris }, 201)
+    const given = new URLSearchParams(body)
+    if (pathname === '/oauth/mcp/revoke') {
+      state.revoked.push(given.get('token'))
+      return res.writeHead(200).end()
+    }
+    if (pathname !== '/oauth/mcp/token') return res.writeHead(404).end()
+    const asked = state.codes.get(given.get('code'))
+    state.codes.delete(given.get('code'))
+    const proven = asked && createHash('sha256').update(given.get('code_verifier')).digest('base64url') === asked.get('code_challenge')
+    if (!proven || given.get('redirect_uri') !== asked.get('redirect_uri') || given.get('resource') !== `${state.url}/mcp`) return json({ error: 'invalid_grant' }, 400)
+    state.token = `secret-${randomUUID()}`
+    json({ access_token: state.token, token_type: 'Bearer', expires_in: 2_592_000 })
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  state.url = `http://127.0.0.1:${server.address().port}`
+  state.close = () => {
+    server.closeAllConnections()
+    server.close()
+  }
+  return state
+}
