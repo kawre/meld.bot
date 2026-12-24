@@ -103,6 +103,35 @@ test('does not save an unknown agent or account', () => {
 
 const tasks = (...ids) => `\`\`\`json\n${JSON.stringify({ tasks: ids.map((agent) => ({ agent, task: `part ${agent}` })) })}\n\`\`\``
 
+test('Only the agent the user talks to speaks plainly and decides small things; helpers keep the details', async () => {
+  const requests = []
+  const provider = { id: 'a', label: 'A', fields: [], reply(request) {
+    requests.push(request)
+    return (async function* () {
+      yield request.instructions.includes('You lead a team') ? '{"message":"Byte checks it.","tasks":[{"agent":"byte","task":"Check"}]}' : 'Done.'
+    })()
+  } }
+  const chat = createChat({ providers: [provider], settings: memory() })
+  const ask = async (more) => {
+    for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'Hi' }], ...more }, new AbortController().signal)) continue
+  }
+  const plain = /everyday words[\s\S]*unless the user asks for them or cannot decide without them[\s\S]*always say what failed[\s\S]*done beyond the request/
+  const decides = /Decide small things yourself[\s\S]*opening a pull request[\s\S]*Ask, one question at a time[\s\S]*merging[\s\S]*deleting data[\s\S]*judgement, not permission[\s\S]*refusal by the user always stand/
+  await ask({ agent: 'meldbot' })
+  const [lead, helper, summary] = requests
+  await ask({ agent: 'luna' })
+  await ask({ agent: 'luna', task: { id: 'step' } })
+  const [direct, step] = requests.slice(3)
+  for (const { instructions } of [lead, summary, direct]) {
+    assert.match(instructions, plain)
+    assert.match(instructions, decides)
+  }
+  for (const { instructions } of [helper, step]) {
+    assert.match(instructions, /Reply concisely, in the user's language/)
+    assert.doesNotMatch(instructions, /everyday words|Decide small things/)
+  }
+})
+
 test('The lead answers a simple question alone', async () => {
   const chat = createChat({ providers: [fake('a', () => 'Hi! Use {braces}.')], settings: memory() })
   assert.deepEqual(await run(chat, 'meldbot'), ['Hi! Use {braces}.'])
