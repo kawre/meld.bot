@@ -101,7 +101,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
     },
   }
 
-  return async function handle(req, door = {}) {
+  async function handle(req, door = {}) {
     const url = new URL(req.url)
     const [, , name, id, item] = url.pathname.split('/')
     try {
@@ -131,6 +131,8 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
       return fail(500, 'server', 'Application error. Try again.')
     }
   }
+  // A test checks that core/access.js knows each of them.
+  return Object.assign(handle, { commands: Object.keys(commands) })
 }
 
 /** The file as it was attached. It is marked for saving, so that nothing inside it runs as a part of Meldbot. */

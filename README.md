@@ -24,6 +24,17 @@ A skill is a name, when to use it and what to do. An agent reads one by itself w
 
 Agents can message one another, when you ask for it or when another agent's part would clearly improve the result. The messages and replies show in the chat. One reply allows at most 8 of them. An asked agent may ask one more, and nobody can ask someone who is waiting for them. Meld Bot hands out work instead of messaging, but its team can message each other. Every message uses up the limits of the account of the agent asked.
 
+## What agents can do in the app
+
+Ask the agent you are talking to and it does in Meldbot what you could do yourself: "make me an agent for Spanish", "Luna should write less formally", "delete the chat about the trip".
+
+- **Right away**: open a new chat, name or copy one, restore a deleted one, arrange agents and groups in the panel.
+- **After your yes**: create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
+- **Only look**: the settings. An agent can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
+- **Never**: write as you, answer permission requests, read other chats (it sees their titles only).
+
+An agent asked by another agent cannot do any of this. `core/access.js` has the whole list.
+
 ## What an agent is doing
 
 While it works, an agent writes a message only when there is something worth reading, e.g. a finding or a change of plan. A step such as "Comparing three sources" shows beside its moving dots and leaves no trace in the chat. Above the message field you see the tools it uses.
@@ -226,7 +237,7 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
 - `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
 - `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
@@ -271,6 +282,10 @@ Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to 
 ### A new kind of action
 
 The server sends each action with a `kind`, e.g. `search` or `command`; the providers name it in `providers/actions.js`. A new one needs an entry in `src/lib/activity.ts`, an icon (see above) and its texts, for while it lasts and for when it is done, translated in `src/i18n/pl.ts`. An app that does not know a kind shows it as a tool.
+
+### A new command or setting
+
+A new command in `server/api.js` needs a line in `core/access.js` that says whether agents may use it; `test/control.test.js` fails without one. One they may use also needs an action in `core/control.js`. A new setting needs an entry in `core/catalog.js`, so that agents can tell the user about it.
 
 ### A new subscription
 

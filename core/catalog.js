@@ -1,0 +1,76 @@
+// The settings of the app, as agents may describe them to the user. Agents only read this: nothing here can change a setting.
+
+const ON_DEVICE = 'kept on each device, so agents cannot see it'
+const isSet = (value) => (value ? 'set' : 'not set')
+
+/**
+ * Settings that are always there. `where` is the way to it in the words of the interface; a test checks that they exist
+ * and that no page of the settings is missing here.
+ * @type {{name: string, does: string, where: string[], value: (state: {status: object, facts: Facts}) => string}[]}
+ * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, vault?: 'apart' | 'here' | 'off'}} Facts what the server knows about itself
+ */
+const FIXED = [
+  { name: 'Theme', does: 'A light or dark look, or the same as the system.', where: ['User settings', 'Theme'], value: () => ON_DEVICE },
+  { name: 'Language', does: 'The language of the interface: English, Polish or the same as the system.', where: ['User settings', 'Language'], value: () => ON_DEVICE },
+  { name: 'Lock', does: 'Forgets the access code on this device, so it has to be typed again.', where: ['User settings', 'Lock on this device'], value: () => ON_DEVICE },
+  { name: 'Servers', does: 'The servers this app connects to: adding one, switching and removing. Only in the desktop app and on the phone.', where: ['Servers'], value: () => ON_DEVICE },
+  {
+    name: 'Version and updates', does: 'Shows the version of the server and installs a newer one.', where: ['Server settings', 'General', 'Updates'],
+    value: ({ facts }) => `version ${facts.version ?? 'unknown'}; ${facts.updates ? 'can be updated in the app' : 'this server is not updated from the app'}`,
+  },
+  {
+    name: 'Access code and devices', does: 'Connects a phone or another computer with a QR code. Whoever has the code can read all chats.',
+    where: ['Server settings', 'Devices', 'Connect a device'], value: ({ facts }) => `access code: ${isSet(facts.code)}`,
+  },
+  {
+    name: 'Vault', does: 'Private tokens, where each may be sent and which agents may use it. Only the user sees the list.', where: ['Server settings', 'Vault'],
+    value: ({ facts }) => ({ apart: 'on, in a place agents cannot get into', here: 'on, in the app on this computer' })[facts.vault] ?? 'off, because this server has no safe place for tokens',
+  },
+  {
+    name: 'Instructions and skills for all agents', does: 'What every agent knows. Not locked: read them with read_app and change them with change_app.',
+    where: ['Server settings', 'Instructions and skills'],
+    value: ({ status: { shared } }) => `instructions: ${isSet(shared.notes)}; skills: ${shared.skills.length}`,
+  },
+  {
+    name: 'Agent settings', does: "An agent's name, look, model, instructions and skills. Not locked: read them with read_app and change them with change_app.",
+    where: ['Agent settings'], value: ({ status: { agents } }) => `agents: ${Object.keys(agents).length}`,
+  },
+  {
+    name: 'Permission requests', does: 'Before a risky step the app shows it to the user above the message field and waits for an answer. This cannot be turned off, and no agent can answer.',
+    where: ['Permission request'],
+    value: ({ facts }) => (facts.computer ? 'agents have a computer of their own and work on it without asking' : 'agents ask before each command and file change, except what the rules of their programs allow'),
+  },
+]
+
+/** Whether the account can be used at all; a provider with missing fields cannot. */
+export const isFilled = ({ fields }) => fields.every(({ required, filled }) => !required || filled)
+
+/** A value the user may see on the screen. Of a key or an address, only whether it is there. */
+const show = ({ type, filled, value }) => (['text', 'select'].includes(type) ? value || 'default' : isSet(filled))
+
+/**
+ * @param {object} state
+ * @param {ReturnType<ReturnType<import('./chat.js').createChat>['status']>} state.status
+ * @param {Facts} state.facts
+ * @param {Record<string, string>} state.accounts by provider: whether it is signed in
+ */
+export function describeSettings({ status, facts, accounts }) {
+  const users = (id) => Object.entries(status.agents).filter(([, { provider }]) => provider === id).map(([agent, { custom }]) => custom?.name ?? agent)
+  return [
+    ...FIXED.map(({ value, ...rest }) => ({ ...rest, value: value({ status, facts }) })),
+    {
+      name: 'Default account', does: 'Answers for agents without an account of their own. The first one that works.',
+      where: ['Server settings', 'Accounts'], value: status.providers.find(({ id }) => id === status.provider)?.label ?? 'none',
+    },
+    ...status.providers.map((provider) => ({
+      name: `Account: ${provider.label}`,
+      does: "Signing in to a subscription or saving a key. Replies use up this account's limits.",
+      where: ['Server settings', 'Accounts'],
+      value: [
+        accounts[provider.id],
+        ...provider.fields.map((field) => `${field.label}: ${show(field)}`),
+        `used by: ${users(provider.id).join(', ') || 'nobody'}`,
+      ].filter(Boolean).join('; '),
+    })),
+  ]
+}

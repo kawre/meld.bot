@@ -186,11 +186,25 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    /** Chats without what was said in them, for agents. `replies` are the places a copy can end at. */
+    titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat ? [{
+      id, agent: chat.agent, title: chat.title, named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
+      replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
+    }] : [])),
+    get layout() {
+      return layout
+    },
     /** Whether anyone is working without waiting for permission. */
     get working() {
       return runs.size > 0 && asks.list.length === 0
     },
 
+    /** An empty chat that waits for the user's first message. */
+    create({ chat: id, agent, title }) {
+      const name = nameFrom(title)
+      if (!ID.test(id) || !ID.test(agent) || !name || rows.has(id)) throw invalid()
+      save({ id, agent, title: name, updatedAt: now(), messages: [] })
+    },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
     send({ chat: id, agent, message, think }) {
       if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
