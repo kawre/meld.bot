@@ -11,12 +11,12 @@ import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
 import { servers, session, start } from '../connection'
+import { readLanguage } from '../look'
 import { Pair } from '../Pair'
 import type { Session } from '../session'
 import { colors, hasGlass, isIOS, scheme } from '../theme'
 
-// The phone has no language setting of its own; it follows the system.
-setLanguage(pickLanguage('system', getLocales().map(({ languageTag }) => languageTag)))
+setLanguage(pickLanguage(readLanguage(), getLocales().map(({ languageTag }) => languageTag)))
 
 /** The list is under every screen, so a chat can always be left with the back gesture. */
 export const unstable_settings = { anchor: '(home)' }
@@ -70,6 +70,7 @@ function Main({ server, mirror, connection }: Session) {
   useEffect(() => {
     if (status?.name) void servers.rename(server.id, status.name)
   }, [status?.name, server.id])
+  if (server.locked) return <Pair server={server} problem="code" onRetry={() => {}} />
   // Anyone who has connected before sees their chats offline too.
   if (status && !status.locked) {
     return (

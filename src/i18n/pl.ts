@@ -218,6 +218,10 @@ export const server = {
 
 /** Texts of the interfaces: the computer, the phone and the "Servers" window. */
 export const ui = {
+  'After step': 'Po kroku',
+  'Changing the theme or language restarts the app.': 'Zmiana motywu lub języka uruchomi aplikację ponownie.',
+  'Use HTTPS or Tailscale to send secrets.': 'Użyj HTTPS lub Tailscale, aby przesłać poufne dane.',
+  'Save changes to keep your skills.': 'Zapisz zmiany, aby zachować umiejętności.',
   'Width of the chat': 'Szerokość rozmowy',
   Workflows: 'Procesy',
   'All workflows': 'Wszystkie procesy',

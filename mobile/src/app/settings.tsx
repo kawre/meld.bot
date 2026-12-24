@@ -1,0 +1,100 @@
+import { router, useLocalSearchParams } from 'expo-router'
+import { useState } from 'react'
+import encodeQR from 'qr'
+import { SvgXml } from 'react-native-svg'
+import { makeLink } from '../../../core/link'
+import { languages, t } from '../../../src/i18n'
+import { saveShared } from '../../../src/lib/api'
+import { summaryOf } from '../../../src/lib/server'
+import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
+import type { Shared } from '../../../src/types'
+import { Accounts } from '../Accounts'
+import { Apps, Vault } from '../Access'
+import { servers, session } from '../connection'
+import { useConversations } from '../chats'
+import { chooseLanguage, chooseLook, look, readLanguage } from '../look'
+import { Action, Group, Panel, Problem } from '../Panel'
+import { Skills } from '../Skills'
+import { colors } from '../theme'
+import { Field } from '../ui/Field'
+import { Label } from '../ui/Label'
+import { Row } from '../ui/Row'
+
+export default function Settings() {
+  const { page } = useLocalSearchParams<{ page?: string }>()
+  const { status, online, server } = useConversations()
+  if (!status) return null
+  const pages = [
+    { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
+    { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
+    { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
+    { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
+    { id: 'devices', title: t('Devices'), icon: 'qr', body: status.protected && <Pairing /> },
+    { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
+  ] as const
+  const current = pages.find(p => p.id === page && p.body)
+  const provider = status.providers.find(p => p.id === status.provider)
+  return <Panel title={current?.title ?? t('Settings')}>
+    {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
+    {current ? current.body : <>
+      <Group title={status.name || server.name}>
+        <Label muted>{t('Everything here applies to all devices connected to this server.')}</Label>
+        {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
+        {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+      </Group>
+      {status.protected && <Action label={t('Lock on this device')} work={async () => {
+        await servers.lock()
+        await session.open()
+      }} />}
+      <Group title={t('Theme')}>
+        <Label muted>{t('Changing the theme or language restarts the app.')}</Label>
+        {(['dark', 'light', 'system'] as const).map(value => <Row key={value} title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
+          selected={look === value} onPress={() => void chooseLook(value)} />)}
+      </Group>
+      <Group title={t('Language')}>
+        {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }) =>
+          <Row key={value} title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
+      </Group>
+    </>}
+  </Panel>
+}
+
+function Instructions({ initial }: { initial: Shared }) {
+  const { connection, setStatus, online } = useConversations()
+  const [draft, set] = useState(initial)
+  const [editingSkill, editing] = useState(false)
+  return <>
+    <Label muted>{t("Every agent gets these. An agent's own instructions and skills come first and are in that agent's settings.")}</Label>
+    <Field above multiline label={t('Instructions')} value={draft.notes} maxLength={4000} onChangeText={notes => set({ ...draft, notes })} />
+    <Skills editing={editing} skills={draft.skills} change={skills => set({ ...draft, skills })} />
+    <Action label={t('Save')} disabled={!online || editingSkill} work={async () => {
+      setStatus(await saveShared(draft, connection))
+      router.back()
+    }} />
+  </>
+}
+
+function Pairing() {
+  const { connection, online } = useConversations()
+  const [show, set] = useState(false)
+  const { origin, password } = connection
+  return <>
+    <Label>{t('Connect a phone or another computer by scanning a QR code. A device with the code has access to all chats.')}</Label>
+    {show && online && !!password ?
+      <SvgXml style={{ backgroundColor: colors.white }} xml={encodeQR(makeLink(origin, password), 'svg')} width="100%" height={280} accessibilityLabel={t('QR code for connecting')} /> :
+      <Action label={t('Connect a device')} disabled={!online || !password} work={async () => set(true)} />}
+  </>
+}
+
+function Updates() {
+  const { connection, online } = useConversations()
+  const { update, missing, error, ask } = useServerUpdate(connection)
+  if (!update) return <Label>{missing ? t('Could not connect') : t('Loading…')}</Label>
+  const { versions, progress, busy, offered } = describeUpdate(update)
+  return <>
+    <Label>{versions}</Label>
+    {progress && <Label muted>{progress}</Label>}
+    <Problem message={error} />
+    {offered && <Action label={t('Update')} disabled={busy || !online} work={ask} />}
+  </>
+}

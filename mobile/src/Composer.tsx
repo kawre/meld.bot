@@ -6,6 +6,9 @@ import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
 import { isLocked, isUnread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
+import { attend, LASTS } from '../../src/lib/gaze'
+import { inheritedSkills, offeredSkills, callOf } from '../../src/lib/skills'
+import { useConversations } from './chats'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { Face } from './Face'
@@ -32,6 +35,8 @@ const GROW = { duration: 90 }
 type Props = {
   agent?: string
   busy: boolean
+  think: boolean
+  onThink(): void
   draft: Draft
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
@@ -58,12 +63,31 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, draft: { text, files }, suggestion, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
+  const { status } = useConversations()
+  const own = status?.agents[agent ?? '']?.skills ?? []
+  const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
   const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
+  const leave = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stopWatching = () => {
+    clearTimeout(leave.current)
+    attend(null)
+  }
+  useEffect(() => stopWatching, [])
+  function write(next: string) {
+    onText(next)
+    if (!next) return stopWatching()
+    input.current?.measureInWindow((x, y, width, height) => {
+      if (!input.current?.isFocused()) return
+      attend({ x: x + width / 2, y: y + height / 2 })
+      clearTimeout(leave.current)
+      leave.current = setTimeout(stopWatching, LASTS)
+    })
+  }
   const typed = useRef(field)
   const strip = files.length > 0 ? STRIP + (files.some(isLocked) ? LOCKED : THUMB) : 0
   /** Height of what lies above the card; the chat makes room for it like for the thumbnails. */
@@ -105,6 +129,9 @@ export function Composer({ agent, busy, draft: { text, files }, suggestion, acti
         }}
       >
         {activity}
+        {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>
+          {choices.map(skill => <Button key={skill.id} kind="raised" size="medium" icon="skill" label={skill.name} onPress={() => onText(callOf(skill))} />)}
+        </ScrollView>}
       </View>
       <Glass style={{ ...styles.box, borderRadius: row / 2 }}>
         {files.length > 0 && (
@@ -119,9 +146,9 @@ export function Composer({ agent, busy, draft: { text, files }, suggestion, acti
             multiline
             nativeID={inputId}
             value={text}
-            onChangeText={onText}
+            onChangeText={write}
             onFocus={() => onFocus(true)}
-            onBlur={() => onFocus(false)}
+            onBlur={() => { stopWatching(); onFocus(false) }}
             onLayout={({ nativeEvent }) => {
               // Folding changes only the width of the field.
               const height = Math.round(nativeEvent.layout.height)
@@ -153,6 +180,7 @@ export function Composer({ agent, busy, draft: { text, files }, suggestion, acti
               onPress={onAgent}
             />
           </Animated.View>
+          {open && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
           {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
           {(!busy || ready) && !hint && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}

@@ -1,13 +1,14 @@
 import asideIcon from '@expo/material-symbols/dock_to_left.xml'
 import { router, Stack, useFocusEffect, useIsPreview, useLocalSearchParams } from 'expo-router'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Alert, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
+import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Message } from '../../../src/types'
 import { Activity } from '../Activity'
@@ -40,23 +41,40 @@ function pickAgent() {
 }
 
 export default function ChatScreen() {
+  const { workflow } = useLocalSearchParams<{ workflow?: string }>()
+  return workflow ? <BoardChat key={workflow} own={workflow} /> : <Conversation />
+}
+
+function BoardChat({ own }: { own: string }) {
+  const { mirror } = useConversations()
+  const chat = useChats(mirror, { own, present: true, onProblem: message => Alert.alert(t('Something went wrong'), message) })
+  const { workflows } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  if (!workflows.some(flow => flow.chat === own)) return <View style={styles.root}><Label>{t('This workflow no longer exists.')}</Label></View>
+  return <Conversation board={chat} own={own} />
+}
+
+function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own?: string }) {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = useConversations()
+  const main = useConversations()
+  const { server, picked, start } = main
+  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = board ?? main
+  const [think, setThink] = useState(false)
+  const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
   // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
-  const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
+  const chat = board ? active : id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
   const current = chat === active ? turn : undefined
-  const agent = chat ? chat.agent ?? LEAD : fresh ?? picked
+  const agent = board ? builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
 
   useFocusEffect(useCallback(() => {
-    if (isPreview || !(id || fresh)) return
+    if (board || isPreview || !(id || fresh)) return
     if (id) open(id)
     else start(fresh!)
     router.setParams({ id: undefined, agent: undefined })
   }, [id, fresh, isPreview]))
 
-  const slot = `${server.id}/${chat?.id ?? NEW}`
+  const slot = `${server.id}/${own ?? chat?.id ?? NEW}`
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
   if (shown !== slot) {
@@ -91,8 +109,8 @@ export default function ChatScreen() {
   const above = useAnimatedStyle(() => ({ transform: [{ translateY: -floor.value - 2 }] }))
 
   // Changes go to the open chat, so another one shown for a moment offers none.
-  const changes = canEdit && chat === active
-    ? { edit: (message: Message, text: string) => edit(message, text, false), branch, continuesInCopy }
+  const changes = !board && canEdit && chat === active
+    ? { edit: (message: Message, text: string) => edit(message, text, think), branch, continuesInCopy }
     : undefined
 
   const [aside, setAside] = useState(false)
@@ -111,7 +129,7 @@ export default function ChatScreen() {
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} onPicture={loadPicture} changes={changes} react={canReact && chat === active ? react : undefined} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} changes={changes} react={canReact && chat === active ? react : undefined} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -134,10 +152,12 @@ export default function ChatScreen() {
           inputId={INPUT}
           bottom={rest}
           rise={rise}
-          onAgent={pickAgent}
+          think={think}
+          onThink={() => setThink(!think)}
+          onAgent={board ? () => router.push({ pathname: '/agents', params: { workflow: own } }) : pickAgent}
           onSend={({ text, files }) => {
             haptics.sent()
-            send(text.trim(), files, false, agent)
+            send(text.trim(), files, think, agent)
           }}
           onStop={() => {
             if (!active) return
@@ -158,6 +178,8 @@ export default function ChatScreen() {
       <Aside open={aside} onClose={() => setAside(false)}>
         {(status?.browser || !status?.files) && <Browser key={chatId} chat={chatId ?? undefined} open={aside} />}
         {status?.files === 'on' && <AgentFiles key={agent} agent={agent} />}
+        {status?.files === 'off' && <Label muted>{t('Agents cannot keep files here, because nothing on this server would protect them from other agents.')}</Label>}
+        {status?.files === 'sealed' && <Label muted>{t("Agents' files are locked with a key that cannot be opened now. They open in the Meldbot window on the computer and account where they were saved.")}</Label>}
       </Aside>
     </>
   )

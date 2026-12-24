@@ -43,10 +43,10 @@ export function createSession({ servers, cacheOf, fetch }: Options) {
     open: () => queue(async () => {
       await leave()
       const server = servers.current()
-      const connection = { origin: server.url, password: await servers.codeOf(server.id), fetch }
+      const connection = { origin: server.url, password: server.locked ? '' : await servers.codeOf(server.id), fetch }
       const cache = cacheOf(server.id)
-      const mirror = await openMirror(cache, connection)
-      mirror.start()
+      const mirror = await openMirror(server.locked ? { load: async () => ({}), save() {} } : cache, connection)
+      if (!server.locked) mirror.start()
       show({ visit: ++visits, server, mirror, cache, connection })
     }),
     close: () => queue(leave),

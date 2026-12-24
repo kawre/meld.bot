@@ -11,6 +11,7 @@ import { useAgentDraft } from '../../../src/lib/useAgentDraft'
 import { shapes } from '../../../src/skin/bloub/values'
 import type { Status } from '../../../src/types'
 import { chatsOf, useConversations } from '../chats'
+import { Skills } from '../Skills'
 import { Face } from '../Face'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
@@ -91,6 +92,8 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
   const { connection, setStatus } = useConversations()
   const { accounts } = useAccounts(status, connection)
   const { saved, job, setJob, look, change, own, note, ...draft } = useAgentDraft({ agent: id, status, shape: shapes[0], to: connection })
+  const [editingSkill, editing] = useState(false)
+  const [skills, setSkills] = useState(saved?.skills ?? [])
   const [think, setThink] = useState(saved?.think ?? false)
   const [notes, setNotes] = useState(saved?.notes ?? '')
   const [busy, setBusy] = useState(false)
@@ -111,7 +114,7 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
   }
   function save() {
     if (own && !(look.name.trim() && look.role.trim())) return Alert.alert(t('Missing description'), t("Enter the agent's name and what it helps with."))
-    void run(async () => (await draft.save({ think, notes })).status)
+    void run(async () => (await draft.save({ think, notes, skills: status.shared ? skills : undefined })).status)
   }
   const askRemove = () =>
     Alert.alert(t('Remove the agent?'), `${look.name}\n\n${t('Its chats will go to Meld Bot.')}`, [
@@ -121,7 +124,7 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
 
   return (
     <View style={styles.root}>
-      <Top title={id ? look.name || t('Agent') : t('New agent')} busy={busy} onSave={save} />
+      <Top title={id ? look.name || t('Agent') : t('New agent')} busy={busy || editingSkill} onSave={save} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         {children}
         <View style={styles.look}>
@@ -166,6 +169,7 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
           placeholder={own ? t('E.g. Teach me Spanish. Correct my mistakes and explain them in English.') : t('E.g. Answer more briefly and call me by my first name.')}
           onChangeText={setNotes}
         />
+        {status.shared && <Skills editing={editing} common={status.shared.skills} skills={skills} change={setSkills} />}
         {id && own && <Button kind="quiet" danger label={t('Remove agent')} disabled={busy} onPress={askRemove} />}
       </KeyboardAwareScrollView>
     </View>

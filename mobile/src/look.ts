@@ -1,10 +1,26 @@
 import { reloadAppAsync } from 'expo'
 import { File, Paths } from 'expo-file-system'
 import { Appearance } from 'react-native'
+import type { LanguageChoice } from '../../src/i18n'
 import type { Theme } from '../../src/types'
 
 // Styles are made once, when the app starts, so the look has to be known before the first of them. A file can be read at once.
 const store = new File(Paths.document, 'theme.txt')
+
+const language = new File(Paths.document, 'language.txt')
+export function readLanguage(): LanguageChoice {
+  try {
+    const saved = language.exists ? language.textSync() : ''
+    if (saved === 'en' || saved === 'pl') return saved
+  } catch {}
+  return 'system'
+}
+
+export async function chooseLanguage(next: LanguageChoice) {
+  if (readLanguage() === next) return
+  language.writeSync(next)
+  await reloadAppAsync()
+}
 
 function read(): Theme {
   try {

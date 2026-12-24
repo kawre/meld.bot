@@ -84,6 +84,29 @@ function phone(t, net, { docs = new Map(), files = new Map(), secrets = new Map(
   return { docs, files, secrets, servers, session, see: () => session.read().mirror.read() }
 }
 
+test('locking a phone hides cached chats across restarts until the server accepts the code', async t => {
+  const net = network({ [VPS]: serve(t, 'vps', 'code-vps', [chatOf('one', 'Private')]).handle })
+  const first = phone(t, net)
+  await first.servers.connect(VPS, 'code-vps')
+  await first.session.open()
+  await until(() => first.see().online)
+  assert.equal(first.see().chats.length, 1)
+  await first.servers.lock()
+  await first.session.close()
+  const restarted = phone(t, net, first)
+  await restarted.servers.load()
+  await restarted.session.open()
+  assert.equal(restarted.servers.current().locked, true)
+  assert.equal(restarted.session.read().connection.password, '')
+  assert.deepEqual(restarted.see().chats, [])
+  await assert.rejects(restarted.servers.connect(VPS, 'wrong'))
+  assert.equal(restarted.servers.current().locked, true)
+  await restarted.servers.connect(VPS, 'code-vps')
+  await restarted.session.open()
+  await until(() => restarted.see().online)
+  assert.equal(restarted.see().chats.length, 1)
+})
+
 /** The storage from before the server list, as the phone has it today. */
 const before = (chats, meta) => ({
   docs: new Map([...chats.map((chat) => [`chat.${chat.id}`, JSON.stringify(chat)]), ...(meta ? [['meta', JSON.stringify(meta)]] : [])]),

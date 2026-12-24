@@ -6,7 +6,7 @@ import { t } from '../../src/i18n'
 import { addPdf, isPdf, unread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
-import { isIOS } from './theme'
+import { isIOS, scheme } from './theme'
 
 // The same limits as on the computer (src/lib/files.ts).
 const MAX_SIDE = 1600
@@ -17,7 +17,7 @@ type Picked = { file: Attachment; pdf?: File }
 type Picture = { uri: string; name: string; width?: number; height?: number }
 
 /** Shrinks an image and, along the way, turns HEIC from an iPhone into JPEG, which every model can read. */
-async function shrink({ uri, name, width, height }: Picture): Promise<Attachment> {
+export async function shrink({ uri, name, width, height }: Picture): Promise<Attachment> {
   try {
     const context = ImageManipulator.manipulate(uri)
     const size = width && height ? { width, height } : await context.renderAsync()
@@ -97,7 +97,7 @@ export function attach(change: (edit: (files: Attachment[]) => Attachment[]) => 
     return
   }
   ActionSheetIOS.showActionSheetWithOptions(
-    { options: [...sources.map(({ title }) => t(title)), t('Cancel')], cancelButtonIndex: sources.length, userInterfaceStyle: 'dark' },
+    { options: [...sources.map(({ title }) => t(title)), t('Cancel')], cancelButtonIndex: sources.length, userInterfaceStyle: scheme },
     (index) => {
       if (sources[index]) run(sources[index].pick)
     },

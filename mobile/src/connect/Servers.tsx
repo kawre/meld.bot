@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
@@ -220,6 +221,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen }: FlowProps) {
             <>
               {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>}
               <Label muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              {!onClose && <Button kind="raised" icon="tool" label={t('Settings')} onPress={() => router.push('/settings')} />}
               {problem}
               <View style={styles.list}>
                 {list.map((server, index) => (
