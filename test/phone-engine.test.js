@@ -12,3 +12,9 @@ test('code loaded by the phone avoids array methods missing in Hermes', () => {
   const unsupported = files.filter((file) => /\.(toSorted|toReversed|toSpliced)\(/.test(readFileSync(new URL(file, root), 'utf8')))
   assert.deepEqual(unsupported, [])
 })
+
+test('the interface makes ids without crypto.randomUUID, which a page over plain HTTP does not have', () => {
+  const files = [...inside('mobile/src/'), ...inside('src/')]
+  const secureOnly = files.filter((file) => /crypto\.randomUUID\(/.test(readFileSync(new URL(file, root), 'utf8')))
+  assert.deepEqual(secureOnly, [])
+})

@@ -3,6 +3,7 @@ import { EDITOR, problems as problemsOf } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
 import { saveTeam } from '../../lib/api'
 import type { Account } from '../../lib/useAccounts'
+import { newId } from '../../lib/ids'
 import { useChats } from '../../lib/useChats'
 import { usePresent } from '../../lib/usePresent'
 import type { Mirror } from '../../lib/mirror'
@@ -104,7 +105,7 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
               problems={missing}
               onRun={(input) => {
                 select(null)
-                mirror.runWorkflow(id, crypto.randomUUID(), input).catch(complain)
+                mirror.runWorkflow(id, newId(), input).catch(complain)
                 if (narrow) onChat(false)
               }}
               onStop={(run) => void mirror.stopRun(run).catch(complain)}

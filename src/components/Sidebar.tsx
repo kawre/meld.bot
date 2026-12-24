@@ -4,6 +4,7 @@ import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
   addGroup, editGroup, type Group, type Layout, LOOSE, looseLast, move, moveGroup, placeOf, removeGroup, type Section, sectionsOf, shift, shiftGroup, togglePin,
 } from '../lib/layout'
+import { newId } from '../lib/ids'
 import { type Drag, type Dragged, useDrag } from '../lib/useDrag'
 import { useFlow } from '../lib/useFlow'
 import type { Chat } from '../types'
@@ -64,7 +65,7 @@ const SETTLE = 400
 /** Background and frame of the open chat and, while working, a light running along the frame. */
 const mark = <span className="mark"><i /></span>
 
-const groupId = () => `g-${crypto.randomUUID().slice(0, 8)}`
+const groupId = () => `g-${newId()}`
 
 const itemOf = (target: Element): Dragged | null => {
   const { agent, head } = target.closest<HTMLElement>('[data-agent], [data-head]')?.dataset ?? {}

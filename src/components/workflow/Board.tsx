@@ -7,6 +7,7 @@ import { boundsOf, freeWay, into, linkId, middleOf, outOf, type Point, stepAt } 
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
+import { newId } from '../../lib/ids'
 import type { Mirror } from '../../lib/mirror'
 import type { FlowEdit, FlowLink, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -25,7 +26,6 @@ const SLACK = 4
 const REST = 1500
 /** The panel of a step with the space around it. */
 const PANEL = 312
-const newId = () => crypto.randomUUID().slice(0, 8)
 
 type Gesture =
   | { kind: 'pan' }
