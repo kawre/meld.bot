@@ -1,7 +1,10 @@
-// `npm run deploy -- HOST [--now]`: sends the version in progress to a server over SSH, only the code and in seconds.
-// The server must first allow it: MELDBOT_DEV_USER in README.md. `--now` interrupts replies in progress.
+// `npm run deploy -- HOST [--now] [--full]`: sends the version in progress to a server over SSH, without a release.
+// By default only the code goes, in seconds; the server must first allow it: MELDBOT_DEV_USER in README.md.
+// `--full` also replaces the containers themselves. It asks for the sudo password on the server, because it can change anything there.
+// `--now` interrupts replies in progress.
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { collect, pack } from './pack.js'
@@ -20,6 +23,24 @@ export function parcel(files, { now = false } = {}) {
   return Buffer.concat([Buffer.from(`meldbot-dev ${server.length} ${computer.length} ${recipe.digest('hex')} ${Number(now)}\n`), server, computer])
 }
 
+/** What a full install needs, as one archive: the same two files as in a release, and the script that installs them. */
+export function bundle(files) {
+  const script = (name) => files.find((file) => file.name === name).data
+  return pack([
+    { name: 'meldbot-server.tgz', data: gzipSync(pack(files, 0)) },
+    { name: 'install.sh', data: script('docker/get.sh') },
+    { name: 'update.sh', data: script('docker/update.sh') },
+  ], 0)
+}
+
+/** Unpacks the bundle into a new folder on the server and says where. */
+const RECEIVE = 'd=$(mktemp -d) && tar -xf - -C "$d" && echo "$d"'
+/** The folder goes away also when the install fails. */
+export function installCommand(folder, now) {
+  if (!/^\/[\w./-]+$/.test(folder)) throw new Error('The server did not say where it put the files.')
+  return `sudo env ${now ? 'MELDBOT_NOW=1 ' : ''}bash ${folder}/update.sh full ${folder}; code=$?; rm -rf ${folder}; exit $code`
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const host = args.find((arg) => !arg.startsWith('-')) ?? process.env.MELDBOT_DEPLOY
@@ -28,18 +49,29 @@ if (import.meta.main) {
     process.exit(1)
   }
   const started = Date.now()
-  const data = parcel(await collect(path.join(import.meta.dirname, '..')), { now: args.includes('--now') })
+  const now = args.includes('--now')
+  const full = args.includes('--full')
+  const files = await collect(path.join(import.meta.dirname, '..'))
+  const data = full ? bundle(files) : parcel(files, { now })
   console.log(`Sending ${(data.length / 1e6).toFixed(1)} MB to ${host}.`)
-  const ssh = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, 'sudo -n /usr/local/lib/meldbot/update dev'], { stdio: ['pipe', 'inherit', 'inherit'] })
-  // When the server refuses early, its own message says why.
-  ssh.stdin.on('error', () => {})
-  ssh.stdin.end(data)
-  ssh.on('error', (error) => {
-    console.error(`Could not start ssh: ${error.message}`)
-    process.exitCode = 1
-  })
-  ssh.on('close', (code) => {
-    if (code) process.exitCode = 1
-    else console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)} s.`)
-  })
+  /** Runs a command on the server. What it prints is returned when `quiet`, otherwise shown. */
+  async function ssh(command, { options = [], input, quiet = false }) {
+    const child = spawn('ssh', [...options, '-o', 'ConnectTimeout=15', host, command], { stdio: [input ? 'pipe' : 'inherit', quiet ? 'pipe' : 'inherit', 'inherit'] })
+    // When the server refuses early, its own message says why.
+    child.stdin?.on('error', () => {}).end(input)
+    let out = ''
+    child.stdout?.setEncoding('utf8').on('data', (text) => (out += text))
+    const [code] = await once(child, 'close').catch((error) => {
+      console.error(`Could not start ssh: ${error.message}`)
+      return [1]
+    })
+    if (code) process.exit(1)
+    return out.trim()
+  }
+  if (full) {
+    const folder = await ssh(RECEIVE, { options: ['-o', 'BatchMode=yes'], input: data, quiet: true })
+    // A terminal, so that sudo can ask for the password. Only the server sees it.
+    await ssh(installCommand(folder, now), { options: ['-t'] })
+  } else await ssh('sudo -n /usr/local/lib/meldbot/update dev', { options: ['-o', 'BatchMode=yes'], input: data })
+  console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)} s.`)
 }

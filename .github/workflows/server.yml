@@ -1,7 +1,7 @@
 name: Server install
 
-# Installs the latest release in containers and updates it to this version, as
-# a real server does. The other tests never start the containers.
+# Installs the latest release in containers and deploys this version to it over
+# SSH, first only the code and then in full, as `npm run deploy` does. The other tests never start the containers.
 on:
   pull_request:
     paths:
@@ -44,15 +44,29 @@ jobs:
           sudo mkdir -p -m 700 "$FOLDER"
           sudo tar -xzf "$RUNNER_TEMP/meldbot-server.tgz" --no-same-owner -C "$FOLDER"
           echo 'MELDBOT_URL=http://127.0.0.1:5173' | sudo tee "$FOLDER/.env" > /dev/null
-          sudo bash "$FOLDER/docker/install.sh" < /dev/null
+          sudo env "MELDBOT_DEV_USER=$USER" bash "$FOLDER/docker/install.sh" < /dev/null
           password=$(sudo sed -n 's/^MELDBOT_PASSWORD=//p' "$FOLDER/.env")
           echo "::add-mask::$password"
           echo "MELDBOT_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: node scripts/check_server.js before
 
-      - name: Update to this version
-        run: sudo env MELDBOT_UNATTENDED=1 "MELDBOT_SOURCE=file://$PWD/release/server" bash release/server/install.sh
+      - name: Let this machine connect to itself
+        run: |
+          mkdir -p -m 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          chmod go-w ~
+          sudo systemctl start ssh
+          ssh-keyscan -H localhost >> ~/.ssh/known_hosts 2> /dev/null
+      - name: Deploy only the code
+        run: node docker/deploy.js "$USER@localhost"
+      - run: node scripts/check_server.js code
+      - name: Deploy in full
+        run: node docker/deploy.js "$USER@localhost" --full
       - run: node scripts/check_server.js after
+      - name: The chats were copied first
+        run: sudo sh -c 'test -s "$(ls -d /var/lib/meldbot/backups/20* | tail -n 1)/meldbot.db"'
 
       - name: The server gets a file from the agents' computer
         run: |
