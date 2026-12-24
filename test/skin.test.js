@@ -116,7 +116,7 @@ test('islands keep fixed content outside the button, and a closed card does not 
   const accounts = [{ provider: { id: 'claude', label: 'Claude' }, details: {} }]
   for (const [anchor, html] of [
     ['top-center', draw(Island, { agent: 'byte', status: null })],
-    ['bottom-left', draw(ServerIsland, { name: 'Ten komputer', online: true })],
+    ['bottom-left', draw(ServerIsland, { name: 'Ten komputer', online: true, update: false })],
     ['top-right', draw(Titlebar, { accounts, narrow: false })],
   ]) {
     assert.ok(html.includes(`data-anchor="${anchor}"`))
@@ -124,6 +124,14 @@ test('islands keep fixed content outside the button, and a closed card does not 
     assert.ok(id && html.includes(`class="island-content" id="${id}" inert`))
     assert.match(html, /class="island-trigger".*<\/button>.*class="island-content"/)
   }
+})
+
+test('the server button says there is an update, not only with its border, and is quiet without a connection', async () => {
+  const { from } = await load()
+  const { ServerIsland } = await from('components/ServerIsland.tsx')
+  const button = (online, update) => draw(ServerIsland, { name: 'Home', online, update })
+  assert.match(button(true, true), /has-update.*aria-label="Server and settings: connected\. Update available".*ui-row-title">Update available</)
+  for (const html of [button(true, false), button(false, true)]) assert.doesNotMatch(html, /has-update|Update available/)
 })
 
 test('the window bar shows only connected subscriptions and leaves the panel button in the chat', async () => {
@@ -193,6 +201,46 @@ test('workflows landing page lists workflows with a new button, and connections 
 
   const connections = draw(Connections, { narrow: false, status: { editable: true, apps: 'here' }, online: true })
   assert.match(connections, /<h1>Connections<\/h1>/)
+})
+
+test('the key to connected apps shows only in the server settings', async () => {
+  const { from } = await load()
+  const { Connections } = await from('components/Connections.tsx')
+  const { AppsSettings } = await from('components/AppsSettings.tsx')
+  const { knownApps } = await from('lib/useApps.ts')
+  const page = (apps = 'here') => draw(Connections, { narrow: false, status: { editable: true, apps }, online: true, onSetup() {} })
+  const settings = () => draw(AppsSettings, { place: 'here', online: true, open: true })
+  const keyed = /type="password"|Key to Composio|Change key|Remove key|Save key|Get a key|get to the key/
+  const app = { id: 'gmail', name: 'Gmail', label: '', agents: [], state: 'on' }
+
+  knownApps().show({ state: 'on', key: true, apps: [app], log: [] })
+  assert.doesNotMatch(page(), keyed)
+  assert.match(page(), /<strong>Gmail<\/strong>.*Search other apps.*Notion/)
+  assert.doesNotMatch(page(), /one-time setup/)
+  assert.match(settings(), /get to the key.*<strong>Gmail<\/strong>.*Key to Composio: saved.*Change key.*Remove key/)
+
+  knownApps().show({ state: 'on', key: false, apps: [], log: [] })
+  assert.doesNotMatch(page(), keyed)
+  assert.match(page(), /needs a one-time setup\..*<button[^>]*>.*Set up</)
+  assert.match(settings(), /Get a key at Composio.*type="password".*Save key/)
+  assert.doesNotMatch(settings(), /one-time setup|Set up</)
+
+  knownApps().show({ state: 'sealed', key: false, apps: [], log: [] })
+  assert.doesNotMatch(page(), /saved key/)
+  assert.doesNotMatch(page(), keyed)
+  assert.match(page(), /has to be set up again\..*Set up again</)
+  assert.match(settings(), /The saved key cannot be opened.*type="password"/)
+  assert.match(page('off'), /This server has no safe place/)
+  assert.doesNotMatch(page('off'), /Set up/)
+})
+
+test('an app without a logo has a letter on a steady color, hidden from screen readers', async () => {
+  const { from } = await load()
+  const { AppIcon } = await from('components/AppIcon.tsx')
+  const tile = draw(AppIcon, { id: 'todoist', name: ' todoist' })
+  assert.match(tile, /^<i class="app-icon" style="--app-color:#[0-9A-F]{6}" aria-hidden="true">T<\/i>$/)
+  assert.equal(tile, draw(AppIcon, { id: 'todoist', name: 'Todoist' }))
+  assert.match(draw(AppIcon, { id: 'élan', name: '' }), />É</)
 })
 
 test('below the message field the model and context show only for the current choice', async () => {

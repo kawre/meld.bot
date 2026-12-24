@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { coverLoading } from './connecting.js'
 import { userFile } from './files.js'
 import { connect, REMOTE_URL } from './remote.js'
 
@@ -91,12 +92,6 @@ function openWindow(server, code) {
     event.preventDefault()
     servers?.open()
   })
-  win.webContents.on('did-fail-load', (_event, code, _text, _url, isMain) => {
-    // -3 is an interrupted load, e.g. after a quick refresh.
-    if (!isMain || code === -3 || !servers) return
-    servers.open({ problem: `Could not connect to "${server.name}".` })
-    win.destroy()
-  })
 
   // Links open in the browser, and the window never leaves the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -122,9 +117,25 @@ function openWindow(server, code) {
     if (!url.startsWith(`${server.url}/`)) event.preventDefault()
   })
 
-  win.once('ready-to-show', () => win.show())
-  win.loadURL(code ? makeLink(server.url, code) : `${server.url}/`)
-  previous?.close()
+  const link = code ? makeLink(server.url, code) : `${server.url}/`
+  if (servers) {
+    coverLoading(win, {
+      server,
+      link,
+      host: servers.host,
+      background: () => colors().color,
+      onChoose: () => servers.open(),
+      onLost: () => {
+        servers.open({ problem: `Could not connect to "${server.name}".` })
+        win.destroy()
+      },
+    })
+  } else win.once('ready-to-show', () => win.show())
+  const leave = () => previous && !previous.isDestroyed() && previous.close()
+  win.once('show', leave)
+  win.once('closed', leave)
+  win.loadURL(link)
+  return win
 }
 
 /** The app only needs copying to the clipboard, and the servers window needs the camera for QR codes. */

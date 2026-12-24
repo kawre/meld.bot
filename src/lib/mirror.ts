@@ -111,9 +111,15 @@ export async function openMirror(storage: Storage, to = api.here) {
     })
 
   async function refresh() {
-    const status = await api.getStatus(to)
-    set({ status })
-    return status
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), SILENCE)
+    try {
+      const status = await api.getStatus(to, controller.signal)
+      set({ status })
+      return status
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** Gives the server what was saved only here. The copy stays on the device. */

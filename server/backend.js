@@ -18,7 +18,7 @@ import { openShelf } from './files.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
 import { createSettings } from './settings.js'
-import { createScriptRunner } from './script.js'
+import { createScriptRunner, shellOf } from './script.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
@@ -66,7 +66,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
-  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask })
+  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask, shell: shellOf(computer) })
   const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory })

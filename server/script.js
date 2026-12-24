@@ -11,6 +11,11 @@ const MAX_ERR = 8 * 1024
 const ERR_TEXT = 500
 const windows = process.platform === 'win32'
 
+export function shellOf(computer) {
+  if (computer) return 'bash on Linux, with curl, jq and Python 3'
+  return windows ? 'Windows PowerShell 5.1' : '/bin/sh'
+}
+
 function identity() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('MELDBOT_')))
   const home = process.env.MELDBOT_AGENT_HOME

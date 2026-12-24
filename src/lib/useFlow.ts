@@ -86,6 +86,7 @@ export function stepFlow(
  */
 export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown) {
   const last = useRef<FlowState>({ mode, width: 0, places: new Map(), drag })
+  const scrolled = useRef(0)
 
   useEffect(() => {
     const nav = root.current?.querySelector('nav')
@@ -94,11 +95,25 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
       last.current = syncFlow(nav, last.current)
     })
     observer.observe(nav)
-    return () => observer.disconnect()
+    const scroll = () => {
+      scrolled.current = nav.scrollTop
+    }
+    nav.addEventListener('scroll', scroll)
+    return () => {
+      observer.disconnect()
+      nav.removeEventListener('scroll', scroll)
+    }
   }, [mode])
 
   useLayoutEffect(() => {
     const nav = root.current!.querySelector('nav')!
-    last.current = stepFlow(nav, last.current, drag, mode, matchMedia('(prefers-reduced-motion: reduce)').matches)
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const slipped = last.current.mode === mode && nav.matches('.tiles') ? scrolled.current - nav.scrollTop : 0
+    last.current = stepFlow(nav, last.current, drag, mode, reducedMotion)
+    scrolled.current = nav.scrollTop
+    if (slipped <= 0 || reducedMotion) return
+    for (const block of nav.children) {
+      block.animate([{ transform: `translateY(${-slipped}px)` }, { transform: 'none' }], { duration: TIME, easing: EASE, composite: 'add' })
+    }
   })
 }

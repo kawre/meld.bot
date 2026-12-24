@@ -365,6 +365,7 @@ test('the editor beside the board builds the workflow, every operation is a chan
   await say('Build it', { chat: 'flow-w', agent: 'byte' })
   assert.ok(listed.includes('read_workflow') && listed.includes('edit_workflow') && !listed.includes('create_workflow') && !listed.includes('run_workflow'))
   assert.match(calls[0].instructions, /beside a board/)
+  assert.match(calls[0].instructions, /use as few of them as you can[\s\S]*do the research now, once[\s\S]*Scripts run in \/bin\/sh\./)
   assert.match(result[0], /"missing"/)
   assert.match(result[1], /readyToRun/)
   assert.match(result[2], /ERROR There is no such tool/)

@@ -8,17 +8,19 @@ import { describeAppUse, namesOf, type Used } from '../lib/uses'
 import type { App, Apps } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
+import { Empty } from '../ui/Empty'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
+import { AppIcon } from './AppIcon'
 import { SaveForm } from './SaveForm'
 
-type Props = { place: 'apart' | 'here' | 'off'; online: boolean; /** The page is on the screen now. */ open: boolean }
+type Props = { place: 'apart' | 'here' | 'off'; online: boolean; /** The page is on the screen now. */ open: boolean; onSetup?(): void }
 
-/** The page of the server settings with the user's apps outside Meldbot: the key to Composio, what is connected and who may use it. */
-export function AppsSettings({ place, online, open }: Props) {
+/** The user's apps outside Meldbot: what is connected and who may use it. In the server settings also the key to Composio. */
+export function AppsSettings({ place, online, open, onSetup }: Props) {
   const agents = useAgents()
   const off = place === 'off'
   const { apps, setApps, error, setError, busy, pages, run, connect } = useApps({ off, online, open })
@@ -30,12 +32,18 @@ export function AppsSettings({ place, online, open }: Props) {
     <div className="ui-sheet-content">
       <p>{t('Agents can use your other apps, e.g. read your calendar or send an e-mail. Everything goes through the servers of Composio, which also keep the sign-ins to these apps.')}</p>
       {off && <p>{t('This server has no safe place for the key. Connected apps work in the desktop app and on a server installed with the install command.')}</p>}
-      {place === 'here' && <p>{t('On this computer agents work as you, so a command you allow could get to the key.')}</p>}
+      {place === 'here' && !onSetup && <p>{t('On this computer agents work as you, so a command you allow could get to the key.')}</p>}
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
       {(error || apps?.problem) && <p className="error" role="alert">{error || fromServer(apps!.problem!)}</p>}
       {online && !off && !apps && !error && <div className="loading"><Spinner label={t('Loading…')} /></div>}
-      {apps?.state === 'sealed' && <p>{t('The saved key cannot be opened. Enter it again and connect the apps anew.')}</p>}
-      {apps && (!apps.key || changing) && (
+      {apps?.state === 'sealed' && !onSetup && <p>{t('The saved key cannot be opened. Enter it again and connect the apps anew.')}</p>}
+      {apps && !apps.key && onSetup && (
+        <div className="apps-setup">
+          <Empty icon="connections" text={apps.state === 'sealed' ? t('Connecting apps has to be set up again.') : t('Connecting apps needs a one-time setup.')} />
+          <Button size="small" label={apps.state === 'sealed' ? t('Set up again') : t('Set up')} onPress={onSetup} />
+        </div>
+      )}
+      {apps && (!apps.key || changing) && !onSetup && (
         <>
           <div className="account-help"><a href={KEYS} target="_blank" rel="noreferrer">{t('Get a key at Composio')} <Icon name="openLink" size={14} /></a></div>
           <SaveForm
@@ -60,6 +68,7 @@ export function AppsSettings({ place, online, open }: Props) {
               {apps.apps.map((app) => (
                 <li key={app.id}>
                   <div className="account">
+                    <AppIcon id={app.id} name={app.name} />
                     <div>
                       <strong>{app.name}</strong> {app.label && <span>{app.label}</span>}
                       <small role="status">
@@ -91,7 +100,7 @@ export function AppsSettings({ place, online, open }: Props) {
               </ul>
             </div>
           )}
-          <KeyActions online={online} onChange={() => setChanging(true)} onForget={() => run('key', () => saveAppKey(''))} />
+          {!onSetup && <KeyActions online={online} onChange={() => setChanging(true)} onForget={() => run('key', () => saveAppKey(''))} />}
         </>
       )}
       {chosen && <AppSheet app={chosen} error={error} busy={Boolean(busy)} run={run} onClose={() => pick('')} />}
@@ -123,6 +132,7 @@ function Finder({ taken, busy, online, onConnect }: { taken: string[]; busy: str
       <ul className="app-choice">
         {offered.map(({ id, name, about }) => (
           <li key={id}>
+            <AppIcon id={id} name={name} />
             <span>{name}{about && <small>{about}</small>}</span>
             <Button kind="soft" size="tiny" label={t('Connect')} about={t('Connect: {name}', { name })} busy={busy === id} disabled={!online || Boolean(busy)} onPress={() => onConnect(id)} />
           </li>

@@ -7,6 +7,7 @@ import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/
 import { callOf, emptySkill, inheritedSkills, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
 import { describeAppUse, describeTokenUse, namesOf } from '../src/lib/uses.ts'
 import { describeUpdate } from '../src/lib/useServerUpdate.ts'
+import { invitesUpdate, watchUpdate } from '../src/lib/useUpdateOffer.ts'
 import { sendToken } from '../src/lib/useVault.ts'
 
 afterEach(() => setLanguage('en'))
@@ -99,6 +100,59 @@ test('an update says how it goes, and an old failure is forgotten on the newest 
   assert.match(of('failed').progress, /1\.3\.0 did not start/)
   assert.deepEqual([of('failed', '1.2.0').progress, of('failed', '1.2.0').offered], [undefined, false])
   assert.match(of('idle', null).versions, /Could not check/)
+})
+
+test('the server button points at an update only when one can be started', () => {
+  const of = (state, latest = '1.3.0') => invitesUpdate({ state, current: '1.2.0', latest })
+  assert.deepEqual(['idle', 'later', 'failed', 'error'].map((state) => of(state)), [true, true, true, true])
+  assert.deepEqual(['checking', 'updating'].map((state) => of(state)), [false, false])
+  assert.deepEqual([of('done', '1.2.0'), of('idle', null), invitesUpdate(null)], [false, false, false])
+})
+
+test('the server is asked about an update rarely, and not while nobody can see the window', async (test) => {
+  test.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  globalThis.document = page
+  test.after(() => delete globalThis.document)
+  const show = (state) => {
+    page.visibilityState = state
+    page.dispatchEvent(new Event('visibilitychange'))
+  }
+  const hour = 60 * 60_000
+  let asked = 0
+  let answer = async () => ({ state: 'idle', current: '1.2.0', latest: '1.3.0' })
+  const told = []
+  const pass = async (time) => {
+    test.mock.timers.tick(time)
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve()
+  }
+  const stop = watchUpdate(({ state }) => told.push(state), () => (asked++, answer()))
+  await pass(0)
+  show('hidden')
+  show('visible')
+  await pass(3 * hour)
+  assert.deepEqual([asked, told], [1, ['idle']])
+
+  answer = async () => { throw new Error('gone') }
+  await pass(hour)
+  await pass(3 * hour)
+  assert.equal(asked, 2)
+
+  answer = async () => ({ state: 'updating', current: '1.2.0', latest: '1.3.0' })
+  show('hidden')
+  await pass(24 * hour)
+  assert.equal(asked, 2)
+  show('visible')
+  await pass(0)
+  assert.deepEqual([asked, told.at(-1)], [3, 'updating'])
+  await pass(9 * 60_000)
+  assert.equal(asked, 3)
+  await pass(60_000)
+  assert.equal(asked, 4)
+
+  stop()
+  await pass(24 * hour)
+  assert.equal(asked, 4)
 })
 
 test('what agents did with tokens and apps reads as one line, in the language of the device', () => {

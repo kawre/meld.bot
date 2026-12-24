@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { isLocal } from '../core/chat.js'
 import { ChatError } from '../core/ports.js'
 import app from '../package.json' with { type: 'json' }
+import { createLogos } from './logos.js'
 
 /** Grows when an older interface no longer fits the server. */
 const API = 1
@@ -39,7 +40,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
     ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
@@ -147,6 +148,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
+        if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {

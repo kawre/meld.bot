@@ -5,7 +5,7 @@ const STORE = 'meldbot.language'
 
 /** The desktop app remembers the language itself, because each server has separate storage in it. */
 export function readChoice(): LanguageChoice {
-  const shell = window.desktop ?? window.servers
+  const shell = window.desktop ?? window.servers ?? window.connecting
   try {
     return shell?.language ?? (localStorage.getItem(STORE) as LanguageChoice | null) ?? 'system'
   } catch {

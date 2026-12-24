@@ -59,6 +59,8 @@ type Tip = { agent?: AgentId; title: string; text: string; top: number; left: nu
 /** Pins from before the shared layout were saved only on the device. */
 const OLD_PINS = 'meldbot.pinnedAgents'
 const FACES = 4
+const STACK = 3
+const SETTLE = 400
 /** Background and frame of the open chat and, while working, a light running along the frame. */
 const mark = <span className="mark"><i /></span>
 
@@ -97,6 +99,7 @@ export function Sidebar(props: Props) {
 
   /** A group that was just made of two agents and is waiting for a name. */
   const fresh = useRef<string>(null)
+  const turned = useRef({ id: '', at: 0 })
 
   const { drag, start } = useDrag(
     root,
@@ -145,7 +148,7 @@ export function Sidebar(props: Props) {
     if (menu || !back.current) return
     const { item, opener } = back.current
     back.current = null
-    const find = (kind: string, id = '') => root.current!.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(id)}"]`)
+    const find = (kind: string, id = '') => root.current!.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(id)}"]:not([inert] *)`)
     const place = item?.kind === 'agent' && placeOf(layout, item.id)
     const target =
       item?.kind === 'group' ? find('head', item.id) : item ? (find('agent', item.id) ?? (place && find('head', place))) : opener
@@ -191,18 +194,29 @@ export function Sidebar(props: Props) {
     onAgent(id)
   }
 
-  const crew = ({ id: place, agents: ids }: Section) =>
-    ids.map((id) => {
+  const crew = ({ id: place, agents: ids, group }: Section) => {
+    const stack = group && !wide ? fewOf(group, STACK).map((one) => one.id) : []
+    return ids.map((id) => {
+      const at = stack.indexOf(id)
       const common = {
         ...workStyle(id, stateOf(id).working),
         'data-agent': id,
         'data-menu': marked(id),
         label: member(id, 0).label,
         'aria-current': agent === id ? ('true' as const) : undefined,
-        onPress: () => choose(id),
+        onPress: ({ timeStamp }: MouseEvent) => {
+          if (wide || turned.current.id !== place || timeStamp - turned.current.at > SETTLE) choose(id)
+        },
       }
       return (
-        <li key={id} data-flow={id} data-held={held === id || undefined} data-onto={(held && spot?.onto === id) || undefined}>
+        <li
+          key={id}
+          data-flow={id}
+          data-spare={(stack.length > 0 && at < 0) || undefined}
+          style={stack.length > 0 ? ({ '--at': at < 0 ? stack.length - 1 : at } as CSSProperties) : undefined}
+          data-held={held === id || undefined}
+          data-onto={(held && spot?.onto === id) || undefined}
+        >
           {wide && place === 'pinned' ? (
             <Press className="home" {...common}>{mark}{tileContent(id)}</Press>
           ) : wide ? (
@@ -216,6 +230,7 @@ export function Sidebar(props: Props) {
         </li>
       )
     })
+  }
   const faceOf = (id: AgentId) => member(id, 40).face
   const summaryOf = (id: AgentId) => (
       <span className="agent-summary">
@@ -228,10 +243,13 @@ export function Sidebar(props: Props) {
   )
 
   /** A few faces from the group, always including someone who is working. */
-  const facesOf = (group: Group, size: number) => {
+  const fewOf = (group: Group, count: number) => {
     const states = group.agents.map((id) => ({ id, ...stateOf(id) }))
-    const rest = states.slice(FACES - 1)
-    const few = [...states.slice(0, FACES - 1), ...(rest.length > 0 ? [rest.find((one) => one.working) ?? rest[0]] : [])]
+    const rest = states.slice(count - 1)
+    return [...states.slice(0, count - 1), ...(rest.length > 0 ? [rest.find((one) => one.working) ?? rest[0]] : [])]
+  }
+  const facesOf = (group: Group, size: number) => {
+    const few = fewOf(group, FACES)
     return (
       <span className="faces">
         {few.map((one) => <LiveAvatar key={one.id} size={size} agent={one.id} />)}
@@ -254,7 +272,8 @@ export function Sidebar(props: Props) {
       'data-current': (collapsed && group.agents.includes(agent)) || undefined,
       label: [t('Group {name}', { name }), working && t('someone is working'), unread && t('new reply')].filter(Boolean).join(', '),
       'aria-expanded': !collapsed,
-      onPress: () => {
+      onPress: ({ timeStamp }: MouseEvent) => {
+        turned.current = { id, at: timeStamp }
         setTip(null)
         change((now) => editGroup(now, id, { collapsed: !collapsed }))
       },
@@ -262,8 +281,9 @@ export function Sidebar(props: Props) {
     return (
       <Press className={wide ? 'group-head' : 'tile group-tile'} {...common} {...(wide ? {} : hover({ title: name, text: names }))}>
         {mark}
-        {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : !collapsed && <i className="grip" />}
-        {collapsed && facesOf(group, wide ? 24 : 20)}
+        {wide ? <><span>{name}</span><Icon name="chevronDown" size={14} /></> : <i className="grip" />}
+        {collapsed && (wide || group.agents.length === 0) && facesOf(group, 24)}
+        {!wide && group.agents.length > STACK && <small className="more">+{group.agents.length - STACK}</small>}
         {unread && <Dot ring />}
       </Press>
     )
@@ -271,6 +291,7 @@ export function Sidebar(props: Props) {
 
   const section = (one: Section) => {
     const { id, agents: members, group } = one
+    const folded = group?.collapsed
     // The empty pinned section and the empty default group show only while dragging (styles.css).
     const empty = members.length === 0 && (id === 'pinned' || !(held && placeOf(layout, held) === id))
     return (
@@ -282,13 +303,14 @@ export function Sidebar(props: Props) {
         data-grid={wide && id === 'pinned' ? '' : undefined}
         data-empty={members.length === 0 ? '' : undefined}
         data-flow={id}
+        style={group && !wide ? ({ '--stack': Math.min(Math.max(members.length, 1), STACK) } as CSSProperties) : undefined}
         data-held={drag?.id === id || undefined}
         data-into={(held && spot?.place === id && (group || spot.into)) || undefined}
       >
         <i className="group-back" />
         {group && headOf(group)}
-        {!group?.collapsed && members.length > 0 && <ul className="crew-list">{crew(one)}</ul>}
-        {!group?.collapsed && empty && (group || (wide && id === 'pinned')) && (
+        {(!wide || !folded) && members.length > 0 && <ul className="crew-list" inert={folded || undefined}>{crew(one)}</ul>}
+        {!folded && empty && (group || (wide && id === 'pinned')) && (
           <p className="hole">{!wide ? <Icon name="add" size={14} /> : group ? t('Drag an agent here') : t('Drop here to pin')}</p>
         )}
       </section>

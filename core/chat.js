@@ -86,7 +86,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
   const kept = (id) => (files?.holds(id) ? `${customOf(id).name} still has files. Download the ones you need and delete them first.` : undefined)
   const agentIds = () => [...profiles.keys(), ...Object.keys(settings.load().agents ?? {}).filter(customOf)]
   const profileOf = (id) => {
-    if (id === EDITOR) return 'You are the workflow editor of Meldbot. You set up workflows: pipelines of steps that agents carry out.'
+    if (id === EDITOR) return 'You are the workflow editor of Meldbot. You set up workflows: pipelines of scripts and agents.'
     const { name, role } = customOf(id) ?? {}
     return profiles.get(id) ?? `Your name is ${name}. What you help with: ${role}.`
   }

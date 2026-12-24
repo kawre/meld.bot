@@ -176,7 +176,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
               size="small"
               lead={agent === EDITOR ? undefined : <Face agent={agent} size={28} />}
               label={name}
-              accessibilityHint={t('Starts a chat with another agent')}
+              accessibilityHint={t(agent === EDITOR ? 'Pick a model' : 'Starts a chat with another agent')}
               hitSlop={4}
               onPress={onAgent}
             />

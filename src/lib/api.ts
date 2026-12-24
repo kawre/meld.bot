@@ -75,9 +75,9 @@ export async function getLimits(id: string, signal: AbortSignal, to?: Connection
   return (await call(`/api/limits/${id}`, undefined, signal, to)).json()
 }
 
-export async function getStatus(to?: Connection): Promise<Status> {
+export async function getStatus(to?: Connection, signal?: AbortSignal): Promise<Status> {
   try {
-    return await (await call('/api/status', undefined, undefined, to)).json()
+    return await (await call('/api/status', undefined, signal, to)).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
       return { ready: false, editable: false, locked: true, protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
@@ -129,6 +129,8 @@ export const getApps = async (to?: Connection): Promise<Apps> => (await call('/a
 /** Saves the key to Composio; an empty one forgets it. */
 export const saveAppKey = (key: string, to?: Connection) => command<Apps>('app-key', { key }, to)
 export const searchApps = (query: string, to?: Connection) => command<{ apps: FoundApp[] }>('app-search', { query }, to)
+export const getAppLogo = async (app: string, to?: Connection): Promise<{ logo?: string }> =>
+  (await call(`/api/app-logo/${encodeURIComponent(app)}`, undefined, AbortSignal.timeout(PATIENCE), to)).json()
 /** Returns the page where the user signs in to the app. */
 export const connectApp = (app: string, to?: Connection) => command<{ url: string }>('app-connect', { app }, to)
 export const disconnectApp = (app: string, to?: Connection) => command<Apps>('app-disconnect', { app }, to)

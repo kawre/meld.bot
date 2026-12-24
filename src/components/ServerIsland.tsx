@@ -6,12 +6,15 @@ import type { DesktopServer } from '../types'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Icon } from '../ui/Icon'
+import { names } from '../ui/names'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 
 type Props = {
   name: string
   online: boolean
+  /** The server has a newer release to install. */
+  update: boolean
   onServer(): void
   onUser(): void
 }
@@ -39,7 +42,7 @@ function Signal({ delay }: { delay?: number | null }) {
 }
 
 /** The server icon at the bottom of the sidebar, which expands on hover into a panel with server switching and settings. */
-export function ServerIsland({ name, online, onServer, onUser }: Props) {
+export function ServerIsland({ name, online, update, onServer, onUser }: Props) {
   const state = useIsland()
   const { open, close } = state
   const [servers, setServers] = useState<DesktopServer[]>([])
@@ -58,6 +61,8 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
   const delays = useDelays(open, others.filter(({ here }) => !here).map(({ id }) => id), !isHere && online)
   // A broken connection only comes to light after a while, but measuring with the panel open detects it right away.
   const connected = online && !(open && delays[OWN] === null)
+  const offered = update && connected
+  const label = t('Server and settings: {state}', { state: connected ? t('connected') : t('no connection') })
   const then = (job: () => void) => () => {
     close()
     job()
@@ -67,9 +72,9 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
     <div className="server-spot">
       <DynamicIsland
         state={state}
-        className="server-island"
+        className={names('server-island', offered ? 'has-update' : undefined)}
         anchor="bottom-left"
-        label={t('Server and settings: {state}', { state: connected ? t('connected') : t('no connection') })}
+        label={offered ? `${label}. ${t('Update available')}` : label}
         trigger={
           <>
             <span className="server-face">
@@ -82,6 +87,7 @@ export function ServerIsland({ name, online, onServer, onUser }: Props) {
         extra={<Round size="medium" icon="serverSettings" label={t('Server settings')} onPress={then(onServer)} />}
       >
         <div className="server-card">
+          {offered && <Row icon="down" title={t('Update available')} onPress={then(onServer)} />}
           <Row icon="user" title={t('User settings')} onPress={then(onUser)} />
           {(others.length > 0 || desktop?.openServers) && (
             <div className="server-head">
