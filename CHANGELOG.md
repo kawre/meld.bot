@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/kawre/meld.bot/compare/v1.5.0...v1.6.0) (2026-12-24)
+
+
+### Features
+
+* revoke device access instead of blocking ([#48](https://github.com/kawre/meld.bot/issues/48)) ([f9551a1](https://github.com/kawre/meld.bot/commit/f9551a16010b95a0d8e6d1be5cbf986d8a94d5f6))
+
 ## [1.5.0](https://github.com/kawre/meld.bot/compare/v1.4.1...v1.5.0) (2026-12-24)
 
 
