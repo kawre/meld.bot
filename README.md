@@ -49,6 +49,12 @@ An agent usually gives a new chat a short title too, and another one when the to
 
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 
+## Pictures from agents
+
+An agent can show a picture as part of its reply: from the web, from its own files or, on a server in containers, from the agents' computer. Pictures that ChatGPT and Gemini generate appear by themselves. The server fetches a picture from the web once, only over HTTPS and only from public addresses, and keeps it with the message, so your devices never contact the site. PNG, JPEG, GIF and WebP work, up to 4 MB each and four in a reply.
+
+The address of a picture can carry text out of a chat. On your own computer, agents cannot open any address they like without asking, so there a picture from the web waits as a card with the name of the site and loads when you choose **Show the picture**. On a server in containers agents have their own browser anyway, so it loads at once.
+
 ## Agents' files
 
 Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them; the phone only shows the list and texts. An agent with files can be removed only once they are deleted, so download the ones you need first.

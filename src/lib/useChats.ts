@@ -84,6 +84,8 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
     run(command('branch', { chat: active.id, after: message.id, copy }))
     setAwaited(copy)
   }
+  /** Loads a picture from an agent. The server fetches it and sends it to all devices with the chat. */
+  const loadPicture = useCallback((message: Message, index: number) => command('picture', { chat: activeId, message: message.id, index }), [command, activeId])
   /** Choosing the same emoji again takes it back. */
   function react(message: Message, emoji: string) {
     if (!active) return
@@ -97,7 +99,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused }: Opti
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
-    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, react,
+    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, loadPicture, react,
     /** Older servers have no reactions. */
     canReact: Boolean(status?.reactions),
     /** Older servers cannot change what was already sent. */

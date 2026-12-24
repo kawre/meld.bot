@@ -8,6 +8,7 @@ import { withoutEnding } from '../core/ending.js'
 import { ChatError } from '../core/ports.js'
 import { action, describeTool } from './actions.js'
 import { createConsent } from './consent.js'
+import { createGallery } from './gallery.js'
 import { COMPUTER, computerOf, createConnection, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
 
@@ -29,9 +30,10 @@ const AUTH_REQUIRED = -32000
  * @param {import('./consent.js').Ask} options.ask permission request
  * @param {string} [options.computer] address of the tools of the agents' separate computer
  * @param {(session: object) => string | undefined} [options.planOf] name of the account's plan
+ * @param {(session: string) => string} [options.picturesOf] the folder where the agent leaves pictures it makes in a session
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system }) {
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf }) {
   // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
@@ -114,7 +116,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
    * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
    */
-  function prompt(link, session, messages, fresh, signal, onContext, onAction) {
+  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
@@ -129,6 +131,10 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       if (step) out.push({ step: true })
       text = ''
     }
+    /** Shows what the agent has made since the last time. */
+    const collect = async (patient) => {
+      if (onPicture && session.gallery) for (const picture of await session.gallery.take(patient)) onPicture(picture)
+    }
     const cancel = () => {
       turn.cut.abort()
       link.notify('session/cancel', { sessionId: session.id })
@@ -141,6 +147,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         Object.assign(turn, { cut, signal: AbortSignal.any([signal, cut.signal]) })
         const { stopReason } = await link.call('session/prompt', { sessionId: session.id, prompt: next.map(toBlock) })
         const answered = text !== ''
+        await collect(true)
         settle(false)
         if (waiting.length > 0 && !signal.aborted) {
           const added = waiting.splice(0)
@@ -172,8 +179,13 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         const what = describeCall(update)
         if (what) onAction({ id: update.toolCallId, ...what, state: { completed: 'done', failed: 'failed' }[update.status] ?? 'working' })
       }
-      if (update.sessionUpdate !== 'agent_message_chunk' || update.content?.type !== 'text') return
-      if (update.messageId !== part) settle(true)
+      if (update.sessionUpdate !== 'agent_message_chunk') return
+      if (update.content?.type === 'image') onPicture?.({ name: 'Image', data: Buffer.from(update.content.data, 'base64') })
+      if (update.content?.type !== 'text') return
+      if (update.messageId !== part) {
+        settle(true)
+        void collect()
+      }
       part = update.messageId
       const added = text ? update.content.text : update.content.text.trimStart()
       if (!added) return
@@ -220,7 +232,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, profile = 'meldbot' }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, onPicture, profile = 'meldbot' }, { model }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -239,14 +251,14 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         else writeFileSync(file, text)
         const servers = [computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
         const result = await open(link, cwd, servers, meta)
-        session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '' }
+        session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
           session.kept = true
           sessions.set(chat, session)
         }
       }
       await configure(link, session, model, think)
-      return prompt(link, session, messages, fresh, signal, onContext, onAction)
+      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture)
     },
 
     stop: () => connection.stop(),

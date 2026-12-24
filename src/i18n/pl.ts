@@ -2,6 +2,13 @@
 
 /** Messages the server sends in English: errors, notes and names. A test checks that every one is here. */
 export const server = {
+  'A picture needs the full https:// address of a public site.': 'Obraz musi mieć pełny adres https:// publicznej strony.',
+  'This is not a PNG, JPEG, GIF or WebP picture.': 'To nie jest obraz PNG, JPEG, GIF ani WebP.',
+  'This picture is too large (limit 4 MB and 40 megapixels).': 'Ten obraz jest za duży (limit 4 MB i 40 megapikseli).',
+  'The pictures in this reply are too large together.': 'Obrazy w tej odpowiedzi są razem za duże.',
+  '{site} did not send the picture (status {status}).': 'Strona {site} nie wysłała obrazu (stan {status}).',
+  '{site} did not send the picture in time.': 'Strona {site} nie wysłała obrazu na czas.',
+  'Could not connect to {site}.': 'Nie udało się połączyć ze stroną {site}.',
   'This PDF is protected with a password. Save a copy without the password and attach that.': 'Ten PDF jest chroniony hasłem. Zapisz kopię bez hasła i dołącz ją.',
   'Wrong password. Try again.': 'Złe hasło. Spróbuj ponownie.',
   'Too many wrong passwords. Try again in a minute.': 'Za dużo złych haseł. Spróbuj ponownie za minutę.',
@@ -602,6 +609,10 @@ export const ui = {
   Share: 'Udostępnij',
   'Share chat': 'Udostępnij rozmowę',
   'Shorten a text': 'Skróć tekst',
+  'Show the picture': 'Pokaż obraz',
+  'Could not load the picture from {site}.': 'Nie udało się wczytać obrazu ze strony {site}.',
+  'Picture from {site}': 'Obraz ze strony {site}',
+  'Loading the picture': 'Wczytywanie obrazu',
   'Show chats': 'Pokaż rozmowy',
   "Show the code to this computer's camera.": 'Pokaż kod kamerze tego komputera.',
   'Sign in': 'Zaloguj',

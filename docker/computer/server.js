@@ -11,6 +11,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import playwright from '@playwright/mcp'
 import { chromium } from 'playwright-core'
+import { sendFile } from './file.js'
 import { createScreens } from './screens.js'
 import { advise, createHandoffs, inspect, takeover } from './handoff.js'
 
@@ -185,7 +186,7 @@ async function handle(req, res) {
   if (req.url === '/health') return res.writeHead(200).end('ok')
   const { pathname, searchParams } = new URL(req.url, 'http://computer')
   // Pages opened in the browser can reach this port too; only the Meldbot server uses this name and sends no Origin.
-  if (!['/mcp', '/watch', '/control'].includes(pathname) || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
+  if (!['/mcp', '/watch', '/control', '/file'].includes(pathname) || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
   const place = { chat: searchParams.get('chat') ?? '', agent: searchParams.get('agent') ?? undefined }
   if (pathname === '/control') {
     if (req.method !== 'POST') return res.writeHead(405).end()
@@ -195,6 +196,7 @@ async function handle(req, res) {
     })
     return res.writeHead(ok ? 204 : 409).end()
   }
+  if (pathname === '/file') return req.method === 'GET' ? sendFile(searchParams.get('path'), res) : res.writeHead(405).end()
   if (pathname === '/watch') return req.method === 'GET' ? show(place, res) : res.writeHead(405).end()
   const id = req.headers['mcp-session-id']
   let session = sessions.get(id)
