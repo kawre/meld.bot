@@ -47,6 +47,8 @@ export const server = {
   'Write the command to run in this step.': 'Napisz polecenie do uruchomienia w tym kroku.',
   'Scripts cannot run on this server.': 'Skrypty nie mogą działać na tym serwerze.',
   'The script could not be started.': 'Nie udało się uruchomić skryptu.',
+  "The agents' computer is older than Meldbot and cannot run scripts yet. Update the whole server.": 'Komputer agentów jest starszy niż Meldbot i nie umie jeszcze uruchamiać skryptów. Zaktualizuj cały serwer.',
+  "The agents' computer stopped responding during this script.": 'Komputer agentów przestał odpowiadać w trakcie tego skryptu.',
   'The script failed (exit {code}).': 'Skrypt zakończył się błędem (kod {code}).',
   'The script failed (exit {code}): {error}': 'Skrypt zakończył się błędem (kod {code}): {error}',
   'Write a question that can be answered with yes or no.': 'Napisz pytanie, na które można odpowiedzieć „tak” lub „nie”.',

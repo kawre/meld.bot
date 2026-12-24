@@ -30,6 +30,7 @@
  * @property {{url: string}} [tools] Meldbot's own tools for this agent (MCP over HTTP); the user has nothing to allow in them
  * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
  * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
+ * @property {boolean} [quiet] a background request nobody watches: no search, commands, computer or permission requests
  * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
  */
 

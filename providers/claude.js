@@ -114,8 +114,8 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, tools, onContext, onAction }, { model }, signal) {
-      const child = start([...OPTIONS, ...toolsFor(computer && computerOf(computer, place), tools?.url), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
+    async reply({ place, messages, think, instructions, tools, onContext, onAction, quiet }, { model }, signal) {
+      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
       return answer(child, messages, createConsent(ask), signal, onContext, record, login, onAction)
     },
   }

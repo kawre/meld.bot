@@ -297,3 +297,23 @@ test('aborts cleanly on hub.close() without writing memory.md or advancing curso
   assert.equal(shelf.holds('byte'), false)
   assert.equal(reopened.readDoc('memory'), undefined)
 })
+
+test('a note saved by the agent during the update stays, and the request has no tools', async (t) => {
+  const box = {}
+  const { files, hub, memory, store, summaryCalls, readMemory } = stage(t, {
+    limits: { delay: 10 },
+    reply: () => 'Sure.',
+    summarize: () => {
+      box.files.call('byte', 'write_file', { name: 'memory.md', text: 'My own note' })
+      return '## Facts\n- From the summary'
+    },
+  })
+  box.files = files
+  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Remember this' } })
+  await until(() => summaryCalls.length === 1, 'summary started')
+  await memory.idle()
+  assert.equal(readMemory('byte'), 'My own note')
+  assert.equal(store.readDoc('memory')?.c1, undefined)
+  assert.equal(summaryCalls[0].request.quiet, true)
+  assert.equal(summaryCalls[0].request.tools, undefined)
+})

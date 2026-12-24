@@ -96,7 +96,7 @@ export function createChatGPT({
   }
 
   /** The reply starts right away and a queue collects the events, because a follow-up can come at any moment. */
-  function answer(link, threadId, messages, effort, signal, onContext, onAction, onPicture) {
+  function answer(link, threadId, messages, effort, signal, onContext, onAction, onPicture, quiet) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
     let held = null
@@ -107,7 +107,7 @@ export function createChatGPT({
     }
     turns.set(threadId, {
       signal,
-      consent: createConsent(ask),
+      consent: quiet ? async () => false : createConsent(ask),
       changes: new Map(),
       done: resolve,
       onContext,
@@ -208,12 +208,12 @@ export function createChatGPT({
       }
     },
 
-    async reply({ place, messages, think, instructions, tools, onContext, onAction, onPicture }, { model }, signal) {
+    async reply({ place, messages, think, instructions, tools, onContext, onAction, onPicture, quiet }, { model }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
-      if (computer) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
+      if (computer && !quiet) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
       // Another agent can work on its reply for long.
       if (tools) servers.push([TEAM, { url: tools.url, default_tools_approval_mode: 'approve', tool_timeout_sec: 1800 }])
       const { thread } = await link.call('thread/start', {
@@ -224,9 +224,9 @@ export function createChatGPT({
         sandbox: 'read-only',
         ephemeral: true,
         baseInstructions: instructions,
-        config: { project_doc_max_bytes: 0, web_search: 'live', mcp_servers: Object.fromEntries(servers) },
+        config: { project_doc_max_bytes: 0, web_search: quiet ? 'disabled' : 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture, quiet)
     },
 
     stop: () => connection.stop(),

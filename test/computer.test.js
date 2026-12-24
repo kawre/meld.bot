@@ -75,7 +75,7 @@ test('gateway: forwards the tools, and disconnects right away when the computer 
 })
 
 /** Runs a provider on a fake program that echoes back what it received. */
-async function echo(t, create, code, text = 'hey') {
+async function echo(t, create, code, text = 'hey', more = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-komputer-'))
   const provider = create({ folder, ask: () => assert.fail('should not ask'), computer: URL_OF, command: () => process.execPath, before: ['-e', code, '--'] })
   t.after(() => {
@@ -83,7 +83,7 @@ async function echo(t, create, code, text = 'hey') {
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   let out = ''
-  for await (const part of await provider.reply({ chat: '', place: { chat: 'c1', agent: 'byte' }, messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x' }, { model: 'm' }, new AbortController().signal)) out += part
+  for await (const part of await provider.reply({ chat: '', place: { chat: 'c1', agent: 'byte' }, messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x', ...more }, { model: 'm' }, new AbortController().signal)) out += part
   return out
 }
 
@@ -157,4 +157,28 @@ test('An ACP agent does everything on its separate computer and nothing on the s
   assert.deepEqual([server, others], [{ type: 'http', url: LABELLED, headers: [] }, []])
   // `agy` renames a second server with the same name, and then its tools would be refused.
   assert.match(name, /^meldbot_computer_[0-9a-f]{8}$/)
+})
+
+test('a quiet request gets no computer, search or commands', async (t) => {
+  const quiet = { quiet: true }
+  const args = JSON.parse(await echo(t, createClaude, `
+    require('node:readline').createInterface({ input: process.stdin }).once('line', () => {
+      console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.stringify(process.argv.slice(1)) }))
+    })`, 'hey', quiet))
+  assert.equal(args[args.indexOf('--tools') + 1], '')
+  assert.ok(!args.includes('--allowedTools') && !args.includes('--mcp-config'))
+
+  const { config } = JSON.parse(await echo(t, createChatGPT, `
+    const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
+    let start
+    require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const { id, method, params } = JSON.parse(line)
+      if (method === 'thread/start') start = params
+      if (id !== undefined) send({ id, result: method === 'config/read' ? { config: {} } : method === 'thread/start' ? { thread: { id: 't' } } : method === 'account/read' ? { account: { type: 'chatgpt' } } : {} })
+      if (method === 'turn/start') {
+        send({ method: 'item/completed', params: { threadId: 't', item: { type: 'agentMessage', id: 'a', text: JSON.stringify(start) } } })
+        send({ method: 'turn/completed', params: { threadId: 't', turn: { status: 'completed' } } })
+      }
+    })`, 'hey', quiet))
+  assert.deepEqual([config.web_search, config.mcp_servers], ['disabled', {}])
 })
