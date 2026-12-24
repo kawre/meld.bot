@@ -11,13 +11,15 @@ import { Sheet } from '../ui/Sheet'
 import { AccountsSettings } from './AccountsSettings'
 import { SharedSettings } from './SharedSettings'
 import { Update } from './Update'
+import { VaultSettings } from './VaultSettings'
 
-export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'devices'
+export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'vault' | 'devices'
 
 const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'server' },
   { id: 'accounts', label: 'Accounts', icon: 'user' },
   { id: 'instructions', label: 'Instructions and skills', icon: 'skill' },
+  { id: 'vault', label: 'Vault', icon: 'token' },
   { id: 'devices', label: 'Devices', icon: 'qr' },
 ]
 
@@ -45,7 +47,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
   const [picked, pick] = useState(page)
   const id = useId()
   const offered = pages.filter((one) =>
-    one.id === 'accounts' ? status?.editable : one.id === 'instructions' ? status?.editable && status.shared : true,
+    one.id === 'accounts' ? status?.editable : one.id === 'instructions' ? status?.editable && status.shared : one.id === 'vault' ? status?.editable && status.vault : true,
   )
   const shown = offered.some((one) => one.id === picked) ? picked : 'general'
 
@@ -70,6 +72,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
     general: () => <General name={name} status={status} online={online} />,
     accounts: () => <AccountsSettings status={status!} accounts={accounts} check={check} online={online} onStatus={onStatus} />,
     instructions: () => <SharedSettings shared={status!.shared!} online={online} onStatus={onStatus} />,
+    vault: () => <VaultSettings place={status!.vault!} online={online} />,
     devices: () => <Devices status={status} online={online} onPair={onPair} />,
   }
 

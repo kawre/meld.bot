@@ -1000,6 +1000,8 @@ ul { list-style: none; }
 .settings .accounts { margin: 0; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: none; }
 .settings .accounts li { padding: 12px 0; }
 .settings .sign-in .ui-input { background: var(--raised); }
+.token-log { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--ink); list-style: none; overflow-wrap: anywhere; }
+.token-log small { display: block; color: var(--muted); font-size: var(--text-footnote); }
 
 /* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }

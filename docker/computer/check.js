@@ -44,6 +44,7 @@ await Promise.all([
   ...hosts.map(async (host) => (await tunnel(`${host}:443`)) !== 403 && fail(`the gateway lets through to ${host}`)),
   reaches('1.1.1.1', 443).then((open) => open && fail('the internet is reachable around the gateway')),
   lookup('server').then(() => fail('the Meldbot server is visible'), () => {}),
+  lookup('vault').then(() => fail('the vault with private tokens is visible'), () => {}),
   tunnel('example.com:443').then((status) => status !== 200 && fail(`no internet through the gateway (${status})`)),
   (async () => {
     const cdp = 'http://127.0.0.1:9222/json'

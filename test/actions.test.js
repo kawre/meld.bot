@@ -54,7 +54,7 @@ require('node:readline').createInterface({ input: process.stdin }).once('line', 
   use('4', 'mcp__meldbot_team__message_agent', { agent: 'luna', message: 'hi' })
   done('4')
   use('5', 'mcp__meldbot_computer__shell', { command: 'ls' })
-  send({ type: 'result', subtype: 'success', result: JSON.stringify(process.argv.slice(1)) })
+  send({ type: 'result', subtype: 'success', result: JSON.stringify([...process.argv.slice(1), '--address', process.env.TEAM_TOOLS]) })
 })`
 
 test('Claude reports its tools, their failures, and nothing about the tools of Meldbot itself', async (t) => {
@@ -75,7 +75,8 @@ test("Claude gets Meldbot's tools and may use them without asking, also next to 
   }
   const own = await flags()
   assert.equal(own('--allowedTools'), 'WebSearch,mcp__meldbot_team')
-  assert.deepEqual(JSON.parse(own('--mcp-config')), { mcpServers: { meldbot_team: { type: 'http', url: TOOLS } } })
+  assert.deepEqual(JSON.parse(own('--mcp-config')), { mcpServers: { meldbot_team: { type: 'http', url: '${TEAM_TOOLS}' } } })
+  assert.equal(own('--address'), TOOLS, 'whoever knows the address can act as this agent, and anyone can read arguments')
   const separate = await flags({ computer: 'http://gateway:8931/mcp' })
   assert.equal(separate('--allowedTools'), 'WebSearch,mcp__meldbot_computer,mcp__meldbot_team')
   assert.deepEqual(Object.keys(JSON.parse(separate('--mcp-config')).mcpServers), ['meldbot_computer', 'meldbot_team'])

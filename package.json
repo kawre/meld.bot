@@ -33,6 +33,7 @@
       "core",
       "providers",
       "server",
+      "vault",
       "!electron/node_modules",
       "!electron/package.json",
       "!node_modules/@embedpdf/pdfium/dist/{index.cjs,index.browser.js,*.map,*.ts,*.cts,vendor}"

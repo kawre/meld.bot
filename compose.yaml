@@ -4,8 +4,10 @@
 #                       |
 #                       +-----> public internet
 #
+#          server -> vault -> public internet
+#
 # The agents may do anything on the computer. It sees only the gateway: not the chats, the accounts,
-# the password, this host or your home network.
+# the password, this host, your home network or the vault with private tokens.
 name: meldbot
 
 services:
@@ -21,6 +23,9 @@ services:
       MELDBOT_ACCOUNTS: "1"
       MELDBOT_DATA: /data
       MELDBOT_COMPUTER: http://gateway:8931/mcp
+      # Private tokens. Subscription programs get no MELDBOT_ variables and cannot read those of the server, which runs as another user.
+      MELDBOT_VAULT: http://vault:8932
+      MELDBOT_VAULT_ACCESS: ${MELDBOT_VAULT_ACCESS:?Run docker/install.sh first}
       # Subscription programs run as the owner of this folder, who cannot read /data or the password.
       MELDBOT_AGENT_HOME: /home/agents
       MELDBOT_AGENT_WORK: /work
@@ -30,8 +35,8 @@ services:
       MELDBOT_UPDATES: /updates
     ports: ["${MELDBOT_BIND:-127.0.0.1}:${MELDBOT_PORT:-5173}:5173"]
     volumes: ["data:/data", "accounts:/home/agents", "programs:/opt/programs", "/var/lib/meldbot/updates:/updates:ro"]
-    networks: [front, tools]
-    depends_on: [gateway]
+    networks: [front, tools, vault]
+    depends_on: [gateway, vault]
     cap_drop: [ALL]
     # Only what it takes to start and stop programs as another user.
     cap_add: [SETUID, SETGID, KILL]
@@ -48,6 +53,26 @@ services:
     environment:
       BLOCK: ${MELDBOT_HOST_ADDRESSES:-}
     networks: [tools, inside, out]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+
+  # Holds the private tokens and sends agents' requests with them. No agent runs here, and their computer has no way to it.
+  # The server can ask it to use a token, but only this container has the key to the saved ones.
+  vault:
+    image: meldbot/server
+    command: [node, vault/index.js]
+    restart: unless-stopped
+    init: true
+    user: "61004:61004"
+    environment:
+      MELDBOT_VAULT_ACCESS: ${MELDBOT_VAULT_ACCESS:?Run docker/install.sh first}
+      MELDBOT_VAULT_KEY: ${MELDBOT_VAULT_KEY:?Run docker/install.sh first}
+      BLOCK: ${MELDBOT_HOST_ADDRESSES:-}
+    volumes: ["vault:/vault"]
+    networks: [vault, vault-out]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -76,6 +101,8 @@ networks:
   front:
   out:
   tools: { internal: true }
+  vault: { internal: true }
+  vault-out:
   # "isolated" leaves the host without an address here, so the computer cannot reach services on it.
   inside:
     internal: true
@@ -86,3 +113,4 @@ volumes:
   accounts:
   programs:
   computer:
+  vault:

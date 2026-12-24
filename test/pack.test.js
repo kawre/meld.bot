@@ -13,7 +13,7 @@ test('the server package has no settings, keys or anything not on the list', asy
     mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
     writeFileSync(path.join(root, name), name)
   }
-  const wanted = ['.dockerignore', 'compose.yaml', 'core/a.js', 'dist/index.html', 'docker/install.sh', ...['LICENSE', 'LICENSE.pdfium', 'dist/index.js', 'dist/pdfium.wasm', 'package.json'].map((name) => `node_modules/@embedpdf/pdfium/${name}`), 'node_modules/jpeg-js/index.js', 'node_modules/qr/index.js', 'package.json', 'providers/a.js', 'server/a.js']
+  const wanted = ['.dockerignore', 'compose.yaml', 'core/a.js', 'dist/index.html', 'docker/install.sh', ...['LICENSE', 'LICENSE.pdfium', 'dist/index.js', 'dist/pdfium.wasm', 'package.json'].map((name) => `node_modules/@embedpdf/pdfium/${name}`), 'node_modules/jpeg-js/index.js', 'node_modules/qr/index.js', 'package.json', 'providers/a.js', 'server/a.js', 'vault/a.js']
   const others = ['.env', 'data/meldbot.db', 'docker/node_modules/x.js', 'electron/main.js', 'node_modules/@embedpdf/pdfium/dist/index.js.map', 'node_modules/inne/index.js', 'release/a.zip', 'src/a.ts']
   for (const name of others) put(name)
   await assert.rejects(collect(root), /npm run build/)

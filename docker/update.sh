@@ -31,7 +31,7 @@ compose() { (cd "$folder" && docker compose "$@"); }
 image() { docker image inspect -f '{{.Id}}' "$1"; }
 
 healthy() {
-  local ready='for (const url of ["http://127.0.0.1:5173/api/info", "http://gateway:8931/health"]) if (!(await fetch(url)).ok) process.exit(1)'
+  local ready='for (const url of ["http://127.0.0.1:5173/api/info", "http://gateway:8931/health", "http://vault:8932/health"]) if (!(await fetch(url)).ok) process.exit(1)'
   for _ in $(seq 120); do
     if compose exec -T server node --input-type=module -e "$ready" </dev/null &>/dev/null; then return 0; fi
     sleep 0.5
@@ -118,7 +118,7 @@ dev() {
   # On top of the installed images, so nothing is downloaded and only the code changes.
   cat > "$work/server/Dockerfile" <<'TEXT'
 FROM meldbot/server:base
-RUN rm -rf /app/core /app/dist /app/docker /app/providers /app/server
+RUN rm -rf /app/core /app/dist /app/docker /app/providers /app/server /app/vault
 ADD app.tgz /app/
 TEXT
   cat > "$work/computer/Dockerfile" <<'TEXT'

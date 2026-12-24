@@ -44,12 +44,13 @@ function identity() {
   return { env: { ...env, HOME: home }, uid, gid }
 }
 
-/** Runs the program in a separate, empty folder. */
-export function run({ label, command, args, folder }) {
+/** Runs the program in a separate, empty folder. `env` is for what must not be in `args`, which every program on the computer can read. */
+export function run({ label, command, args, folder, env }) {
   const file = command()
   if (!file) throw new ChatError('missing', `The program ${label} works through was not found.`)
   mkdirSync(folder, { recursive: true })
-  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...identity() })
+  const who = identity()
+  const child = spawn(file, args, { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], ...who, env: { ...who.env, ...env } })
   child.stdin.on('error', () => {})
   return child
 }

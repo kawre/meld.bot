@@ -28,6 +28,7 @@ const glyphs = {
   agent: both('bubble.left', 'chat_bubble'),
   workflow: both('point.3.connected.trianglepath.dotted', 'account_tree'),
   tool: both('wrench.and.screwdriver', 'build'),
+  token: both('key', 'key'),
   think: both('lightbulb', 'lightbulb'),
   copy: both('doc.on.doc', 'content_copy'),
   retry: both('arrow.clockwise', 'refresh'),

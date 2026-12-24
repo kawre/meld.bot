@@ -4,8 +4,10 @@ import { ENDING } from './ending.js'
 import { GUIDE } from './files.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
+import { createMask } from './secrets.js'
 import { calledSkill, findSkill, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
+import { describeTokens } from './tokens.js'
 
 const MAX_NOTES = 4000
 const STEPS = 'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know.'
@@ -51,10 +53,13 @@ const skills = {
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
+ * @param {import('./ports.js').TokenVault} [ports.tokens]
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, papers, files, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, tokens, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
+  /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
+  const mask = createMask()
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -112,6 +117,8 @@ export function createChat({ providers, settings, tools, papers, files, setting 
   return {
     editable: Boolean(settings.save),
     agents: agentIds,
+    /** Replaces tokens known to agents in anything that people will see or that will be saved. */
+    hide: mask.hide,
 
     status() {
       const current = active()
@@ -255,8 +262,6 @@ export function createChat({ providers, settings, tools, papers, files, setting 
           desk && onTitle && chain.length === 1 && TITLE,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
-          // At the end, because models follow the last instructions most closely.
-          onTitle && chain.length === 1 && ENDING,
         ].filter(Boolean).join('\n')
         // The chat's counter does not cover the helpers' separate context windows.
         const onContext = who === id && chain.length === 1 && reportContext
@@ -264,17 +269,22 @@ export function createChat({ providers, settings, tools, papers, files, setting 
           : undefined
         const place = { chat: thread, agent: who }
         const ask = async (messages, signal) => {
+          // A vault that is down does not stop an ordinary reply.
+          const held = desk && tokens ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
           // Programs number their actions anew in every reply.
           const own = ++count
           const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
-          const tools = desk && await desk.open(chain)
-          return provider.reply({ chat, place, messages, think: Boolean(think) || always, profile, instructions, tools, onContext, onAction }, config, signal)
+          const tools = desk && await desk.open(chain, held)
+          // The ending comes last, because models follow the last instructions most closely.
+          const full = [instructions, describeTokens(held), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
+          // Other agents' words are among them, and a token one may read is not for the rest.
+          return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction }, config, signal)
         }
         return createTalk(ask, messages, stop)
       }
       const cabinet = files?.state() === 'on' ? files : undefined
       const desk = tools && createDesk({
-        files: cabinet, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
+        files: cabinet, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,

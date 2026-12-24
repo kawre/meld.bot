@@ -79,6 +79,12 @@ export type Shared = { notes: string; skills: Skill[]; rev: number }
 
 /** A file an agent keeps. Only this agent and the user can read it. `by` is who saved it last. */
 export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
+/** A private token in the vault, without its text. `hosts` are the only places it can be sent to; `reveal` lets agents read it. */
+export type Token = { id: string; name: string; about: string; hosts: string[]; header: string; agents: string[]; reveal: boolean; at: number }
+/** An agent used a token or tried to. `asker` is the agent it was working for. */
+export type TokenUse = { at: number; agent: string; asker?: string; token: string; kind: 'request' | 'reveal'; host?: string; allowed: boolean }
+/** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
+export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
 
 /** An agent asks for permission for a command. */
 export type Ask = { id: string; title: string; detail: string }
@@ -154,6 +160,8 @@ export type Status = {
   updates?: boolean
   /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
   files?: 'on' | 'off' | 'sealed'
+  /** Where the vault with private tokens is: `apart` from the agents, `here` in the same program, or `off`. Older servers do not send this. */
+  vault?: 'apart' | 'here' | 'off'
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

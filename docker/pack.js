@@ -38,7 +38,7 @@ export async function collect(root) {
     if (!list) return void files.push({ name, data: await readFile(from) })
     for (const entry of list) await add(path.join(from, entry.name), `${name}/${entry.name}`)
   }
-  for (const name of ['package.json', 'compose.yaml', '.dockerignore', 'dist', 'core', 'providers', 'server', 'docker', 'node_modules/qr', ...PDF.map((name) => `node_modules/${name}`)]) await add(path.join(root, name), name)
+  for (const name of ['package.json', 'compose.yaml', '.dockerignore', 'dist', 'core', 'providers', 'server', 'vault', 'docker', 'node_modules/qr', ...PDF.map((name) => `node_modules/${name}`)]) await add(path.join(root, name), name)
   return files
 }
 
