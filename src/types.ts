@@ -221,7 +221,7 @@ export type StepRun = {
   answer?: 'yes' | 'no'
   /** Why it failed, or was skipped because of an earlier failure. */
   error?: string
-  /** What the user should know about the result, e.g. that it was shortened. */
+  /** What the user should know about the result, e.g. that it was shortened. Each line is a sentence of its own to translate. */
   note?: string
 }
 export type FlowRun = { id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }

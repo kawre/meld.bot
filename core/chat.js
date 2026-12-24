@@ -60,9 +60,10 @@ const skills = {
  * @param {ReturnType<import('./apps.js').createApps>} [ports.connected] the user's apps outside Meldbot
  * @param {ReturnType<import('./control.js').createControl>} [ports.control] what agents can do in the app itself
  * @param {import('./ports.js').Pictures} [ports.pictures]
+ * @param {ReturnType<import('./flow-tools.js').createFlowTools>} [ports.flows] tools for workflows
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, papers, files, tokens, connected, control, pictures, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, tokens, connected, control, flows, pictures, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -246,8 +247,12 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       settings.save({ ...settings.load(), shared: next })
     },
 
-    /** `report` is told about everything besides the reply itself; each part can be missing. */
-    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
+    /**
+     * `report` is told about everything besides the reply itself; each part can be missing.
+     * `task` is for a question from outside a chat, such as a step of a workflow: `id` keeps its tools apart from those of other
+     * questions, and `chat` is where the user can watch the agent's browser.
+     */
+    async reply({ chat, messages, think, agent, task }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const history = withSkill(withPapers(readMessages(messages)), skillsOf(id))
@@ -272,6 +277,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
           desk && app && chain.length === 1 && APP,
+          desk && chain.length === 1 && board?.guide,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
         ].filter(Boolean).join('\n')
@@ -279,7 +285,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         const onContext = who === id && chain.length === 1 && reportContext
           ? (used, limit) => reportContext({ provider: provider.id, model: config.model || '', used, limit })
           : undefined
-        const place = { chat: thread, agent: who }
+        const place = { chat: thread || (task?.chat ?? ''), agent: who }
         const ask = async (messages, signal) => {
           // A vault that is down does not stop an ordinary reply.
           const held = desk && tokens ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
@@ -300,9 +306,11 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       // A question outside a chat has no one to show a request to.
       const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const nameOf = (id) => customOf(id)?.name ?? id
-      const outside = thread ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
+      // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
+      const outside = thread || task ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
+      const board = thread ? flows?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, pictures, app, outside: outside && { tools: connected.tools, call: outside }, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, pictures, app: together(app, board), outside: outside && { tools: connected.tools, call: outside }, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
         nameOf,
         messages: history,
@@ -315,7 +323,8 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       if (id !== LEAD) return start(talk(id, history, { chat: thread }))
 
       return start(createLead({
-        team,
+        // A step of a workflow is for one agent, and so is the board beside a chat.
+        team: task || board?.guide ? [] : team,
         ask: (who, messages) => talk(who, messages, { chain: [LEAD, who] }),
         plan: (extra) => talk(LEAD, history, { chat: thread, extra }),
         summarize: (extra, messages) => talk(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),
@@ -333,6 +342,15 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       if (!talk) throw new ChatError('not-found', 'This reply has already ended.')
       talk.steer({ ...read, id: message.id })
     },
+  }
+}
+
+/** Two sets of tools as one. */
+function together(...sets) {
+  const all = sets.filter(Boolean)
+  return all.length < 2 ? all[0] : {
+    tools: all.flatMap(({ tools }) => tools),
+    call: (name, ...rest) => all.find(({ tools }) => tools.some((tool) => tool.name === name)).call(name, ...rest),
   }
 }
 

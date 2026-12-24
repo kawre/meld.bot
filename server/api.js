@@ -35,11 +35,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
  * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
  * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps agents may use
+ * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -84,6 +85,15 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
       },
       'file-remove': ({ agent, id }) => files.remove(agent, id),
       'file-clear': ({ agent }) => files.clear(agent),
+    }),
+    ...(flows && {
+      'workflow-create': (body) => hub.addWorkflow(body),
+      // Who made the change comes from here, never from the request.
+      'workflow-edit': ({ id, rev, ops }) => ({ workflow: flows.edit({ id, rev, ops }) }),
+      'workflow-remove': (body) => hub.removeWorkflow(body),
+      'workflow-run': (body) => flows.start(body),
+      'workflow-stop': (body) => flows.stop(body),
+      'workflow-answer': (body) => flows.answer(body),
     }),
     send: hub.send,
     stop: hub.stop,
