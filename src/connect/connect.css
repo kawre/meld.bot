@@ -5,7 +5,7 @@
 .connect main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: safe center; gap: 14px; padding: 8px 32px calc(var(--titlebar) + 8px); overflow-y: auto; text-align: center; }
 .connect main:has(.servers) { padding-bottom: 28px; }
 .connect h1 { font-size: var(--text-title2); font-weight: 550; line-height: 1.2; letter-spacing: -0.035em; }
-.connect .agent-face { align-self: center; margin-block: -10px -12px; }
+.connect .agent-face { align-self: center; }
 .connect p { color: var(--muted); font-size: var(--text-subheadline); text-wrap: balance; }
 .connect p.error { color: var(--error); }
 .connect form { display: grid; gap: 12px; }

@@ -52,11 +52,14 @@ put MELDBOT_HOST_ADDRESSES "$(hostname -I | tr ' ' '\n' | grep -E '^[0-9.]+$' | 
 "${docker[@]}" build --pull -t meldbot/computer docker/computer
 
 # Nobody is watching an automatic update, so it must not cut off a reply. 75 means "try again later".
-if [ -n "${MELDBOT_UNATTENDED:-}" ]; then
+if [ -n "${MELDBOT_UNATTENDED:-}" ] && [ -z "${MELDBOT_NOW:-}" ]; then
   code=0
   "${docker[@]}" compose exec -T server node docker/busy.js 1800 || code=$?
   [ "$code" != 75 ] || exit 75
 fi
+# In case the new version damages the chats. Nothing may write to them meanwhile.
+"${docker[@]}" compose stop server
+"${as_root[@]}" bash docker/backup.sh || { "${docker[@]}" compose start server; die "could not copy the chats, so nothing was changed."; }
 "${docker[@]}" compose create --no-build --remove-orphans
 # Volumes keep the owner they were created with, which may be a user of an earlier version.
 own() { "${docker[@]}" run --rm --network none --user 0 --entrypoint chown "${@:3}" "$1" -Rh "$2" /own; }

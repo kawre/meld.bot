@@ -40,7 +40,7 @@ export function Onboarding({ status, accounts, check, onStatus, onDone }: Props)
   return (
     <main className="onboarding" style={{ '--tint': useAgent(LEAD).color } as CSSProperties}>
       <div className="onboarding-column">
-        <Avatar size={168} plush />
+        <Avatar size={112} />
         <h1>{t("Hi, I'm Meld Bot")}</h1>
         <p>{t("Connect the subscriptions you already have. Passwords and sign-in stay in the providers' programs.")}</p>
         <ul className="accounts" aria-label={t('Subscriptions')}>
