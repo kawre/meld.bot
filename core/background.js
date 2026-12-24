@@ -43,8 +43,11 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
       if (!over.signal.aborted && jobs.has(job.id)) await hub().wake({ chat: job.chat, by, text, note: `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE) })
     }
     const ended = await outcome(job, { extra, signal: over.signal, tell, mark: (state) => mark(job.id, state), change(fields) {
+      if (Object.entries(fields).every(([key, value]) => job[key] === value)) return
       Object.assign(job, fields)
-      if (!over.signal.aborted && jobs.has(job.id)) keep()
+      if (over.signal.aborted || !jobs.has(job.id)) return
+      keep()
+      onChange()
     } })
     mark(job.id, 'ended')
     if (ended) await tell(ended)

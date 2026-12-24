@@ -122,17 +122,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         const { run } = job
         if (job.goesOn) {
           if (replaced() || !background.list.some(({ id }) => id === job.id)) return
-          const { goesOn, latest } = await adapters.worker(adapter).read({ task }, signal)
+          const { goesOn, latest, status } = await adapters.worker(adapter).read({ task }, signal)
           if (signal.aborted) return
           delay = FIRST_PAUSE
-          if (latest && latest !== run) change({ run: latest, goesOn: false })
+          if (status) change({ status })
+          if (latest && latest !== run) change({ run: latest, goesOn: false, status: undefined })
           else if (!goesOn) return settle('done')
           else if (now() - at > PATIENCE) return settle('unknown')
           else await pause(ASKING_PAUSE, signal)
           continue
         }
-        const { state } = await adapters.worker(adapter).wait({ task, run }, signal)
+        const { state, status } = await adapters.worker(adapter).wait({ task, run }, signal)
         delay = FIRST_PAUSE
+        if (status) change({ status })
         if (state === 'waiting') {
           mark('waiting')
           settle('waiting')
@@ -148,18 +150,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           continue
         }
         if (state === 'stopped') return settle('stopped')
-        const { messages, branch, goesOn } = await adapters.worker(adapter).read({ task, run }, signal)
+        const { messages, branch, goesOn, status: last } = await adapters.worker(adapter).read({ task, run }, signal)
         if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
-        const ended = state === 'done'
+        const ended = state === 'done' && last !== 'failed'
         const more = ended && run && goesOn && !replaced()
-        settle(more ? 'working' : ended ? 'done' : 'failed')
+        const asks = ended && !more && last === 'waiting_user'
+        settle(more ? 'working' : asks ? 'waiting' : ended ? 'done' : 'failed')
         const news = {
-          text: `${more ? 'News from the task' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
-          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : ended ? 'has finished' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
+          text: `${more ? 'News from the task' : asks ? 'Task has a question' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
+          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
         }
         if (!more) return news
-        change({ goesOn: true })
+        change({ goesOn: true, ...(last && { status: last }) })
         await tell(news)
       } catch (error) {
         if (signal.aborted) return
@@ -186,9 +189,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
     /** What is still going on, for the user's devices. A task written to twice is one task. @returns {import('../src/types.ts').AdapterTask[]} */
     get tasks() {
       const latest = new Map(background.running.map((job) => [JSON.stringify([job.chat, job.adapter, job.task]), job]))
-      return [...latest.values()].flatMap(({ id, chat, adapter, task, title, waiting }) => {
+      return [...latest.values()].flatMap(({ id, chat, adapter, task, title, waiting, status }) => {
         const held = adapters.find(adapter)
-        return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting }] : []
+        return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting, ...(status && { status }) }] : []
       })
     },
     /** @param {() => void} listener */

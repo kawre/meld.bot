@@ -15,7 +15,7 @@ import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice } from '../lib/background'
+import { isNotice, noticeIcon } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
@@ -202,7 +202,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
-            if (isNotice(message)) return <p key={message.id} id={`message-${message.id}`} className="stamp">{fromServer(message.text)}</p>
+            if (isNotice(message)) {
+              const icon = noticeIcon(message.text)
+              return <p key={message.id} id={`message-${message.id}`} className="stamp">{icon && <Icon name={icon} size={12} />} {fromServer(message.text)}</p>
+            }
             if (deeds) {
               return (
                 <Fragment key={message.id}>
