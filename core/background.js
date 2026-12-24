@@ -38,14 +38,16 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     onChange()
   }
 
+  function change(job, fields) {
+    Object.assign(job, fields)
+    if (!over.signal.aborted && jobs.has(job.id)) keep()
+  }
+
   async function follow(job, extra) {
     const tell = async ({ text, note, waits }) => {
       if (!over.signal.aborted && jobs.has(job.id)) await hub().wake({ chat: job.chat, by, text, note: `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE) })
     }
-    const ended = await outcome(job, { extra, signal: over.signal, tell, mark: (state) => mark(job.id, state), change(fields) {
-      Object.assign(job, fields)
-      if (!over.signal.aborted && jobs.has(job.id)) keep()
-    } })
+    const ended = await outcome(job, { extra, signal: over.signal, tell, mark: (state) => mark(job.id, state), change: (fields) => change(job, fields) })
     mark(job.id, 'ended')
     if (ended) await tell(ended)
     if (!over.signal.aborted) drop(job.id)
@@ -75,6 +77,7 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
       onChange()
       void follow(next, extra)
     },
+    change,
     /** Nobody is told how it ended. */
     forget: drop,
     close: () => over.abort(),
