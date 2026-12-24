@@ -4,6 +4,7 @@ import { writeAnswer } from './apps.js'
 import { createBackground, handed, NEWS } from './background.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
+import { createTaskLog, isNumber, labelOf } from './task-log.js'
 
 export const LIMITS = { name: 40, address: 300, title: 80, task: 20_000, answer: 4000, files: 8 }
 /** Enough to lead a few tasks, too few for a loop to start work without end. */
@@ -21,7 +22,9 @@ const LAST_PAUSE = 5 * 60_000
 const ASKING_PAUSE = 20_000
 
 const adapter = { type: 'string', description: 'The id of the program, from your list. Needed only when there are several.' }
-const task = { type: 'string', description: 'The id of the task, from start_task or list_tasks.' }
+/** Tools whose `task` says which one. */
+const ABOUT_ONE = ['read_task', 'message_task', 'stop_task']
+const task = { type: 'string', description: 'Which task: its number, e.g. "#3", which the user sees too, its exact title or its id.' }
 const attachments = {
   type: 'array', items: { type: 'string' }, maxItems: LIMITS.files,
   description: `Pictures, PDFs and texts to send along, at most ${LIMITS.files}: ids from \`files\` in list_tasks, or names of your own files. Paths on a disk do not work.`,
@@ -29,7 +32,7 @@ const attachments = {
 export const TOOLS = [
   {
     name: 'list_tasks',
-    description: 'Shows what is on the other side of a program with coding agents: its projects, the models it can use and the latest tasks with their state, and the files from this chat you can send along. Call it before start_task. With `project` it lists only the tasks of that project.',
+    description: 'Shows what is on the other side of a program with coding agents: its projects, the models it can use and the latest tasks with their state, also those handed out from other chats, with the number the user knows them by, and the files from this chat you can send along. Call it before start_task. With `project` it lists only the tasks of that project.',
     inputSchema: { type: 'object', properties: { adapter, project: { type: 'string', description: 'The id or name of a project.' } } },
   },
   {
@@ -87,10 +90,23 @@ const key = (text) => String(text ?? '').trim().toLowerCase()
 export function createAdapters({ adapters, ask, hub, store, files, papers, newId = () => crypto.randomUUID(), pause = rest, now = Date.now }) {
   const background = createBackground({ store, doc: 'adapter-tasks', by: NEWS, hub, newId, outcome })
 
+  const log = createTaskLog({ store, now })
+  // Tasks from before there were numbers.
+  for (const { adapter, task, title, chat } of background.list) if (!log.get(adapter, task)) log.add({ adapter, task, title, chat })
+  const nameOfTask = (adapter, task, title) => {
+    const known = log.get(adapter, task)
+    return known ? labelOf({ ...known, title }) : title
+  }
+
   /** Waits for the end of a task, also through a network that is gone or a computer that sleeps. */
   async function outcome(job, { signal, tell, mark }) {
     const { adapter, task, run, title, at } = job
-    const about = `The task ${JSON.stringify(title)} (${task})`
+    const label = nameOfTask(adapter, task, title)
+    const about = `The task ${JSON.stringify(label)} (${task})`
+    const settle = (state) => {
+      // A newer message to the same task has a state of its own.
+      if (!signal.aborted && !background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)) log.mark(adapter, task, state)
+    }
     let delay = FIRST_PAUSE
     let told = false
     while (!signal.aborted) {
@@ -101,22 +117,25 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         delay = FIRST_PAUSE
         if (state === 'waiting') {
           mark('waiting')
-          if (!told) void tell({ waits: true, text: `Task waits for you: ${title}`, note: `${about} waits for the user in ${held.name}: for an answer or a permission, which only the user can give there.` })
+          settle('waiting')
+          if (!told) void tell({ waits: true, text: `Task waits for you: ${label}`, note: `${about} waits for the user in ${held.name}: for an answer or a permission, which only the user can give there.` })
           told = true
           await pause(ASKING_PAUSE, signal)
           continue
         }
         if (state === 'working') {
           mark('working')
+          settle('working')
           await pause(1000, signal)
           continue
         }
-        if (state === 'stopped') return
+        if (state === 'stopped') return settle('stopped')
         const { messages, branch } = await adapters.worker(adapter).read({ task, run }, signal)
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done'
+        settle(ended ? 'done' : 'failed')
         return {
-          text: `${ended ? 'Task finished' : 'Task did not finish'}: ${title}`,
+          text: `${ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
           note: `${about} in ${held.name} ${ended ? 'has finished' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
         }
       } catch (error) {
@@ -124,7 +143,8 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         const lost = error?.code !== 'network' ? (error instanceof ChatError ? error.message : 'It cannot be checked.') : now() - at > PATIENCE ? 'There was no connection for too long.' : ''
         if (lost) {
           if (!(error instanceof ChatError)) console.error(error)
-          return { text: `Task can no longer be followed: ${title}`, note: `${about} in ${held.name} may still be going on, but Meldbot no longer follows it. ${lost}` }
+          settle('unknown')
+          return { text: `Task can no longer be followed: ${label}`, note: `${about} in ${held.name} may still be going on, but Meldbot no longer follows it. ${lost}` }
         }
         await pause(delay, signal)
         delay = Math.min(delay * 2, LAST_PAUSE)
@@ -137,13 +157,15 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
     held: async (agent) => adapters.held(agent),
     describe: describeAdapters,
     tools: (held) => (held.length > 0 ? TOOLS : []),
+    /** @param {import('./ports.js').HeldAdapter[]} held */
+    recall: (held, chat) => log.describe(held, chat),
     close: background.close,
     /** What is still going on, for the user's devices. A task written to twice is one task. @returns {import('../src/types.ts').AdapterTask[]} */
     get tasks() {
       const latest = new Map(background.running.map((job) => [JSON.stringify([job.chat, job.adapter, job.task]), job]))
-      return [...latest.values()].flatMap(({ id, chat, adapter, title, waiting }) => {
+      return [...latest.values()].flatMap(({ id, chat, adapter, task, title, waiting }) => {
         const held = adapters.find(adapter)
-        return held ? [{ id, chat, title, program: held.name, waiting }] : []
+        return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting }] : []
       })
     },
     /** @param {() => void} listener */
@@ -198,6 +220,16 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
       const sizeOf = ({ length }) => (length < 1024 ? `${length} B` : length < 1024 * 1024 ? `${Math.round(length / 1024)} kB` : `${(length / 1024 / 1024).toFixed(1)} MB`)
       const describeFiles = (sent) => (sent.length > 0 ? [{ label: 'Attachments', value: sent.map(({ name, data }) => `${name} (${sizeOf(data)})`).join('\n') }] : [])
       const readTask = (raw) => readText(raw, 'task', 200)
+      const listed = (tasks) => tasks.slice(-MAX_LISTED).map((one) => `#${one.number} ${JSON.stringify(one.title)}`).join(', ') || 'none'
+      /** The program and the id behind what the agent calls a task. Another id is for the program to judge. */
+      function findTask(held, raw) {
+        const wanted = readTask(raw)
+        const ids = held.map(({ id }) => id)
+        const found = log.find(ids, wanted)
+        if (found.length > 1) throw refuse(`Several tasks have this title; give the number: ${listed(found)}. When it is unclear which one the user means, ask.`)
+        if (found.length === 0 && isNumber(wanted)) throw refuse(`There is no task ${JSON.stringify(wanted)}. The tasks are: ${listed(log.of(ids))}.`)
+        return found[0] ?? { task: wanted }
+      }
 
       async function allow(held, title, changes, stop) {
         if (stop.aborted) throw refuse('The reply has ended.')
@@ -220,7 +252,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
       }
       function follow(held, { task, run }, title) {
         const known = background.list.some((job) => job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
+        const { number } = log.add({ adapter: held.id, task, title, chat })
         if (!known) background.begin({ chat, adapter: held.id, task, run, title, at: now() })
+        return number
       }
       const HANDED = (held) => handed(`on its own in ${held.name}`)
       const pickPlace = (places, wanted) => {
@@ -229,11 +263,21 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
         return found[0]
       }
 
+      const numberOf = (held, task) => {
+        const known = log.get(held.id, task)
+        return known && { number: `#${known.number}`, ...(known.chats.includes(chat) && { fromThisChat: true }) }
+      }
+
       const does = {
         async list_tasks({ held, worker, input, stop }) {
           const { places, models } = await worker.places(stop)
           const place = input.project ? pickPlace(places, input.project) : undefined
-          const tasks = await worker.tasks({ place: place?.id }, stop)
+          const latest = await worker.tasks({ place: place?.id }, stop)
+          const older = place ? [] : log.of([held.id]).filter(({ task }) => !latest.some(({ id }) => id === task)).slice(-MAX_LISTED).toReversed()
+          const tasks = [
+            ...latest.map((one) => ({ ...numberOf(held, one.id), ...one })),
+            ...older.map(({ task, title, state }) => ({ ...numberOf(held, task), id: task, title, state: `${state} when last seen` })),
+          ]
           return material(held.name, JSON.stringify({ projects: place ? [place] : places, models: models.slice(0, MAX_MODELS), ...(held.files && { files: inChat().slice(-MAX_LISTED).map(({ id, name, kind, from }) => ({ id, name, kind, from })) }), tasks }, null, 1))
         },
         async start_task({ held, worker, who, input, stop }) {
@@ -258,11 +302,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           checkStarts()
           starts++
           const made = await worker.start({ place: place.id, title, text, model: model?.id, base, ...(sent.length > 0 && { files: sent }), request: newId() }, stop)
-          follow(held, made, title)
-          return `The task has started. Its id is ${made.task}. ${HANDED(held)}`
+          const number = follow(held, made, title)
+          return `The task has started. It is #${number} ${JSON.stringify(title)}, and the user sees this number. Its id is ${made.task}. ${HANDED(held)}`
         },
         async read_task({ held, worker, input, stop }) {
-          return material(held.name, JSON.stringify(await worker.read({ task: readTask(input.task) }, stop), null, 1))
+          const id = readTask(input.task)
+          return material(held.name, JSON.stringify({ ...numberOf(held, id), ...await worker.read({ task: id }, stop) }, null, 1))
         },
         async message_task({ held, worker, who, input, stop }) {
           checkStarts()
@@ -270,18 +315,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           const text = readText(input.message, 'message', LIMITS.task)
           const sent = readFiles(held, who, input.attachments)
           const { title } = await worker.read({ task: id }, stop)
-          await allow(held, `${nameOf(who)} wants to give work to another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: title }, { label: 'Message', value: text }, ...describeFiles(sent)], stop)
+          await allow(held, `${nameOf(who)} wants to give work to another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }, { label: 'Message', value: text }, ...describeFiles(sent)], stop)
           checkStarts()
           starts++
-          follow(held, await worker.send({ task: id, text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title)
-          return `The message was sent. ${HANDED(held)}`
+          const number = follow(held, await worker.send({ task: id, text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title)
+          return `The message was sent to #${number} ${JSON.stringify(title)}. ${HANDED(held)}`
         },
         async stop_task({ held, worker, who, input, stop }) {
           const id = readTask(input.task)
           const { title } = await worker.read({ task: id }, stop)
-          await allow(held, `${nameOf(who)} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: title }], stop)
+          await allow(held, `${nameOf(who)} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
           for (const job of background.list) if (job.adapter === held.id && job.task === id) background.forget(job.id)
           await worker.stop({ task: id }, stop)
+          log.mark(held.id, id, 'stopped')
           return 'The task was told to stop. What it has already changed stays.'
         },
       }
@@ -289,14 +335,16 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
       return async (chain, held, tool, input, stop) => {
         const agent = chain.at(-1)
         const wanted = key(input.adapter)
-        const mine = wanted ? held.find(({ id, name }) => [id, key(name)].includes(wanted)) : held.length === 1 ? held[0] : undefined
+        let mine = wanted ? held.find(({ id, name }) => [id, key(name)].includes(wanted)) : held.length === 1 ? held[0] : undefined
+        const one = ABOUT_ONE.includes(tool) && (mine || !wanted) ? findTask(mine ? [mine] : held, input.task) : undefined
+        mine ??= held.find(({ id }) => id === one?.adapter)
         if (!mine) throw refuse(`Say in \`adapter\` which program: ${held.map(({ id }) => id).join(', ')}.`)
         if (count >= MAX_USES) throw refuse('No more uses of other programs in this reply. Finish with what you have.')
         const id = `adapter-${++count}`
         const report = (state) => onAction({ id, agent, kind: tool, detail: mine.name, state })
         report('working')
         try {
-          const result = await does[tool]({ held: mine, worker: adapters.worker(mine.id), who: agent, input, stop })
+          const result = await does[tool]({ held: mine, worker: adapters.worker(mine.id), who: agent, input: one ? { ...input, task: one.task } : input, stop })
           report('done')
           return result
         } catch (error) {

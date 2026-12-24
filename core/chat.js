@@ -300,8 +300,10 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           const tools = desk && await desk.open(chain, held, linked)
           // The ending comes last, because models follow the last instructions most closely.
           const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
+          const recalled = outside?.recall(linked)
+          const said = recalled ? [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, recalled].filter(Boolean).join('\n\n') }] : messages
           // Other agents' words are among them, and a token one may read is not for the rest.
-          return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
+          return provider.reply({ chat, place, messages: mask.hide(said), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
         }
         // Notes about reactions speak to the agent the user talks to, not to its helpers.
         return createTalk(ask, chain.length > 1 ? messages.map(({ note: _, ...message }) => message) : messages, stop)
@@ -376,6 +378,7 @@ function beyond(all, reply) {
   return open.length === 0 ? undefined : {
     held: (agent) => Promise.all(open.map(({ held }) => held(agent))),
     describe: (linked) => linked.map((held, index) => open[index].describe(held)).filter(Boolean).join('\n'),
+    recall: (linked) => linked.map((held, index) => open[index].recall?.(held, reply.chat)).filter(Boolean).join('\n'),
     tools: (linked) => linked.flatMap((held, index) => open[index].tools(held)),
     call(chain, linked, name, ...rest) {
       const index = linked.findIndex((held, at) => open[at].tools(held).some((tool) => tool.name === name))

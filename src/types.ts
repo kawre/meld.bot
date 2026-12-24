@@ -106,8 +106,8 @@ export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log
 export type AdapterKind = { id: string; name: string; about: string; example: string }
 /** A connected program. `asks` means that the user agrees to each task, and `until` is when the sign-in ends. */
 export type Adapter = { id: string; kind: string; name: string; address: string; agents: string[]; asks: boolean; state: 'new' | 'on' | 'expired'; until?: number }
-/** A task going on in such a program, started in `chat`. `waiting` is for the user, in that program. */
-export type AdapterTask = { id: string; chat: string; title: string; program: string; waiting: boolean }
+/** A task going on in such a program, started in `chat`. `number` is what the user and agents call it by. `waiting` is for the user, in that program. */
+export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
 
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */

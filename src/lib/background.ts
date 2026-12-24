@@ -10,8 +10,8 @@ export type BackgroundTask = { id: string; workflow?: string; name: string; step
 export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS)
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string): BackgroundTask[] {
-  const handed = tasks.filter((task) => task.chat === chat).map(({ id, title, program, waiting }) =>
-    ({ id, name: title, step: program, progress: waiting ? t('Waits for you') : t('Working'), asking: waiting }))
+  const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting }) =>
+    ({ id, name: number ? `#${number} ${title}` : title, step: program, progress: waiting ? t('Waits for you') : t('Working'), asking: waiting }))
   const building = workflows.flatMap(({ id, name, chat }) => {
     const turn = turns[chat]
     return turn ? [{ id: chat, workflow: id, name, step: statusOf(turn, EDITOR, (who) => who ?? ''), progress: t('Being built'), asking: false }] : []
