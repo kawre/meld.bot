@@ -64,9 +64,8 @@ export const describeAction = ({ kind, target }: Pick<Action, 'kind' | 'target'>
 const short: Record<string, Text> = {
   search: 'Web search',
   browser: 'Browser',
-  command: 'Command',
   files: 'File changes',
-  tool: 'Tool',
+  tool: 'Other action',
 }
 export const nameDeed = ({ kind }: Pick<Deed, 'kind'>) => t(short[kind] ?? texts[kind] ?? short.tool)
 

@@ -21,6 +21,7 @@ import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
+import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
 
 const HOUR = 3600e3
@@ -184,7 +185,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary')) pinned.current = false
+          if ((target as Element).closest('summary, .deeds-more')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
@@ -372,11 +373,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
     <div className="from-bot" ref={target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
-      {message.error && (
-        <p className="error" role="alert">
-          {fromServer(message.error)}
-        </p>
-      )}
+      {message.error && <Trouble problem={message.error} />}
       {pills}
     </div>
   )
@@ -445,7 +442,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
                   ))}
                 </ul>
               )}
-              {text && <Prose text={state === 'failed' ? fromServer(text) : text} />}
+              {text && (state === 'failed' ? <Trouble problem={text} /> : <Prose text={text} />)}
             </div>
           </details>
         </li>

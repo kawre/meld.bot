@@ -16,6 +16,7 @@ import { ask } from './ask'
 import { Choice } from './Choice'
 import { Companion } from './Companion'
 import { Deeds } from './Deeds'
+import { Trouble } from './Technical'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
@@ -299,7 +300,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     <>
       {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
+      {error ? <Trouble problem={error} /> : null}
     </>
   )
   const row = message.choice ? (
@@ -389,7 +390,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
-                {text ? <Markdown text={state === 'failed' ? fromServer(text) : text} /> : null}
+                {text ? state === 'failed' ? <Trouble problem={text} /> : <Markdown text={text} /> : null}
               </View>
             )}
           </View>
