@@ -1,9 +1,11 @@
-import { type FormEvent, useEffect, useEffectEvent, useState } from 'react'
+import { useState } from 'react'
 import { LIMITS, POPULAR } from '../../core/apps.js'
-import { fromServer, locale, t, type Text } from '../i18n'
+import { fromServer, t } from '../i18n'
 import { agentOf, useAgents } from '../lib/agents'
-import { allowApp, connectApp, disconnectApp, getApps, saveAppKey, searchApps } from '../lib/api'
-import type { App, Apps, AppUse, FoundApp } from '../types'
+import { allowApp, disconnectApp, saveAppKey } from '../lib/api'
+import { appStates, KEYS, useApps, useAppSearch } from '../lib/useApps'
+import { describeAppUse, namesOf, type Used } from '../lib/uses'
+import type { App, Apps } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
 import { Field } from '../ui/Field'
@@ -13,60 +15,15 @@ import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
 import { SaveForm } from './SaveForm'
 
-/** How often to ask whether the user has signed in. */
-const PACE = 3000
-const states: Record<App['state'], Text> = {
-  on: 'Connected', waiting: 'Waiting for you to sign in', expired: 'The sign-in has expired', failed: 'Signing in did not work', unknown: 'Could not be checked',
-}
-const outcomes: Partial<Record<AppUse['outcome'], Text>> = { failed: 'failed', refused: 'refused', running: 'not known whether it worked' }
-
 type Props = { place: 'apart' | 'here' | 'off'; online: boolean; /** The page is on the screen now. */ open: boolean }
 
 /** The page of the server settings with the user's apps outside Meldbot: the key to Composio, what is connected and who may use it. */
 export function AppsSettings({ place, online, open }: Props) {
   const agents = useAgents()
-  const [apps, setApps] = useState<Apps | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState('')
-  /** Pages to sign in on, by app. They are not kept, so after opening this window again the user starts anew. */
-  const [pages, setPages] = useState<Record<string, string>>({})
+  const off = place === 'off'
+  const { apps, setApps, error, setError, busy, pages, run, connect } = useApps({ off, online, open })
   const [picked, pick] = useState('')
   const [changing, setChanging] = useState(false)
-  const off = place === 'off'
-  const waiting = apps?.apps.some(({ state }) => state === 'waiting') ?? false
-
-  /** Whether it worked. */
-  async function run(name: string, work: () => Promise<Apps>) {
-    setBusy(name)
-    try {
-      setApps(await work())
-      setError('')
-      return true
-    } catch (reason) {
-      setError((reason as Error).message)
-      return false
-    } finally {
-      setBusy('')
-    }
-  }
-  const look = useEffectEvent(() => {
-    if (!busy) void getApps().then(setApps, (reason: Error) => setError(reason.message))
-  })
-  useEffect(() => {
-    if (online && open && !off) look()
-  }, [online, open, off])
-  useEffect(() => {
-    if (!waiting || !open || !online) return
-    const timer = setInterval(look, PACE)
-    return () => clearInterval(timer)
-  }, [waiting, open, online])
-
-  const connect = (id: string) => run(id, async () => {
-    const { url } = await connectApp(id)
-    setPages((before) => ({ ...before, [id]: url }))
-    return getApps()
-  })
-  const names = (ids: string[]) => ids.filter((id) => agents[id]).map((id) => agents[id].name).join(', ')
   const chosen = apps?.apps.find(({ id }) => id === picked)
 
   return (
@@ -80,7 +37,7 @@ export function AppsSettings({ place, online, open }: Props) {
       {apps?.state === 'sealed' && <p>{t('The saved key cannot be opened. Enter it again and connect the apps anew.')}</p>}
       {apps && (!apps.key || changing) && (
         <>
-          <div className="account-help"><a href="https://dashboard.composio.dev" target="_blank" rel="noreferrer">{t('Get a key at Composio')} <Icon name="openLink" size={14} /></a></div>
+          <div className="account-help"><a href={KEYS} target="_blank" rel="noreferrer">{t('Get a key at Composio')} <Icon name="openLink" size={14} /></a></div>
           <SaveForm
             inline
             action={t('Save key')}
@@ -107,7 +64,7 @@ export function AppsSettings({ place, online, open }: Props) {
                       <strong>{app.name}</strong> {app.label && <span>{app.label}</span>}
                       <small role="status">
                         {app.state === 'waiting' ? <Spinner /> : <Dot color={app.state === 'on' ? 'var(--good)' : undefined} />}
-                        {[t(states[app.state]), app.state === 'on' && (names(app.agents) || t('No agent'))].filter(Boolean).join(' · ')}
+                        {[t(appStates[app.state]), app.state === 'on' && namesOf(app.agents, agents)].filter(Boolean).join(' · ')}
                       </small>
                     </div>
                     <Button kind="soft" size="tiny" label={t('Settings')} about={t('Settings: {name}', { name: app.name })} onPress={() => pick(app.id)} />
@@ -130,7 +87,7 @@ export function AppsSettings({ place, online, open }: Props) {
             <div className="ui-field">
               {t('Recent use')}
               <ul className="token-log">
-                {apps.log.map((use, index) => <Use key={`${use.at}-${index}`} use={use} nameOf={(id) => agentOf(agents, id).name} />)}
+                {apps.log.map((use, index) => <Use key={`${use.at}-${index}`} {...describeAppUse(use, (id) => agentOf(agents, id).name)} />)}
               </ul>
             </div>
           )}
@@ -144,37 +101,20 @@ export function AppsSettings({ place, online, open }: Props) {
 
 /** Useful apps first, and a search for the rest. */
 function Finder({ taken, busy, online, onConnect }: { taken: string[]; busy: string; online: boolean; onConnect(id: string): void }) {
-  const [query, setQuery] = useState('')
-  const [found, setFound] = useState<FoundApp[] | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [error, setError] = useState('')
+  const { query, write, found, search, busy: searching, problem: error } = useAppSearch()
   const popular: { id: string; name: string; about?: string }[] = POPULAR
   const offered = (found ?? popular).filter(({ id }) => !taken.includes(id))
-
-  async function search(event: FormEvent) {
-    event.preventDefault()
-    if (!query.trim()) return setFound(null)
-    setSearching(true)
-    setError('')
-    try {
-      setFound((await searchApps(query)).apps)
-    } catch (reason) {
-      setError((reason as Error).message)
-    } finally {
-      setSearching(false)
-    }
-  }
 
   return (
     <div className="ui-field">
       {t('Connect an app')}
-      <form className="app-search" onSubmit={(event) => void search(event)}>
+      <form className="app-search" onSubmit={(event) => {
+        event.preventDefault()
+        void search()
+      }}>
         <Field
           type="search" size="small" label={t('Search other apps')} placeholder={t('Search other apps')} value={query} maxLength={60} autoComplete="off"
-          onChange={({ target }) => {
-            setQuery(target.value)
-            if (!target.value) setFound(null)
-          }}
+          onChange={({ target }) => write(target.value)}
         />
         <Button submit kind="soft" size="small" label={t('Search')} busy={searching} disabled={!online} />
       </form>
@@ -239,13 +179,11 @@ function AppSheet({ app, error, busy, run, onClose }: SheetProps) {
   )
 }
 
-function Use({ use: { at, agent, asker, app, action, kind, outcome }, nameOf }: { use: AppUse; nameOf(id: string): string }) {
-  const time = new Date(at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  const end = outcomes[outcome]
+function Use({ title, end, note }: Used) {
   return (
     <li>
-      <span>{[nameOf(agent), app].filter(Boolean).join(' · ')}{end && <span className="error"> · {t(end)}</span>}</span>
-      <small>{[action, kind && t(kind === 'read' ? 'only reading' : 'a change'), asker && t('asked by {name}', { name: nameOf(asker) }), time].filter(Boolean).join(' · ')}</small>
+      <span>{title}{end && <span className="error"> · {end}</span>}</span>
+      <small>{note}</small>
     </li>
   )
 }
