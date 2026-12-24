@@ -6,6 +6,7 @@ import type { Account } from '../../lib/useAccounts'
 import type { useChats } from '../../lib/useChats'
 import type { Assignment } from '../../types'
 import { Spinner } from '../../ui/Spinner'
+import { AccessMode } from '../AccessMode'
 import { Composer } from '../Composer'
 import { ModelInfo } from '../ModelInfo'
 import { ModelPicker } from '../ModelPicker'
@@ -67,7 +68,10 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
             }}
             onStop={() => active && chat.stop(active.id)}
           />
-          <ModelInfo job={editor} accounts={accounts} messages={active?.messages} />
+          <div className="dock-foot">
+            {chat.canSetAccess && <AccessMode mode={chat.access} safe={status?.safe ?? false} onChange={chat.setAccess} />}
+            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} />
+          </div>
         </div>
       </div>
     </aside>

@@ -57,6 +57,8 @@ const glyphs = {
   info: both('info.circle', 'info'),
   warning: both('exclamationmark.circle', 'error'),
   qr: both('qrcode.viewfinder', 'qr_code_scanner'),
+  connections: both('powerplug', 'power'),
+  consent: both('lock.shield', 'shield'),
   add: both('plus', 'add'),
   search: both('magnifyingglass', 'search'),
   filter: both('line.3.horizontal.decrease', 'filter_list'),

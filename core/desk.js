@@ -7,6 +7,7 @@ import { run } from './lead.js'
 import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
+import { describeOwn, isRoutine, showGiven, titleOf } from './trail.js'
 import { REVEAL_TOKEN, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
 /** Messages between agents use up the account limits, so one reply cannot send them without end. */
@@ -107,7 +108,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, pictures, tokens, onSecret, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -117,6 +118,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   let named = false
   let saves = 0
   let uses = 0
+  let calls = 0
   const over = new AbortController()
   let show = () => {}
   let hang = () => {}
@@ -210,6 +212,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     }
   }
 
+  const waitsForTap = (tool, input) => tool === album?.tool.name && (!pictures.free || Boolean(Object(input).file))
+
   function express(chain, { feeling }) {
     if (!FEELINGS.includes(feeling)) throw refuse(`Pick one of: ${FEELINGS.join(', ')}.`)
     onFeeling(chain.at(-1), feeling)
@@ -270,27 +274,52 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     async open(chain, held = [], linked = []) {
       const own = chain.length === 1 && app ? app.tools : []
       const apart = outside?.tools(linked) ?? []
-      const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own],
-        async call(name, input, stop) {
-          if (name === READ_SKILL.name) return readSkill(chain, input)
-          if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
-          if (name === SHOW_STATUS.name) return showStatus(chain, input)
-          if (name === EXPRESS.name) return express(chain, input)
-          if (name === REACT.name) return react(chain, input)
-          if (name === RENAME_CHAT.name) return renameChat(chain, input)
-          if (name === SHOW_CHOICE.name) return showChoice(chain, hide(Object(input)))
-          // An address can carry a token out.
-          if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
-          if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
-          if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
-          // Without tokens the agent has read: the user could not see them in what is sent.
-          if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
-          // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
-          if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
-          throw refuse('There is no such tool.')
-        },
-      })
+      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own]
+      async function answer(name, input, stop) {
+        if (name === READ_SKILL.name) return readSkill(chain, input)
+        if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
+        if (name === SHOW_STATUS.name) return showStatus(chain, input)
+        if (name === EXPRESS.name) return express(chain, input)
+        if (name === REACT.name) return react(chain, input)
+        if (name === RENAME_CHAT.name) return renameChat(chain, input)
+        if (name === SHOW_CHOICE.name) return showChoice(chain, hide(Object(input)))
+        // An address can carry a token out.
+        if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), stop)
+        if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
+        if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
+        // Without tokens the agent has read: the user could not see them in what is sent.
+        if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), stop)
+        // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
+        if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), stop)
+        throw refuse('There is no such tool.')
+      }
+      /** Every tool goes through here: the user agrees when the mode needs it, and sees what was done and what came of it. */
+      async function call(name, input, stop) {
+        const known = list.some((tool) => tool.name === name)
+        const about = known && describeOwn(name, input)
+        if (!about) return answer(name, input, stop)
+        const agent = chain.at(-1)
+        const id = `tool-${++calls}`
+        // It belongs to this action alone, so a request made with it says whose it is.
+        const only = AbortSignal.any([signal, over.signal, stop])
+        guard?.watch(only, (state) => onRecord({ id, agent, state }))
+        onRecord({ id, agent, ...about, state: 'working', input })
+        try {
+          if (guard?.strict && isRoutine(name) && !waitsForTap(name, input)) {
+            const changes = showGiven(Object(input))
+            const agreed = await permit({ agent, title: titleOf(name, input), detail: changes.map(({ label, value }) => `${label} ${value}`).join('\n\n'), once: true, changes, routine: true }, only)
+            if (only.aborted) throw refuse('The reply has ended.')
+            if (!agreed) throw refuse('The user did not agree. Do not try again unless the user asks for it.')
+          }
+          const result = await answer(name, input, only)
+          onRecord({ id, agent, state: 'done', result: name === REVEAL_TOKEN.name || result?.image ? undefined : result })
+          return result
+        } catch (error) {
+          onRecord({ id, agent, state: 'failed', result: error.message })
+          throw error
+        }
+      }
+      const link = await tools.open(`${thread}|${chain.join('>')}`, { list, call })
       links.push(link)
       if (signal.aborted) end()
       return { url: link.url }

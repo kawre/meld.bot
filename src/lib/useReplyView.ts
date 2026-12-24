@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Chat, Message, Turn } from '../types'
+import { gather } from './deeds.ts'
 
 export type Delivery = NonNullable<Message['delivery']> | 'pending'
 export const receiptText = {
@@ -26,10 +27,11 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
   const receivedId = acknowledged ? all[heard]?.id : undefined
   const beat = receivedId ? phase : null
   const working = Boolean(turn?.accepted || beat)
-  const rows = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
+  const shown = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
+  const rows = gather(shown)
   const tail = rows.at(-1)
   const delivery = tail && deliveryOf(tail)
-  const canRetry = !turn && !!tail && tail === last
+  const canRetry = !turn && !!tail && shown.at(-1) === last
 
   return { rows, tail, delivery, deliveryOf, canRetry, receivedId, beat, working }
 }

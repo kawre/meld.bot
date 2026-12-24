@@ -6,6 +6,7 @@ import { EDITOR } from './flow.js'
 import { forModel } from './pictures.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
+import { createTrail } from './trail.js'
 
 /** Small pieces are merged, because every change goes to all devices. */
 const PACE = 64
@@ -26,7 +27,7 @@ const TOGETHER = 1500
  * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onReaction, onChange }) {
+export function startRun({ chat, id, agent, history, think, access, newId, now, onTitle, onNext, onReaction, onChange }) {
   const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
@@ -46,6 +47,14 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A late report must not bring a finished reply back.
     if (accepted && !over && !signal.aborted) refresh()
   }, now)
+  const record = createTrail({
+    now, hide,
+    report(deed) {
+      if (over || signal.aborted) return
+      timeline.act(deed)
+      if (accepted) refresh()
+    },
+  })
   /** @type {import('../src/types.ts').Turn['feelings']} */
   let feelings
   function reportFeeling(who, kind) {
@@ -118,7 +127,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     const refused = ['setup', 'missing'].includes(error?.code)
     const { messages, missed } = hide(timeline.finish(error && { error: error.message, ...(refused && { refused }) }))
     if (!error) {
-      if (context && messages.length) messages[messages.length - 1] = { ...messages.at(-1), context }
+      const last = messages.findLastIndex(({ deeds }) => !deeds)
+      if (context && last >= 0) messages[last] = { ...messages[last], context }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
     }
@@ -132,7 +142,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
-      const reply = await chat.reply({ chat: id, agent, messages, think, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
+      const reply = await chat.reply({ chat: id, agent, messages, think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()
@@ -145,6 +155,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
         if (typeof value === 'string') {
           const text = ending.take(value)
           if (text) timeline.apply(text)
+        } else if (value.action) {
+          timeline.apply(value)
         } else {
           settle()
           timeline.apply(value)

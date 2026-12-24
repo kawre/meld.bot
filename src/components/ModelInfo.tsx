@@ -12,7 +12,7 @@ export function ModelInfo({ job, accounts, messages }: Props) {
   const models = account?.details?.fields.model
   const model = job.model || models?.value || ''
   const name = models?.options.find(({ value }) => value === model)?.name || model || account?.provider.label || job.provider
-  const last = messages?.findLast((message) => message.role === 'assistant' && !message.error && !message.step && !message.team)
+  const last = messages?.findLast((message) => message.role === 'assistant' && !message.error && !message.step && !message.team && !message.deeds)
   const context = last?.context
   const usage = context?.provider === job.provider && context.model === job.model ? context : null
   const hint = usage

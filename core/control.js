@@ -475,7 +475,8 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
      * @param {string} reply.agent
      * @param {(action: object) => void} reply.onAction
      */
-    open({ chat, agent, onAction }) {
+    open({ chat, agent, onAction, guard }) {
+      const permit = guard?.through(ask) ?? ask
       const here = { chat, agent }
       let count = 0
       let made = 0
@@ -505,22 +506,24 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
         if (refusals >= MAX_REFUSALS) throw refuse('The user keeps refusing, so ask no more in this reply.')
         if (['create_agent', 'edit_agent'].includes(action)) input.job = await jobFrom(input, action === 'edit_agent' ? agentOf(input.agent) : agentOf(LEAD))
         let plan = plans[action](input, here)
-        const { command, target, title, changes, note } = plan
+        const { command, target, title = 'wants to change something in the app', note } = plan
+        const shown = ({ changes = [{ label: 'What', value: action.replaceAll('_', ' ') }, { label: 'Name', value: target }] }) => changes
+        const changes = shown(plan)
         if (command.startsWith('settings') && !app().editable) throw refuse('On this server agents, instructions and skills cannot be changed from the app.')
-        const asks = ACCESS[command].level !== 'free' || plan.ask
+        const asks = ACCESS[command].level !== 'free' || plan.ask || guard?.strict
         const id = `app-${++count}`
         const report = (state) => onAction({ id, agent, kind: action, detail: target, state })
         report('working')
         try {
           if (asks) {
-            const answer = await ask({ title: `${nameOf(agent)} ${title}`, detail: write(changes, note), once: true, changes, note }, stop)
+            const answer = await permit({ title: `${nameOf(agent)} ${title}`, detail: write(changes, note), once: true, changes, note }, stop)
             if (stop.aborted) throw refuse('The reply has ended.')
             if (!answer) {
               refusals++
               throw refuse('The user did not agree. Do not try again unless the user asks for it.')
             }
             plan = plans[action](input, here)
-            if (JSON.stringify(plan.changes) !== JSON.stringify(changes)) throw refuse('Someone changed this while the user was deciding, so nothing was done. Look at it again with read_app.')
+            if (JSON.stringify(shown(plan)) !== JSON.stringify(changes)) throw refuse('Someone changed this while the user was deciding, so nothing was done. Look at it again with read_app.')
           }
           app().commands[plan.command](plan.body)
           made++

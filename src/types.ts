@@ -34,6 +34,7 @@ export type Message = {
   step?: boolean
   /** Who worked on the lead's reply. Does not go to the model. */
   team?: Member[]
+  deeds?: Deed[]
   context?: { provider: string; model: string; used: number; limit: number }
   /** Notice of a failed reply; does not go to the model. */
   error?: string
@@ -99,6 +100,22 @@ export type Action = {
   at: number
 }
 
+export type Access = 'ask' | 'normal' | 'full'
+
+export type Deed = {
+  id: string
+  agent: import('./lib/agents').AgentId
+  kind: string
+  detail: string
+  state: 'waiting' | 'working' | 'done' | 'failed' | 'refused'
+  target?: import('./lib/agents').AgentId
+  at: number
+  ended?: number
+  input?: string
+  result?: string
+  cut?: boolean
+}
+
 /** Instructions for a particular task. `about` says when to use them. */
 export type Skill = { id: string; name: string; about: string; text: string }
 /** What applies to all agents. */
@@ -138,7 +155,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 
@@ -201,6 +218,7 @@ export type Chat = {
   workflow?: string
   /** What the agent thinks the user may want to write next. */
   next?: string
+  access?: Access
   messages: Message[]
 }
 
@@ -299,6 +317,7 @@ export type Status = {
   schedules?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
+  modes?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
   /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */

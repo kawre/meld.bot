@@ -30,7 +30,7 @@ function shortTime(time: number) {
 
 /** The last message as plain text, without Markdown marks. */
 function preview(chat: Chat) {
-  const last = chat.messages.at(-1)
+  const last = chat.messages.findLast(({ deeds }) => !deeds)
   const text = last?.text || last?.error || last?.files?.map(({ name }) => name).join(', ') || ''
   return text
     .slice(0, 400)

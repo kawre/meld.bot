@@ -1,4 +1,5 @@
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AccessMode } from './components/AccessMode'
 import { Background } from './components/Background'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
@@ -76,7 +77,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact } =
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
@@ -484,7 +485,10 @@ export function App({ mirror }: { mirror: Mirror }) {
               }}
               onStop={() => active && stop(active.id)}
             />
-            <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
+            <div className="dock-foot">
+              {canSetAccess && <AccessMode key={active?.id ?? 'new'} mode={access} safe={status?.safe ?? false} onChange={setAccess} />}
+              <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
+            </div>
           </div>
           {first && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}
         </main>

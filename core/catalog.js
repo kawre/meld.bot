@@ -50,9 +50,9 @@ const FIXED = [
     value: () => 'set separately for each workflow',
   },
   {
-    name: 'Permission requests', does: 'Before a risky step the app shows it to the user above the message field and waits for an answer. This cannot be turned off, and no agent can answer.',
-    where: ['Permission request'],
-    value: ({ facts }) => (facts.computer ? 'agents have a computer of their own and work on it without asking' : 'agents ask before each command and file change, except what the rules of their programs allow'),
+    name: 'Permissions in a chat', does: 'The user picks a mode for each chat below its message field. Ask about everything: each action that changes something or reaches outside waits for a yes. Usual permissions, the default: only risky steps wait. Full access: nothing waits. The request shows above the message field. No agent can change the mode or answer a request, and work in the background that gets no answer in 15 minutes takes it as a no. Steps of workflows always have the usual permissions.',
+    where: ['Permissions in this chat'],
+    value: ({ facts }) => (facts.computer ? 'set for each chat; usually agents have a computer of their own and work on it without asking' : 'set for each chat; usually agents ask before each command and file change, except what the rules of their programs allow'),
   },
 ]
 

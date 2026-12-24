@@ -3,13 +3,16 @@
 import { readMessages } from './chat.js'
 import { answered, isOpen, readAnswer, readSaved as readSavedChoice, reopen, shut, wordsOf } from './choice.js'
 import { readEmoji } from './emoji.js'
+import { NEWS } from './background.js'
 import { EDITOR } from './flow.js'
+import { isWider, MODES, modeOf } from './guard.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
 import { isUnnamed, titleOf } from './title.js'
+import { readDeeds } from './trail.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
@@ -157,7 +160,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     const messages = chat.messages.map(next)
     if (messages.some((message, at) => message !== chat.messages[at])) save({ ...chat, messages })
   }
-  function say(id, next, think, settle, agent) {
+  function say(id, next, think, settle, agent, access) {
     const run = runs.get(id)
     if (run) {
       memory?.cancel(id)
@@ -168,7 +171,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       return run.steer(told.at(-1))
     }
     if (rows.has(id)) get(id)
-    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [] }
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...(access && access !== 'normal' && { access }) }
     const messages = tell([...chat.messages.map(settle), next])
     save({ ...heard(chat), messages, updatedAt: now() })
     answer(id, messages, Boolean(think))
@@ -177,7 +180,13 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   function answer(id, history, think) {
     memory?.cancel(id)
     let next
+    const { by } = history.at(-1)
+    const lent = by !== undefined && by !== EDITOR && by !== NEWS
     const run = startRun({
+      access() {
+        const mode = modeOf(find(id))
+        return lent && mode === 'full' ? 'normal' : mode
+      },
       chat, id, agent: get(id).agent, history, think, newId, now,
       onTitle(title, first) {
         const chat = get(id)
@@ -293,7 +302,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       save({ id, agent, title: name, updatedAt: now(), messages: [] })
     },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
-    send({ chat: id, agent, message, think }) {
+    send({ chat: id, agent, message, think, access, safe = true }) {
       if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
       const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
       if (!text && files.length === 0) throw invalid()
@@ -301,7 +310,8 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       const known = find(id)
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
-      say(id, next, think, shut, agent)
+      if (!known && access !== undefined) checkMode(access, 'normal', safe)
+      say(id, next, think, shut, agent, access)
     },
     choose({ chat: id, message, picked, other, reply, think }) {
       if (!ID.test(reply)) throw invalid()
@@ -322,7 +332,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         try {
           const asked = post(id, message)
           requests.set(id, (messages) => {
-            const { text, error } = messages.slice(messages.findIndex((one) => one.id === asked) + 1).findLast(({ role }) => role === 'assistant') ?? { text: '', error: 'It was stopped.' }
+            const { text, error } = messages.slice(messages.findIndex((one) => one.id === asked) + 1).findLast(({ role, deeds }) => role === 'assistant' && !deeds) ?? { text: '', error: 'It was stopped.' }
             resolve({ text, ...(error && { error }) })
           })
         } catch (error) {
@@ -389,7 +399,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     branch({ chat: id, after, copy }) {
       if (!ID.test(copy)) throw invalid()
       if (rows.has(copy)) return
-      const { unread: _, ...chat } = apart(heard(get(id)))
+      const { unread: _, ...chat } = lessFree(apart(heard(get(id))))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: reopen(chat.messages.slice(0, at + 1)), updatedAt: now() })
@@ -416,6 +426,11 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       const name = nameFrom(title)
       if (!name) throw invalid()
       save({ ...get(id), title: name, named: true })
+    },
+    access({ chat: id, mode }, safe = true) {
+      const { access: _, ...chat } = get(id)
+      checkMode(mode, modeOf(get(id)), safe)
+      if (mode !== modeOf(get(id))) save({ ...chat, ...(mode !== 'normal' && { access: mode }) })
     },
     read({ chat: id }) {
       const { unread, ...chat } = get(id)
@@ -519,6 +534,11 @@ const settle = (chat, id) => ({
 const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title: name, named: true, workflow: id, updatedAt: at, messages: [] })
 /** A copy of a chat from beside a board is an ordinary chat. */
 const apart = ({ workflow, ...chat }) => (workflow ? { ...chat, agent: 'meldbot' } : chat)
+const lessFree = ({ access, ...chat }) => ({ ...chat, ...(access === 'ask' && { access }) })
+function checkMode(mode, before, safe) {
+  if (!MODES.includes(mode)) throw invalid()
+  if (isWider(mode, before) && !safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
+}
 /** A suggestion holds only until the user says something. */
 const heard = ({ next: _, ...chat }) => chat
 /** A question asked again has no receipt yet. */
@@ -562,6 +582,7 @@ function readChat(raw, spare) {
     ...(named === true && { named }),
     updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
     ...(unread === true && { unread }),
+    ...(raw.access === 'ask' && { access: 'ask' }),
     messages: messages.map(readSaved),
   }
   return isDangling(chat) ? settle(chat, spare) : chat
@@ -571,7 +592,7 @@ function readFile({ name, kind, data, pages, missed, ...rest }) {
   if (kind === 'image') return { ...file, ...readSavedPicture(rest) }
   return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
 }
-function readSaved({ id, role, text, at, by, files, delivery, step, team, error, reactions, heard, note, choice }) {
+function readSaved({ id, role, text, at, by, files, delivery, step, team, deeds, error, reactions, heard, note, choice }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
   const emojis = Object.entries(Object(reactions)).flatMap(([who, emoji]) => (ID.test(who) && readEmoji(emoji) ? [[who, readEmoji(emoji)]] : []))
   const asked = role === 'assistant' && choice ? readSavedChoice(choice) : undefined
@@ -587,6 +608,7 @@ function readSaved({ id, role, text, at, by, files, delivery, step, team, error,
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
     ...(step === true && { step }),
     ...(Array.isArray(team) && { team }),
+    ...(Array.isArray(deeds) && { deeds: readDeeds(deeds) }),
     ...(typeof error === 'string' && { error }),
   }
 }

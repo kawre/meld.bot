@@ -1,11 +1,13 @@
 import { shut, textOf } from './choice.js'
 import { withReaction } from './reactions.js'
+import { LIMITS } from './trail.js'
 
 /** @typedef {import('../src/types.ts').Message} Message */
 
 /** Once it is over, nobody is working any more. */
 const settled = (team) => team.map((member) => (member.state === 'working' ? { ...member, state: 'failed', text: 'Work interrupted.' } : member))
 
+const isGoing = ({ state }) => ['waiting', 'working'].includes(state)
 const isLoading = ({ state }) => state === 'loading'
 const isWaiting = ({ role, delivery }) => role === 'user' && !delivery
 
@@ -16,6 +18,8 @@ const isWaiting = ({ role, delivery }) => role === 'user' && !delivery
 export function createTimeline({ newId, now }) {
   /** @type {Message[]} */
   let tail = []
+  const held = new Map()
+  const marks = new Set()
 
   const edge = () => tail.findLastIndex((message) => !isWaiting(message) && !message.choice) + 1
   const place = (message, at = edge()) => {
@@ -31,7 +35,7 @@ export function createTimeline({ newId, now }) {
   /** The agent message that is still growing. */
   const current = () => {
     const last = tail[edge() - 1]
-    return last?.role === 'assistant' && !last.step && !last.team && !last.files ? last : undefined
+    return last?.role === 'assistant' && !last.step && !last.team && !last.files && !last.deeds ? last : undefined
   }
   /** Pictures shown one after another make one message. The reply being written stays last, so that it is not torn in two. */
   const hang = (picture) => {
@@ -39,6 +43,14 @@ export function createTimeline({ newId, now }) {
     const last = tail.slice(0, edge()).filter((message) => message !== open).at(-1)
     if (last?.role === 'assistant' && last.files) return swap(last, { ...last, files: [...last.files, picture] })
     const message = { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }
+    if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
+    else place(message)
+  }
+  const join = (deed) => {
+    const open = current()
+    const last = tail.slice(0, edge()).filter((message) => message !== open).at(-1)
+    if (last?.deeds && last.deeds.length < LIMITS.group) return swap(last, { ...last, deeds: [...last.deeds, deed] })
+    const message = { id: newId(), role: 'assistant', text: '', at: now(), deeds: [deed] }
     if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
     else place(message)
   }
@@ -50,7 +62,7 @@ export function createTimeline({ newId, now }) {
     },
     /** Whether there is a real reply yet, not just progress notes. A picture can be all of it. */
     get answered() {
-      const last = tail.findLast((message) => !isWaiting(message))
+      const last = tail.findLast((message) => !isWaiting(message) && !message.deeds)
       return Boolean(current()?.text || (last?.role === 'assistant' && (last.files || last.choice)))
     },
     /** Replaces messages. @param {(message: Message) => Message} next */
@@ -70,6 +82,12 @@ export function createTimeline({ newId, now }) {
       if (heard) swap(heard, withReaction(heard, who, emoji))
       return Boolean(heard)
     },
+    act({ marked, ...deed }) {
+      const holder = tail.find(({ deeds }) => deeds?.some(({ id }) => id === deed.id))
+      if (holder) swap(holder, { ...holder, deeds: holder.deeds.map((one) => (one.id === deed.id ? deed : one)) })
+      else if (marked && !marks.has(deed.id)) held.set(deed.id, deed)
+      else join(deed)
+    },
     /** @param {import('./ports.js').Part} part */
     apply(part) {
       const open = current()
@@ -78,6 +96,10 @@ export function createTimeline({ newId, now }) {
         else if (part) say({ text: part })
       } else if (part.step) {
         if (open) swap(open, { ...open, text: open.text.trim(), step: true })
+      } else if (part.action) {
+        marks.add(part.action)
+        const deed = held.get(part.action)
+        if (deed && held.delete(part.action)) join(deed)
       } else if (part.team) {
         const crew = tail.find(({ team }) => team)
         if (crew) swap(crew, { ...crew, team: part.team })
@@ -95,10 +117,13 @@ export function createTimeline({ newId, now }) {
     },
     /** Closes the reply. Returns it and the follow-ups the agent did not get to. */
     finish(problem) {
+      for (const deed of held.values()) join(deed)
+      held.clear()
       const missed = tail.filter(isWaiting)
       tail = tail
         .filter((message) => !isWaiting(message))
         .map((message) => (message.team ? { ...message, team: settled(message.team) } : message))
+        .map((message) => (message.deeds?.some(isGoing) ? { ...message, deeds: message.deeds.map((deed) => (isGoing(deed) ? { ...deed, state: 'failed', ended: now() } : deed)) } : message))
         .map((message) => (message.files?.some(isLoading) ? { ...message, files: message.files.map((file) => (isLoading(file) ? { ...file, state: 'failed' } : file)) } : message))
       if (problem) tail = tail.map(shut)
       const open = tail.at(-1)?.choice ? undefined : current()

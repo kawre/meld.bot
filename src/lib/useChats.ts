@@ -1,7 +1,7 @@
 import { looksLikeEmoji, USER } from '../../core/reactions.js'
 import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Answer, Attachment, Chat, ChoiceAnswer, Message } from '../types'
+import type { Access, Answer, Attachment, Chat, ChoiceAnswer, Message } from '../types'
 import type { ApiError } from './api'
 import { LEAD, useAgents } from './agents'
 import { arrange, type Layout } from './layout'
@@ -28,6 +28,12 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   // The chat beside a board can be open, but it is not on the list.
   const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
   const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
+  const [fresh, setFresh] = useState<Access>('normal')
+  const access = active ? active.access ?? 'normal' : fresh
+  const open = useCallback((id: string | null) => {
+    setFresh('normal')
+    setActiveId(id)
+  }, [])
   const inFlight = Object.keys(turns)
   const replying = inFlight.filter((id) => turns[id].accepted)
   /** Agents busy with a task from the lead. */
@@ -61,8 +67,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   /** During a reply the server adds the message to it instead of starting a new one. */
   function send(text: string, files: Attachment[], think: boolean, agent: Chat['agent']) {
     const id = active?.id ?? own ?? newId()
-    mirror.send({ chat: id, agent, think, message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
+    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
     setActiveId(id)
+    setFresh('normal')
     asked.current = id
   }
   function retry(think: boolean) {
@@ -106,7 +113,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
 
   return {
     chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
-    open: setActiveId, send, retry, remove, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
+    access,
+    setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
+    canSetAccess: Boolean(status?.modes) && online !== false,
+    open, send, retry, remove, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
     /** Older servers have no reactions. */
     canReact: Boolean(status?.reactions),
     /** Older servers cannot change what was already sent. */

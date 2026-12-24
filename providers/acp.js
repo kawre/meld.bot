@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createChannel } from '../core/channel.js'
 import { withoutEnding } from '../core/ending.js'
 import { ChatError } from '../core/ports.js'
-import { action, describeTool } from './actions.js'
+import { action, describeTool, inputOf, resultOf } from './actions.js'
 import { createConsent } from './consent.js'
 import { createGallery } from './gallery.js'
 import { COMPUTER, computerOf, createConnection, signedOut, TEAM } from './process.js'
@@ -48,9 +48,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const url = computerOf(computer, place)
     return serverAt(url, url === computer ? COMPUTER : named(COMPUTER, url))
   }
-  /** Tools the agent may use without asking: its separate computer and Meldbot's own ones. */
-  const isFree = (toolCall, names) =>
-    toolCall?.name === 'call_mcp_tool' && names.includes(toolCall.rawInput?.ServerName)
+  /** The agent's own tools: Meldbot's, which ask by themselves, and those of its separate computer. */
+  const isOwn = (toolCall, names, kind) =>
+    toolCall?.name === 'call_mcp_tool' && names.includes(toolCall.rawInput?.ServerName) && String(toolCall.rawInput.ServerName).startsWith(kind)
 
   /** Meldbot's tools of another agent. All sessions share one process, so the program could reach them; not even the user can allow that. */
   const isForeign = (toolCall, names) =>
@@ -63,7 +63,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     // With a separate computer, the agent gets nothing on the one Meldbot runs on.
-    const allowed = isFree(toolCall, turn.tools) || !computer && !isForeign(toolCall, turn.tools) && await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
+    const request = { title: `${label}: ${toolCall?.title ?? toolCall?.rawInput?.ToolName ?? 'unknown action'}`, detail }
+    const routine = isOwn(toolCall, turn.tools, COMPUTER)
+    const allowed = isOwn(toolCall, turn.tools, TEAM) || (routine || !computer && !isForeign(toolCall, turn.tools)) && await turn.consent({ ...request, routine }, signal, (state) => turn.report(toolCall, state))
     if (signal.aborted) return cancelled
     turn.denied ||= !allowed
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
@@ -116,15 +118,30 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
    * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
    */
-  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet) {
+  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
     let text = ''
     let part
     let open = true
-    const turn = { signal, tools: session.tools, denied: false, consent: quiet ? async () => false : createConsent(ask) }
+    const turn = { signal, tools: session.tools, denied: false, consent: quiet ? async () => false : createConsent(ask, guard), report }
 
+    const names = new Map()
+    function tell(call, state) {
+      const { toolCallId: id, rawInput, content, rawOutput } = call
+      const what = describeCall(call)
+      if (!what) return
+      if (rawInput?.ServerName) names.set(id, `mcp__${rawInput.ServerName}__${rawInput.ToolName}`)
+      const tool = names.get(id) ?? ''
+      const given = rawInput?.ServerName ? rawInput.Arguments : rawInput?.command ?? rawInput?.CommandLine ?? rawInput
+      const result = resultOf(tool, content ?? '') || (typeof rawOutput === 'string' ? resultOf(tool, rawOutput) : '')
+      onAction({ id, ...what, state, ...(given !== undefined && { input: inputOf(tool, given) }), ...(result && { result }) })
+      if (mark) out.push(mark(id))
+    }
+    function report(call, state) {
+      if (onAction && call?.toolCallId) tell({ sessionUpdate: 'tool_call_update', ...call }, state)
+    }
     const settle = (step) => {
       if (!text) return
       log.push({ role: 'assistant', text })
@@ -175,10 +192,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       // Text from before a tool call, and every earlier message, are progress notes.
       if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
       if (update.sessionUpdate === 'tool_call') settle(true)
-      if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) {
-        const what = describeCall(update)
-        if (what) onAction({ id: update.toolCallId, ...what, state: { completed: 'done', failed: 'failed' }[update.status] ?? 'working' })
-      }
+      if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) tell(update, { completed: 'done', failed: 'failed' }[update.status] ?? 'working')
       if (update.sessionUpdate !== 'agent_message_chunk') return
       if (update.content?.type === 'image') onPicture?.({ name: 'Image', data: Buffer.from(update.content.data, 'base64') })
       if (update.content?.type !== 'text') return
@@ -232,7 +246,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -258,7 +272,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         }
       }
       await configure(link, session, model, think)
-      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet)
+      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
     stop: () => connection.stop(),

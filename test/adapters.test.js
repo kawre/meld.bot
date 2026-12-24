@@ -145,6 +145,31 @@ test('without the question agents lead on their own: they read, correct and stop
   assert.equal(server.asks.list.length, 0)
 })
 
+test('the mode of the chat goes before the question of an adapter', async (t) => {
+  const said = []
+  const { t3, server, id } = await stage(t, async (use) => {
+    said.push(await use('list_tasks', {}), await use('start_task', TASK))
+    return 'Ok.'
+  })
+  const go = async (chat, access) => {
+    server.hub.send({ chat, agent: 'byte', access, message: { id: `m-${chat}`, text: 'Go' } })
+    await until(() => !server.hub.snapshot().turns[chat] || server.asks.list.length > 0)
+  }
+  await go('free', 'full')
+  assert.equal(server.asks.list.length, 0)
+  assert.match(said[1], /The task has started/)
+  await server.links.save({ id, asks: false })
+  const seen = []
+  await go('strict', 'ask')
+  await reply(server.hub, server.asks, false, seen)
+  await until(() => server.asks.list[0] && server.asks.list[0].id !== seen[0].id)
+  await reply(server.hub, server.asks, false, seen)
+  await until(() => !server.hub.snapshot().turns.strict)
+  assert.deepEqual(seen.map(({ title }) => title), ['Byte wants to look into another program', 'Byte wants to give work to another program'])
+  assert.match(said[2], /ERROR The user did not agree/)
+  assert.equal(t3.threads.size, 1)
+})
+
 test('the end is heard of after a restart and a lost connection, and a question over there reaches the user once', async (t) => {
   const { t3, server, serve, woken, id } = await stage(t, (use) => use('start_task', TASK))
   await server.links.save({ id, asks: false })

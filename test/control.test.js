@@ -90,7 +90,7 @@ function serve(t, { env, files, tokens } = {}) {
     if (event?.asks) seen.push(...event.asks.filter(({ id }) => !seen.some((one) => one.id === id)))
   })
   /** One message to an agent; \`answers\` are the user's answers to the requests, in order. */
-  async function talk(todo, { agent = 'byte', chat: id = 'c', answers = [] } = {}) {
+  async function talk(todo, { agent = 'byte', chat: id = 'c', answers = [], access } = {}) {
     let result
     act = async (use, request) => {
       if (request.place.agent !== agent) return 'helper'
@@ -103,7 +103,7 @@ function serve(t, { env, files, tokens } = {}) {
       const [one] = asks.list
       if (one && queue.length > 0) hub.approve({ id: one.id, answer: queue.shift() })
     }, 2)
-    hub.send({ chat: id, agent, message: { id: `m${++messages}`, text: 'Do it' } })
+    hub.send({ chat: id, agent, access, message: { id: `m${++messages}`, text: 'Do it' } })
     await until(() => !hub.titles().some((one) => one.id === id && one.working && !one.removed))
     clearInterval(timer)
     return result
@@ -243,6 +243,16 @@ test('a yes "until the reply ends" covers one change, and refusals end the askin
   assert.deepEqual(said.map((one) => one.slice(0, 22)), ['Changed. They apply fr', ...Array(3).fill('ERROR The user did not'), 'ERROR The user keeps r'])
   assert.deepEqual([seen.length, status().shared.notes], [4, 'One'])
   assert.ok(steps.some(({ kind, state }) => kind === 'set_instructions' && state === 'failed'))
+})
+
+test('the mode of the chat decides which changes in the app ask', async (t) => {
+  const { change, seen, agent } = serve(t)
+  const made = { action: 'create_agent', name: 'Spark', role: 'Spanish' }
+  assert.match(await change({ action: 'new_chat', agent: 'byte', title: 'Trip' }, { chat: 'strict', access: 'ask', answers: [false] }), /ERROR The user did not agree/)
+  assert.deepEqual([seen.length, seen[0].title], [1, 'Byte wants to change something in the app'])
+  assert.doesNotMatch(await change(made, { chat: 'free', access: 'full' }), /ERROR/)
+  assert.equal(seen.length, 1)
+  assert.ok(agent('Spark'))
 })
 
 test('nothing happens when the reply is stopped before the answer', async (t) => {

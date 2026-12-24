@@ -338,10 +338,10 @@ async function stage(t, act) {
   const api = createApi({ hub, chat, vaulted: { place: 'here', apps } })
   const call = async (name, body, door) => (await api(new Request(`http://localhost/api/${name}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)).json()
   /** `answers` are the user's, in order; without any the request waits. */
-  async function talk(agent, answers = []) {
+  async function talk(agent, answers = [], access = 'normal') {
     const seen = []
     const id = `c-${seen.length}-${Math.random().toString(36).slice(2)}`
-    hub.send({ chat: id, agent, message: { id: `m-${id}`, text: 'Do it' } })
+    hub.send({ chat: id, agent, access, message: { id: `m-${id}`, text: 'Do it' } })
     for (;;) {
       const [one] = asks.list
       if (one && answers.length > 0) {
@@ -385,6 +385,16 @@ test('a change waits for a yes to this one call, with everything shown', async (
   assert.match(seen[0].detail, /recipient_email: ann@example\.com/)
   assert.deepEqual(composio.ran().map(({ body }) => body.arguments), [MAIL])
   assert.match(text, /The answer from Gmail[\s\S]*ERROR The user did not agree/)
+})
+
+test('the mode of the chat decides whether reading asks too and whether a change asks at all', async (t) => {
+  const { talk, composio } = await stage(t, async (_, use) => `${await use('use_app', { app: 'gmail', action: 'GMAIL_FETCH_EMAILS', input: { max_results: 2 } })} / ${await use('use_app', send)}`)
+  const strict = await talk('luna', [false, 'once'], 'ask')
+  assert.deepEqual(strict.seen.map(({ changes }) => changes[2].value.split(' (')[0]), ['Fetch emails', 'Send Email'])
+  assert.match(strict.text, /^ERROR The user did not agree/)
+  assert.deepEqual(composio.ran().map(({ body }) => body.arguments), [MAIL])
+  const full = await talk('luna', [], 'full')
+  assert.deepEqual([full.seen, composio.ran().length], [[], 3])
 })
 
 test('an action without a mark, or with a name that contradicts it, is asked about', async (t) => {
