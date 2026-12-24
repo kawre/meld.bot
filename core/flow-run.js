@@ -28,7 +28,7 @@ const ITEM = 'The task is about many items, and you have one of them. Others get
 const SHAPE = 'Reply only with JSON, without any text around it, in the shape of this example. The values in it only show what belongs there; a list can have any length.'
 const ITEMS = 50
 const AT_ONCE = 3
-const PRESENT = 'Present the result of this workflow to the user, the way they asked for:'
+const PRESENT = 'Present the result of this workflow to the user, in everyday words and the way they asked for:'
 
 /** The verdict stands alone in the first line; small models sometimes put it in the last one. */
 export function readVerdict(/** @type {string} */ text) {

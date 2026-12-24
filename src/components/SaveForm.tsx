@@ -42,7 +42,7 @@ export function SaveForm({ action, children, inline, disabled, extra, onSave }: 
 
   return (
     <form
-      className={inline ? undefined : 'ui-sheet-form'}
+      className={inline ? 'inline-form' : 'ui-sheet-form'}
       onSubmit={(event) => {
         event.preventDefault()
         void submit(new FormData(event.currentTarget))
