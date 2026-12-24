@@ -43,13 +43,13 @@ export const FEELINGS = ['happy', 'excited', 'curious', 'surprised', 'focused', 
 const EXPRESS = {
   name: 'express',
   description:
-    'Shows the user how you feel about what just happened: your moving dots in the chat change their motion for a few seconds. Call it at the same time as another tool or together with a progress sentence, never as a step of its own. Show one feeling at a time, right when it happens.',
+    'Shows the user how you feel about what just happened, through your moving dots. Call it together with another tool, never on its own.',
   inputSchema: { type: 'object', properties: { feeling: { type: 'string', enum: FEELINGS } }, required: ['feeling'] },
 }
 const SHOW_STATUS = {
   name: 'show_status',
   description:
-    'Shows a few words beside your moving dots: the step you are on. The next status or message replaces them, and they are not kept in the chat. Call it at the same time as the first tool of every step, never on its own, so that the status always matches what you are doing.',
+    'Shows a few words beside your moving dots: the step you are on. Call it together with the first tool of a step, never on its own.',
   inputSchema: {
     type: 'object',
     properties: { status: { type: 'string', description: 'Two to six everyday words in the language of the user, e.g. "Comparing three sources", without a full stop.' } },
@@ -65,10 +65,10 @@ const REACT = {
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
-    'Gives this chat a short title in the user\'s list. A new chat gets one by itself, so use it only when the chat has moved on to another topic or the user asks, not for a passing question. Call it at the same time as another tool when you can.',
+    'Gives this chat a short title. A new chat gets one by itself, so use it only when the chat has moved on to another topic or the user asks, not for a passing question.',
   inputSchema: {
     type: 'object',
-    properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. No verbs such as "help with", no quotation marks, no full stop. Good: "Trip to Oslo", "Login bug". Bad: "Planning a weekend trip to Oslo in May".` } },
+    properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Trip to Oslo", "Login bug".` } },
     required: ['title'],
   },
 }

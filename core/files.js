@@ -44,7 +44,7 @@ const TOOLS = [
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 export const GUIDE =
-  'You have your own files, which stay between chats (list_files, read_file, write_file, delete_file). Keep there notes, drafts and results worth coming back to, and look there when the user refers to earlier work. Past conversations are summarized in memory.md when it exists: read it when earlier facts, preferences or decisions matter. Only you and the user can read them: do not pass their contents to another agent unless the user asks for it.'
+  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; memory.md, when it exists, sums up past conversations. Do not pass their contents to another agent unless the user asks for it.'
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */

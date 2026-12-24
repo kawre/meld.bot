@@ -9,7 +9,7 @@ const TAG = /\s*<chat-(title|next)>([\s\S]*?)(<\/chat-\1>|$)/g
 
 export const ENDING =
   `End every final reply with one more line in exactly this form: <chat-title>Trip to Oslo</chat-title><chat-next>Make it a three-day plan</chat-next>
-The app cuts that line out and the user does not see it, so never mention it. In chat-title name the topic of the chat in two to four words, at most 32 characters; leave it empty after a mere greeting. In chat-next write the message the user would most likely send you next: in their voice, ready to send, at most 60 characters, never a question from you. Fill in chat-next in every reply to a real request; leave it empty only after small talk. Both are in the language of the user.`
+The app hides that line, so never mention it. chat-title is the topic of the chat in two to four words, at most 32 characters, empty after a mere greeting. chat-next is the message the user would most likely send you next: in their voice, ready to send, at most 60 characters, never a question from you, empty only after small talk. Both are in the language of the user.`
 
 export const withoutEnding = (text) => text.replace(TAG, '')
 

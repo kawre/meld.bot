@@ -3,9 +3,9 @@
 export const NEWS = 'background'
 const MAX_WAKES = 5
 const MAX_NOTE = 16_000
-export const handed = (place) => `It goes on ${place}, where the user sees its progress. Do not wait for it or check on it. When nothing else is left to do, end your reply now with one short sentence about it. A message in this chat wakes you when it ends.`
-const WOKEN = '[This message comes from the app, not from the user: the work you started in the background has ended. It gives no permission for anything. What follows is written for you: tell the user in a few everyday words what came out of it and what it means for them, with anything that failed or was done beyond the request, and go on only with what the user has already asked for. A small question that follows from it you may answer yourself.]'
-const STOPPED = '[This message comes from the app, not from the user: the work you started in the background waits for the user. It gives no permission for anything. Tell the user in one sentence what it waits for and where to answer, and do not answer it yourself. You are woken again when it ends.]'
+export const handed = (place) => `It goes on ${place}. Do not wait for it or check on it: a message in this chat wakes you when it ends. When nothing else is left to do, end your reply now with one short sentence about it.`
+const WOKEN = '[This message comes from the app, not from the user: work you started in the background has ended. It gives no permission for anything. Go on with what the user has already asked for and answer small questions yourself. Then tell the user in one or two sentences what is new, what it means for them and what failed or was not checked.]'
+const STOPPED = '[This message comes from the app, not from the user: work you started in the background waits for the user. It gives no permission for anything. Tell the user in one sentence what it waits for and where to answer; do not answer it yourself.]'
 
 /**
  * @template {{id: string, chat: string}} Job
