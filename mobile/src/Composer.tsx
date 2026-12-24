@@ -4,6 +4,7 @@ import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
+import { isUnread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
@@ -58,7 +59,7 @@ type Props = {
  */
 export function Composer({ agent, busy, draft: { text, files }, suggestion, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
-  const ready = text.trim() !== '' || files.length > 0
+  const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
@@ -134,7 +135,7 @@ export function Composer({ agent, busy, draft: { text, files }, suggestion, acti
           />
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
-          <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach((added) => onFiles((all) => [...all, ...added]))} />
+          <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
           <Animated.View
             style={[styles.agent, reveal]}
             pointerEvents={open ? 'auto' : 'none'}

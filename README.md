@@ -246,7 +246,7 @@ The server sends each action with a `kind`, e.g. `search` or `command`; the prov
 
 The settings form, validation and encryption come from the description of the fields (`fields`). Before connecting a subscription, check that its terms allow use in other apps.
 
-Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images and text files up to 400 kB.
+Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images, text files up to 400 kB and PDFs up to 25 MB. A PDF is read on the server as soon as you add it: agents get the text of each page, and a picture of pages without text, such as scans (up to 500 pages, 400,000 characters and 20 pictures; Meldbot says which pages did not fit). The file stays in the server's database until its chats are deleted, other devices keep only its name and number of pages, and a click opens it.
 
 Dictation works only in the browser and the PWA; the browser's vendor (e.g. Google or Apple) recognizes the speech.
 

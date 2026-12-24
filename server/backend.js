@@ -2,8 +2,10 @@
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
+import { createPapers } from '../core/papers.js'
 import { createAccounts } from '../providers/accounts.js'
 import { createApi } from './api.js'
+import { createPdfReader } from './pdf.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
@@ -28,13 +30,14 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
         folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
   const tools = createTools()
-  const chat = createChat({ providers, tools, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
-  const hub = createHub({ chat, store, asks })
+  const papers = createPapers({ store, reader: createPdfReader() })
+  const chat = createChat({ providers, tools, papers, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const hub = createHub({ chat, store, asks, papers })
   return {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat,
+      hub, chat, papers,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
     }),

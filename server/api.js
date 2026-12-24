@@ -31,10 +31,11 @@ const fail = (status, code, error) => json({ code, error }, status)
 /**
  * @param {object} options
  * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
+ * @param {ReturnType<import('../core/papers.js').createPapers>} [options.papers] PDFs attached to messages
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
  * @returns {Handle}
  */
-export function createApi({ hub, chat, view, updates }) {
+export function createApi({ hub, chat, papers, view, updates }) {
   const status = ({ safe = true, locked = false }) =>
     ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
@@ -47,6 +48,10 @@ export function createApi({ hub, chat, view, updates }) {
     ...(updates && { update() {
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
       return update(updates.ask())
+    } }),
+    ...(papers && { 'read-pdf'({ data }) {
+      if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
+      return papers.add(Buffer.from(data, 'base64'))
     } }),
     send: hub.send,
     stop: hub.stop,
@@ -84,6 +89,7 @@ export function createApi({ hub, chat, view, updates }) {
         if (name === 'status') return json(status(door))
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
+        if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
         if (name === 'events') return watch(hub, url.searchParams)
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
@@ -103,6 +109,11 @@ export function createApi({ hub, chat, view, updates }) {
     }
   }
 }
+
+/** The file as it was attached. It is marked for saving, so that nothing inside it runs as a part of Meldbot. */
+const pdf = (data) => new Response(data, {
+  headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
+})
 
 /** First everything the device does not have, then live changes. */
 function watch(hub, query) {

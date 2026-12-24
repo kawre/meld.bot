@@ -119,16 +119,19 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
 }
 
 /** A command for the shared server, e.g. `send` or `rename`. */
-export async function command<T = object>(name: string, body: object, to?: Connection): Promise<T> {
+export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {
   const controller = new AbortController()
   // Without a limit, a message sent just before losing signal would wait forever.
-  const timer = setTimeout(() => controller.abort(), PATIENCE)
+  const timer = setTimeout(() => controller.abort(), patience)
   try {
     return await (await call(`/api/${name}`, body, controller.signal, to)).json()
   } finally {
     clearTimeout(timer)
   }
 }
+
+/** The original file of a PDF from a message. */
+export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
 
 /** Changes from the shared server, starting with everything newer than `since`. Ends together with the connection. */
 export function watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection) {

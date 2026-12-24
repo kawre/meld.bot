@@ -2,9 +2,13 @@ import type { LanguageChoice } from './i18n/index.ts'
 
 export type Attachment = {
   name: string
-  kind: 'image' | 'text'
-  /** An image as a data URL, or the content of a text file. */
+  kind: 'image' | 'text' | 'pdf'
+  /** An image as a data URL, the content of a text file, or the id of a PDF kept on the server; empty while it is being read. */
   data: string
+  /** How many pages a PDF has. */
+  pages?: number
+  /** Pages of a PDF that agents do not see, or not whole, e.g. "501-700". */
+  missed?: string
 }
 
 export type Message = {

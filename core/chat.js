@@ -48,9 +48,11 @@ const skills = {
  * @param {import('./ports.js').Provider[]} ports.providers the first one is the default
  * @param {import('./ports.js').Settings} ports.settings
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
+ * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, setting = DESKTOP }) {
+  const withPapers = (messages) => papers?.open(messages) ?? messages
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -225,7 +227,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
     async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
-      const history = withSkill(readMessages(messages), skillsOf(id))
+      const history = withSkill(withPapers(readMessages(messages)), skillsOf(id))
       const today = new Date().toISOString().slice(0, 10)
       const thread = typeof chat === 'string' ? chat : ''
       const team = agentIds().filter((id) => id !== LEAD).flatMap((id) => {
@@ -286,7 +288,7 @@ export function createChat({ providers, settings, tools, setting = DESKTOP }) {
 
     /** Passes a message to the reply in progress. Only `steered` in its stream confirms it was taken into account. */
     steer({ chat, message }) {
-      const [read] = readMessages([message])
+      const [read] = withPapers(readMessages([message]))
       if (typeof message.id !== 'string' || !message.id || message.id.length > 64) throw new ChatError('invalid', 'Invalid message.')
       const talk = talks.get(chat)
       if (!talk) throw new ChatError('not-found', 'This reply has already ended.')
