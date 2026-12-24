@@ -6,7 +6,7 @@ import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
-import { titleOf } from './title.js'
+import { isUnnamed, titleOf } from './title.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
@@ -136,7 +136,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       chat, id, agent: get(id).agent, history, think, newId, now,
       onTitle(title, first) {
         const chat = get(id)
-        if (chat.named || (first && chat.title !== titleOf(chat.messages[0]))) return false
+        if (chat.named || (first && !isUnnamed(chat))) return false
         save({ ...chat, title: nameFrom(title) })
         return true
       },
@@ -274,7 +274,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       const question = { ...said, id: next.id, text, at: now() }
       const messages = tell([...chat.messages.slice(0, at), question])
       // A chat named after its first question follows the question.
-      const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
+      const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
       const { unread: ___, ...rest } = heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
