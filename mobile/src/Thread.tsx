@@ -239,6 +239,7 @@ type BubbleProps = { message: Message; pending: boolean; /** Only for a message 
 const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
+  const { name: asker } = useAgent(message.by)
   // A row that was already in the history on opening needs no clock and no measuring.
   const [enter] = useState(animate)
   const [had] = useState(message.reactions)
@@ -265,6 +266,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
           }]}
         />
       ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
+      {message.by && <Label kind="footnote" muted>{t('asked by {name}', { name: asker })}</Label>}
       <Label>{text}</Label>
     </>
   ) : (

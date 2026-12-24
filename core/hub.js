@@ -2,6 +2,7 @@
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
 import { readEmoji } from './emoji.js'
+import { EDITOR } from './flow.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
@@ -30,6 +31,8 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
+  const requests = new Map()
+  const queued = new Map()
   /** Replies in progress, in the form devices already have (`shown`) and the newest one (`turns`). */
   const turns = new Map()
   const shown = new Map()
@@ -50,6 +53,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
   // A crash could have come between saving a workflow and the chat beside it.
   for (const { chat } of [...rows.values()]) if (chat?.workflow && !flows?.list.some(({ id }) => id === chat.workflow) && !rows.get(chat.id).removed) write(chat, now())
   for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
+  for (const { chat, removed } of [...rows.values()]) if (chat?.workflow && !removed && chat.agent !== EDITOR) write({ ...chat, agent: EDITOR })
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
 
@@ -184,7 +188,14 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
     }
+    const answered = requests.get(id)
+    requests.delete(id)
+    answered?.(chat.messages)
+    queueMicrotask(() => proceed(id))
     return chat.messages
+  }
+  function proceed(id) {
+    if (!runs.has(id)) queued.get(id)?.shift()?.()
   }
   function stop(id, reason) {
     const run = runs.get(id)
@@ -252,11 +263,47 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
         return run.steer(told.at(-1))
       }
       if (rows.has(id)) get(id)
-      // Beside a board the user can pick who works on it; elsewhere a chat stays with its agent.
-      const chat = known?.workflow && agent ? { ...known, agent } : known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
+      const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
       const messages = tell([...chat.messages, next])
       save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
+    },
+    request({ chat: id, by, text, note }, signal, time) {
+      get(id)
+      return new Promise((resolve, reject) => {
+        const settle = (done, value) => {
+          clearTimeout(timer)
+          signal.removeEventListener('abort', leave)
+          done(value)
+        }
+        const answered = (messages) => {
+          const { text = '', error } = messages.findLast(({ role }) => role === 'assistant') ?? {}
+          settle(resolve, { text, ...(error && { error }) })
+        }
+        const start = () => {
+          try {
+            const chat = get(id)
+            const messages = tell([...chat.messages, { id: newId(), role: 'user', text, at: now(), by, note }])
+            save({ ...heard(chat), messages, updatedAt: now() })
+            requests.set(id, answered)
+            answer(id, messages, false)
+          } catch (error) {
+            settle(reject, error)
+            queueMicrotask(() => proceed(id))
+          }
+        }
+        const withdraw = () => {
+          queued.set(id, (queued.get(id) ?? []).filter((one) => one !== start))
+          settle(reject, new ChatError('conflict', 'The workflow editor is busy with something else.'))
+        }
+        const leave = () => (requests.get(id) === answered ? stop(id) : withdraw())
+        const timer = setTimeout(() => (requests.get(id) === answered ? settle(resolve) : withdraw()), time)
+        timer.unref?.()
+        if (signal.aborted) return withdraw()
+        signal.addEventListener('abort', leave, { once: true })
+        if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
+        else start()
+      })
     },
     /** `after` is the last message the user sees: two devices will not retry at once. */
     retry({ chat: id, after, think }) {
@@ -349,7 +396,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
       const { chat } = workflow
       if (!find(chat)) save(besideChat(workflow, now()))
       // The first message was faster.
-      else if (!get(chat).workflow) save({ ...get(chat), workflow: id })
+      else if (!get(chat).workflow) save({ ...get(chat), agent: EDITOR, workflow: id })
       return { workflow }
     },
     removeWorkflow({ id }) {
@@ -397,6 +444,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
     /** Aborts the work and saves what has been produced so far. */
     close() {
       memory?.close()
+      queued.clear()
       for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')
       flows?.close()
       flush()
@@ -422,9 +470,9 @@ const settle = (chat, id) => ({
   ],
 })
 /** The chat beside a board. It has a name already, so agents do not give it one. */
-const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: 'meldbot', title: name, named: true, workflow: id, updatedAt: at, messages: [] })
+const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title: name, named: true, workflow: id, updatedAt: at, messages: [] })
 /** A copy of a chat from beside a board is an ordinary chat. */
-const apart = ({ workflow: _, ...chat }) => chat
+const apart = ({ workflow, ...chat }) => (workflow ? { ...chat, agent: 'meldbot' } : chat)
 /** A suggestion holds only until the user says something. */
 const heard = ({ next: _, ...chat }) => chat
 /** A question asked again has no receipt yet. */
@@ -477,7 +525,7 @@ function readFile({ name, kind, data, pages, missed, ...rest }) {
   if (kind === 'image') return { ...file, ...readSavedPicture(rest) }
   return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
 }
-function readSaved({ id, role, text, at, files, delivery, step, team, error, reactions, heard, note }) {
+function readSaved({ id, role, text, at, by, files, delivery, step, team, error, reactions, heard, note }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
   const emojis = Object.entries(Object(reactions)).flatMap(([who, emoji]) => (ID.test(who) && readEmoji(emoji) ? [[who, readEmoji(emoji)]] : []))
   return {
@@ -486,6 +534,7 @@ function readSaved({ id, role, text, at, files, delivery, step, team, error, rea
     ...(readEmoji(heard) && { heard: readEmoji(heard) }),
     ...(typeof note === 'string' && { note: note.slice(0, 4000) }),
     ...(Number.isFinite(at) && { at }),
+    ...(ID.test(by ?? '') && { by }),
     ...(Array.isArray(files) && { files: files.map(readFile) }),
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
     ...(step === true && { step }),

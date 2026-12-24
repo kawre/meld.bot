@@ -4,6 +4,7 @@ import { BUILT_IN, GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
 import { GUIDE } from './files.js'
+import { EDITOR } from './flow.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
 import { createMask } from './secrets.js'
@@ -85,6 +86,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
   const kept = (id) => (files?.holds(id) ? `${customOf(id).name} still has files. Download the ones you need and delete them first.` : undefined)
   const agentIds = () => [...profiles.keys(), ...Object.keys(settings.load().agents ?? {}).filter(customOf)]
   const profileOf = (id) => {
+    if (id === EDITOR) return 'You are the workflow editor of Meldbot. You set up workflows: pipelines of steps that agents carry out.'
     const { name, role } = customOf(id) ?? {}
     return profiles.get(id) ?? `Your name is ${name}. What you help with: ${role}.`
   }
@@ -95,6 +97,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
   /** The agent's account and settings; without a choice of its own it uses the defaults. */
   const jobOf = (agent) => {
     const saved = settings.load().agents?.[agent]
+    if (agent === EDITOR && !saved) return { ...jobOf(LEAD), assigned: false, think: false, notes: '', skills: [], custom: undefined, rev: 0 }
     const own = saved && find(saved.provider)
     const provider = own ?? active()
     const config = configOf(provider)
@@ -132,17 +135,17 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
 
     status() {
       const current = active()
+      const show = (id) => {
+        const { provider, config, ...rest } = jobOf(id)
+        return { provider: provider?.id ?? '', model: config.model ?? '', ready: isReady(provider), ...rest }
+      }
       return {
         ready: isReady(current),
         provider: current?.id ?? '',
         rev: settings.load().rev ?? 0,
         shared: shared(),
-        agents: Object.fromEntries(
-          agentIds().map((id) => {
-            const { provider, config, ...rest } = jobOf(id)
-            return [id, { provider: provider?.id ?? '', model: config.model ?? '', ready: isReady(provider), ...rest }]
-          }),
-        ),
+        agents: Object.fromEntries(agentIds().map((id) => [id, show(id)])),
+        ...(flows && { editor: show(EDITOR) }),
         providers: providers.map((provider) => {
           const config = configOf(provider)
           const { id, label, via, login, install, note, link, fields, describe } = provider
@@ -225,7 +228,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         }
         const { think, notes, skills, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('This agent was')
-        const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
+        const custom = profiles.has(agent) || agent === EDITOR ? undefined : readLook(agent, job?.custom ?? customOf(agent))
         if (!find(job?.provider) || typeof job.model !== 'string') {
           throw new ChatError('invalid', 'Invalid account assignment.')
         }
@@ -252,8 +255,9 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
      * `task` is for a question from outside a chat, such as a step of a workflow: `id` keeps its tools apart from those of other
      * questions, and `chat` is where the user can watch the agent's browser.
      */
-    async reply({ chat, messages, think, agent, task }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
-      const id = agentIds().includes(agent) ? agent : LEAD
+    async reply({ chat, messages, think, agent, by, task }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
+      const editing = agent === EDITOR && Boolean(flows) && typeof chat === 'string' && chat !== ''
+      const id = editing || agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const history = withSkill(withPapers(readMessages(messages)), skillsOf(id))
       const today = new Date().toISOString().slice(0, 10)
@@ -288,7 +292,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         const place = { chat: thread || (task?.chat ?? ''), agent: who }
         const ask = async (messages, signal) => {
           // A vault that is down does not stop an ordinary reply.
-          const held = desk && tokens ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
+          const held = desk && tokens && !editing ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
           const linked = desk && outside ? await connected.held(who) : []
           // Programs number their actions anew in every reply.
           const own = ++count
@@ -302,16 +306,16 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         // Notes about reactions speak to the agent the user talks to, not to its helpers.
         return createTalk(ask, chain.length > 1 ? messages.map(({ note: _, ...message }) => message) : messages, stop)
       }
-      const cabinet = files?.state() === 'on' ? files : undefined
+      const cabinet = files?.state() === 'on' && !editing ? files : undefined
       // A question outside a chat has no one to show a request to.
-      const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
+      const app = thread && !editing ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const nameOf = (id) => customOf(id)?.name ?? id
       // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
-      const outside = thread || task ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
-      const board = thread ? flows?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
+      const outside = (thread || task) && !editing ? connected?.open({ nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
+      const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, pictures, app: together(app, board), outside: outside && { tools: connected.tools, call: outside }, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
-        lead: LEAD,
+        files: cabinet, pictures, app: together(app, board), outside: outside && { tools: connected.tools, call: outside }, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        lead: editing ? EDITOR : LEAD,
         nameOf,
         messages: history,
         ask(who, messages, chain, stop) {
@@ -323,8 +327,8 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       if (id !== LEAD) return start(talk(id, history, { chat: thread }))
 
       return start(createLead({
-        // A step of a workflow is for one agent, and so is the board beside a chat.
-        team: task || board?.guide ? [] : team,
+        // A step of a workflow is for one agent.
+        team: task ? [] : team,
         ask: (who, messages) => talk(who, messages, { chain: [LEAD, who] }),
         plan: (extra) => talk(LEAD, history, { chat: thread, extra }),
         summarize: (extra, messages) => talk(LEAD, messages, { profile: `${LEAD}-wynik`, extra }),

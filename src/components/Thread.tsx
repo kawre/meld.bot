@@ -318,6 +318,7 @@ type BubbleProps = {
 
 const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
+  const { name: asker } = useAgent(message.by)
   const [had] = useState(message.reactions)
   const held = useHold(onHold && ((element) => onHold(message, element)))
   const pills = message.reactions && (
@@ -326,6 +327,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target
   if (message.role === 'user') {
     return (
       <div className="from-user" ref={target} data-pending={pending} {...held}>
+        {message.by && <small>{t('asked by {name}', { name: asker })}</small>}
         {message.files && <Files files={message.files} />}
         {message.text && <p>{message.text}</p>}
         {pills}

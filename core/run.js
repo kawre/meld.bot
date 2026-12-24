@@ -120,7 +120,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
       const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
+      const reply = await chat.reply({ chat: id, agent, messages, think, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
       if (signal.aborted) return null
       accepted = true
       publish()

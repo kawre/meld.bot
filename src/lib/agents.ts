@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { EDITOR } from '../../core/flow.js'
 import { onLanguage, t, type Text } from '../i18n/index.ts'
 import type { Appearance } from '../skin/contract'
 import type { Status } from '../types'
@@ -63,6 +64,11 @@ try {
   // They will show up after connecting.
 }
 let current = merge()
+let editor = editorLook()
+
+function editorLook(): Agent {
+  return { name: t('Workflow editor'), role: t('Builds workflows'), shape: 'hexagon', color: '#73B7FF', expression: 'attentive', greeting: t('What should this workflow do?'), prompts: [] }
+}
 
 function merge(): Agents {
   const own = Object.entries(looks).map(([id, look]): [string, Agent] => [
@@ -77,6 +83,7 @@ function merge(): Agents {
 }
 function update() {
   current = merge()
+  editor = editorLook()
   for (const listener of listeners) listener()
 }
 onLanguage(update)
@@ -103,5 +110,5 @@ const subscribe = (listener: () => void) => {
 const read = () => current
 export const useAgents = () => useSyncExternalStore(subscribe, read, read)
 /** The lead takes over the chats of a removed agent. */
-export const agentOf = (agents: Agents, id = LEAD) => agents[id] ?? agents[LEAD]
+export const agentOf = (agents: Agents, id = LEAD) => (id === EDITOR ? editor : agents[id] ?? agents[LEAD])
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

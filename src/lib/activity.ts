@@ -17,6 +17,8 @@ const looks: Record<string, Look> = {
   skill: { icon: 'skill', working: 'Reading a skill', done: 'Read a skill' },
   agent: { icon: 'agent', working: 'Waiting for {name}', done: '{name} replied', failed: '{name} did not reply' },
   workflow: { icon: 'workflow', working: 'Running a workflow', done: 'Ran a workflow', failed: 'The workflow did not finish' },
+  request_workflow_edit: { icon: 'workflow', working: 'Waiting for the workflow editor', done: 'The workflow editor replied', failed: 'The workflow editor did not finish' },
+  create_workflow: { icon: 'workflow', working: 'Creating a workflow', done: 'Created a workflow', failed },
   edit_workflow: { icon: 'workflow', working: 'Changing the workflow', done: 'Changed the workflow', failed },
   token: { icon: 'token', working: 'Using a token', done: 'Used a token', failed: 'Could not use a token' },
   app: { icon: 'tool', working: 'Using an app', done: 'Used an app', failed: 'Could not use an app' },

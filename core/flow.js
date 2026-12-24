@@ -23,6 +23,7 @@ const ROW = SIZE.height + GAP.y
 const FAR = 100_000
 /** Whoever works on a step without a choice. */
 const LEAD = 'meldbot'
+export const EDITOR = 'editor'
 
 const ID = /^[\w-]{1,64}$/
 const invalid = (message) => new ChatError('invalid', message)

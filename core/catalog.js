@@ -40,6 +40,11 @@ const FIXED = [
     where: ['Agent settings'], value: ({ status: { agents } }) => `agents: ${Object.keys(agents).length}`,
   },
   {
+    name: 'Workflow editor', does: 'The model that builds and changes workflows: for the user in the chat beside a board, and for agents that ask it. Only the user chooses it.',
+    where: ['Workflows', 'Chat beside the board', 'Pick a model'],
+    value: ({ status: { editor, providers } }) => (editor ? `${providers.find(({ id }) => id === editor.provider)?.label ?? 'no account'}, model: ${editor.model || 'default'}` : 'this server has no workflows'),
+  },
+  {
     name: 'Permission requests', does: 'Before a risky step the app shows it to the user above the message field and waits for an answer. This cannot be turned off, and no agent can answer.',
     where: ['Permission request'],
     value: ({ facts }) => (facts.computer ? 'agents have a computer of their own and work on it without asking' : 'agents ask before each command and file change, except what the rules of their programs allow'),
@@ -59,7 +64,7 @@ const show = ({ type, filled, value }) => (['text', 'select'].includes(type) ? v
  * @param {Record<string, string>} state.accounts by provider: whether it is signed in
  */
 export function describeSettings({ status, facts, accounts }) {
-  const users = (id) => Object.entries(status.agents).filter(([, { provider }]) => provider === id).map(([agent, { custom }]) => custom?.name ?? agent)
+  const users = (id) => Object.entries({ ...status.agents, ...(status.editor && { 'workflow editor': status.editor }) }).filter(([, { provider }]) => provider === id).map(([agent, { custom }]) => custom?.name ?? agent)
   return [
     ...FIXED.map(({ value, ...rest }) => ({ ...rest, value: value({ status, facts }) })),
     {

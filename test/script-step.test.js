@@ -184,7 +184,7 @@ test('agent editing a script step requires user approval while moving/renaming o
   }
   const tools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask })
   const wf = flows.create({ id: 'w', name: 'News' })
-  const session = tools.open({ chat: wf.chat, agent: 'meldbot', onAction() {} })
+  const session = tools.open({ chat: wf.chat, agent: 'editor', onAction() {} })
   const stop = new AbortController().signal
 
   // Refused script addition must not modify the workflow.

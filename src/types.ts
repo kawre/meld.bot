@@ -26,6 +26,7 @@ export type Message = {
   text: string
   /** Time of sending; missing in chats from the first versions. */
   at?: number
+  by?: import('./lib/agents').AgentId
   files?: Attachment[]
   /** Delivery state of the user's message. Older chats have no receipts. */
   delivery?: 'received' | 'failed' | 'cancelled'
@@ -258,6 +259,7 @@ export type Status = {
   rev: number
   /** Accounts and models of the agents. */
   agents: Record<string, Assignment & { ready: boolean; assigned: boolean; rev: number }>
+  editor?: Assignment & { ready: boolean; assigned: boolean; rev: number }
   /** Instructions and skills of all agents. Older servers do not have them, nor editing of messages. */
   shared?: Shared
   /** The default provider. */

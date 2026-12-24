@@ -3,8 +3,8 @@ import { applyOp, latestRuns, LIMITS, newRun, newWorkflow, problems } from './fl
 import { canResume, interrupted, startFlowRun } from './flow-run.js'
 import { ChatError } from './ports.js'
 
-const MAX_WORKFLOWS = 100
-const MAX_OPS = 200
+export const MAX_WORKFLOWS = 100
+export const MAX_OPS = 200
 /** Questions to agents open at the same time in all runs together, so that one run does not use up an account at once. */
 const PARALLEL = 4
 const ID = /^[\w-]{1,64}$/

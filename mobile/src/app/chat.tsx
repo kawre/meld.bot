@@ -6,6 +6,7 @@ import { Alert, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-na
 import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { EDITOR } from '../../../core/flow'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { useChats } from '../../../src/lib/useChats'
@@ -64,7 +65,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
   const chat = board ? active : id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
   const current = chat === active ? turn : undefined
-  const agent = board ? builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
+  const agent = board ? (status?.editor && EDITOR) || builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
 
   useFocusEffect(useCallback(() => {
@@ -154,7 +155,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           rise={rise}
           think={think}
           onThink={() => setThink(!think)}
-          onAgent={board ? () => router.push({ pathname: '/agents', params: { workflow: own } }) : pickAgent}
+          onAgent={board && status?.editor ? () => router.push({ pathname: '/agent', params: { id: EDITOR } }) : board ? () => router.push({ pathname: '/agents', params: { workflow: own } }) : pickAgent}
           onSend={({ text, files }) => {
             haptics.sent()
             send(text.trim(), files, think, agent)
