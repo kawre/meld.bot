@@ -1,13 +1,14 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
-  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, Lightbulb, type LucideProps, MessageCircle, Mic,
+  CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, Flag, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, LayoutGrid, Lightbulb, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
-  Pin, PinOff, SquarePen, SquareTerminal, Star, Sun, Trash2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
+  Pin, PinOff, Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { IconName as AnyIcon } from '../design/icons'
 
 const Stop = (props: LucideProps) => <Square {...props} fill="currentColor" />
+const FullPlay = (props: LucideProps) => <Play {...props} fill="currentColor" />
 const FullStar = (props: LucideProps) => <Star {...props} fill="currentColor" strokeWidth={0} />
 
 /** The second value optically evens out drawings that fill less or more of their box than the others. */
@@ -47,6 +48,14 @@ const glyphs = {
   workflow: [Workflow],
   tool: [Wrench],
   token: [KeyRound],
+  run: [FullPlay, 0.88],
+  end: [Flag],
+  question: [MessageCircleQuestionMark, 1.06],
+  undo: [Undo2],
+  redo: [Redo2],
+  fit: [Maximize, 0.94],
+  tidy: [LayoutGrid, 0.94],
+  less: [Minus, 1.12],
   check: [Check],
   received: [CheckCheck],
   clock: [Clock3],

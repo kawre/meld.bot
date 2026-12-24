@@ -20,6 +20,8 @@ type Props = {
   open: boolean
   narrow: boolean
   onSearch(): void
+  /** Missing when the server has no workflows. */
+  onWorkflows?(): void
   chats: Chat[]
   latest: ReadonlyMap<AgentId, Chat>
   /** Agent of the open chat. */
@@ -69,7 +71,7 @@ const itemOf = (target: Element): Dragged | null => {
 /** Pinned agents and groups: the same sections, only pinned ones have larger tiles. Chats are in a separate search window. */
 export function Sidebar(props: Props) {
   const { open, narrow, chats, latest, agent, onLayout, busy, helping } = props
-  const { onSearch, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
+  const { onSearch, onWorkflows, onToggle, onAgent, onNew, onCreate, onEdit, onDelete, foot } = props
   const agents = useAgents()
   const layout = looseLast(props.layout)
   const change = (edit: Parameters<typeof onLayout>[0]) => onLayout((now) => edit(looseLast(now)))
@@ -459,6 +461,7 @@ export function Sidebar(props: Props) {
           {narrow && (
             <div className="sidebar-head">
               {toggle}
+              {onWorkflows && <Round kind="floating" size="large" icon="workflow" label={t('Workflows')} onPress={onWorkflows} />}
               {searchButton}
             </div>
           )}

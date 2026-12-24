@@ -18,13 +18,17 @@ type Props = {
   children?: ReactNode
   onSidebar(open: boolean): void
   onSearch(): void
+  /** Missing when the server has no workflows. */
+  onWorkflows?(): void
+  /** The workflows are open. */
+  workflows: boolean
   /** A missing function means there is nowhere to go. */
   back?: () => void
   forward?: () => void
 }
 
 /** The top bar: navigation, the chat title and space for the window buttons. */
-export function Titlebar({ accounts, narrow, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
+export function Titlebar({ accounts, narrow, sidebar, children, workflows, onSidebar, onSearch, onWorkflows, back, forward }: Props) {
   return (
     <div className="titlebar">
       {!narrow && (
@@ -41,6 +45,7 @@ export function Titlebar({ accounts, narrow, sidebar, children, onSidebar, onSea
           <Round size="small" icon="back" label={t('Back')} disabled={!back} onPress={back} />
           <Round size="small" icon="forward" label={t('Forward')} disabled={!forward} onPress={forward} />
           <Round size="small" icon="search" label={t('Search')} hint={t('Search chats')} onPress={onSearch} />
+          {onWorkflows && <Round className="titlebar-flows" size="small" icon="workflow" label={t('Workflows')} pressed={workflows} onPress={onWorkflows} />}
         </div>
       )}
       {children}

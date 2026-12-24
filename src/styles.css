@@ -26,12 +26,14 @@ ul { list-style: none; }
 }
 .body { position: relative; flex: 1; display: flex; min-height: 0; }
 /* The chat is a rounded panel set in a darker frame. */
-.main {
+.main, .flow-talk {
   --composer-radius: calc(var(--round-medium) / 2 + 7px);
   --thread-overlap: var(--composer-radius);
   --chat-inset: clamp(16px, 5cqw - 4px, 36px);
   --bubble-inset: 7px;
   container-type: inline-size;
+}
+.main {
   position: relative;
   z-index: 0;
   flex: 1;
@@ -421,7 +423,7 @@ ul { list-style: none; }
 
 /* Chat */
 /* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
-.main:has(.dock :is(.consent, .activity)) { --thread-overlap: 0px; }
+:is(.main, .flow-talk):has(.dock :is(.consent, .activity)) { --thread-overlap: 0px; }
 .thread {
   /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;

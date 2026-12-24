@@ -83,6 +83,7 @@
 .ui-round[data-size='medium'] { --box: var(--round-medium); }
 .ui-round[data-size='large'] { --box: var(--round-large); }
 .ui-round[data-kind='plain'] { color: var(--muted); }
+.ui-round[data-kind='plain'][aria-pressed='true'] { color: var(--ink); background: var(--soft); }
 .ui-round[data-kind='plain']:disabled { opacity: 0.4; }
 .ui-round[data-kind='floating'] { border: 1px solid var(--line); background: var(--raised); }
 .ui-round[data-kind='soft'] { background: var(--soft); }
