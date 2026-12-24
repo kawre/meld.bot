@@ -5,7 +5,8 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import app from '../package.json' with { type: 'json' }
 
-const MAX_BODY = 1024 * 1024
+/** The largest file of an agent, with room for how a program writes down other letters than English. */
+const MAX_BODY = 8 * 1024 * 1024
 /** A message to another agent can take minutes. A sign of life keeps the connection from being closed as dead. */
 const BEAT = 10_000
 
@@ -28,7 +29,9 @@ export function createTools({ beat = BEAT } = {}) {
     if (method === 'tools/list') return { tools: desk.list }
     if (method !== 'tools/call') return undefined
     try {
-      return { content: [{ type: 'text', text: await desk.call(params?.name, params?.arguments ?? {}, stop) }] }
+      const result = await desk.call(params?.name, params?.arguments ?? {}, stop)
+      const { image } = result
+      return { content: [image ? { type: 'image', mimeType: image.type, data: Buffer.from(image.data).toString('base64') } : { type: 'text', text: result }] }
     } catch (error) {
       return { content: [{ type: 'text', text: error.message }], isError: true }
     }

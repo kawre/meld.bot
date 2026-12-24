@@ -101,7 +101,22 @@ function openWindow(server, code) {
   // Links open in the browser, and the window never leaves the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/.test(url)) shell.openExternal(url)
-    return { action: 'deny' }
+    if (!url.startsWith('blob:')) return { action: 'deny' }
+    // A PDF from a message, in the system's own closed viewer: a plain window that knows nothing about Meldbot.
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 900, height: 1000, titleBarStyle: 'default', titleBarOverlay: false, autoHideMenuBar: true,
+        webPreferences: { preload: undefined, additionalArguments: [], plugins: true, sandbox: true },
+      },
+    }
+  })
+  win.webContents.on('did-create-window', (viewer) => {
+    viewer.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:/.test(url)) shell.openExternal(url)
+      return { action: 'deny' }
+    })
+    viewer.webContents.on('will-navigate', (event) => event.preventDefault())
   })
   win.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(`${server.url}/`)) event.preventDefault()

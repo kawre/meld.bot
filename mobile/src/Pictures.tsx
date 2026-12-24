@@ -6,6 +6,8 @@ import { fit, siteOf } from '../../src/lib/pictures'
 import type { Attachment } from '../../src/types'
 import { colors } from './theme'
 import { Button } from './ui/Button'
+import { Held } from './ui/Held'
+import type { HeldAction } from './ui/held-types'
 import { Label } from './ui/Label'
 import { Overlay } from './ui/Overlay'
 import { Press } from './ui/Press'
@@ -13,36 +15,40 @@ import { Spinner } from './ui/Spinner'
 
 type Props = {
   files: Attachment[]
+  /** What a long press on a picture offers. */
+  actions: HeldAction[]
   /** Asks the server for the picture at this position. Missing in the list preview. */
   onLoad?(index: number): Promise<unknown>
 }
 
 /** Pictures an agent shows. They come from the server together with the message, never from the web. */
-export function Pictures({ files, onLoad }: Props) {
+export function Pictures({ files, actions, onLoad }: Props) {
   const many = files.length > 1
   return (
     <View style={styles.all}>
       {files.map((file, index) => (
         file.data.startsWith('data:image/')
-          ? <Picture key={index} file={file} many={many} />
+          ? <Picture key={index} file={file} actions={actions} many={many} />
           : <Seat key={index} file={file} onLoad={onLoad && (() => onLoad(index))} />
       ))}
     </View>
   )
 }
 
-function Picture({ file, many }: { file: Attachment; many: boolean }) {
+function Picture({ file, actions, many }: { file: Attachment; actions: HeldAction[]; many: boolean }) {
   const [large, setLarge] = useState(false)
   const window = useWindowDimensions()
   const room = (window.width - 2 * side) * 0.84
   const size = fit(file, many ? { width: (room - GAP) / 2, height: 160 } : { width: room, height: Math.min(360, window.height * 0.5) })
   const whole = fit(file, { width: window.width - 2 * side, height: window.height * 0.8 })
   const source = { uri: file.data }
+  const enlarge = () => setLarge(true)
+  const picture = <Image source={source} resizeMode="contain" style={[styles.picture, size]} />
   return (
     <>
-      <Press label={file.name} accessibilityHint={t('Enlarge the view')} onPress={() => setLarge(true)}>
-        <Image source={source} resizeMode="contain" style={[styles.picture, size]} />
-      </Press>
+      {actions.length > 0
+        ? <Held style={undefined} label={file.name} actions={actions} onPress={enlarge}>{picture}</Held>
+        : <Press label={file.name} accessibilityHint={t('Enlarge the view')} onPress={enlarge}>{picture}</Press>}
       {large && (
         <Overlay style={styles.large} onClose={() => setLarge(false)}>
           <Image source={source} resizeMode="contain" accessible accessibilityLabel={file.name} style={[styles.whole, whole]} />

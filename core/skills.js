@@ -1,6 +1,8 @@
 // Skills: named instructions for a particular task. Global ones belong to every agent, private ones to a single agent.
 import { ChatError } from './ports.js'
 
+/** Instructions of one agent, or those for all agents. */
+export const MAX_NOTES = 4000
 export const LIMITS = { name: 40, about: 200, text: 20_000, count: 50 }
 
 /** @typedef {{id: string, name: string, about: string, text: string}} Skill `about` says when to use it */

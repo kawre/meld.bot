@@ -33,6 +33,8 @@ put() {
   printf '%s\n' ${rest:+"$rest"} "$1=$2" > .env
 }
 has MELDBOT_PASSWORD || put MELDBOT_PASSWORD "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+# What the server and the vault with private tokens recognize each other by, and what the vault encrypts them with. Without the second one the saved tokens are lost.
+for name in MELDBOT_VAULT_ACCESS MELDBOT_VAULT_KEY; do has $name || put $name "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"; done
 if ! has MELDBOT_PORT; then
   port=5173
   while [ -n "$(ss -ltnH "sport = :$port")" ]; do port=$((port + 1)); done
@@ -59,11 +61,12 @@ fi
 # Volumes keep the owner they were created with, which may be a user of an earlier version.
 own() { "${docker[@]}" run --rm --network none --user 0 --entrypoint chown "${@:3}" "$1" -Rh "$2" /own; }
 own meldbot/server agents:agents -v meldbot_accounts:/own/accounts -v meldbot_programs:/own/programs
+own meldbot/server 61004:61004 -v meldbot_vault:/own/vault
 own meldbot/computer agent:agent -v meldbot_computer:/own/home
 "${docker[@]}" compose up -d --no-build
 
 echo "Waiting for Meldbot and the agents' computer."
-ready='for (const url of ["http://127.0.0.1:5173/api/info", "http://gateway:8931/health"]) if (!(await fetch(url)).ok) process.exit(1)'
+ready='for (const url of ["http://127.0.0.1:5173/api/info", "http://gateway:8931/health", "http://vault:8932/health"]) if (!(await fetch(url)).ok) process.exit(1)'
 for _ in $(seq 60); do
   if "${docker[@]}" compose exec -T server node --input-type=module -e "$ready" &>/dev/null; then ok=1; break; fi
   sleep 2

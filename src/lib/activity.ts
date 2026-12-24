@@ -2,8 +2,11 @@ import { t, type Text } from '../i18n/index.ts'
 import type { Action, Turn } from '../types.ts'
 
 /** Icons that both the computer and the phone draw. */
-export type ActionIcon = 'edit' | 'search' | 'browser' | 'command' | 'file' | 'skill' | 'agent' | 'workflow' | 'tool'
+export type ActionIcon = 'edit' | 'search' | 'browser' | 'command' | 'file' | 'skill' | 'agent' | 'workflow' | 'tool' | 'token' | 'newAgent' | 'newChat' | 'branch' | 'group' | 'remove' | 'retry' | 'stop'
 type Look = { icon: ActionIcon; working: Text; done: Text; failed?: Text }
+
+/** The user refused, or it could not be done. */
+const failed: Text = 'Nothing was changed'
 
 /** How each kind of action looks. A kind this version does not know, e.g. from a newer server, looks like a tool. */
 const looks: Record<string, Look> = {
@@ -14,7 +17,25 @@ const looks: Record<string, Look> = {
   skill: { icon: 'skill', working: 'Reading a skill', done: 'Read a skill' },
   agent: { icon: 'agent', working: 'Waiting for {name}', done: '{name} replied', failed: '{name} did not reply' },
   workflow: { icon: 'workflow', working: 'Running a workflow', done: 'Ran a workflow' },
+  token: { icon: 'token', working: 'Using a token', done: 'Used a token', failed: 'Could not use a token' },
   title: { icon: 'edit', working: 'Renaming the chat', done: 'Renamed the chat' },
+  // Changes in the app itself, named like the actions in core/control.js.
+  read_app: { icon: 'search', working: 'Looking around Meldbot', done: 'Looked around Meldbot', failed: 'Could not look around Meldbot' },
+  create_agent: { icon: 'newAgent', working: 'Creating an agent', done: 'Created an agent', failed },
+  edit_agent: { icon: 'edit', working: 'Changing an agent', done: 'Changed an agent', failed },
+  remove_agent: { icon: 'remove', working: 'Removing an agent', done: 'Removed an agent', failed },
+  set_instructions: { icon: 'edit', working: 'Changing instructions', done: 'Changed instructions', failed },
+  save_skill: { icon: 'skill', working: 'Saving a skill', done: 'Saved a skill', failed },
+  remove_skill: { icon: 'remove', working: 'Removing a skill', done: 'Removed a skill', failed },
+  new_chat: { icon: 'newChat', working: 'Opening a new chat', done: 'Opened a new chat', failed },
+  set_chat_title: { icon: 'edit', working: 'Renaming a chat', done: 'Renamed a chat', failed },
+  branch_chat: { icon: 'branch', working: 'Copying a chat', done: 'Copied a chat', failed },
+  remove_chat: { icon: 'remove', working: 'Deleting a chat', done: 'Deleted a chat', failed },
+  restore_chat: { icon: 'retry', working: 'Restoring a chat', done: 'Restored a chat', failed },
+  stop_reply: { icon: 'stop', working: 'Stopping a reply', done: 'Stopped a reply', failed },
+  place_agent: { icon: 'group', working: 'Arranging the agents', done: 'Arranged the agents', failed },
+  edit_group: { icon: 'group', working: 'Changing a group', done: 'Changed a group', failed },
+  remove_group: { icon: 'group', working: 'Removing a group', done: 'Removed a group', failed },
   tool: { icon: 'tool', working: 'Using a tool', done: 'Used a tool' },
 }
 

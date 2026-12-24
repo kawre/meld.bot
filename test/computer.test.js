@@ -8,10 +8,11 @@ import { connect } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { createFilter, createForward, createProxy } from '../docker/gateway.js'
+import { createForward, createProxy } from '../docker/gateway.js'
 import { createAcpProvider } from '../providers/acp.js'
 import { createChatGPT } from '../providers/chatgpt.js'
 import { createClaude } from '../providers/claude.js'
+import { createFilter } from '../server/addresses.js'
 
 const URL_OF = 'http://gateway:8931/mcp'
 /** What an agent gets: the same tools, labelled with its chat. */

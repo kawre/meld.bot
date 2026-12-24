@@ -1,12 +1,15 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
+import { GUIDE } from './files.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
-import { calledSkill, findSkill, readSkills } from './skills.js'
+import { createMask } from './secrets.js'
+import { calledSkill, findSkill, MAX_NOTES, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
+import { describeTokens } from './tokens.js'
 
-const MAX_NOTES = 4000
 const STEPS = 'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know.'
 /** Only for agents that have Meldbot's tools. */
 const STEPS_AND_STATUS =
@@ -48,10 +51,17 @@ const skills = {
  * @param {import('./ports.js').Provider[]} ports.providers the first one is the default
  * @param {import('./ports.js').Settings} ports.settings
  * @param {import('./ports.js').Tools} [ports.tools] without it agents cannot message one another, and get their skills up front
+ * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
+ * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
+ * @param {import('./ports.js').TokenVault} [ports.tokens]
+ * @param {ReturnType<import('./control.js').createControl>} [ports.control] what agents can do in the app itself
  * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, pictures, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, tokens, control, pictures, setting = DESKTOP }) {
+  const withPapers = (messages) => papers?.open(messages) ?? messages
+  /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
+  const mask = createMask()
   // Replies in progress that can still take a follow-up.
   const talks = new Map()
   const find = (id) => providers.find((provider) => provider.id === id)
@@ -66,6 +76,8 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
   const customOf = (id) => settings.load().agents?.[id]?.custom
+  /** Why this agent cannot be removed now. */
+  const kept = (id) => (files?.holds(id) ? `${customOf(id).name} still has files. Download the ones you need and delete them first.` : undefined)
   const agentIds = () => [...profiles.keys(), ...Object.keys(settings.load().agents ?? {}).filter(customOf)]
   const profileOf = (id) => {
     const { name, role } = customOf(id) ?? {}
@@ -108,6 +120,10 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
 
   return {
     editable: Boolean(settings.save),
+    agents: agentIds,
+    kept,
+    /** Replaces tokens known to agents in anything that people will see or that will be saved. */
+    hide: mask.hide,
 
     status() {
       const current = active()
@@ -197,7 +213,11 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
     /** Saves the settings of the given agents; the others, and any omitted details, stay unchanged. `null` removes a custom one. */
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
-        if (job === null && customOf(agent)) return [agent, undefined]
+        if (job === null && customOf(agent)) {
+          const reason = kept(agent)
+          if (reason) throw new ChatError('conflict', reason)
+          return [agent, undefined]
+        }
         const { think, notes, skills, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('This agent was')
         const custom = profiles.has(agent) ? undefined : readLook(agent, job?.custom ?? customOf(agent))
@@ -223,10 +243,10 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
     },
 
     /** `report` is told about everything besides the reply itself; each part can be missing. */
-    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle } = {}) {
+    async reply({ chat, messages, think, agent }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
       const id = agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
-      const history = withSkill(readMessages(messages), skillsOf(id))
+      const history = withSkill(withPapers(readMessages(messages)), skillsOf(id))
       const today = new Date().toISOString().slice(0, 10)
       const thread = typeof chat === 'string' ? chat : ''
       const team = agentIds().filter((id) => id !== LEAD).flatMap((id) => {
@@ -244,11 +264,11 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,
+          desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
+          desk && app && chain.length === 1 && APP,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
-          // At the end, because models follow the last instructions most closely.
-          onTitle && chain.length === 1 && ENDING,
         ].filter(Boolean).join('\n')
         // The chat's counter does not cover the helpers' separate context windows.
         const onContext = who === id && chain.length === 1 && reportContext
@@ -256,20 +276,32 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
           : undefined
         const place = { chat: thread, agent: who }
         const ask = async (messages, signal) => {
+          // A vault that is down does not stop an ordinary reply.
+          const held = desk && tokens ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
           // Programs number their actions anew in every reply.
           const own = ++count
           const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
-          const tools = desk && await desk.open(chain)
-          return provider.reply({ chat, place, messages, think: Boolean(think) || always, profile, instructions, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
+          const tools = desk && await desk.open(chain, held)
+          // The ending comes last, because models follow the last instructions most closely.
+          const full = [instructions, describeTokens(held), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
+          // Other agents' words are among them, and a token one may read is not for the rest.
+          return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
         }
-        return createTalk(ask, messages, stop)
+        // Notes about reactions speak to the agent the user talks to, not to its helpers.
+        return createTalk(ask, chain.length > 1 ? messages.map(({ note: _, ...message }) => message) : messages, stop)
       }
+      const cabinet = files?.state() === 'on' ? files : undefined
+      // A question outside a chat has no one to show a request to.
+      const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        pictures, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle,
+        files: cabinet, pictures, app, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
         nameOf: (id) => customOf(id)?.name ?? id,
         messages: history,
-        ask: (who, messages, chain, stop) => talk(who, messages, { profile: `${who}-message`, chain, stop }),
+        ask(who, messages, chain, stop) {
+          if (!agentIds().includes(who)) throw new ChatError('not-found', 'This agent no longer exists.')
+          return talk(who, messages, { profile: `${who}-message`, chain, stop })
+        },
       })
       const start = (work) => track(thread, desk ? desk.join(work) : work, signal)
       if (id !== LEAD) return start(talk(id, history, { chat: thread }))
@@ -287,7 +319,7 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
 
     /** Passes a message to the reply in progress. Only `steered` in its stream confirms it was taken into account. */
     steer({ chat, message }) {
-      const [read] = readMessages([message])
+      const [read] = withPapers(readMessages([message]))
       if (typeof message.id !== 'string' || !message.id || message.id.length > 64) throw new ChatError('invalid', 'Invalid message.')
       const talk = talks.get(chat)
       if (!talk) throw new ChatError('not-found', 'This reply has already ended.')
@@ -365,11 +397,11 @@ export function readMessages(messages) {
   }
   check(Array.isArray(messages) && messages.at(-1)?.role === 'user')
   return messages.map((message) => {
-    const { role, text, files = [] } = message ?? {}
+    const { role, text, files = [], note } = message ?? {}
     check((role === 'user' || role === 'assistant') && typeof text === 'string' && Array.isArray(files))
     for (const file of files) {
       check(typeof file?.data === 'string' && (file.kind !== 'image' || file.data.startsWith('data:image/')))
     }
-    return { role, text, files: files.map(({ name, kind, data }) => ({ name: String(name), kind, data })) }
+    return { role, text, files: files.map(({ name, kind, data }) => ({ name: String(name), kind, data })), ...(typeof note === 'string' && { note }) }
   })
 }

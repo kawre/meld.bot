@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
 import { readAttachment } from '../lib/files'
+import { isPdf, isUnread, unread, warnPdf } from '../lib/pdf'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import type { Attachment, Skill } from '../types'
@@ -57,7 +58,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const canSend = text.trim() !== '' || files.length > 0
+  const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
   const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
 
   // On a phone autofocus would slide the keyboard up right away.
@@ -80,11 +81,19 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   }
 
   async function attach(list: File[]) {
+    // A PDF shows right away, because reading it takes a moment.
+    const waiting = new Map(list.filter(isPdf).map((file) => [file, unread(file.name)]))
+    if (waiting.size > 0) setFiles((current) => [...current, ...waiting.values()])
     for (const file of list) {
+      const card = waiting.get(file)
+      const put = (ready: Attachment[]) => setFiles((current) => (card ? current.flatMap((one) => (one === card ? ready : [one])) : [...current, ...ready]))
       try {
         const attachment = await readAttachment(file)
-        setFiles((current) => [...current, attachment])
+        put([attachment])
+        const warning = warnPdf(attachment)
+        if (warning) onNotice(warning)
       } catch (error) {
+        put([])
         onNotice((error as Error).message)
       }
     }

@@ -1,9 +1,12 @@
-// What agents can do inside Meldbot during one reply: read a skill, message one another, show a picture, a feeling or a status and name the chat.
+// What agents can do inside Meldbot during one reply: read a skill, message one another, show a picture, a feeling or a status, react to the user's message and name the chat.
+// What they can do to Meldbot itself is in control.js.
 import { createChannel } from './channel.js'
+import { readEmoji } from './emoji.js'
 import { run } from './lead.js'
 import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
+import { REVEAL_TOKEN, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
 /** Messages between agents use up the account limits, so one reply cannot send them without end. */
 const MAX_MESSAGES = 8
@@ -12,6 +15,8 @@ const MAX_ASKING = 2
 /** Longer ones do not fit in the sidebar. */
 const MAX_TITLE = 32
 const MAX_STATUS = 80
+/** Enough for real work, too few for a loop to fill the vault's log. */
+const MAX_TOKEN_USES = 100
 
 const READ_SKILL = {
   name: 'read_skill',
@@ -50,6 +55,12 @@ const SHOW_STATUS = {
     required: ['status'],
   },
 }
+const REACT = {
+  name: 'react',
+  description:
+    'Puts one emoji on the latest message of the user, as a person does in a messenger. When the user shares good news, thanks you or makes you laugh, call it before you answer. Most other messages get none. It never replaces an answer: always answer in words as well.',
+  inputSchema: { type: 'object', properties: { emoji: { type: 'string', description: 'Exactly one emoji, e.g. "🎉".' } }, required: ['emoji'] },
+}
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
@@ -86,9 +97,15 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(agent: string, feeling: string) => void} options.onFeeling
  * @param {(agent: string, status: string) => void} options.onStatus an empty one removes the previous one
  * @param {import('./ports.js').Pictures} [options.pictures] missing when agents cannot show pictures here
+ * @param {ReturnType<import('./files.js').createFiles>} [options.files] missing when agents cannot keep files here
+ * @param {import('./ports.js').TokenVault} [options.tokens]
+ * @param {(value: string) => void} [options.onSecret] a token whose text an agent has just been given
+ * @param {(text: string) => string} [options.hide] takes such tokens out of what one agent answers another
+ * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself, only for the agent the user talks to
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
+ * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, pictures }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, app, files, pictures, tokens, onSecret, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -96,6 +113,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   const links = []
   let reads = 0
   let named = false
+  let saves = 0
+  let uses = 0
   const over = new AbortController()
   let show = () => {}
   let hang = () => {}
@@ -139,7 +158,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     talk.last = work.catch(() => {})
     try {
       await work
-      return entry.text
+      return hide(entry.text)
     } catch (error) {
       entry.state = 'failed'
       entry.text = error instanceof ChatError ? error.message : 'The connection was interrupted.'
@@ -156,6 +175,39 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     return skill.text
   }
 
+  /** Always the files of the agent this address belongs to, also when another one asked it. */
+  function useFiles(chain, tool, input) {
+    const agent = chain.at(-1)
+    const { file, text, image } = files.call(agent, tool, input)
+    if (file) onAction({ id: `file-${++saves}`, agent, kind: 'files', detail: file.name, state: 'done' })
+    return image ? { image } : text
+  }
+
+  /** The vault decides. It hears from us who asks: always the agent this address belongs to, also when another one asked it. */
+  async function useToken(chain, held, tool, input, stop) {
+    if (uses >= MAX_TOKEN_USES) throw refuse('No more uses of tokens in this reply. Finish with what you have.')
+    const id = `token-${++uses}`
+    const agent = chain.at(-1)
+    const { token, url, method, headers, body } = Object(input)
+    // Only a name from the user, because the agent can write anything here.
+    const detail = held.find(({ name }) => name.toLowerCase() === String(token).trim().toLowerCase())?.name ?? ''
+    const report = (state) => onAction({ id, agent, kind: 'token', detail, state })
+    const claim = { agent, asker: chain.at(-2), token }
+    report('working')
+    try {
+      let answer
+      if (tool === REVEAL_TOKEN.name) {
+        answer = (await tokens.reveal(claim)).value
+        onSecret(answer)
+      } else answer = writeAnswer(await tokens.use({ ...claim, url, method, headers, body }, AbortSignal.any([signal, over.signal, stop])))
+      report('done')
+      return answer
+    } catch (error) {
+      report('failed')
+      throw refuse(error instanceof ChatError ? error.message : 'The vault could not do this.')
+    }
+  }
+
   function express(chain, { feeling }) {
     if (!FEELINGS.includes(feeling)) throw refuse(`Pick one of: ${FEELINGS.join(', ')}.`)
     onFeeling(chain.at(-1), feeling)
@@ -167,6 +219,16 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     if (!text) throw refuse('The status is empty.')
     onStatus(chain.at(-1), [...text].slice(0, MAX_STATUS).join(''))
     return 'Shown.'
+  }
+
+  /** Only the agent the user talks to reacts to what the user wrote. */
+  const reacts = (chain) => Boolean(onReact) && chain.length === 1
+  function react(chain, { emoji }) {
+    const value = readEmoji(emoji)
+    if (!reacts(chain)) throw refuse('Only the agent the user talks to can react.')
+    if (!value) throw refuse('Give exactly one emoji.')
+    onReact(chain.at(-1), value)
+    return 'The user sees your reaction, so do not mention it. Answer in words as well.'
   }
 
   /** The chat belongs to the agent the user talks to, so only that one names it. */
@@ -191,17 +253,27 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
 
   return {
     colleaguesOf,
-    /** Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session. */
-    async open(chain) {
+    /**
+     * Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session.
+     * `held` are the tokens this agent may use.
+     */
+    async open(chain, held = []) {
+      const own = chain.length === 1 && app ? app.tools : []
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(album ? [album.tool] : [])],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...own],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
           if (name === SHOW_STATUS.name) return showStatus(chain, input)
           if (name === EXPRESS.name) return express(chain, input)
+          if (name === REACT.name) return react(chain, input)
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
-          if (album && name === album.tool.name) return album.show(chain.at(-1), input, AbortSignal.any([signal, over.signal, stop]))
+          // An address can carry a token out.
+          if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
+          if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
+          if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
+          // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
+          if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
           throw refuse('There is no such tool.')
         },
       })

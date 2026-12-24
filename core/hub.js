@@ -1,8 +1,11 @@
 // The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
+import { readEmoji } from './emoji.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
+import { papersIn } from './papers.js'
+import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
 import { titleOf } from './title.js'
 
@@ -17,9 +20,11 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./chat.js').createChat>} ports.chat
  * @param {import('./ports.js').Store} ports.store
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
+ * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers]
+ * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').Pictures} [ports.pictures]
  */
-export function createHub({ chat, store, asks, pictures, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -47,7 +52,7 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
   let dirty = null
   function touch(part, id) {
     if (!dirty) {
-      dirty = { chats: new Set(), turns: new Set() }
+      dirty = { chats: new Set(), turns: new Set(), files: new Set() }
       queueMicrotask(flush)
     }
     if (id === undefined) dirty[part] = true
@@ -77,9 +82,11 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
     if (rest.layout) event.layout = layout
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
+    if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
   asks.onChange = () => touch('asks')
+  if (files) files.onChange = (agent) => touch('files', agent)
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -92,12 +99,17 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
     touch('chats', chat.id)
   }
   function purge() {
+    const dropped = new Set()
     for (const row of rows.values()) {
       if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
+      for (const id of papersIn(row.chat.messages)) dropped.add(id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
       rows.set(row.id, empty)
     }
+    const kept = [...rows.values()].flatMap(({ chat }) => chat?.messages ?? [])
+    const coming = [...turns.values()].flatMap(({ tail }) => tail)
+    papers?.sweep(new Set(papersIn([...kept, ...coming])), dropped)
   }
 
   const find = (id) => {
@@ -108,6 +120,16 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
     const chat = find(id)
     if (!chat) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
     return chat
+  }
+
+  /** Saves one reaction to a saved message; false when there is no such message. Nothing else about the chat changes. */
+  function react(id, message, who, emoji) {
+    const chat = get(id)
+    const at = chat.messages.findIndex((other) => other.id === message)
+    if (at < 0) return false
+    const next = withReaction(chat.messages[at], who, emoji)
+    if (next !== chat.messages[at]) save({ ...chat, messages: chat.messages.with(at, next) })
+    return true
   }
 
   function answer(id, history, think) {
@@ -123,6 +145,7 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       onNext(message) {
         next = message
       },
+      onReaction: (message, who, emoji) => void react(id, message, who, emoji),
       onChange(turn) {
         turns.set(id, turn)
         touch('turns', id)
@@ -132,15 +155,19 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
     void run.done.then((outcome) => {
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
-      finish(id, messages, !again, again ? undefined : next)
-      if (again) answer(id, messages, think)
+      const saved = finish(id, messages, !again, again ? undefined : next)
+      if (!again) return
+      const told = tell(saved)
+      if (told !== saved) save({ ...get(id), messages: told })
+      answer(id, told, think)
     })
   }
   function finish(id, messages, unread = false, next) {
     runs.delete(id)
     turns.delete(id)
     touch('turns', id)
-    const chat = { ...get(id), messages, updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
+    const before = get(id)
+    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
     try {
       save(chat)
     } catch (error) {
@@ -149,6 +176,7 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
     }
+    return chat.messages
   }
   function stop(id, reason) {
     const run = runs.get(id)
@@ -170,6 +198,7 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
         turns: Object.fromEntries([...shown].map(([id, turn]) => [id, { ...turn, from: 0 }])),
         layout,
         asks: asks.list,
+        ...(files && { files: files.lists() }),
         status: true,
       }
     },
@@ -177,11 +206,25 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    /** Chats without what was said in them, for agents. `replies` are the places a copy can end at. */
+    titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat ? [{
+      id, agent: chat.agent, title: chat.title, named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
+      replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
+    }] : [])),
+    get layout() {
+      return layout
+    },
     /** Whether anyone is working without waiting for permission. */
     get working() {
       return runs.size > 0 && asks.list.length === 0
     },
 
+    /** An empty chat that waits for the user's first message. */
+    create({ chat: id, agent, title }) {
+      const name = nameFrom(title)
+      if (!ID.test(id) || !ID.test(agent) || !name || rows.has(id)) throw invalid()
+      save({ id, agent, title: name, updatedAt: now(), messages: [] })
+    },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
     send({ chat: id, agent, message, think }) {
       if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
@@ -190,12 +233,17 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       const same = (other) => other.id === message.id
       const known = find(id)
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
-      const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files }) }
+      const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       const run = runs.get(id)
-      if (run) return run.steer(next)
+      if (run) {
+        const before = [...get(id).messages, next]
+        const told = tell(before)
+        if (told !== before) save({ ...get(id), messages: told.slice(0, -1) })
+        return run.steer(told.at(-1))
+      }
       if (rows.has(id)) get(id)
       const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
-      const messages = [...chat.messages, next]
+      const messages = tell([...chat.messages, next])
       save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
     },
@@ -205,7 +253,7 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       if (runs.has(id) || chat.messages.at(-1)?.id !== after) throw moved()
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
-      const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
+      const messages = tell([...chat.messages.slice(0, last), ask(chat.messages[last])])
       save({ ...heard(chat), messages })
       answer(id, messages, Boolean(think))
     },
@@ -223,11 +271,13 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       const [{ text }] = readMessages([{ role: 'user', text: next.text }])
       const old = chat.messages[at]
       if (!text.trim() && !old.files) throw invalid()
-      const question = { ...ask(old), id: next.id, text, at: now() }
-      const messages = [...chat.messages.slice(0, at), question]
+      // Reactions belonged to the old words.
+      const { reactions: _, heard: __, ...said } = ask(old)
+      const question = { ...said, id: next.id, text, at: now() }
+      const messages = tell([...chat.messages.slice(0, at), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
-      const { unread: _, ...rest } = heard(chat)
+      const { unread: ___, ...rest } = heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
     },
@@ -255,6 +305,12 @@ export function createHub({ chat, store, asks, pictures, newId = () => crypto.ra
       if (chat.messages.some((one) => one.id === message)) save({ ...chat, messages: chat.messages.map((one) => (one.id === message ? next(one) : one)) })
     },
     stop: ({ chat }) => stop(chat),
+    /** The user's reaction to a finished message; null removes it. A repeated request changes nothing. */
+    react({ chat: id, message, emoji }) {
+      const value = emoji === null ? null : readEmoji(emoji)
+      if (value === null && emoji !== null) throw new ChatError('invalid', 'Choose a single emoji.')
+      if (!react(id, message, USER, value)) throw moved()
+    },
     rename({ chat: id, title }) {
       const name = nameFrom(title)
       if (!name) throw invalid()
@@ -380,12 +436,21 @@ function readChat(raw, spare) {
   }
   return isDangling(chat) ? settle(chat, spare) : chat
 }
-function readSaved({ id, role, text, at, files, delivery, step, team, error }) {
+function readFile({ name, kind, data, pages, missed, ...rest }) {
+  const file = { name: String(name), kind: ['image', 'pdf'].includes(kind) ? kind : 'text', data: String(data ?? '') }
+  if (kind === 'image') return { ...file, ...readSavedPicture(rest) }
+  return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
+}
+function readSaved({ id, role, text, at, files, delivery, step, team, error, reactions, heard, note }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
+  const emojis = Object.entries(Object(reactions)).flatMap(([who, emoji]) => (ID.test(who) && readEmoji(emoji) ? [[who, readEmoji(emoji)]] : []))
   return {
     id, role, text,
+    ...(emojis.length > 0 && { reactions: Object.fromEntries(emojis) }),
+    ...(readEmoji(heard) && { heard: readEmoji(heard) }),
+    ...(typeof note === 'string' && { note: note.slice(0, 4000) }),
     ...(Number.isFinite(at) && { at }),
-    ...(Array.isArray(files) && { files: files.map(({ name, kind, data, ...rest }) => ({ name: String(name), kind: kind === 'image' ? kind : 'text', data: String(data ?? ''), ...(kind === 'image' && readSavedPicture(rest)) })) }),
+    ...(Array.isArray(files) && { files: files.map(readFile) }),
     ...(['received', 'failed', 'cancelled'].includes(delivery) && { delivery }),
     ...(step === true && { step }),
     ...(Array.isArray(team) && { team }),

@@ -25,6 +25,9 @@ export function pack(files, time = Math.floor(Date.now() / 1000)) {
   return Buffer.concat([...blocks, Buffer.alloc(1024)])
 }
 
+/** What reads PDFs, without the variants for browsers. It is the same on every system, so it can travel ready to use. */
+const PDF = [...['package.json', 'LICENSE', 'LICENSE.pdfium', 'dist/index.js', 'dist/pdfium.wasm'].map((name) => `@embedpdf/pdfium/${name}`), 'jpeg-js']
+
 /** Everything the server builds the images from. The interface is already built. */
 export async function collect(root) {
   if (!existsSync(path.join(root, 'dist/index.html'))) throw new Error('The built interface is missing (npm run build).')
@@ -35,7 +38,7 @@ export async function collect(root) {
     if (!list) return void files.push({ name, data: await readFile(from) })
     for (const entry of list) await add(path.join(from, entry.name), `${name}/${entry.name}`)
   }
-  for (const name of ['package.json', 'compose.yaml', '.dockerignore', 'dist', 'core', 'providers', 'server', 'docker', 'node_modules/qr']) await add(path.join(root, name), name)
+  for (const name of ['package.json', 'compose.yaml', '.dockerignore', 'dist', 'core', 'providers', 'server', 'vault', 'docker', 'node_modules/qr', ...PDF.map((name) => `node_modules/${name}`)]) await add(path.join(root, name), name)
   return files
 }
 

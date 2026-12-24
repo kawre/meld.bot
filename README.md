@@ -14,6 +14,8 @@ Above the message field you see what the agents are doing right now: searching, 
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
+You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Agents hear about your reactions with your next message, and the agent you talk to may react to yours.
+
 ## Skills and instructions
 
 Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
@@ -23,6 +25,17 @@ A skill is a name, when to use it and what to do. An agent reads one by itself w
 ## Agents talking to each other
 
 Agents can message one another, when you ask for it or when another agent's part would clearly improve the result. The messages and replies show in the chat. One reply allows at most 8 of them. An asked agent may ask one more, and nobody can ask someone who is waiting for them. Meld Bot hands out work instead of messaging, but its team can message each other. Every message uses up the limits of the account of the agent asked.
+
+## What agents can do in the app
+
+Ask the agent you are talking to and it does in Meldbot what you could do yourself: "make me an agent for Spanish", "Luna should write less formally", "delete the chat about the trip".
+
+- **Right away**: open a new chat, name or copy one, restore a deleted one, arrange agents and groups in the panel.
+- **After your yes**: create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
+- **Only look**: the settings. An agent can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
+- **Never**: write as you, answer permission requests, read other chats (it sees their titles only).
+
+An agent asked by another agent cannot do any of this. `core/access.js` has the whole list.
 
 ## What an agent is doing
 
@@ -35,6 +48,41 @@ An agent can show how it feels about its work: for a few seconds the dots beside
 An agent usually gives a new chat a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
 
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
+
+## Pictures from agents
+
+An agent can show a picture as part of its reply: from the web, from its own files or, on a server in containers, from the agents' computer. Pictures that ChatGPT and Gemini generate appear by themselves. The server fetches a picture from the web once, only over HTTPS and only from public addresses, and keeps it with the message, so your devices never contact the site. PNG, JPEG, GIF and WebP work, up to 4 MB each and four in a reply.
+
+The address of a picture can carry text out of a chat. On your own computer, agents cannot open any address they like without asking, so there a picture from the web waits as a card with the name of the site and loads when you choose **Show the picture**. On a server in containers agents have their own browser anyway, so it loads at once.
+
+## Agents' files
+
+Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them; the phone only shows the list and texts. An agent with files can be removed only once they are deleted, so download the ones you need first.
+
+Only the agent itself and you can read them. An agent reaches its files only through its own tools, at a secret address that says whose files they are, and an agent asked by another one works with its own. They lie in `files/` next to the database, a folder for each agent, encrypted together with their names.
+
+- **On a computer** the key is in the system's password store. Agents' programs work as you, so a command you allow could still get to it: read what you allow, and be careful with allowing everything until the end of a reply.
+- **On a server in containers** agents' programs run as another user, who can open neither the files nor the key.
+- **On a server started with `npm start`** and with `npm run phone` alone, nothing would protect the key, so agents have no files there. `MELDBOT_PLAIN_FILES=1` in `.env` turns them on for `npm start` anyway; an agent that tries hard enough can then read the others' files.
+
+This protects the files, not what is said about them: whatever an agent writes in a chat, or tells another agent, is no longer private. On a computer, programs also keep some history of their own (Antigravity in `~/.gemini`), and other agents' programs may be able to read it, like the chat database.
+
+## Private tokens
+
+Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. Below the tokens you see who used which one, for what address and when, refusals included.
+
+- The vault sends a token only over HTTPS and only to the addresses you listed. It does not follow redirects, refuses private networks and hides the token if the answer repeats it.
+- An agent asked by another one uses its own tokens, not those of the agent that asks. It may still do for the other what that one cannot, so the log says who asked.
+- A saved token never comes back to any device. To add an address, change the header or let agents read the token, paste it again; so somebody who gets into your Meldbot can use the tokens there, but not take them.
+- "These agents may read its text" is off by default. Command-line programs need it, but then the text goes to the model and may stay on the computer that all agents share. Meldbot hides it in chats, steps and messages between agents, nowhere else.
+
+What protects the tokens depends on where Meldbot runs:
+
+- **On a server in containers** the vault is a container of its own. No agent runs in it, the agents' computer has no way to it, and only the Meldbot server knows the secret it answers to. The tokens are encrypted with a key from `.env` in the install folder. This protects a copy of the vault's volume, not the whole disk: whoever is root on that server can read everything. Without that `.env` the tokens are lost, so keep the originals.
+- **On a computer** the vault runs inside the app, and the system's password store encrypts the tokens. Agents' commands work as you there, so one you allow could get to them.
+- **With `npm start`, `npm run dev` and `npm run phone` alone** there is no safe place for the key, so there is no vault.
+
+The vault controls where a token goes, not what is done with it there. An agent deceived by a page can do everything the token allows at its addresses, so create tokens with the narrowest permissions. Services that want the token in the address or in the body of a request, e.g. Telegram bots, do not work with it.
 
 ## The shared server
 
@@ -51,9 +99,9 @@ You connect to another server in the "Servers" window (Ctrl/Cmd+Shift+S, or "Add
 
 The QR code is shown by a device that is already connected (Server settings → "Devices" → "Connect a device") or by the server, with `npm run code`. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
 
-The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
+The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, private tokens, connecting devices) are shared by all devices, while **user settings** (language, theme, lock) apply only to the one you are using.
 
-Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one).
+Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one). Agents' files do not move this way: from a computer their key opens only on your account there, so download them first. Between servers in containers, copy the `files/` folder too.
 
 ## Desktop
 
@@ -115,7 +163,7 @@ Then, from the project on your computer:
 npm run deploy -- name@server
 ```
 
-This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats and accounts. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
+This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats, accounts and private tokens. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
 
 Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
 
@@ -126,11 +174,14 @@ When a site asks for verification, the agent can call `browser_request_takeover`
 ```
 You → server → gateway → computer
                   └────→ public internet
+         ↓
+       vault → public internet
 ```
 
 - `computer` sees only the gateway: it has no access to the chats, accounts, access code, the server itself, the home network or Tailscale. The agent has no root on it.
 - `gateway` lets out only traffic to pages on the public internet (`docker/gateway.js`).
-- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database.
+- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database or the secret for the vault. The programs of all agents run as the same user, and each knows the address of its agent's tools. An agent that could run commands there could therefore act as another one; that is why it gets none.
+- `vault` holds the private tokens (`vault/`). It has no open port, a read-only system and no rights; only `server` shares a network with it.
 
 This is a container, not a virtual machine, so it shares its kernel with the server. An agent deceived by the content of a page can do everything its computer allows, so do not sign it in to important accounts in the browser.
 
@@ -194,9 +245,10 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat that works only while it replies), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations
@@ -239,6 +291,10 @@ Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to 
 
 The server sends each action with a `kind`, e.g. `search` or `command`; the providers name it in `providers/actions.js`. A new one needs an entry in `src/lib/activity.ts`, an icon (see above) and its texts, for while it lasts and for when it is done, translated in `src/i18n/pl.ts`. An app that does not know a kind shows it as a tool.
 
+### A new command or setting
+
+A new command in `server/api.js` needs a line in `core/access.js` that says whether agents may use it; `test/control.test.js` fails without one. One they may use also needs an action in `core/control.js`. A new setting needs an entry in `core/catalog.js`, so that agents can tell the user about it.
+
 ### A new subscription
 
 1. Add a file in `providers/`. An agent with ACP is configuration only, like `antigravity.js`; other APIs implement `reply()`.
@@ -246,7 +302,7 @@ The server sends each action with a `kind`, e.g. `search` or `command`; the prov
 
 The settings form, validation and encryption come from the description of the fields (`fields`). Before connecting a subscription, check that its terms allow use in other apps.
 
-Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images and text files up to 400 kB.
+Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images, text files up to 400 kB and PDFs up to 25 MB. A PDF is read on the server as soon as you add it: agents get the text of each page, and a picture of pages without text, such as scans (up to 500 pages, 400,000 characters and 20 pictures; Meldbot says which pages did not fit). The file stays in the server's database until its chats are deleted, other devices keep only its name and number of pages, and a click opens it.
 
 Dictation works only in the browser and the PWA; the browser's vendor (e.g. Google or Apple) recognizes the speech.
 

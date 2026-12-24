@@ -31,15 +31,29 @@ const fail = (status, code, error) => json({ code, error }, status)
 /**
  * @param {object} options
  * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
+ * @param {ReturnType<import('../core/papers.js').createPapers>} [options.papers] PDFs attached to messages
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
+ * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
+ * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens agents may use
  * @returns {Handle}
  */
-export function createApi({ hub, chat, view, updates }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), updates: Boolean(updates?.available()) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
+  const tokens = vaulted?.tokens
+
   const commands = {
+    ...(tokens && {
+      'token-save'(body, { safe = true }) {
+        // In a container the door cannot tell; there the address of the server is already an encrypted one.
+        if (body.value && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
+        return tokens.save(body)
+      },
+      'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
+      'token-reset': () => tokens.reset(),
+    }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       return view.control(body)
@@ -48,8 +62,21 @@ export function createApi({ hub, chat, view, updates }) {
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
       return update(updates.ask())
     } }),
+    ...(papers && { 'read-pdf'({ data }) {
+      if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
+      return papers.add(Buffer.from(data, 'base64'))
+    } }),
+    ...(files && {
+      'file-add': ({ agent, name, data }) => {
+        if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
+        return files.add(agent, name, Buffer.from(data, 'base64'))
+      },
+      'file-remove': ({ agent, id }) => files.remove(agent, id),
+      'file-clear': ({ agent }) => files.clear(agent),
+    }),
     send: hub.send,
     stop: hub.stop,
+    react: hub.react,
     retry: hub.retry,
     edit: hub.edit,
     branch: hub.branch,
@@ -76,17 +103,20 @@ export function createApi({ hub, chat, view, updates }) {
     },
   }
 
-  return async function handle(req, door = {}) {
+  async function handle(req, door = {}) {
     const url = new URL(req.url)
-    const [, , name, id] = url.pathname.split('/')
+    const [, , name, id, item] = url.pathname.split('/')
     try {
       if (req.method === 'GET') {
         if (name === 'info') return json({ app: 'meldbot', version: app.version, api: API })
         if (name === 'status') return json(status(door))
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
+        if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
         if (name === 'events') return watch(hub, url.searchParams)
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
+        if (name === 'files' && files) return download(files.open(id, item))
+        if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'browser' && view) return await relay(view, url.searchParams, req.signal)
       }
       if (req.method !== 'POST' || id !== undefined || !Object.hasOwn(commands, name)) {
@@ -103,6 +133,27 @@ export function createApi({ hub, chat, view, updates }) {
       return fail(500, 'server', 'Application error. Try again.')
     }
   }
+  // A test checks that core/access.js knows each of them.
+  return Object.assign(handle, { commands: Object.keys(commands) })
+}
+
+/** The file as it was attached. It is marked for saving, so that nothing inside it runs as a part of Meldbot. */
+const pdf = (data) => new Response(data, {
+  headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
+})
+
+/** Always as a download: a file may hold a page or a script, and it must never run at the app's address. */
+function download({ file, data }) {
+  const plain = file.name.replace(/[^\w. ()-]/g, '_')
+  const full = encodeURIComponent(file.name).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)
+  return new Response(data, { headers: {
+    'content-type': file.kind === 'image' ? file.type : 'text/plain; charset=utf-8',
+    'content-length': String(data.length),
+    'content-disposition': `attachment; filename="${plain}"; filename*=UTF-8''${full}`,
+    'content-security-policy': "default-src 'none'; sandbox",
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'no-store',
+  } })
 }
 
 /** First everything the device does not have, then live changes. */

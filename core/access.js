@@ -1,0 +1,87 @@
+// What an agent may do of everything the interface offers. This table decides, and test/control.test.js fails
+// when the server learns a command that is missing here.
+
+/**
+ * - `free`: an agent may do it right away, because it is easy to undo and changes nothing about how agents behave
+ * - `ask`: only after the user says yes to this very change
+ * - `read`: an agent may only look, with `read_app`
+ * - `never`: an agent does not get it at all
+ * @typedef {object} Access
+ * @property {'free' | 'ask' | 'read' | 'never'} level
+ * @property {string} why
+ * @property {string[]} [actions] the actions of `change_app` that lead to it
+ */
+
+/** @returns {Access} */
+const free = (why, ...actions) => ({ level: 'free', why, actions })
+/** @returns {Access} */
+const ask = (why, ...actions) => ({ level: 'ask', why, actions })
+/** @returns {Access} */
+const read = (why) => ({ level: 'read', why })
+/** @returns {Access} */
+const never = (why) => ({ level: 'never', why })
+
+/** Commands of server/api.js. `settings` does three different things, so each has its own line. */
+export const COMMANDS = {
+  'settings agents': ask('Changes who the agents are and how they behave, or removes one for good.',
+    'create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill'),
+  'settings shared': ask('Changes how every agent behaves.', 'set_instructions', 'save_skill', 'remove_skill'),
+  'settings account': never('A setting: accounts and keys.'),
+  rename: free('Easy to undo. A title the user gave needs their yes.', 'set_chat_title'),
+  branch: free('Only adds a copy.', 'branch_chat'),
+  restore: free('Brings back what was deleted.', 'restore_chat'),
+  remove: ask('After an hour nothing can bring the chat back.', 'remove_chat'),
+  stop: ask('The rest of the reply is lost.', 'stop_reply'),
+  layout: free('Only the order of agents in the panel.', 'place_agent', 'edit_group', 'remove_group'),
+  send: never('Speaks as the user.'),
+  edit: never("Rewrites the user's own words."),
+  retry: never('Asks again as the user and replaces the last reply.'),
+  read: never('Says what the user has seen.'),
+  react: never("The user's own reaction. An agent has its own tool, `react`, for the message it answers."),
+  picture: never('Lets a picture from a stranger\'s site load, which only the user decides. An agent has its own tool, `show_image`.'),
+  answer: never("Gives the user's permission."),
+  'browser-control': never("The user's own hand in the agents' browser."),
+  adopt: never('Moves chats saved on a device by an old version.'),
+  update: never('A setting: the version of the server.'),
+  download: never('A setting: accounts.'),
+  'sign-in': never('A setting: accounts.'),
+  'sign-in-state': never('A setting: accounts.'),
+  'sign-in-code': never('A setting: accounts.'),
+  'file-add': never("The user's side of an agent's private files. An agent has its own tools for its own."),
+  'file-remove': never("The user's side of an agent's private files."),
+  'file-clear': never("The user's side of an agent's private files."),
+  'read-pdf': never('Attaches a PDF to a message of the user. An agent gets it with the message.'),
+  'token-save': never('Decides which agents may use a private token, and where it goes.'),
+  'token-remove': never('A private token cannot be brought back.'),
+  'token-reset': never('Deletes all private tokens.'),
+}
+
+/** What the interface reads from the server. */
+export const READS = {
+  info: read('The version, among the settings.'),
+  status: read('Agents, instructions and settings, without secrets.'),
+  providers: read('Models to choose from.'),
+  limits: read('How much of each account is used up.'),
+  update: read('The version, among the settings.'),
+  events: read('Only titles of chats, never what was said in them.'),
+  browser: never('Agents have their own tools for the browser.'),
+  files: never("One agent must not read another's files."),
+  pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
+  tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
+}
+
+/** What happens on the device alone, without a command. */
+export const DEVICE = {
+  'new chat': free('An empty chat with a title; the first message is up to the user.', 'new_chat'),
+  'open or search chats': never('What is on the screen is up to the user.'),
+  'share a chat': never('Copies what was said in a chat out of the app.'),
+  'attachments, dictation and longer thinking': never("Part of the user's message."),
+  'panels and their width': never('What is on the screen is up to the user.'),
+  theme: read('A setting.'),
+  language: read('A setting.'),
+  lock: read('A setting: the access code.'),
+  servers: read('A setting: only that the list exists.'),
+  'connect a device': read('A setting: only whether there is an access code.'),
+}
+
+export const ACCESS = { ...COMMANDS, ...DEVICE }

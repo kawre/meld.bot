@@ -2,8 +2,8 @@ import type { LanguageChoice } from './i18n/index.ts'
 
 export type Attachment = {
   name: string
-  kind: 'image' | 'text'
-  /** An image as a data URL, or the content of a text file. */
+  kind: 'image' | 'text' | 'pdf'
+  /** An image as a data URL, the content of a text file, or the id of a PDF kept on the server; empty while it is being read. */
   data: string
   /** Size of a picture from an agent, so that its place is kept before it is drawn. */
   width?: number
@@ -14,6 +14,10 @@ export type Attachment = {
    */
   state?: 'loading' | 'waiting' | 'failed'
   url?: string
+  /** How many pages a PDF has. */
+  pages?: number
+  /** Pages of a PDF that agents do not see, or not whole, e.g. "501-700". */
+  missed?: string
 }
 
 export type Message = {
@@ -34,6 +38,12 @@ export type Message = {
   error?: string
   /** A key or sign-in was missing, so only changing the settings will help. */
   refused?: boolean
+  /** One emoji from the user, under `user`, and one from each agent, under its id. */
+  reactions?: Record<string, string>
+  /** The user's reaction the model already knows about. */
+  heard?: string
+  /** What the app told the model beside these words; the chat does not show it. */
+  note?: string
 }
 
 export type Member = {
@@ -82,8 +92,25 @@ export type Skill = { id: string; name: string; about: string; text: string }
 /** What applies to all agents. */
 export type Shared = { notes: string; skills: Skill[]; rev: number }
 
-/** An agent asks for permission for a command. */
-export type Ask = { id: string; title: string; detail: string }
+/** A file an agent keeps. Only this agent and the user can read it. `by` is who saved it last. */
+export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
+/** A private token in the vault, without its text. `hosts` are the only places it can be sent to; `reveal` lets agents read it. */
+export type Token = { id: string; name: string; about: string; hosts: string[]; header: string; agents: string[]; reveal: boolean; at: number }
+/** An agent used a token or tried to. `asker` is the agent it was working for. */
+export type TokenUse = { at: number; agent: string; asker?: string; token: string; kind: 'request' | 'reveal'; host?: string; allowed: boolean }
+/** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
+export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
+
+/**
+ * One thing that will be different in the app: `value` only says what it is about, `before` alone disappears and `after` alone is new.
+ * `label` is a text of the interface.
+ */
+export type Change = { label: string; value?: string; before?: string | boolean; after?: string | boolean }
+/**
+ * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
+ * With `once` it cannot be allowed until the reply ends.
+ */
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 
@@ -104,6 +131,8 @@ export type HubEvent = {
   turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing'] } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
+  /** Files of the agents for whom something has changed; null when they cannot be read. */
+  files?: Record<string, AgentFile[] | null>
   /** Agents or accounts have changed: the state must be fetched. */
   status?: true
 }
@@ -150,8 +179,14 @@ export type Status = {
   safe: boolean
   /** Agents have a browser of their own that can be watched. Older servers do not send this. */
   browser?: boolean
+  /** Messages can get emoji reactions. Older servers do not send this. */
+  reactions?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
+  /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
+  files?: 'on' | 'off' | 'sealed'
+  /** Where the vault with private tokens is: `apart` from the agents, `here` in the same program, or `off`. Older servers do not send this. */
+  vault?: 'apart' | 'here' | 'off'
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

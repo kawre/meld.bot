@@ -11,6 +11,7 @@ import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Message } from '../../../src/types'
 import { Activity } from '../Activity'
+import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
 import { Browser } from '../Browser'
 import { useConversations } from '../chats'
@@ -40,7 +41,7 @@ function pickAgent() {
 
 export default function ChatScreen() {
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
-  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit } = useConversations()
+  const { server, chats, active, picked, turn, status, open, start, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = useConversations()
   const isPreview = useIsPreview()
   // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
   const chat = id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
@@ -110,7 +111,7 @@ export default function ChatScreen() {
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} onPicture={loadPicture} changes={changes} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(false)} onPicture={loadPicture} changes={changes} react={canReact && chat === active ? react : undefined} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -155,7 +156,8 @@ export default function ChatScreen() {
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
-        <Browser key={chatId} chat={chatId ?? undefined} open={aside} />
+        {(status?.browser || !status?.files) && <Browser key={chatId} chat={chatId ?? undefined} open={aside} />}
+        {status?.files === 'on' && <AgentFiles key={agent} agent={agent} />}
       </Aside>
     </>
   )

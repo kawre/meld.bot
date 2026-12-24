@@ -1,15 +1,22 @@
 // Assembles the shared server from the core, database and providers. Whoever runs it adds the doors (password, window, phone).
 import { createAsks } from '../core/asks.js'
 import { createChat, OWN_COMPUTER } from '../core/chat.js'
+import { createControl, reach } from '../core/control.js'
+import { createFiles } from '../core/files.js'
 import { createHub } from '../core/hub.js'
+import { createPapers } from '../core/papers.js'
+import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
+import { openShelf } from './files.js'
+import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
+import { openTokens } from './vault.js'
 import { createViewer } from './viewer.js'
 
 /**
@@ -23,28 +30,41 @@ import { createViewer } from './viewer.js'
 export function createBackend({ folder, accounts, vault, env, legacy }) {
   const store = openStore(folder)
   const asks = createAsks()
+  /** What an agent wants to do may contain a token it was given. */
+  const ask = (tool, signal) => asks.ask(chat.hide(tool), signal)
   const computer = env?.MELDBOT_COMPUTER
   const providers = accounts
-    ? accounts(asks.ask)
+    ? accounts(ask)
     : env?.MELDBOT_ACCOUNTS === '1' ? createAccounts({
-        folder: env.MELDBOT_AGENT_WORK || folder, ask: asks.ask, computer, programs: env.MELDBOT_PROGRAMS,
+        folder: env.MELDBOT_AGENT_WORK || folder, ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
   const tools = createTools()
+  const papers = createPapers({ store, reader: createPdfReader() })
+  // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
+  const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
+  const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
   const pictures = createPictures({
     allow: createFilter(env?.MELDBOT_HOST_ADDRESSES?.split(/[\s,]+/).filter(Boolean)),
     // An address can carry text from the chat out. With a computer of their own agents can open any address anyway; without it the user decides.
     free: Boolean(computer),
-    shelves: computer ? [createComputerShelf(computer)] : [],
+    shelves: [
+      ...(computer ? [createComputerShelf(computer)] : []),
+      ...(files.state() === 'on' ? [{ about: 'the name of one of your own files', open: async (agent, name) => files.call(agent, 'read_file', { name }).image?.data }] : []),
+    ],
   })
-  const chat = createChat({ providers, tools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
-  const hub = createHub({ chat, store, asks, pictures })
+  const vaulted = openTokens({ folder, vault, env })
+  const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
+  const facts = () => ({ version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
+  const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
+  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, control, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const hub = createHub({ chat, store, asks, papers, files, pictures })
   return {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat,
+      hub, chat, papers, files, vaulted,
       view: computer ? createViewer({ address: computer }) : undefined,
-      updates: env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined,
+      updates,
     }),
     close() {
       hub.close()

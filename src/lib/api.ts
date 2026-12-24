@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Update } from '../types.ts'
+import type { Assignment, BrowserEvent, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -118,17 +118,31 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
   return (await call('/api/settings', { shared }, undefined, to)).json()
 }
 
+export const getTokens = async (): Promise<Tokens> => (await call('/api/tokens')).json()
+/** Adds a token or changes the one with this id. Without `value` its text stays as it was. */
+export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }) => command<Tokens>('token-save', token)
+export const removeToken = (id: string, rev: number) => command<Tokens>('token-remove', { id, rev })
+/** Deletes tokens that can no longer be opened. */
+export const resetTokens = () => command<Tokens>('token-reset', {})
+
 /** A command for the shared server, e.g. `send` or `rename`. */
-export async function command<T = object>(name: string, body: object, to?: Connection): Promise<T> {
+export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {
   const controller = new AbortController()
   // Without a limit, a message sent just before losing signal would wait forever.
-  const timer = setTimeout(() => controller.abort(), PATIENCE)
+  const timer = setTimeout(() => controller.abort(), patience)
   try {
     return await (await call(`/api/${name}`, body, controller.signal, to)).json()
   } finally {
     clearTimeout(timer)
   }
 }
+
+/** The original file of a PDF from a message. */
+export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
+
+/** The contents of an agent's file. */
+export const fetchFile = (agent: string, id: string, to?: Connection) =>
+  call(`/api/files/${agent}/${id}`, undefined, AbortSignal.timeout(PATIENCE), to)
 
 /** Changes from the shared server, starting with everything newer than `since`. Ends together with the connection. */
 export function watch({ store, since }: { store?: string; since: number }, signal: AbortSignal, onSign: () => void, to?: Connection) {

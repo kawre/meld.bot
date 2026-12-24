@@ -19,6 +19,7 @@ import { createChatGPT } from '../providers/chatgpt.js'
 import { createGallery } from '../providers/gallery.js'
 import { toParts } from '../providers/transcript.js'
 import { createFilter } from '../server/addresses.js'
+import { createBackend } from '../server/backend.js'
 import { createComputerShelf, createPictures } from '../server/pictures.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
@@ -340,7 +341,7 @@ test('the model gets only the caption of what it has shown', () => {
 })
 
 /** The whole server with one agent that calls the tool. `act(call, request)` is its reply. */
-function serve(t, act, { free = false, load = async () => png() } = {}) {
+function serve(t, act, { free = false, load = async () => png(), tokens } = {}) {
   const tools = createTools()
   const requests = []
   let ids = 0
@@ -348,8 +349,8 @@ function serve(t, act, { free = false, load = async () => png() } = {}) {
     id: 'a', label: 'A', fields: [],
     async reply(request) {
       requests.push(request)
-      const call = async (input) => {
-        const response = await fetch(request.tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'show_image', arguments: input } }) })
+      const call = async (input, name = 'show_image') => {
+        const response = await fetch(request.tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) })
         const { content, isError } = (await response.json()).result
         return (isError ? 'ERROR ' : '') + content[0].text
       }
@@ -361,7 +362,7 @@ function serve(t, act, { free = false, load = async () => png() } = {}) {
     hub.close()
     tools.close()
   }))
-  const hub = createHub({ chat: createChat({ providers: [provider], tools, pictures, settings: { load: () => ({ values: {} }) } }), store, asks: createAsks(), pictures, newId: () => `s${++ids}` })
+  const hub = createHub({ chat: createChat({ providers: [provider], tools, pictures, tokens, settings: { load: () => ({ values: {} }) } }), store, asks: createAsks(), pictures, newId: () => `s${++ids}` })
   const events = []
   hub.subscribe((event) => events.push(event))
   const chat = (id = 'c') => hub.snapshot().chats.find((one) => one.id === id)
@@ -572,4 +573,48 @@ test('a picture fits the screen without being enlarged', () => {
   assert.deepEqual(fit({}, room), { width: 44, height: 44 })
   assert.equal(siteOf(address), 'example.com')
   assert.equal(siteOf(), '')
+})
+
+test('a token an agent was given does not leave in the address of a picture', async (t) => {
+  const secret = 'tok-1234567890'
+  const loaded = []
+  const tokens = { held: () => [{ name: 'shop', about: '', hosts: ['shop.example'], reveal: true }], reveal: () => ({ value: secret }) }
+  const { say, chat } = serve(t, async (call) => (async function* () {
+    assert.equal(await call({ token: 'shop' }, 'reveal_token'), secret)
+    await call({ address: `https://example.com/a.png?q=${secret}`, caption: `Look: ${secret}` })
+    yield 'Done'
+  })(), { free: true, tokens, load: async (url) => (loaded.push(url.href), png()) })
+  await say('Go')
+  assert.equal(loaded.length, 1)
+  assert.doesNotMatch(JSON.stringify([loaded, chat()]), new RegExp(secret))
+})
+
+test('an agent shows a picture from its own files, and never from those of another', async (t) => {
+  const said = {}
+  const provider = {
+    id: 'a', label: 'A', fields: [],
+    reply: async ({ place, tools }) => (async function* () {
+      for (const file of ['map.png', 'notes.md', '/etc/map.png']) {
+        const response = await fetch(tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'show_image', arguments: { file, caption: 'A map' } } }) })
+        ;(said[place.agent] ??= []).push((await response.json()).result.content[0].text)
+      }
+      yield 'Done'
+    })(),
+  }
+  const vault = { kind: 'system', seal: (text) => text, open: (sealed) => sealed }
+  let backend
+  const folder = temp(t, () => backend.close())
+  backend = createBackend({ folder, accounts: () => [provider], vault })
+  const post = (name, body) => backend.api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+  await post('file-add', { agent: 'byte', name: 'map.png', data: png().toString('base64') })
+  await post('file-add', { agent: 'byte', name: 'notes.md', data: Buffer.from('x').toString('base64') })
+  for (const agent of ['byte', 'luna']) assert.equal((await post('send', { chat: agent, agent, message: { id: 'q', text: 'Show it' } })).status, 200)
+  await until(() => backend.hub.snapshot().chats.length === 2 && Object.keys(backend.hub.snapshot().turns).length === 0)
+  const pictures = (id) => backend.hub.snapshot().chats.find((one) => one.id === id).messages.flatMap(({ files }) => files ?? [])
+  assert.equal(said.byte[0], 'Shown.')
+  assert.match(said.byte[1], /no such picture/)
+  assert.match(said.byte[2], /not allowed/)
+  assert.deepEqual(pictures('byte').map(({ name, width }) => [name, width]), [['A map', 3]])
+  assert.match(said.luna[0], /no such file/)
+  assert.deepEqual(pictures('luna'), [])
 })

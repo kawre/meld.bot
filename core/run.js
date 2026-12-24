@@ -20,9 +20,11 @@ const TOGETHER = 1500
  * @param {boolean} options.think
  * @param {(title: string, first?: boolean) => boolean} options.onTitle an agent names the chat; false when it may not. `first` means only a chat without a title of its own
  * @param {(message: string) => void} options.onNext an agent suggests what the user may write next
+ * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onChange }) {
+export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onReaction, onChange }) {
+  const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
   const speaker = agent ?? 'meldbot'
@@ -58,12 +60,18 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     since = now()
     if (accepted) refresh()
   }
-  const reportTitle = (title) => !over && !signal.aborted && onTitle(title)
-  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(text, true) : onNext(text)))
+  const reportTitle = (title) => !over && !signal.aborted && onTitle(hide(title))
+  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(hide(text), true) : onNext(hide(text))))
   /** Lets the text held back through before anything that comes after it. */
   function settle() {
     const rest = ending.close()
     if (rest) timeline.apply(rest)
+  }
+  /** To the latest message the agent has read: a follow-up in this reply, or else the question. */
+  function reportReaction(who, emoji) {
+    if (over || signal.aborted) return
+    if (!timeline.react(who, emoji)) onReaction(prompt.id, who, emoji)
+    else if (accepted) refresh()
   }
   let accepted = false
   let lastShown = -Infinity
@@ -73,7 +81,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: timeline.tail, ...(actions && { actions }), ...(feelings && { feelings }), ...(doing && { doing }) })
+    onChange({ accepted, tail: hide(timeline.tail), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }) })
   }
   /** Shows the change right away or together with the next ones. */
   function refresh() {
@@ -96,7 +104,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     over = true
     const sent = { ...prompt, delivery: accepted ? 'received' : 'failed' }
     const refused = ['setup', 'missing'].includes(error?.code)
-    const { messages, missed } = timeline.finish(error && { error: error.message, ...(refused && { refused }) })
+    const { messages, missed } = hide(timeline.finish(error && { error: error.message, ...(refused && { refused }) }))
     if (!error) {
       if (context && messages.length) messages[messages.length - 1] = { ...messages.at(-1), context }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
@@ -111,8 +119,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
-      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files }) => ({ role, text, files: forModel(files, role) }))
-      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle })
+      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
+      const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
       if (signal.aborted) return null
       accepted = true
       publish()
@@ -165,7 +173,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
       clearTimeout(timer)
       controller.abort()
       const said = timeline.tail.some(({ role }) => role === 'assistant')
-      const { messages, missed } = timeline.finish(said ? { error: reason } : undefined)
+      const { messages, missed } = hide(timeline.finish(said ? { error: reason } : undefined))
       const late = missed.map((message) => ({ ...message, delivery: 'cancelled' }))
       return [...earlier, { ...prompt, delivery: accepted ? 'received' : 'cancelled' }, ...messages, ...late]
     },

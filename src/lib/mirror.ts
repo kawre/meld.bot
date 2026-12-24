@@ -1,6 +1,7 @@
+import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
+import type { AgentFile, Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
@@ -26,6 +27,8 @@ type State = {
   turns: Record<string, Turn>
   layout: Versioned<unknown>
   asks: Ask[]
+  /** The agents' files; missing until the server sends them, and not kept on the device. */
+  files?: Record<string, AgentFile[] | null>
   unsent: Unsent[]
   status: Status | null
   /** Null until the first connection attempt ends. */
@@ -86,9 +89,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const listener of listeners) listener()
   }
   function view() {
-    const { asks, status, online, loaded } = state
+    const { asks, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, status, online, loaded }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, files, status, online, loaded }
   }
 
   // ── Connection ──
@@ -167,6 +170,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       ...(event.turns && { turns }),
       ...(layout && edits.length === 0 && { layout }),
       ...(event.asks && { asks: event.asks }),
+      ...(event.files && { files: event.store ? event.files : { ...state.files, ...event.files } }),
       ...(unsent.length < state.unsent.length && { unsent }),
       online: true,
       loaded: true,
@@ -328,6 +332,14 @@ export async function openMirror(storage: Storage, to = api.here) {
       if (state.unsent.some(({ chat }) => chat === id)) set({ unsent: state.unsent.filter(({ chat }) => chat !== id) })
     },
     restore: (chat: Chat) => change(chat.id, chat, 'restore'),
+    /** The user's reaction to a finished message; null removes it. */
+    async react(id: string, message: string, emoji: string | null) {
+      // Built on an earlier change that is still on its way, so that neither disappears from the screen.
+      const chat = drafts.get(id) ?? known(id)
+      if (!chat) return
+      const messages = chat.messages.map((one) => (one.id === message ? withReaction(one, USER, emoji) : one))
+      await change(id, { ...chat, messages }, 'react', { message, emoji })
+    },
     async rename(id: string, title: string) {
       const chat = known(id)
       if (chat) await change(id, { ...chat, title }, 'rename', { title })

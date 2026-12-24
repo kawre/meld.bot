@@ -14,10 +14,16 @@
  */
 
 /**
+ * An attachment. For a PDF `data` is its id, and `parts` is what the model gets instead.
+ * `shown` is a picture the agent has shown: only its caption, in `name`.
+ * @typedef {{name: string, kind: 'image' | 'text' | 'pdf' | 'shown', data: string, parts?: ({text: string} | {image: string})[]}} ChatFile
+ */
+
+/**
  * @typedef {object} ChatRequest
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
  * @property {{chat: string, agent: string}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching
- * @property {{role: 'user' | 'assistant', text: string, files: {name: string, kind: 'image' | 'text' | 'shown', data: string}[]}[]} messages `shown` is a picture the agent has shown: only its caption, in `name`
+ * @property {{role: 'user' | 'assistant', text: string, files: ChatFile[]}[]} messages
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
@@ -90,6 +96,12 @@
  * @property {(row: ChatRow) => void} writeChat
  * @property {(name: string) => any} readDoc `undefined` when nothing was saved
  * @property {(name: string, data: any) => void} writeDoc
+ * @property {(paper: {id: string, at: number, card: PdfCard, reading: Reading, data: Uint8Array}) => void} addPaper keeps a PDF
+ * @property {(id: string) => PdfCard | undefined} readCard
+ * @property {(id: string) => Reading | undefined} readReading
+ * @property {(id: string) => Uint8Array | undefined} readPaper the original file
+ * @property {() => {id: string, at: number}[]} listPapers
+ * @property {(id: string) => void} removePaper
  * @property {() => void} close
  */
 
@@ -102,7 +114,37 @@
  * The port that gives agents Meldbot's own tools. `key` says whose they are; the same key always has the same address.
  * What `call` throws goes to the agent as the tool's error.
  * @typedef {object} Tools
- * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string>}) => Promise<{url: string, close(): void}>} open
+ * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}}>}) => Promise<{url: string, close(): void}>} open
+ */
+
+/** A file of an agent. `by` is who saved it last. @typedef {{id: string, name: string, size: number, kind: 'text' | 'image', type: string, at: number, by: 'agent' | 'user'}} FileEntry */
+
+/**
+ * The storage of the agents' files. Programs of agents may be able to read the whole disk, so what lies on it must be of no use to them.
+ * `state` is `off` when that cannot be ensured, and `sealed` when the files are there but cannot be opened; the rest then throws, except `holds`.
+ * @typedef {object} Shelf
+ * @property {() => 'on' | 'off' | 'sealed'} state
+ * @property {(agent: string) => FileEntry[]} list
+ * @property {(agent: string, id: string) => Uint8Array} read
+ * @property {(agent: string, entry: FileEntry, data: Uint8Array) => void} put replaces the entry with the same id
+ * @property {(agent: string, ids: string[]) => void} remove
+ * @property {(agent: string) => boolean} holds whether the agent has any files
+ */
+
+/** A token an agent may use, as the agent sees it. `reveal` lets it read the text too. @typedef {{name: string, about: string, hosts: string[], reveal: boolean}} HeldToken */
+/** Who asks for a token: always from the server, never from the agent. `asker` is another agent it works for. @typedef {{agent: string, asker?: string, token: string}} Claim */
+
+/**
+ * The vault with the user's private tokens. It checks every permission itself, keeps a log and never gives a saved token back to the user.
+ * What it refuses to an agent is a ChatError 'forbidden'. Any method may also return a promise.
+ * @typedef {object} TokenVault
+ * @property {() => import('../src/types.ts').Tokens} show everything but the tokens themselves
+ * @property {(token: object) => import('../src/types.ts').Tokens} save adds a token or, with `id`, changes one; a missing `value` stays as it was
+ * @property {(token: {id: string, rev: number}) => import('../src/types.ts').Tokens} remove
+ * @property {() => import('../src/types.ts').Tokens} reset deletes tokens that can no longer be opened
+ * @property {(who: {agent: string}) => HeldToken[]} held
+ * @property {(request: Claim & {url: string, method?: string, headers?: object, body?: string}, signal?: AbortSignal) => {status: number, headers: Record<string, string>, text: string}} use sends a request with the token
+ * @property {(claim: Claim) => {value: string}} reveal
  */
 
 /**
@@ -121,6 +163,18 @@
 /**
  * The API key vault port. Without it keys can be neither read nor saved.
  * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault
+ */
+
+/**
+ * What is in a PDF. `sheets` are its first pages; `image` is a page's picture as a data URL when its text says little,
+ * and `missed` means that something from the page is not here.
+ * @typedef {{pages: number, sheets: {text: string, image?: string, missed?: boolean}[]}} Reading
+ */
+/** What the screen shows about a PDF; `missed` are the pages agents do not see. @typedef {{pages: number, missed?: string}} PdfCard */
+
+/**
+ * The PDF reading port. A file that cannot be read is a ChatError.
+ * @typedef {{read: (bytes: Uint8Array) => Promise<Reading>}} PdfReader
  */
 
 /** An error the user can understand. */

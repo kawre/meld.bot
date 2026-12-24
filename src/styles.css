@@ -86,6 +86,17 @@ ul { list-style: none; }
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
 .aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
+.aside-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+
+/* The files an agent keeps */
+.agent-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
+.agent-files ul { margin: 0; padding: 0; list-style: none; }
+@media (min-width: 761px) { .agent-files ul { margin-inline: -8px; } }
+.agent-files p { padding-inline: 2px; color: var(--muted); font-size: var(--text-footnote); }
+.agent-files-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-view pre { margin: 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: var(--text-footnote); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-view img { display: block; max-width: 100%; margin: auto; border-radius: var(--radius-small); }
+
 /* The agents' browser, live */
 .browser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
 .browser > p { color: var(--muted); font-size: var(--text-footnote); }
@@ -235,15 +246,27 @@ ul { list-style: none; }
 .command { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
 .model-icon { flex: none; }
 
-/* Model picker */
-.picker { border-radius: 22px; color: var(--ink); background: var(--raised); overflow: hidden; }
+/* Model picker: the current model, and a list above everything else */
+.picker { border-radius: 22px; color: var(--ink); background: var(--raised); }
 .picker-current { padding-inline: 16px; border-radius: 22px; }
-.picker-current:focus-visible { outline-offset: -3px; }
-.picker-current > svg:last-child { transition: transform 0.18s var(--ease); }
-.picker-current[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
-.picker-list { position: relative; max-height: 248px; padding: 2px 6px 8px; border-top: 1px solid var(--line); overflow-y: auto; }
-.picker-list > div > small { display: block; padding: 9px 10px 3px; color: var(--muted); font-size: var(--text-caption1); }
-.picker-list p { padding: 10px; }
+.picker-current[aria-expanded='true'] { background: var(--soft); }
+.picker-layer { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; overflow: hidden; color: inherit; background: none; }
+.picker-menu { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+/* The accounts stay next to the button, so they do not move when the lists differ in length. */
+.picker-menu[data-up] { flex-direction: column-reverse; }
+.picker-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; }
+.picker-menu:not([data-up]) .picker-tabs { border-bottom: 1px solid var(--line); }
+.picker-menu[data-up] .picker-tabs { border-top: 1px solid var(--line); }
+.picker-tabs > * { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--control-tiny); padding: 0 6px; border-radius: var(--radius-small); color: var(--muted); font-size: var(--text-footnote); }
+.picker-tabs > [aria-selected='true'] { color: var(--ink); background: var(--soft); }
+.picker-tabs > :focus-visible { outline-offset: -2px; }
+.picker-tabs svg { flex: none; }
+.picker-models { min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.picker-models .loading { color: var(--muted); }
+.picker-problem { padding: 10px; font-size: var(--text-subheadline); }
+.picker-problem strong { font-weight: 500; }
+@media (hover: hover) { .picker-tabs > :hover { color: var(--ink); } }
+@media (pointer: coarse) { .picker-models .ui-row { min-height: var(--control-medium); } }
 
 /* Look of a custom agent */
 .look { display: grid; justify-items: center; gap: 12px; }
@@ -251,8 +274,8 @@ ul { list-style: none; }
 .swatches { display: flex; gap: 9px; }
 .swatches > * { width: 24px; height: 24px; border-radius: 50%; background: var(--tint); }
 .swatches > [aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
-.shapes > * { display: grid; place-items: center; width: 48px; height: 44px; border-radius: 14px; }
+.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(100%, 308px); }
+.shapes > * { display: grid; place-items: center; min-width: 0; max-width: 48px; height: 44px; border-radius: 14px; }
 .shapes > [aria-pressed='true'] { background: var(--firm); }
 .onboarding-column > .ui-button { width: 100%; margin-bottom: 8px; }
 .onboarding-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
@@ -378,6 +401,12 @@ ul { list-style: none; }
 .files li { display: flex; align-items: center; max-width: 240px; border-radius: 12px; background: var(--pressed); font-size: var(--text-footnote); }
 .files span { padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files .ui-round { margin-left: -6px; }
+.files .pdf-card { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 0 10px; min-width: 0; padding: 8px 14px 8px 12px; border-radius: inherit; text-align: left; }
+.files .pdf-card > :first-child { grid-row: span 2; }
+.files .pdf-card :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .pdf-card b { font-weight: 500; }
+.files .pdf-card small { color: var(--muted); font-size: var(--text-caption1); }
+.files .pdf-card small[role='alert'] { color: var(--error); white-space: normal; }
 .files .image { position: relative; background: none; }
 .files img { display: block; width: 72px; height: 72px; border-radius: 14px; object-fit: cover; }
 .files .image .ui-round { position: absolute; top: 4px; right: 4px; margin: 0; }
@@ -434,7 +463,7 @@ ul { list-style: none; }
 .from-user p, .from-bot { padding: 7px 14px; border-radius: 19px; overflow-wrap: anywhere; }
 .from-user p { background: var(--mine); white-space: pre-wrap; }
 .from-bot { min-width: 0; max-width: min(100% - 76px, 640px); border: 1px solid var(--line); background: var(--raised); }
-.pictures { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: min(100% - 76px, 640px); }
+.pictures { position: relative; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: min(100% - 76px, 640px); }
 .picture { min-width: 44px; min-height: 44px; max-width: 100%; border-radius: 19px; overflow: hidden; cursor: zoom-in; }
 /* White behind it, because drawings with a clear background are usually dark. */
 .picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(420px, 60vh); background: var(--white); object-fit: contain; }
@@ -469,6 +498,32 @@ ul { list-style: none; }
 @media (hover: hover) {
   .row.user .actions { opacity: 0; transition: opacity 0.14s; }
   .row.user:is(:hover, :focus-within) .actions { opacity: 1; }
+}
+/* Reactions sit on the lower edge of a bubble; the margin keeps what follows clear of them. */
+.from-user, .from-bot { position: relative; }
+:is(.from-user, .from-bot, .pictures):has(> .reactions) { margin-bottom: 18px; }
+.reactions { position: absolute; bottom: -18px; left: 10px; display: flex; gap: 4px; }
+.from-user > .reactions { left: auto; right: 10px; }
+.from-bot > .reactions { margin: 0; }
+.from-bot > :has(+ .reactions) { margin-bottom: 0; }
+.reaction { display: grid; place-items: center; min-width: 30px; height: 24px; padding: 0 6px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-size: var(--text-subheadline); line-height: 1; white-space: nowrap; }
+.ui-press.reaction { border: 1px solid var(--edge); background: var(--raised); padding: 0 6px; font-size: var(--text-subheadline); }
+.row[data-step='true']:has(.reactions) + .row.assistant { margin-top: 0; }
+.row:has(.reactions) + .reply-seat { margin-top: 0; }
+.picker-row { position: fixed; z-index: 6; inset: 0 auto auto 0; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--edge); border-radius: 22px; background: var(--raised); box-shadow: var(--shadow-low); }
+.ui-press.emoji { display: grid; place-items: center; width: var(--round-medium); height: var(--round-medium); border-radius: 50%; font-size: var(--text-title3); line-height: 1; }
+.ui-press.emoji[aria-pressed='true'] { background: var(--firm); }
+.ui-press.emoji:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+  .ui-press.emoji:hover { background: var(--soft); }
+  .row .react { opacity: 0; transition: opacity 0.14s; }
+  .row:is(:hover, :focus-within) .react, .row .react[aria-expanded='true'] { opacity: 1; }
+}
+/* A finger presses the bubble itself instead. */
+@media (hover: none) { .row .react { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
+  @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
 }
 .row[data-found] > :is(.from-user, .from-bot) { border-radius: 19px; animation: found 2.4s ease-out; }
 @keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
@@ -528,6 +583,14 @@ ul { list-style: none; }
   max-height: min(34vh, 260px); margin: 0; padding: 10px 12px; overflow: auto; border-radius: 12px; background: var(--paper);
   font: var(--text-footnote)/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
 }
+.consent dl { display: grid; gap: 10px; max-height: min(44vh, 360px); margin: 0; padding: 10px 12px; overflow: auto; border-radius: 12px; background: var(--paper); font-size: var(--text-footnote); user-select: text; }
+.consent dl > div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.consent dl > [data-long] { flex-direction: column; }
+.consent dt { font-weight: 550; }
+.consent dd { display: flex; gap: 6px; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.consent [data-long] > dd { flex-direction: column; gap: 2px; }
+.consent :is(del, ins) { min-width: 0; text-decoration: none; }
+.consent del { color: var(--muted); }
 .consent p { margin: 0; color: var(--muted); font-size: var(--text-footnote); }
 .consent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .elsewhere { position: absolute; z-index: 1; right: var(--chat-inset); bottom: calc(100% + 8px); max-width: min(340px, 100% - 2 * var(--chat-inset)); padding-left: 8px; box-shadow: var(--shadow-low); }
@@ -933,6 +996,8 @@ ul { list-style: none; }
   .group-head:hover { color: var(--ink); }
   .found li:hover :is(time, .ui-dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
+  /* Its row of emoji lies outside the message, so the pointer there must not hide the button. */
+  .row .actions:has([aria-expanded='true']) { opacity: 1; }
 }
 @media (hover: none) {
   /* The bin is always visible here, so the date and dot must fit next to it. */
@@ -949,7 +1014,7 @@ ul { list-style: none; }
 .gone { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 14px 0 60px; color: var(--muted); font-size: var(--text-subheadline); }
 
 /* Settings */
-:is(.ui-sheet, .picker-list, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+:is(.ui-sheet, .picker-models, .onboarding) { scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .error { color: var(--error); }
 .themes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 19px; background: var(--raised); }
 /* The window fits below the system buttons. */
@@ -981,6 +1046,8 @@ ul { list-style: none; }
 .settings .accounts { margin: 0; border: 0; border-block: 1px solid var(--line); border-radius: 0; background: none; }
 .settings .accounts li { padding: 12px 0; }
 .settings .sign-in .ui-input { background: var(--raised); }
+.token-log { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--ink); list-style: none; overflow-wrap: anywhere; }
+.token-log small { display: block; color: var(--muted); font-size: var(--text-footnote); }
 
 /* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }
@@ -1031,6 +1098,8 @@ ul { list-style: none; }
   .row { flex-wrap: wrap; }
   .from-bot, .pictures { max-width: 92%; }
   .row.assistant .actions { padding-top: 0; }
+  /* On a line of its own, this button would leave a gap while it is hidden. */
+  .row.assistant:has(> .actions > .react:only-child) { flex-wrap: nowrap; }
   .scrim {
     display: block;
     position: absolute;

@@ -67,7 +67,8 @@ function patternsOf(language: Exclude<Language, 'en'>) {
 /** Translates a text from the server. An unknown one, e.g. from another version or from the model, stays as it is. */
 export function fromServer(text: string) {
   if (current === 'en') return text
-  const exact = (catalogs[current].server as Record<string, string>)[text]
+  const { all } = catalogs[current]
+  const exact = Object.hasOwn(all, text) && all[text as Text]
   if (exact) return exact
   for (const { match, names, text: translated } of patternsOf(current)) {
     const found = match.exec(text)

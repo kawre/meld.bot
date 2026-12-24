@@ -4,7 +4,7 @@
 const MAX_ACTIONS = 60
 
 /**
- * `kind` is e.g. search, command, browser, files, skill, agent or workflow; a screen shows one it does not know as a tool.
+ * `kind` is e.g. search, command, browser, files, skill, token, agent or workflow; a screen shows one it does not know as a tool.
  * `target` is the agent being waited for.
  * @typedef {{id: string, agent: string, kind: string, detail: string, state: 'working' | 'done' | 'failed', target?: string, at: number}} Action
  * @param {(actions: Action[]) => void} onChange

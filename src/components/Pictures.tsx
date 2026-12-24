@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { t } from '../i18n'
 import { siteOf } from '../lib/pictures'
 import type { Attachment } from '../types'
@@ -7,18 +7,18 @@ import { Press } from '../ui/Press'
 import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 
-type Props = {
+type Props = Omit<ComponentProps<'div'>, 'onLoad'> & {
   files: Attachment[]
-  ref?: Ref<HTMLDivElement>
   /** Asks the server for the picture at this position. */
   onLoad(index: number): Promise<unknown>
 }
 
 /** Pictures an agent shows. They come from the server together with the message, never from the web. */
-export function Pictures({ files, ref, onLoad }: Props) {
+export function Pictures({ files, onLoad, children, ...rest }: Props) {
   return (
-    <div className="pictures" ref={ref} data-many={files.length > 1}>
+    <div className="pictures" {...rest} data-many={files.length > 1}>
       {files.map((file, index) => (file.data ? <Picture key={index} file={file} /> : <Seat key={index} file={file} onLoad={() => onLoad(index)} />))}
+      {children}
     </div>
   )
 }
