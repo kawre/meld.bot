@@ -14,21 +14,38 @@ const STOPPED = '[This message comes from the app, not from the user: the work y
  * @param {string} options.doc where the jobs are kept
  * @param {string} options.by
  * @param {() => ReturnType<import('./hub.js').createHub>} options.hub
- * @param {(job: Job, more: {extra?: any, signal: AbortSignal, tell(news: {text: string, note: string, waits?: boolean}): Promise<void>}) => Promise<{text: string, note: string} | undefined>} options.outcome waits for the end; nothing means that nobody has to hear of it
+ * @param {(job: Job, more: {extra?: any, signal: AbortSignal, mark(state: 'working' | 'waiting'): void, tell(news: {text: string, note: string, waits?: boolean}): Promise<void>}) => Promise<{text: string, note: string} | undefined>} options.outcome waits for the end; nothing means that nobody has to hear of it
  */
 export function createBackground({ store, doc, by, hub, outcome, newId = () => crypto.randomUUID() }) {
   /** @type {Map<string, Job>} */
   const jobs = new Map((store?.readDoc(doc) ?? []).map((job) => [job.id, job]))
   const keep = () => store?.writeDoc(doc, [...jobs.values()])
   const over = new AbortController()
+  /** @type {Map<string, 'waiting' | 'ended'>} */
+  const states = new Map()
+  let onChange = () => {}
+
+  function mark(id, state) {
+    if (over.signal.aborted || !jobs.has(id) || (states.get(id) ?? 'working') === state) return
+    if (state === 'working') states.delete(id)
+    else states.set(id, state)
+    onChange()
+  }
+  function drop(id) {
+    states.delete(id)
+    if (!jobs.delete(id)) return
+    keep()
+    onChange()
+  }
 
   async function follow(job, extra) {
     const tell = async ({ text, note, waits }) => {
       if (!over.signal.aborted && jobs.has(job.id)) await hub().wake({ chat: job.chat, by, text, note: `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE) })
     }
-    const ended = await outcome(job, { extra, signal: over.signal, tell })
+    const ended = await outcome(job, { extra, signal: over.signal, tell, mark: (state) => mark(job.id, state) })
+    mark(job.id, 'ended')
     if (ended) await tell(ended)
-    if (!over.signal.aborted && jobs.delete(job.id)) keep()
+    if (!over.signal.aborted) drop(job.id)
   }
   // The rest of the server is not there yet.
   queueMicrotask(() => {
@@ -39,18 +56,24 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     get list() {
       return [...jobs.values()]
     },
+    get running() {
+      return [...jobs.values()].filter(({ id }) => states.get(id) !== 'ended').map((job) => ({ ...job, waiting: states.get(job.id) === 'waiting' }))
+    },
+    /** @param {() => void} listener */
+    set onChange(listener) {
+      onChange = listener
+    },
     /** Whether the user has not said a word through too many wakes. */
     full: (chat) => hub().wakesInRow(chat) >= MAX_WAKES,
     begin(job, extra) {
       const next = { id: newId(), ...job }
       jobs.set(next.id, next)
       keep()
+      onChange()
       void follow(next, extra)
     },
     /** Nobody is told how it ended. */
-    forget(id) {
-      if (jobs.delete(id)) keep()
-    },
+    forget: drop,
     close: () => over.abort(),
   }
 }

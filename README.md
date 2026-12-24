@@ -107,7 +107,8 @@ Agents can lead coding agents in other programs: hand out tasks, read the answer
 4. In the settings of the adapter choose which agents may use it. At first none may.
 
 - By default every task, message and stop needs your yes, with the whole text shown. You can turn that off for an adapter; then agents work with it on their own, and coding agents there can change files and run commands.
-- A task goes on in the background. When it ends, the agent that started it hears of it in the same chat, also after a restart of the server or when the computer was asleep. When a coding agent waits for you, you hear of that once.
+- A task goes on in the background. When it ends, the agent that started it hears of it in the same chat, also after a restart of the server or when the computer was asleep. When a coding agent waits for you, you hear of that once. Until it ends, it shows above the message field of that chat.
+- An agent can send up to eight files along with a task or a message: pictures, PDFs and texts from the chat, and its own files. The request for your yes lists them. It cannot send files from a disk by their path.
 - T3 Code gives access for 30 days, then you sign in again. You can end it earlier in T3 Code, or by removing the adapter. The access is kept like the keys of models and never reaches agents or devices.
 - Adapters work in chats, not in steps of workflows.
 

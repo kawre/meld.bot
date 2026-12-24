@@ -58,7 +58,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const main = useConversations()
   const { server, picked, start } = main
-  const { workflows, runs, turns } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
+  const { workflows, runs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
   const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = board ?? main
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
@@ -150,7 +150,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           agent={agent}
           busy={busy}
           suggestion={chat?.next}
-          background={!board && <Background workflows={workflows} runs={runs} turns={turns} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
+          background={!board && <Background workflows={workflows} runs={runs} turns={turns} tasks={tasks} chat={active?.id} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
           inputId={INPUT}
           bottom={rest}
           rise={rise}

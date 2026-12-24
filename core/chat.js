@@ -311,7 +311,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const app = thread && !editing ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
       const nameOf = (id) => customOf(id)?.name ?? id
       // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
-      const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
+      const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction, hide: mask.hide }) : undefined
       const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
         files: cabinet, pictures, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
