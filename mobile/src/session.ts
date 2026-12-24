@@ -1,4 +1,4 @@
-import type { Connection } from '../../src/lib/api.ts'
+import type { ClientDevice, Connection } from '../../src/lib/api.ts'
 import { type Mirror, openMirror } from '../../src/lib/mirror.ts'
 import type { ServerCache } from './cache.ts'
 import type { createServers, Server } from './servers.ts'
@@ -11,10 +11,11 @@ type Options = {
   servers: ReturnType<typeof createServers>
   cacheOf(id: string): ServerCache
   fetch: typeof fetch
+  deviceFor?(url: string): Promise<ClientDevice>
 }
 
 /** One open server: its connection, mirror and storage come and go together. */
-export function createSession({ servers, cacheOf, fetch }: Options) {
+export function createSession({ servers, cacheOf, fetch, deviceFor }: Options) {
   let opened: Open | null = null
   let visits = 0
   /** Openings go one after another: the next server waits until the previous one has saved its storage. */
@@ -43,7 +44,7 @@ export function createSession({ servers, cacheOf, fetch }: Options) {
     open: () => queue(async () => {
       await leave()
       const server = servers.current()
-      const connection = { origin: server.url, password: server.locked ? '' : await servers.codeOf(server.id), fetch }
+      const connection = { origin: server.url, password: server.locked ? '' : await servers.codeOf(server.id), fetch, device: await deviceFor?.(server.url) }
       const cache = cacheOf(server.id)
       const mirror = await openMirror(server.locked ? { load: async () => ({}), save() {} } : cache, connection)
       if (!server.locked) mirror.start()

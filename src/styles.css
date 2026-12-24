@@ -210,9 +210,10 @@ ul { list-style: none; }
 .quota-row { display: grid; grid-template-columns: 48px 1fr 36px; align-items: center; gap: 8px; }
 .quota-row + .quota-row { margin-top: 7px; }
 .quota-row span { text-align: right; font-variant-numeric: tabular-nums; }
-.quota-track { height: 6px; background: var(--firm); border-radius: 3px; }
+.quota-track { position: relative; height: 6px; background: var(--firm); border-radius: 3px; }
 .quota-track i { display: block; height: 100%; border-radius: inherit; background: var(--meter); }
-.quota-track i[data-full='true'] { background: var(--error); }
+.quota-track b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.quota-row small { grid-column: 2 / -1; margin-top: -4px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .chat-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline: 12px; }
 .chat-title h1 { overflow: hidden; font-size: var(--text-footnote); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .chat-title .ui-menu { top: 34px; left: 0; }
@@ -1125,6 +1126,9 @@ ul { list-style: none; }
 .settings-page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .settings-page[hidden] { display: none; }
 .settings-page .ui-sheet-content { padding-block: 18px; }
+.device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.device-row > div { min-width: 0; overflow-wrap: anywhere; }
+.device-row p { margin-top: 4px; font-size: var(--text-footnote); }
 .settings .ui-sheet-actions { justify-items: end; }
 .settings .ui-sheet-actions .ui-button { min-width: 140px; }
 .settings-server strong { display: block; font-weight: 600; overflow-wrap: anywhere; }

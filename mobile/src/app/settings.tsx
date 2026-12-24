@@ -6,6 +6,7 @@ import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
 import { saveShared } from '../../../src/lib/api'
+import { describeDevice, useDevices } from '../../../src/lib/useDevices'
 import { isEncrypted, summaryOf } from '../../../src/lib/server'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
 import type { Shared } from '../../../src/types'
@@ -30,7 +31,7 @@ export default function Settings() {
     { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
     { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
-    { id: 'devices', title: t('Devices'), icon: 'qr', body: status.protected && <Pairing /> },
+    { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const
   const current = pages.find(p => p.id === page && p.body)
@@ -72,6 +73,25 @@ function Instructions({ initial }: { initial: Shared }) {
       setStatus(await saveShared(draft, connection))
       router.back()
     }} />
+  </>
+}
+
+function Devices() {
+  const { connection, online, status } = useConversations()
+  const { devices, busy, change, error } = useDevices(!!online && !!status?.devices, connection)
+  return <>
+    {online && status?.devices && <>
+      {devices.map(device => {
+        const { title, note, action } = describeDevice(device)
+        return <Group key={device.id} title={title}>
+          <Label muted>{note}</Label>
+          {!device.current && <Action label={action} disabled={busy} work={() => change(device)} />}
+        </Group>
+      })}
+      <Problem message={error} />
+      <Label muted>{t('Blocking disconnects this app or browser profile. Anyone with the access code can connect from a new profile.')}</Label>
+    </>}
+    {status?.protected && <Pairing />}
   </>
 }
 

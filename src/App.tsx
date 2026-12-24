@@ -305,7 +305,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     return (
       <div className="app">
         {window.desktop && <div className="titlebar" />}
-        <Unlock onStatus={setStatus} />
+        <Unlock blocked={status.blocked} onStatus={setStatus} />
       </div>
     )
   }

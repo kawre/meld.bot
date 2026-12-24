@@ -53,7 +53,14 @@ export function createHost(options) {
     const { pathname, search } = new URL(req.url)
     const response = await fetch(`http://127.0.0.1:${port}${pathname}${search}`, {
       method: req.method,
-      headers: { 'content-type': req.headers.get('content-type') ?? '', authorization: `Bearer ${token}`, [DOOR]: JSON.stringify({ safe, locked }) },
+      headers: {
+        'content-type': req.headers.get('content-type') ?? '',
+        'user-agent': req.headers.get('user-agent') ?? '',
+        'x-meldbot-device': req.headers.get('x-meldbot-device') ?? '',
+        'x-meldbot-client': req.headers.get('x-meldbot-client') ?? '',
+        authorization: `Bearer ${token}`,
+        [DOOR]: JSON.stringify({ safe, locked }),
+      },
       body,
       signal: req.signal,
     })
