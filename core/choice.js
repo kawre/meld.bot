@@ -10,7 +10,7 @@ const invalid = (text) => new ChatError('invalid', text)
 export const SHOW_CHOICE = {
   name: 'show_choice',
   description:
-    'Shows the user buttons in the chat to pick an answer from, so that they do not have to type it. Use it on your own, without asking first, when you cannot go on without a decision that is really the user\'s and there are a few clear answers. Do not use it for open questions, for what you can decide yourself, or for several questions at once: one choice at a time. It is a question, never a permission: the app itself asks for permissions. After it, end your reply at once and do not repeat the question or the answers in words. What the user picks comes as their next message; they may also write something else instead.',
+    'Shows the user buttons to pick an answer from. Use it when a decision is really the user\'s and there are a few clear answers: one question at a time, not for open questions or what you can decide yourself. It is a question, never a permission. After it, end your reply without repeating it in words. The pick, or an answer in their own words, comes as the next message.',
   inputSchema: {
     type: 'object',
     properties: {

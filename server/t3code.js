@@ -12,7 +12,7 @@ const WAIT = 40_000
 const PICTURES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp']
 
 const STATES = {
-  idle: 'idle', completed: 'done', failed: 'failed', interrupted: 'stopped', cancelled: 'stopped', rolled_back: 'stopped', waiting: 'waiting',
+  idle: 'idle', completed: 'done', failed: 'failed', interrupted: 'stopped', cancelled: 'stopped', rolled_back: 'stopped',
 }
 const stateOf = (status) => STATES[status] ?? 'working'
 /** A provider and its model in one word, e.g. "codex/gpt-6-luna". */
@@ -80,6 +80,8 @@ export function createT3Code() {
             state: thread.pendingRequestCount > 0 ? 'waiting' : stateOf(thread.status),
             model: modelOf(thread),
             ...(thread.branch && { branch: thread.branch }),
+            ...((thread.activeRunId || thread.pendingBackgroundTasks?.some(({ awaited }) => awaited)) && { goesOn: true }),
+            ...(thread.latestRunId && { latest: thread.latestRunId }),
             messages: items.filter(({ text, runId }) => text && (!run || runId === run)).flatMap(({ type, text }) =>
               (type === 'assistant_message' ? [{ from: 'agent', text }] : type === 'user_message' ? [{ from: 'user', text }] : [])),
           }
@@ -95,10 +97,10 @@ export function createT3Code() {
           const { status, timedOut, pendingQuestionRequestIds = [] } = await client.call('t3_thread_wait', { threadId: task, ...(run && { runId: run }), timeoutMs: WAIT }, { signal, patience: WAIT + 20_000 })
           if (pendingQuestionRequestIds.length > 0) return { state: 'waiting' }
           const state = stateOf(status)
-          if (!timedOut) return { state: state === 'idle' ? 'done' : state }
+          if (!timedOut && state !== 'working') return { state: state === 'idle' ? 'done' : state }
           // A request for a permission does not end the wait.
           const { thread } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: 1, maxCharsPerItem: 1 }, { signal })
-          return { state: state === 'waiting' || thread.pendingRequestCount > 0 ? 'waiting' : 'working' }
+          return { state: thread.pendingRequestCount > 0 ? 'waiting' : 'working' }
         },
         async stop({ task }, signal) {
           await client.call('t3_thread_interrupt', { threadId: task }, { signal })
