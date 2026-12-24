@@ -65,6 +65,7 @@ export const READS = {
   events: read('Only titles of chats, never what was said in them.'),
   browser: never('Agents have their own tools for the browser.'),
   files: never("One agent must not read another's files."),
+  pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
 }
 
