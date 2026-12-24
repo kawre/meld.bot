@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inLine, waiting } from '../mobile/src/flow.ts'
+import { waiting } from '../mobile/src/flow.ts'
+import { inLine } from '../src/lib/schedules.ts'
 
 test('only live workflow questions mark the phone navigation', () => {
   const steps = { ask: { state: 'asking' } }

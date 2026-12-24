@@ -12,7 +12,7 @@ import { t } from '../../../src/i18n'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Message } from '../../../src/types'
-import { Activity } from '../Activity'
+import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
 import { Browser } from '../Browser'
@@ -58,6 +58,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const main = useConversations()
   const { server, picked, start } = main
+  const { workflows, runs, turns } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
   const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = board ?? main
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
@@ -149,7 +150,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           agent={agent}
           busy={busy}
           suggestion={chat?.next}
-          activity={current && <Activity turn={current} agent={agent} onBrowser={status?.browser ? watch : undefined} />}
+          background={!board && <Background workflows={workflows} runs={runs} turns={turns} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
           inputId={INPUT}
           bottom={rest}
           rise={rise}

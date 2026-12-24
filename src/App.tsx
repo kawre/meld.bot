@@ -1,5 +1,5 @@
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Activity } from './components/Activity'
+import { Background } from './components/Background'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
@@ -96,7 +96,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, turns, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
@@ -462,10 +462,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => {
-              setPanel('browser')
-              setAside(true)
-            } : undefined} />}
+            <Background workflows={workflows} runs={runs} turns={turns} onOpen={goToFlows} />
             <Composer
               busy={Boolean(turn)}
               input={input}

@@ -328,7 +328,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
       return commit(workflow, ops, by)
     },
     write,
-    trusts: (id) => pipeline.sandboxed || trusted.has(id),
+    trusts: (id) => pipeline.sandboxed || trusted.has(id) || !all.get(id)?.steps.some(({ kind }) => kind === 'script'),
     trust: (id) => trust(id, true),
     memory: (id) => memoryOf(id).saved,
     forget(id) {
@@ -402,8 +402,22 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
       if (text.length > LIMITS.input) throw invalid('This text can have at most 20000 characters.')
       if (!active.get(run)?.runner.answer(step, text.trim())) throw new ChatError('conflict', 'This question is no longer waiting for an answer.')
     },
-    /** Waits until a run ends or only the user can move it. After `time` it gives back whatever there is. */
-    wait(id, signal, time) {
+    /** Waits until a run is over. Without it, e.g. when its workflow was removed, there is nothing. */
+    wait(id) {
+      return new Promise((resolve) => {
+        const watch = (run) => {
+          if (run?.id !== id || run.state === 'working') return
+          watchers.delete(watch)
+          resolve(run)
+        }
+        const run = find(id)
+        if (!run) return resolve(undefined)
+        watchers.add(watch)
+        watch(run)
+      })
+    },
+    /** Waits until a run is over or only the user can move it. After `time` it gives back whatever there is. */
+    settled(id, signal, time) {
       const stands = (run) => run.state !== 'working' || (Object.values(run.steps).some(({ state }) => state === 'asking') && !active.get(id)?.runner.working)
       return new Promise((resolve) => {
         const finish = () => {

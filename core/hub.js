@@ -40,6 +40,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   /** Chats in the form devices already have. */
   const sent = new Map()
   const listeners = new Set()
+  let closed = false
   let layout = store.readDoc('layout') ?? { rev: 0, data: null }
   let seq = 0
 
@@ -200,6 +201,17 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   function proceed(id) {
     if (!runs.has(id)) queued.get(id)?.shift()?.()
   }
+  function inTurn(id, start) {
+    if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
+    else start()
+  }
+  function post(id, message) {
+    const chat = get(id)
+    const messages = tell([...chat.messages, { id: newId(), role: 'user', at: now(), ...message }])
+    save({ ...heard(chat), messages, updatedAt: now() })
+    answer(id, messages, false)
+    return messages.at(-1).id
+  }
   function stop(id, reason) {
     const run = runs.get(id)
     if (run) finish(id, run.stop(reason))
@@ -272,42 +284,41 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
     },
-    request({ chat: id, by, text, note }, signal, time) {
+    /** Asks in the name of another agent and waits for the whole answer. */
+    request({ chat: id, ...message }) {
       get(id)
-      return new Promise((resolve, reject) => {
-        const settle = (done, value) => {
-          clearTimeout(timer)
-          signal.removeEventListener('abort', leave)
-          done(value)
+      return new Promise((resolve, reject) => inTurn(id, () => {
+        try {
+          const asked = post(id, message)
+          requests.set(id, (messages) => {
+            const { text, error } = messages.slice(messages.findIndex((one) => one.id === asked) + 1).findLast(({ role }) => role === 'assistant') ?? { text: '', error: 'It was stopped.' }
+            resolve({ text, ...(error && { error }) })
+          })
+        } catch (error) {
+          reject(error)
+          queueMicrotask(() => proceed(id))
         }
-        const answered = (messages) => {
-          const { text = '', error } = messages.findLast(({ role }) => role === 'assistant') ?? {}
-          settle(resolve, { text, ...(error && { error }) })
-        }
-        const start = () => {
+      }))
+    },
+    wake({ chat: id, ...message }) {
+      return new Promise((resolve) => {
+        if (closed) return
+        inTurn(id, () => {
           try {
-            const chat = get(id)
-            const messages = tell([...chat.messages, { id: newId(), role: 'user', text, at: now(), by, note }])
-            save({ ...heard(chat), messages, updatedAt: now() })
-            requests.set(id, answered)
-            answer(id, messages, false)
+            post(id, message)
+            resolve(true)
           } catch (error) {
-            settle(reject, error)
+            if (find(id)) console.error(error)
+            resolve(false)
             queueMicrotask(() => proceed(id))
           }
-        }
-        const withdraw = () => {
-          queued.set(id, (queued.get(id) ?? []).filter((one) => one !== start))
-          settle(reject, new ChatError('conflict', 'The workflow editor is busy with something else.'))
-        }
-        const leave = () => (requests.get(id) === answered ? stop(id) : withdraw())
-        const timer = setTimeout(() => (requests.get(id) === answered ? settle(resolve) : withdraw()), time)
-        timer.unref?.()
-        if (signal.aborted) return withdraw()
-        signal.addEventListener('abort', leave, { once: true })
-        if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
-        else start()
+        })
       })
+    },
+    wakesInRow(id) {
+      const { messages } = get(id)
+      const last = messages.findLastIndex(({ role, by }) => role === 'user' && !by)
+      return messages.slice(last + 1).filter(({ role }) => role === 'user').length
     },
     /** `after` is the last message the user sees: two devices will not retry at once. */
     retry({ chat: id, after, think }) {
@@ -448,6 +459,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
 
     /** Aborts the work and saves what has been produced so far. */
     close() {
+      closed = true
       memory?.close()
       schedules?.close()
       queued.clear()

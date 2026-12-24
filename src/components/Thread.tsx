@@ -11,6 +11,8 @@ import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Files } from './Files'
+import { statusOf } from '../lib/activity'
+import { isNotice } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
@@ -89,7 +91,8 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const { name, color, greeting } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
 
-  const doing = turn?.doing?.[agent]
+  const agents = useAgents()
+  const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
   const reactable = (message: Message) =>
     Boolean(react && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
@@ -183,6 +186,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
             const before = rows[index - 1]?.at ?? 0
             const isLast = message === tail
             const mine = message.role === 'user'
+            if (isNotice(message)) return <p key={message.id} id={`message-${message.id}`} className="stamp">{fromServer(message.text)}</p>
             if (mine && editing === message.id && changes) {
               return (
                 <Rewrite
@@ -233,7 +237,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
-            {delivery && <Receipt status={delivery} />}
+            {delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
             {canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}

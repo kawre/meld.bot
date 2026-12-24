@@ -15,7 +15,7 @@ import { describeTokens } from './tokens.js'
 const STEPS = 'When you use tools, e.g. search, write the user one short sentence before each step: what you are doing now or what you already know.'
 /** Only for agents that have Meldbot's tools. */
 const STEPS_AND_STATUS =
-  'When you use tools, e.g. search, keep the user informed in two ways. What they would like to read, such as a finding, a decision or a change of plan, is one short sentence written before the step; it stays in the chat as a message. What only says which step is under way, e.g. "Comparing three sources" or "Running the tests", goes to the show_status tool; it shows beside your moving dots and leaves no trace. Never write such a step as a sentence, and do not say the same in both.'
+  'When you use tools, e.g. search, keep the user informed in two ways. What they would like to read, such as a finding, a decision or a change of plan, is one short sentence written before the step; it stays in the chat as a message. What only says which step is under way, e.g. "Comparing three sources" or "Running the tests", goes to the show_status tool; it shows beside your moving dots and leaves no trace. Always call show_status together with your first tool, and again whenever the step changes, so the user can see at any moment what you are doing. Never write such a step as a sentence, and do not say the same in both.'
 const PROGRESS =
   'The final reply must make sense without those sentences. When you need no tools, answer right away, without announcements. The user may add something while you work; take it into account immediately.'
 /** Only for agents that have Meldbot's tools. */

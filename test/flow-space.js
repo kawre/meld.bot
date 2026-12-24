@@ -68,7 +68,7 @@ export function space(t) {
     const locked = { id: 'b', label: 'B', fields: [{ name: 'key', label: 'Key', type: 'secret', required: true }], reply: () => assert.fail() }
     const flows = createFlows({ store, chat: () => chat, pipeline: { ...createPipeline({ home }), ...(options.trusts && { sandboxed: true }) }, ...options })
     const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
-    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask: asks.ask, ...options })
+    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask: asks.ask, ...options })
     const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, flows, schedules })
     const api = createApi({ hub, chat, flows, schedules })

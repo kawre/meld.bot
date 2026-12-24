@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
 import { ownerOf } from '../../../core/flow.js'
 import { agentOf, useAgents } from '../../lib/agents'
-import { managed, nextRun, progress, rhythm } from '../../lib/schedules'
+import { inLine, managed, nextRun, progress, rhythm } from '../../lib/schedules'
 import type { Answer, Ask, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
@@ -11,7 +11,7 @@ import { Row } from '../../ui/Row'
 import { Spinner } from '../../ui/Spinner'
 import { Avatar } from '../Agents'
 import { Consent } from '../Consent'
-import { inLine, outcomes, whenOf } from './Runs'
+import { outcomes, whenOf } from './Runs'
 
 const examples: [title: Text, text: Text][] = [
   ['News in brief', 'Find three important news stories on a topic I give, check whether the sources are good, and write a short summary.'],

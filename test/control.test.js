@@ -148,7 +148,7 @@ test('the tools reach only what the table allows, and every action is in it', ()
   assert.deepEqual([...new Set(allowed.flatMap(([, access]) => access.actions))].sort(), [...actions].sort())
   for (const { why } of Object.values({ ...ACCESS, ...READS })) assert.ok(why)
   for (const kind of [...actions, 'read_app']) {
-    assert.notEqual(describeAction({ kind, state: 'working' }, String).text, 'Using a tool', `${kind} has no text in src/lib/activity.ts`)
+    assert.notEqual(describeAction({ kind, state: 'working' }, String), 'Working on it', `${kind} has no text in src/lib/activity.ts`)
   }
 })
 

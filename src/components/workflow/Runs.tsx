@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { LIMITS } from '../../../core/flow.js'
 import { fromServer, locale, t } from '../../i18n'
+import { inLine } from '../../lib/schedules'
 import { useDismiss } from '../../lib/useDismiss'
 import type { FlowRun, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -11,7 +12,6 @@ import { Row } from '../../ui/Row'
 import { Spinner } from '../../ui/Spinner'
 
 export const outcomes = { working: 'Working', done: 'Done', failed: 'Did not work', stopped: 'Stopped' } as const
-export const inLine = ({ state, steps }: FlowRun) => state === 'working' && !Object.values(steps).some(({ state }) => state === 'working' || state === 'asking')
 const signs = { working: 'clock', done: 'check', failed: 'warning', stopped: 'cancelled' } as const
 
 export const whenOf = (time: number) => {
