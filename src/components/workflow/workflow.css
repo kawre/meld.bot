@@ -139,6 +139,7 @@
 .flow-tools > .ui-button { min-width: 52px; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .flow-tools .ui-menu { right: 0; bottom: 44px; min-width: 190px; }
 .flow-state { top: calc(env(safe-area-inset-top) + 10px); gap: 8px; min-height: 36px; padding: 2px 4px 2px 14px; font-size: var(--text-subheadline); font-weight: 500; white-space: nowrap; }
+@container (max-width: 700px) { .flow-state { top: calc(var(--bar) + env(safe-area-inset-top) + 6px); } }
 .flow-state[data-state='working'] { padding-right: 14px; }
 .flow-state[data-state='working']:has(.ui-button) { padding-right: 4px; }
 .flow-state[data-state='done'] > svg { color: var(--good); }
@@ -269,7 +270,6 @@
   }
   .flow-chat:not([inert]) { visibility: visible; }
   .flow-talk { width: 100%; }
-  .flow-state { top: calc(var(--bar) + env(safe-area-inset-top) + 6px); }
   .flow-panel { top: auto !important; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px !important; width: auto; max-height: 62%; }
   .flow-asks { bottom: 72px; }
   .flow-tools { gap: 4px; }

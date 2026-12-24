@@ -3,7 +3,7 @@ import { applyOps, GRID, place, SIZE, tidy } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
 import { type AgentId, agentOf, useAgents } from '../../lib/agents'
 import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/flow/cursor'
-import { boundsOf, freeWay, into, linkId, outOf, type Point, stepAt } from '../../lib/flow/geometry'
+import { boundsOf, freeWay, into, linkId, middleOf, outOf, type Point, stepAt } from '../../lib/flow/geometry'
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
@@ -117,7 +117,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     if (!change(moves)) return
     const after = applyOps(workflow, moves).steps
     slideFrom(board.steps, after)
-    glide(fit(boundsOf(after), size.current, room))
+    glide(look(boundsOf(after), size.current, room, middleOf(after[0]), 0.34))
   }
 
   // ── The view ──
@@ -160,6 +160,17 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
       cancelAnimationFrame(sliding.current)
     }
   }, [])
+  // While it runs, the view follows the work, unless the user looks somewhere else.
+  const active = run?.state === 'working' ? workflow.steps.find(({ id }) => ['asking', 'working'].includes(run.steps[id]?.state)) : undefined
+  const follow = useEffectEvent(() => {
+    if (!active || touched.current) return
+    const next = look(boundsOf(workflow.steps), size.current, room, middleOf(active))
+    if (goal.current.zoom < next.zoom || !sees(goal.current, { x: active.x, y: active.y, ...SIZE }, size.current, room)) glide(next)
+  })
+  useEffect(() => {
+    touched.current = false
+  }, [run?.id])
+  useEffect(() => follow(), [active?.id])
   const makeRoom = useEffectEvent(() => {
     const step = board.steps.find(({ id }) => id === selected)
     if (!step) return
@@ -263,7 +274,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   const worked = useRef(false)
   const finish = useEffectEvent(() => {
     const all = boundsOf(workflow.steps)
-    if (worked.current && !touched.current && !sees(goal.current, all, size.current, room)) glide(fit(all, size.current, room))
+    if (worked.current && !touched.current && !sees(goal.current, all, size.current, room)) glide(look(all, size.current, room, spot.current ?? middleOf(workflow.steps.at(-1)!), 0.34))
     worked.current = false
     touched.current = false
   })
@@ -305,7 +316,11 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   function press(event: PointerEvent, next: Gesture) {
     if (event.button > 1) return
     event.stopPropagation()
+    // The ground must not move under the user's hand.
+    see(view)
+    if (next.kind !== 'pan') touched.current = true
     const point = local(event)
+    if (next.kind === 'step') next.from = toBoard(view, point)
     pointers.current.set(event.pointerId, point)
     area.current!.setPointerCapture(event.pointerId)
     if (pointers.current.size > 1) return release()
@@ -459,7 +474,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   steps.current = board.steps
   const onDown = useCallback((event: PointerEvent, id: string) => {
     const step = steps.current.find((one) => one.id === id)!
-    live.current.press(event, { kind: 'step', id, from: toBoard(goal.current, local(event)), origin: step })
+    live.current.press(event, { kind: 'step', id, from: step, origin: step })
   }, [])
   const onPort = useCallback((event: PointerEvent, id: string, when?: 'yes' | 'no') => live.current.press(event, { kind: 'pull', id, when }), [])
   const onOpen = useCallback((id: string) => live.current.onSelect(id), [])

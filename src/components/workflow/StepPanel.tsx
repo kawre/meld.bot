@@ -85,13 +85,13 @@ export function StepPanel(props: Props) {
   )
 }
 
-function Outcome({ mirror, step, run, onNotice, onEdit }: Props & { run: FlowRun; onEdit(): void }) {
+function Outcome({ mirror, step, run, onNotice, onEdit, onClose }: Props & { run: FlowRun; onEdit(): void }) {
   const { state, text, error, note, answer } = run.steps[step.id]
   const reply = useRef<HTMLTextAreaElement>(null)
   function send(event: FormEvent) {
     event.preventDefault()
     const value = reply.current!.value.trim()
-    if (value) mirror.answerStep(run.id, step.id, value).catch((problem: Error) => onNotice(fromServer(problem.message)))
+    if (value) mirror.answerStep(run.id, step.id, value).then(onClose, (problem: Error) => onNotice(fromServer(problem.message)))
   }
   if (state === 'asking') {
     return (

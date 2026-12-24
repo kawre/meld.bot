@@ -78,9 +78,9 @@ export function beside(view: View, step: Box, size: Size, room: Room, panel: num
 /** Below this the texts on the steps cannot be read. */
 const READABLE = 0.5
 /** All the steps, or, when they would be too small to read, the place that matters now. */
-export function look(box: Box, size: Size, room: Room, place: Point): View {
+export function look(box: Box, size: Size, room: Room, place: Point, least = READABLE): View {
   const whole = fit(box, size, room)
-  if (whole.zoom >= READABLE) return whole
+  if (whole.zoom >= least) return whole
   const zoom = 0.75
   return {
     x: room.left + (size.width - room.left - room.right) / 2 - place.x * zoom,
