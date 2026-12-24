@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { locale, t } from '../i18n'
 import { findChats } from '../lib/search'
+import { plainProblem } from '../lib/technical'
 import type { Chat } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -31,7 +32,7 @@ function shortTime(time: number) {
 /** The last message as plain text, without Markdown marks. */
 function preview(chat: Chat) {
   const last = chat.messages.findLast(({ deeds }) => !deeds)
-  const text = last?.text || last?.error || last?.files?.map(({ name }) => name).join(', ') || ''
+  const text = last?.text || (last?.error && plainProblem(last.error).text) || last?.files?.map(({ name }) => name).join(', ') || ''
   return text
     .slice(0, 400)
     .replace(/^```.*$|^[\s|:-]+$/gm, '')

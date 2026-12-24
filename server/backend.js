@@ -20,6 +20,7 @@ import { createDevices } from './devices.js'
 import { openShelf } from './files.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
+import { createReturns } from './returns.js'
 import { createSettings } from './settings.js'
 import { createPipeline } from './pipeline.js'
 import { openStore } from './store.js'
@@ -36,7 +37,7 @@ import { createViewer } from './viewer.js'
  * @param {Record<string, string | undefined>} [options.env]
  * @param {() => object | undefined} [options.legacy]
  */
-export function createBackend({ folder, accounts, vault, env, legacy }) {
+export function createBackend({ folder, accounts, vault, env, legacy, address }) {
   const store = openStore(folder)
   const asks = createAsks()
   /** What an agent wants to do may contain a token it was given. */
@@ -71,7 +72,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
   const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
   const links = openAdapters({ store, vault })
-  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers })
+  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, address })
   const chat = createChat({ ask, providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, adapters, memory })
@@ -79,6 +80,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   return {
     hub,
     devices,
+    returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
       hub, chat, papers, files, vaulted, flows, schedules, devices, adapters: vault && links,

@@ -22,7 +22,7 @@ if (password.length < 12) {
 
 let backend
 try {
-  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault })
+  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault, address: URL.parse(env.MELDBOT_URL)?.origin })
 } catch (error) {
   console.error(`Could not open the database: ${error.message}`)
   process.exit(1)
@@ -68,7 +68,7 @@ const server = createServer((req, res) => {
   res.setHeader('content-security-policy', CSP)
   res.setHeader('x-content-type-options', 'nosniff')
   res.setHeader('referrer-policy', 'no-referrer')
-  void api(req, res, () => serveFile(req, res))
+  void backend.returns(req, res, () => api(req, res, () => serveFile(req, res)))
 })
 server.listen(port, host, () => console.log(`Meldbot is running: http://${host}:${port}`))
 for (const signal of ['SIGINT', 'SIGTERM']) {
