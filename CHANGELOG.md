@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/kawre/meld.bot/compare/v1.4.1...v1.5.0) (2026-12-24)
+
+
+### Features
+
+* a workflow editor with its own model that agents ask for changes ([#40](https://github.com/kawre/meld.bot/issues/40)) ([d0fdd94](https://github.com/kawre/meld.bot/commit/d0fdd94c3f748293cfa649d745f5daa60034d1de))
+* connect a device from the phone, and find the code with none connected ([#44](https://github.com/kawre/meld.bot/issues/44)) ([522772e](https://github.com/kawre/meld.bot/commit/522772ef04fe55ea01fb69cfb051218383b7b469))
+* connecting screen, app icons, and a new look for pinned and grouped agents ([#43](https://github.com/kawre/meld.bot/issues/43)) ([fc918f1](https://github.com/kawre/meld.bot/commit/fc918f157d47051cee4ce3251e2ce3df92697c9e))
+
+
+### Bug Fixes
+
+* signed updates, stricter approvals, and approvals on the server in containers ([#41](https://github.com/kawre/meld.bot/issues/41)) ([057c477](https://github.com/kawre/meld.bot/commit/057c47790a7468383508e3cff0b528ad8eca7fb8))
+
 ## [1.4.1](https://github.com/kawre/meld.bot/compare/v1.4.0...v1.4.1) (2026-12-24)
 
 
