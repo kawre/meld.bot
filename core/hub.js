@@ -27,9 +27,10 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {ReturnType<import('./flows.js').createFlows>} [ports.flows]
  * @param {ReturnType<import('./scheduler.js').createScheduler>} [ports.schedules]
+ * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, flows, schedules, adapters, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -96,6 +97,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     if (rest.status) event.status = true
     if (rest.flows) Object.assign(event, flows.changes())
     if (rest.schedules) event.schedules = schedules.list
+    if (rest.tasks) event.tasks = adapters.tasks
     if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
@@ -103,6 +105,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   if (files) files.onChange = (agent) => touch('files', agent)
   if (flows) flows.onChange = () => touch('flows')
   if (schedules) schedules.onChange = () => touch('schedules')
+  if (adapters) adapters.onChange = () => touch('tasks')
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -259,6 +262,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         ...(files && { files: files.lists() }),
         ...(flows && { workflows: flows.list, runs: flows.runs }),
         ...(schedules && { schedules: schedules.list }),
+        ...(adapters && { tasks: adapters.tasks }),
         status: true,
       }
     },
@@ -271,6 +275,9 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       id, agent: chat.agent, title: chat.title, named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
+    /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
+    filesOf: (id) => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].flatMap(({ role, files = [] }) =>
+      files.filter(({ data }) => data).map(({ name, kind, data }) => ({ name, kind, data, from: role === 'user' ? 'user' : 'agent' }))),
     get layout() {
       return layout
     },

@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 
 export async function startT3() {
-  const state = { url: '', token: '', codes: new Map(), revoked: [], calls: [], threads: new Map(), sessions: new Set(), stream: false, down: false, refuse: undefined }
+  const state = { url: '', token: '', codes: new Map(), revoked: [], calls: [], threads: new Map(), uploads: new Map(), sessions: new Set(), stream: false, down: false, refuse: undefined }
   let count = 0
 
   const metadata = {
@@ -21,6 +21,12 @@ export async function startT3() {
       { providerInstanceId: 'claudeAgent', displayName: 'Claude', canRunChildTask: true, models: [{ id: 'sonnet-x', label: 'Sonnet X' }] },
       { providerInstanceId: 'off', displayName: 'Off', canRunChildTask: false, models: [{ id: 'z' }] },
     ] }),
+    t3_attachment_prepare_upload({ upload }) {
+      const attachmentId = `pending-${++count}`
+      state.uploads.set(attachmentId, { ...upload })
+      return { attachmentId, relativeUrl: `${state.away ?? ''}/api/attachments/upload/${attachmentId}`, expiresAt: Date.now() + 60_000 }
+    },
+    t3_thread_send_attachments: ({ threadId, message }) => tools.t3_thread_send({ threadId, message }),
     t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status }) => ({ threadId, title, projectId: 'p1', status, providerInstanceId: 'codex', model: 'gpt-x' })) }),
     t3_thread_launch({ title, message }) {
       const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
@@ -92,11 +98,19 @@ export async function startT3() {
   }
 
   const server = createServer(async (req, res) => {
-    let body = ''
-    for await (const chunk of req) body += chunk
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    const body = Buffer.concat(chunks).toString()
     const { pathname } = new URL(req.url, 'http://x')
     const json = (data, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data))
     if (metadata[pathname]) return json(metadata[pathname]())
+    if (pathname.startsWith('/api/attachments/upload/')) {
+      const file = state.uploads.get(pathname.split('/').at(-1))
+      if (state.full) return res.writeHead(507).end()
+      if (Number(req.headers['content-length']) !== file?.sizeBytes) return res.writeHead(400).end()
+      Object.assign(file, { data: Buffer.concat(chunks), authorization: req.headers.authorization })
+      return res.writeHead(204).end()
+    }
     if (pathname === '/mcp') return rpc(req, res, body)
     if (pathname === '/oauth/mcp/register') return json({ client_id: 'client-1', redirect_uris: JSON.parse(body).redirect_uris }, 201)
     const given = new URLSearchParams(body)
