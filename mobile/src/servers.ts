@@ -10,6 +10,7 @@ export type Found = Awaited<ReturnType<ReturnType<typeof createEntrance>['check'
 const LIST = 'serwery'
 /** The first server's code keeps its name from before the server list. */
 const secretOf = (id: string) => (id === HERE ? 'meldbot.code' : `meldbot.code.${id}`)
+const SCANNED = 'meldbot.scanned'
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
 type Options = {
@@ -65,7 +66,8 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       else if (!saved.gone) saved = { ...saved, list: [here, ...saved.list] }
       if (!scanned || known?.locked) return
       // Expo Go passes the same link on every opening, so only a new code selects this server.
-      if (scanned === (await codeOf(HERE))) return
+      if (scanned === (await codeOf(HERE)) || scanned === (await secrets.get(SCANNED).catch(() => null))) return
+      await secrets.set(SCANNED, scanned).catch(() => {})
       await setCode(HERE, scanned)
       if (saved.gone || saved.current !== HERE) await save({ current: HERE, list: saved.gone ? [here, ...saved.list] : saved.list })
     },
@@ -73,12 +75,19 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
     scan: entrance.scan,
     /** Saves and selects the server only once the code matches. */
     async connect(url: string, code: string) {
-      const origin = await entrance.enter(url, code)
+      const { origin, token } = await entrance.enter(url, code)
       const known = saved.list.find((server) => server.url === origin)
       const server = known ?? (origin === first ? here : { id: newId(), name: new URL(origin).host, url: origin })
-      await setCode(server.id, code)
+      await setCode(server.id, token)
       const list = known ? saved.list.map(item => item === known && item.locked ? { ...item, locked: undefined } : item) : [...saved.list, server]
       await save({ current: server.id, list, gone: saved.gone && server !== here })
+    },
+    async saveCode(id: string, code: string) {
+      if (code) await setCode(id, code)
+      else {
+        codes.delete(id)
+        await secrets.remove(secretOf(id)).catch(() => {})
+      }
     },
     /** A locked server needs a successful sign-in before its offline copy can be opened. */
     async lock() {

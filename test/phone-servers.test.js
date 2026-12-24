@@ -13,6 +13,7 @@ import { createCache, HERE } from '../mobile/src/cache.ts'
 import { createServers } from '../mobile/src/servers.ts'
 import { createSession } from '../mobile/src/session.ts'
 import { createApi, guard } from '../server/api.js'
+import { createDevices } from '../server/devices.js'
 
 const COMPUTER = 'http://192.168.1.5:5190'
 const VPS = 'http://100.64.0.7:5173'
@@ -75,14 +76,70 @@ function phone(t, net, { docs = new Map(), files = new Map(), secrets = new Map(
   const servers = createServers({
     docs: base,
     secrets: { get: async (key) => secrets.get(key) ?? null, set: async (key, value) => void secrets.set(key, value), remove: async (key) => void secrets.delete(key) },
-    entrance: createEntrance((url, headers) => net.fetch(url, { headers }), address),
+    entrance: createEntrance((url, headers, body) => net.fetch(url, { method: body === undefined ? 'GET' : 'POST', headers, body }), address, 'Meldbot iOS'),
     origin: address,
     erase: (id) => cacheOf(id).erase(),
   })
-  const session = createSession({ servers, cacheOf, fetch: net.fetch })
+  const session = createSession({ servers, cacheOf, clientName: 'Meldbot iOS', fetch: net.fetch })
   t.after(() => session.close())
   return { docs, files, secrets, servers, session, see: () => session.read().mirror.read() }
 }
+
+test('revoking a phone drops its connection, clears its device token, and lets it re-pair with a new code', { timeout: 10000 }, async t => {
+  const docs = new Map()
+  const rows = new Map([['one', { id: 'one', rev: 1, removed: null, chat: chatOf('one', 'Private') }]])
+  const store = { id: 'vps', readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row), readDoc: (name) => docs.get(name), writeDoc: (name, data) => void docs.set(name, data), close() {} }
+  const provider = { id: 'fake', name: 'Fake', fields: [], isReady: () => true, async *reply() {} }
+  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
+  const hub = createHub({ chat, store, asks: createAsks() })
+  const devices = createDevices(store)
+  t.after(() => hub.close())
+  const handle = guard(createApi({ hub, chat, devices }), { password: 'master-password', devices })
+  const net = network({ [VPS]: handle })
+  const mobile = phone(t, net)
+
+  const desktop = await (await handle(new Request(`${VPS}/api/device-connect`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer master-password', 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Desktop' }),
+  }))).json()
+  const pair1 = await (await handle(new Request(`${VPS}/api/device-pair`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${desktop.token}`, 'content-type': 'application/json' },
+    body: '{}',
+  }))).json()
+
+  await mobile.servers.connect(VPS, pair1.code)
+  const stored = await mobile.servers.codeOf(mobile.servers.current().id)
+  assert.ok(stored.startsWith('mdb_'))
+  assert.notEqual(stored, 'master-password')
+  await mobile.session.open()
+  await until(() => mobile.see().online)
+  assert.equal(mobile.see().chats.length, 1)
+
+  const list = await (await handle(new Request(`${VPS}/api/devices`, { headers: { authorization: `Bearer ${desktop.token}` } }))).json()
+  const phoneRow = list.find((row) => row.name === 'Meldbot iOS')
+  assert.ok(phoneRow && phoneRow.online)
+
+  const revoked = await handle(new Request(`${VPS}/api/device-revoke`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${desktop.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: phoneRow.id }),
+  }))
+  assert.equal(revoked.status, 200)
+  await until(() => mobile.see().status?.locked)
+  assert.equal(await mobile.servers.codeOf(mobile.servers.current().id), '')
+
+  const pair2 = await (await handle(new Request(`${VPS}/api/device-pair`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${desktop.token}`, 'content-type': 'application/json' },
+    body: '{}',
+  }))).json()
+  await mobile.servers.connect(VPS, pair2.code)
+  await mobile.session.open()
+  await until(() => mobile.see().online)
+  assert.equal(mobile.see().chats.length, 1)
+})
 
 test('locking a phone hides cached chats across restarts until the server accepts the code', async t => {
   const net = network({ [VPS]: serve(t, 'vps', 'code-vps', [chatOf('one', 'Private')]).handle })

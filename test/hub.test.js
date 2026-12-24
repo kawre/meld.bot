@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
-import { createApi } from '../server/api.js'
+import { createApi, guard } from '../server/api.js'
 import { createHost } from '../server/host.js'
 import { openStore, StoreBusy } from '../server/store.js'
 import { command } from '../src/lib/api.ts'
@@ -298,6 +298,45 @@ test('the second program forwards requests to the first and takes over the serve
   const third = use(createHost({ folder }))
   const first = await (await ask(third, 'events')).body.getReader().read()
   assert.match(new TextDecoder().decode(first.value), /"title":"C"/)
+})
+
+test('a phone forwarded through a second host authenticates with its device token and can be revoked from the window host', { timeout: 15_000 }, async (t) => {
+  const { folder, use } = temp(t)
+  const window = use(createHost({ folder }))
+  const phone = use(createHost({ folder }))
+  await window.start()
+  await phone.start()
+  const door = guard(phone.handle, { password: 'phone-code', devices: phone.devices })
+
+  const enrolled = await (await door(new Request('http://localhost/api/device-connect', {
+    method: 'POST',
+    headers: { authorization: 'Bearer phone-code', 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Meldbot iOS' }),
+  }))).json()
+  assert.ok(enrolled.token.startsWith('mdb_'))
+
+  const reader = (await door(new Request('http://localhost/api/events', {
+    headers: { authorization: `Bearer ${enrolled.token}` },
+  }))).body.getReader()
+  await reader.read()
+
+  const list = await (await window.handle(new Request('http://localhost/api/devices'))).json()
+  assert.equal(list.length, 1)
+  assert.equal(list[0].id, enrolled.id)
+  assert.equal(list[0].online, true)
+
+  const disconnected = reader.read().catch(() => ({ done: true }))
+  const revoked = await window.handle(new Request('http://localhost/api/device-revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: enrolled.id }),
+  }))
+  assert.equal(revoked.status, 200)
+  assert.deepEqual(await revoked.json(), [])
+  assert.ok((await disconnected).done)
+  assert.equal((await door(new Request('http://localhost/api/status', {
+    headers: { authorization: `Bearer ${enrolled.token}` },
+  }))).status, 401)
 })
 
 test('a command without a connection ends with a clear error', async (t) => {

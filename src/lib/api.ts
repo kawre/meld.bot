@@ -3,28 +3,20 @@ import type { Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetail
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
-export type ClientDevice = { key: string; name: string }
 /** The server the device talks to. The address and code go together, so one server's code cannot reach another. */
-export type Connection = { readonly origin: string; password: string; readonly fetch: typeof fetch; device?: ClientDevice }
+export type Connection = { readonly origin: string; password: string; readonly fetch: typeof fetch; clientName?: string; onToken?(token: string): void }
 
-function browserDevice(): ClientDevice | undefined {
+function clientName(): string | undefined {
   if (typeof document === 'undefined') return
   const agent = navigator.userAgent
   const os = /Android|iPhone|iPad|Windows|Macintosh|Linux/.exec(agent)?.[0] ?? ''
   const browser = /Firefox|Chrome|Safari/.exec(agent)?.[0] ?? 'Meldbot'
   const app = agent.includes('Electron/') ? 'Meldbot' : agent.includes('Edg/') ? 'Edge' : browser
-  const name = [app, os].join(' ').trim()
-  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-  try {
-    const saved = localStorage.getItem('meldbot.device')
-    if (saved) return { key: saved, name }
-    localStorage.setItem('meldbot.device', key)
-  } catch {}
-  return { key, name }
+  return [app, os].join(' ').trim()
 }
 
 /** In a browser the API is at the same address. A phone has many servers, so it always passes its own connection. */
-export const here: Connection = { origin: '', password: '', fetch: (...args) => fetch(...args), device: browserDevice() }
+export const here: Connection = { origin: '', password: '', fetch: (...args) => fetch(...args), clientName: clientName(), onToken: setPassword }
 try {
   here.password = localStorage.getItem(PASSWORD) ?? ''
 } catch {
@@ -52,13 +44,15 @@ export class ApiError extends Error {
   }
 }
 
-async function call(path: string, body?: unknown, signal?: AbortSignal, { origin, password, fetch, device }: Connection = here) {
+export const isDeviceToken = (value: string) => value.startsWith('mdb_')
+
+async function call(path: string, body?: unknown, signal?: AbortSignal, { origin, password, fetch, clientName }: Connection = here) {
   let response: Response
   try {
     response = await fetch(origin + path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
-        ...(device && { 'x-meldbot-device': device.key, 'x-meldbot-client': device.name }),
+        ...(clientName && { 'x-meldbot-client': clientName }),
         ...(body !== undefined && { 'content-type': 'application/json' }),
         ...(password && { authorization: `Bearer ${encodeURIComponent(password)}` }),
       },
@@ -93,12 +87,29 @@ export async function getLimits(id: string, signal: AbortSignal, to?: Connection
   return (await call(`/api/limits/${id}`, undefined, signal, to)).json()
 }
 
-export async function getStatus(to?: Connection, signal?: AbortSignal): Promise<Status> {
+export async function connectDevice(code: string, to: Connection = here, signal?: AbortSignal): Promise<string> {
+  if (!code || isDeviceToken(code)) return code
+  try {
+    const response = await call('/api/device-connect', { name: to.clientName }, signal, { ...to, password: code })
+    const { token } = await response.json()
+    return typeof token === 'string' && token ? token : code
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'not-found') return code
+    if (error instanceof ApiError && error.code === 'password') throw new ApiError(t('This code does not match this server.'), 'password')
+    throw error
+  }
+}
+
+export async function getStatus(to: Connection = here, signal?: AbortSignal): Promise<Status> {
   try {
     return await (await call('/api/status', undefined, signal, to)).json()
   } catch (error) {
-    if (error instanceof ApiError && (error.code === 'password' || error.code === 'blocked')) {
-      return { ready: false, editable: false, locked: true, ...(error.code === 'blocked' && { blocked: true }), protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
+    if (error instanceof ApiError && error.code === 'password') {
+      if (isDeviceToken(to.password)) {
+        to.password = ''
+        to.onToken?.('')
+      }
+      return { ready: false, editable: false, locked: true, protected: true, safe: false, rev: 0, provider: '', agents: {}, providers: [] }
     }
     throw error
   }
@@ -109,9 +120,10 @@ export async function getProviderDetails(id: string, to?: Connection): Promise<P
 }
 
 export const getUpdate = async (to?: Connection): Promise<Update> => (await call('/api/update', undefined, undefined, to)).json()
-export type Device = { id: string; name: string; current: boolean; online: boolean; blocked: boolean; legacy: boolean; lastLogin: number }
+export type Device = { id: string; name: string; current: boolean; online: boolean; lastLogin: number }
 export const getDevices = async (to?: Connection): Promise<Device[]> => (await call('/api/devices', undefined, AbortSignal.timeout(10000), to)).json()
-export const blockDevice = (id: string, blocked: boolean, to?: Connection) => command<Device[]>('device-block', { id, blocked }, to)
+export const revokeDevice = (id: string, to?: Connection) => command<Device[]>('device-revoke', { id }, to)
+export const pairDevice = (to?: Connection) => command<{ code: string; expiresAt: number }>('device-pair', {}, to)
 export const askUpdate = (to?: Connection) => command<Update>('update', {}, to)
 
 /** The server downloads the account's program; this can take a few minutes, so there is no time limit. */
@@ -193,6 +205,12 @@ async function* follow<T>(path: string, signal: AbortSignal, onSign: () => void,
   if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) throw new ApiError(t('The server is not Meldbot.'))
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
+  const stop = () => void reader.cancel().catch(() => {})
+  if (signal.aborted) {
+    stop()
+    return
+  }
+  signal.addEventListener('abort', stop, { once: true })
   // An event can be many megabytes, so pieces are joined only once the end of the line arrives.
   let pieces: string[] = []
   try {
@@ -209,6 +227,7 @@ async function* follow<T>(path: string, signal: AbortSignal, onSign: () => void,
       }
     }
   } finally {
-    void reader.cancel().catch(() => {})
+    signal.removeEventListener('abort', stop)
+    stop()
   }
 }

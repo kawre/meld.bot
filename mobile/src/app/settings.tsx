@@ -5,7 +5,7 @@ import encodeQR from 'qr'
 import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
-import { saveShared } from '../../../src/lib/api'
+import { pairDevice, saveShared } from '../../../src/lib/api'
 import { describeDevice, useDevices } from '../../../src/lib/useDevices'
 import { isEncrypted, summaryOf } from '../../../src/lib/server'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
@@ -78,36 +78,41 @@ function Instructions({ initial }: { initial: Shared }) {
 
 function Devices() {
   const { connection, online, status } = useConversations()
-  const { devices, busy, change, error } = useDevices(!!online && !!status?.devices, connection)
+  const { devices, busy, revoke, error } = useDevices(!!online && !!status?.devices, connection)
   return <>
     {online && status?.devices && <>
       {devices.map(device => {
         const { title, note, action } = describeDevice(device)
         return <Group key={device.id} title={title}>
           <Label muted>{note}</Label>
-          {!device.current && <Action label={action} disabled={busy} work={() => change(device)} />}
+          {!device.current && <Action label={action} disabled={busy} work={() => revoke(device)} />}
         </Group>
       })}
       <Problem message={error} />
-      <Label muted>{t('Blocking disconnects this app or browser profile. Anyone with the access code can connect from a new profile.')}</Label>
+      {devices.length > 0 && <Label muted>{t('Revoking disconnects the device and invalidates its access. It will need a new code to connect again.')}</Label>}
     </>}
-    {status?.protected && <Pairing />}
+    {status?.protected && <Pairing devices={Boolean(status.devices)} />}
   </>
 }
 
-function Pairing() {
+function Pairing({ devices }: { devices: boolean }) {
   const { connection, online } = useConversations()
-  const [show, set] = useState(false)
+  const [code, setCode] = useState('')
   const { origin, password } = connection
   if (!isEncrypted(origin)) return <Label>{t('This server works only on the home network. Connect another phone with the QR code from npm run phone.')}</Label>
+  const issue = async () => {
+    setCode(devices ? (await pairDevice(connection)).code : password)
+  }
   return <>
     <Label>{t('Connect a phone or another computer by scanning a QR code. A device with the code has access to all chats.')}</Label>
-    {show && online && !!password ? <>
-      <SvgXml style={{ backgroundColor: colors.white }} xml={encodeQR(makeLink(origin, password), 'svg')} width="100%" height={280} accessibilityLabel={t('QR code for connecting')} />
+    {code && online ? <>
+      <SvgXml style={{ backgroundColor: colors.white }} xml={encodeQR(makeLink(origin, code), 'svg')} width="100%" height={280} accessibilityLabel={t('QR code for connecting')} />
+      {devices && <Label muted>{t('This code works once and expires in 10 minutes.')}</Label>}
       <Copyable label={t('Address')} value={origin} />
-      <Copyable label={t('Access code')} value={password} />
+      <Copyable label={t('Access code')} value={code} />
+      {devices && <Action label={t('New code')} disabled={!online} work={issue} />}
     </> :
-      <Action label={t('Connect a device')} disabled={!online || !password} work={async () => set(true)} />}
+      <Action label={t('Connect a device')} disabled={!online || (!devices && !password)} work={issue} />}
   </>
 }
 

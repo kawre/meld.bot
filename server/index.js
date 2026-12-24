@@ -41,7 +41,7 @@ const types = {
   '.webmanifest': 'application/manifest+json',
 }
 
-const api = toMiddleware(guard(backend.api, { password }), doorAt(env.MELDBOT_PUBLISHED))
+const api = toMiddleware(guard(backend.api, { password, devices: backend.devices }), doorAt(env.MELDBOT_PUBLISHED))
 
 async function serveFile(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end()

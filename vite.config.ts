@@ -16,7 +16,7 @@ const chatApi = (): Plugin => ({
     // Only trial data here, so agents may keep files although their programs could reach the key.
     const backend = createBackend({ folder: 'node_modules/.meldbot', env: { MELDBOT_PLAIN_FILES: '1', ...env }, vault: plainVault })
     server.httpServer?.on('close', backend.close)
-    server.middlewares.use(toMiddleware(guard(backend.api, { password: env.MELDBOT_PASSWORD })))
+    server.middlewares.use(toMiddleware(guard(backend.api, { password: env.MELDBOT_PASSWORD, devices: backend.devices })))
   },
 })
 

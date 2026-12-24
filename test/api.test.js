@@ -32,30 +32,54 @@ const post = (path, body, headers = {}, host = 'localhost') =>
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
-test('blocking a profile closes its streams and survives reopening the server', { timeout: 5000 }, async () => {
-  const store = memoryStore()
+test('revoking a device invalidates its token, closes its streams and survives reopening the server', { timeout: 10000 }, async () => {
+  const store = memoryStore(new Map([['devices', [{ id: 'old', digest: '00'.repeat(32), name: 'Old', legacy: false, blocked: true, lastLogin: 1 }]]]))
   const { hub } = setup()
-  const open = () => guard(createApi({ hub, chat: { status: () => ({}) }, devices: createDevices(store) }), { password: 'example' })
+  const open = () => {
+    const devices = createDevices(store)
+    return guard(createApi({ hub, chat: { status: () => ({}) }, devices }), { password: 'example', devices })
+  }
   let api = open()
-  const headers = key => ({ authorization: 'Bearer example', 'x-meldbot-device': key.repeat(32) })
-  const get = (key, name) => api(new Request('http://localhost/api/' + name, { headers: headers(key) }))
-  const change = (id, blocked) => api(post('/api/device-block', { id, blocked }, headers('a')))
-  const reader = (await get('b', 'events')).body.getReader()
+  const auth = (token) => ({ authorization: `Bearer ${token}` })
+  const get = (token, name) => api(new Request('http://localhost/api/' + name, { headers: auth(token) }))
+  const connect = (code, name) => api(post('/api/device-connect', { name }, auth(code)))
+
+  const devA = await (await connect('example', 'Desktop')).json()
+  assert.ok(devA.token.startsWith('mdb_'))
+  assert.equal((await connect(devA.token, 'Again')).status, 403)
+
+  const { code } = await (await api(post('/api/device-pair', {}, auth(devA.token)))).json()
+  assert.equal((await get(code, 'status')).status, 401)
+  const devB = await (await connect(code, 'Phone')).json()
+  assert.ok(devB.token.startsWith('mdb_'))
+  assert.equal((await connect(code, 'Reused')).status, 401)
+
+  const reader = (await get(devB.token, 'events')).body.getReader()
   await reader.read()
-  const rows = await (await get('a', 'devices')).json()
-  const other = rows.find(row => !row.current)
+  const rows = await (await get(devA.token, 'devices')).json()
+  const other = rows.find((row) => !row.current)
   assert.equal(rows.length, 2)
+  assert.equal(other.id, devB.id)
+  assert.equal(other.name, 'Phone')
   assert.ok(other.online && other.lastLogin > 0)
   assert.equal(other.digest, undefined)
-  assert.equal((await change(rows.find(row => row.current).id, true)).status, 400)
+  assert.equal((await api(post('/api/device-revoke', { id: devA.id }, auth(devA.token)))).status, 400)
+
   const disconnected = reader.read().catch(() => ({ done: true }))
-  assert.equal((await change(other.id, true)).status, 200)
+  const revokeRes = await api(post('/api/device-revoke', { id: devB.id }, auth(devA.token)))
+  assert.equal(revokeRes.status, 200)
+  assert.equal((await revokeRes.json()).length, 1)
   assert.ok((await disconnected).done)
+
   api = open()
-  assert.equal((await get('b', 'status')).status, 403)
-  assert.equal((await get('b', 'events')).status, 403)
-  assert.equal((await change(other.id, false)).status, 200)
-  assert.equal((await get('b', 'status')).status, 200)
+  assert.equal((await get(devB.token, 'status')).status, 401)
+  assert.equal((await get(devB.token, 'events')).status, 401)
+  assert.equal((await get(devA.token, 'status')).status, 200)
+
+  const { code: fresh } = await (await api(post('/api/device-pair', {}, auth(devA.token)))).json()
+  const devB2 = await (await connect(fresh, 'Phone')).json()
+  assert.notEqual(devB2.token, devB.token)
+  assert.equal((await get(devB2.token, 'status')).status, 200)
   hub.close()
 })
 

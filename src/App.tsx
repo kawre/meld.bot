@@ -27,8 +27,7 @@ import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { useAccounts } from './lib/useAccounts'
-import { makeLink } from '../core/link.js'
-import { getPassword, saveTeam, setPassword } from './lib/api'
+import { saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
@@ -305,7 +304,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     return (
       <div className="app">
         {window.desktop && <div className="titlebar" />}
-        <Unlock blocked={status.blocked} onStatus={setStatus} />
+        <Unlock onStatus={setStatus} />
       </div>
     )
   }
@@ -522,7 +521,7 @@ export function App({ mirror }: { mirror: Mirror }) {
       </div>
 
       {dialog}
-      {pairing && <Pairing link={makeLink(location.origin, getPassword())} code={getPassword()} onClose={() => setPairing(false)} />}
+      {pairing && <Pairing devices={Boolean(status?.devices)} onClose={() => setPairing(false)} />}
       {searching && (
         <ChatSearch
           chats={chats}
