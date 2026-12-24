@@ -1,6 +1,7 @@
 import type { IconName } from '../design/icons.ts'
-import type { Text } from '../i18n/index.ts'
+import { t, type Text } from '../i18n/index.ts'
 import type { Deed, Message } from '../types.ts'
+import { plainAction } from './technical.ts'
 
 export const deedStates: Record<Deed['state'], Text> = {
   waiting: 'waiting for your approval',
@@ -24,12 +25,34 @@ const icons = {
 export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
   Object.hasOwn(icons, kind) ? icons[kind as keyof typeof icons] : kind.includes('workflow') || ['try_step', 'read_run', 'clear_memory'].includes(kind) ? 'workflow' : 'tool'
 
-const RECENT = 3
+const PLAIN = new Set(['search', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title'])
+const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
+const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
+
+export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>) {
+  if (PLAIN.has(kind)) return detail
+  if (kind === 'browser') return hostOf(detail)
+  if (kind === 'show_image') return hostOf(detail) || fileOf(detail)
+  if (kind === 'files') return detail.split(', ').map(fileOf).join(', ')
+  const [name, ...rest] = detail.split(': ')
+  if (kind === 'token' || kind === 'find_app_action') return name
+  if (kind === 'app') return [name, rest.length > 0 && plainAction(name, rest.join(': '))].filter(Boolean).join(': ')
+  return ''
+}
 
 export function foldAt(deeds: Deed[]) {
-  if (deeds.length <= RECENT + 1) return 0
   const going = deeds.findIndex(({ state }) => state === 'waiting' || state === 'working')
-  return Math.min(deeds.length - RECENT, going < 0 ? deeds.length : going)
+  const over = going < 0 ? deeds.length : going
+  return over > 1 ? over : 0
+}
+
+export function foldText(deeds: Deed[]) {
+  const fold = foldAt(deeds)
+  const missed = deeds.slice(0, fold).filter(({ state }) => state === 'failed' || state === 'refused').length
+  return [
+    t(fold === deeds.length ? 'Actions: {count}' : 'Earlier actions: {count}', { count: fold }),
+    missed > 0 && t('not done: {count}', { count: missed }),
+  ].filter(Boolean).join(' · ')
 }
 
 export function gather(messages: Message[]) {

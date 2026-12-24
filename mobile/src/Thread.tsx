@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewStyle } from 'react-native'
+import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
@@ -16,6 +16,7 @@ import { ask } from './ask'
 import { Choice } from './Choice'
 import { Companion } from './Companion'
 import { Deeds } from './Deeds'
+import { Trouble } from './Technical'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
@@ -23,10 +24,11 @@ import { Files } from './Files'
 import { Held } from './ui/Held'
 import type { HeldAction } from './ui/held-types'
 import { Button } from './ui/Button'
-import { Icon, type IconName } from './ui/Icon'
+import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
 import { Markdown } from './Markdown'
+import { Notice } from './Notice'
 import { Pictures } from './Pictures'
 import { Pills, reactionMenu } from './Reactions'
 import { Receipt } from './Receipt'
@@ -280,7 +282,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     : { borderTopLeftRadius: top, borderBottomLeftRadius: bottom }
   const flat = !mine && !text && !team && Boolean(error)
   const look = flat ? styles.flat : [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
-  const failure = error ? <Notice icon="warning" text={fromServer(error)} bad /> : null
+  const failure = error ? <Trouble problem={error} /> : null
   const body = mine ? (
     <>
       {enter ? (
@@ -328,15 +330,6 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     </View>
   )
 })
-
-function Notice({ icon, text, bad, style }: { icon: IconName; text: string; bad?: boolean; style?: ViewStyle }) {
-  return (
-    <View style={[styles.notice, style]}>
-      <Icon name={icon} size={13} color={bad ? colors.error : colors.muted} />
-      <Label kind="footnote" muted style={[styles.noticeText, bad && styles.error]} accessibilityRole={bad ? 'alert' : undefined}>{text}</Label>
-    </View>
-  )
-}
 
 /**
  * The content is measured without clipping. As pieces arrive, only its window grows.
@@ -404,7 +397,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
-                {text ? <Markdown text={state === 'failed' ? fromServer(text) : text} /> : null}
+                {text ? state === 'failed' ? <Trouble problem={text} /> : <Markdown text={text} /> : null}
               </View>
             )}
           </View>
@@ -436,8 +429,6 @@ const styles = StyleSheet.create({
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
   flat: { maxWidth: '84%' },
-  notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 14, paddingVertical: 2 },
-  noticeText: { flexShrink: 1 },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },
   doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },

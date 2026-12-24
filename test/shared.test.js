@@ -163,7 +163,7 @@ test('what agents did with tokens and apps reads as one line, in the language of
   assert.match(use.note, /^api\.github\.com · asked by LUNA · /)
   assert.equal(describeTokenUse({ at: 0, agent: 'byte', token: 'x', kind: 'reveal', allowed: true }, nameOf).end, undefined)
   const app = { at: 0, agent: 'byte', app: 'Gmail', action: 'SEND', kind: 'change', outcome: 'done' }
-  assert.match(describeAppUse(app, nameOf).note, /^SEND · a change · /)
+  assert.match(describeAppUse(app, nameOf).note, /^Send · a change · /)
   assert.equal(describeAppUse(app, nameOf).end, undefined)
   setLanguage('pl')
   assert.notEqual(describeAppUse({ ...app, kind: 'read', outcome: 'running' }, nameOf).end, 'not known whether it worked')

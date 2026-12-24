@@ -21,6 +21,7 @@ import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
+import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
 
 const HOUR = 3600e3
@@ -184,7 +185,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary')) pinned.current = false
+          if ((target as Element).closest('summary, .deeds-more')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
@@ -373,12 +374,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
   }
   if (message.choice) return <Choice choice={message.choice} target={target} onChoose={(answer, reply) => onChoose(message, answer, reply)} />
   if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
-  const failure = message.error && (
-    <p className="notice error" role="alert">
-      <Icon name="warning" size={14} />
-      <span>{fromServer(message.error)}</span>
-    </p>
-  )
+  const failure = message.error && <Trouble problem={message.error} />
   if (failure && !message.text && !message.team) return <div className="failed" ref={target}>{failure}</div>
   const bubble = (
     <div className="from-bot" ref={failure ? undefined : target} {...held}>
@@ -453,7 +449,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
                   ))}
                 </ul>
               )}
-              {text && <Prose text={state === 'failed' ? fromServer(text) : text} />}
+              {text && (state === 'failed' ? <Trouble problem={text} /> : <Prose text={text} />)}
             </div>
           </details>
         </li>

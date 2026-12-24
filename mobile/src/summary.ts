@@ -1,11 +1,12 @@
-import { fromServer, locale, t } from '../../src/i18n'
+import { locale, t } from '../../src/i18n'
+import { plainProblem } from '../../src/lib/technical'
 import type { Chat } from '../../src/types'
 
 /** The last message without Markdown marks, for the list preview. */
 export function preview({ messages }: Chat) {
   const last = messages.findLast(({ text, error, files }) => text || error || files?.length)
   if (!last) return ''
-  const text = (last.text || (last.error && fromServer(last.error)) || last.files![0].name)
+  const text = (last.text || (last.error && plainProblem(last.error).text) || last.files![0].name)
     .slice(0, 400)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, '')
