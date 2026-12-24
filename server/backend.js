@@ -9,6 +9,7 @@ import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { createMemory } from '../core/memory.js'
 import { createPapers } from '../core/papers.js'
+import { createScheduler } from '../core/scheduler.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { createFilter } from './addresses.js'
@@ -64,15 +65,16 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner({ computer }) })
-  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, status: () => chat.status(), ask })
+  const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
+  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask })
   const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
-  const hub = createHub({ chat, store, asks, papers, files, pictures, flows, memory })
+  const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory })
   return {
     hub,
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, files, vaulted, flows,
+      hub, chat, papers, files, vaulted, flows, schedules,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
     }),

@@ -1,6 +1,7 @@
 import { applyOps, latestRuns, newRun, newWorkflow } from '../../core/flow.js'
-import type { FlowEdit, FlowOp, FlowRun, HubEvent, Workflow } from '../types.ts'
+import type { FlowEdit, FlowOp, FlowRun, HubEvent, Schedule, Workflow } from '../types.ts'
 import type { ApiError } from './api.ts'
+import type { Timing } from './schedules.ts'
 
 /** So many of the latest single changes of each board are kept, only for showing them one by one. */
 const TAIL = 200
@@ -8,7 +9,7 @@ const TAIL = 200
 const PATIENCE = 5000
 
 type Command = <T = object>(name: string, body: object) => Promise<T>
-type State = { workflows: Workflow[]; runs: FlowRun[]; edits: Record<string, FlowEdit[]> }
+type State = { workflows: Workflow[]; runs: FlowRun[]; edits: Record<string, FlowEdit[]>; schedules: Schedule[] }
 
 const put = <T extends { id: string }>(all: T[], next: T) => (all.some(({ id }) => id === next.id) ? all.map((one) => (one.id === next.id ? next : one)) : [...all, next])
 
@@ -17,7 +18,7 @@ const put = <T extends { id: string }>(all: T[], next: T) => (all.some(({ id }) 
  * What the server does not accept disappears again.
  */
 export function createBoards(command: Command, onChange: () => void) {
-  let state: State = { workflows: [], runs: [], edits: {} }
+  let state: State = { workflows: [], runs: [], edits: {}, schedules: [] }
   /** Made or removed here and not confirmed yet; null is a removed one. */
   const drafts = new Map<string, Workflow | null>()
   const runDrafts = new Map<string, FlowRun>()
@@ -44,7 +45,7 @@ export function createBoards(command: Command, onChange: () => void) {
       }
     }
     const runs = [...runDrafts.values()].reduce(put, state.runs).filter(({ workflow }) => all.has(workflow))
-    shown = { workflows: [...all.values()], runs: latestRuns(runs), edits: state.edits }
+    shown = { workflows: [...all.values()], runs: latestRuns(runs), edits: state.edits, schedules: state.schedules.filter(({ id }) => all.has(id)) }
     for (const watcher of [...watchers]) watcher()
   }
   function changed() {
@@ -52,8 +53,8 @@ export function createBoards(command: Command, onChange: () => void) {
     onChange()
   }
 
-  function take({ workflows = [], removedWorkflows = [], runs = [], edits = {} }: HubEvent) {
-    const next = { ...state, edits: { ...state.edits } }
+  function take({ workflows = [], removedWorkflows = [], runs = [], edits = {}, schedules = state.schedules }: HubEvent) {
+    const next = { ...state, schedules, edits: { ...state.edits } }
     for (const workflow of workflows) {
       // An answer to a command may have brought a newer one already.
       const known = next.workflows.find(({ id }) => id === workflow.id)
@@ -148,19 +149,19 @@ export function createBoards(command: Command, onChange: () => void) {
     /** Takes what the server says; the caller tells the screen. The first event after connecting has everything. */
     apply(event: HubEvent) {
       if (event.store) {
-        state = { workflows: event.workflows ?? [], runs: event.runs ?? [], edits: {} }
+        state = { workflows: event.workflows ?? [], runs: event.runs ?? [], edits: {}, schedules: event.schedules ?? [] }
         drafts.clear()
         runDrafts.clear()
         for (const id of held.keys()) held.set(id, [])
       } else {
-        const { workflows = [], runs = [], edits = {}, removedWorkflows = [] } = event
-        if ([workflows, runs, removedWorkflows].every(({ length }) => length === 0)) return
+        const { workflows = [], runs = [], edits = {}, removedWorkflows = [], schedules } = event
+        if (!schedules && [workflows, runs, removedWorkflows].every(({ length }) => length === 0)) return
         const busy = (id: string) => held.has(id)
         for (const [id, events] of held) {
           const own = { seq: 0, workflows: workflows.filter((one) => one.id === id), ...(edits[id] && { edits: { [id]: edits[id] } }) }
           if (own.workflows.length > 0) events.push(own)
         }
-        take({ seq: 0, runs, removedWorkflows, workflows: workflows.filter(({ id }) => !busy(id)), edits: Object.fromEntries(Object.entries(edits).filter(([id]) => !busy(id))) })
+        take({ seq: 0, runs, removedWorkflows, schedules, workflows: workflows.filter(({ id }) => !busy(id)), edits: Object.fromEntries(Object.entries(edits).filter(([id]) => !busy(id))) })
       }
       refresh()
     },
@@ -214,7 +215,14 @@ export function createBoards(command: Command, onChange: () => void) {
     async run(id: string, run: string, input: string) {
       await queues.get(id)?.catch(() => {})
       const workflow = known(id)
-      await draftRun(workflow && newRun(workflow, { run, input, now: Date.now() }), 'workflow-run', { id, run, input })
+      await draftRun(workflow && newRun(workflow, { run, input, now: Date.now(), by: 'user' }), 'workflow-run', { id, run, input })
+    },
+    async saveSchedule(id: string, timing: Timing) {
+      await queues.get(id)?.catch(() => {})
+      await command('schedule-save', { kind: 'workflow', id, ...timing })
+    },
+    async removeSchedule(id: string) {
+      await command('schedule-remove', { kind: 'workflow', id })
     },
     async stop(run: string) {
       const now = shown.runs.find(({ id }) => id === run)

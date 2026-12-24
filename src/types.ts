@@ -144,6 +144,7 @@ export type HubEvent = {
   workflows?: Workflow[]
   removedWorkflows?: string[]
   runs?: FlowRun[]
+  schedules?: Schedule[]
   /** Every single change of a board since the last event, by workflow. Only for showing them one by one. */
   edits?: Record<string, FlowEdit[]>
   /** Files of the agents for whom something has changed; null when they cannot be read. */
@@ -225,7 +226,22 @@ export type StepRun = {
   /** What the user should know about the result, e.g. that it was shortened. Each line is a sentence of its own to translate. */
   note?: string
 }
-export type FlowRun = { id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }
+
+export type Schedule = {
+  kind: 'workflow'
+  id: string
+  by?: string
+  on: boolean
+  every: 'hour' | 'day'
+  time: string
+  days: number[]
+  zone: string
+  input: string
+  next: number | null
+  last?: { at: number; state: 'started' | 'missed' | 'failed'; error?: string }
+}
+
+export type FlowRun = { by?: string; id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }
 
 export type Theme = 'system' | 'light' | 'dark'
 
@@ -243,6 +259,7 @@ export type Status = {
   browser?: boolean
   /** The server has workflows. Older servers do not send this. */
   workflows?: boolean
+  schedules?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
   /** The server can install a new release when asked. */

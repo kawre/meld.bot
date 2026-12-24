@@ -169,7 +169,8 @@ test('workflows landing page lists workflows with a new button, and connections 
   const home = draw(Home, {
     narrow: false,
     workflows: [{ id: 'w1', name: 'Morning brief', steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }, { id: 'a', kind: 'agent', title: 'Read', text: '', agent: 'meldbot', x: 100, y: 0 }], links: [], rev: 1, chat: 'flow-w1', updatedAt: 1 }],
-    runs: [],
+    runs: [{ id: 'r', workflow: 'w1', by: 'user', state: 'working', input: '', startedAt: 1, steps: { start: { state: 'done' }, a: { state: 'working' } } }],
+    schedules: [{ kind: 'workflow', id: 'w1', on: true, every: 'day', time: '08:00', days: [1], zone: 'UTC', input: '', next: Date.now() + 1e9, by: 'byte' }],
     status: { workflows: true, safe: true },
     asks: [],
     onAnswer() {},
@@ -179,11 +180,12 @@ test('workflows landing page lists workflows with a new button, and connections 
   })
   assert.match(home, /<h1>Workflows<\/h1>/)
   assert.match(home, /Morning brief/)
+  assert.match(home, /Running now<\/h2>[\s\S]*Managed by you · 1 of 2[\s\S]*Scheduled<\/h2>[\s\S]*Managed by Byte · Mon, 08:00 · Next run: [\s\S]*All workflows<\/h2>/)
   assert.match(home, /New workflow/)
   assert.doesNotMatch(home, /composer/)
 
   const empty = draw(Home, {
-    narrow: false, workflows: [], runs: [], status: { workflows: true, safe: true }, asks: [],
+    narrow: false, workflows: [], runs: [], schedules: [], status: { workflows: true, safe: true }, asks: [],
     onAnswer() {}, onOpen() {}, onCreate() {}, onRemove() {},
   })
   assert.match(empty, /No workflows yet/)

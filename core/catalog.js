@@ -45,6 +45,11 @@ const FIXED = [
     value: ({ status: { editor, providers } }) => (editor ? `${providers.find(({ id }) => id === editor.provider)?.label ?? 'no account'}, model: ${editor.model || 'default'}` : 'this server has no workflows'),
   },
   {
+    name: 'Workflow schedule', does: 'Runs a workflow by itself, every hour or at a set time on chosen days. The user sets it on the board of each workflow, or asks an agent, which has the tool schedule_workflow.',
+    where: ['Workflows', 'Schedule'],
+    value: () => 'set separately for each workflow',
+  },
+  {
     name: 'Permission requests', does: 'Before a risky step the app shows it to the user above the message field and waits for an answer. This cannot be turned off, and no agent can answer.',
     where: ['Permission request'],
     value: ({ facts }) => (facts.computer ? 'agents have a computer of their own and work on it without asking' : 'agents ask before each command and file change, except what the rules of their programs allow'),

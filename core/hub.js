@@ -25,9 +25,10 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {ReturnType<import('./flows.js').createFlows>} [ports.flows]
+ * @param {ReturnType<import('./scheduler.js').createScheduler>} [ports.schedules]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, files, pictures, flows, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -92,12 +93,14 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
     if (rest.flows) Object.assign(event, flows.changes())
+    if (rest.schedules) event.schedules = schedules.list
     if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
   asks.onChange = () => touch('asks')
   if (files) files.onChange = (agent) => touch('files', agent)
   if (flows) flows.onChange = () => touch('flows')
+  if (schedules) schedules.onChange = () => touch('schedules')
 
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
@@ -219,6 +222,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
         asks: asks.list,
         ...(files && { files: files.lists() }),
         ...(flows && { workflows: flows.list, runs: flows.runs }),
+        ...(schedules && { schedules: schedules.list }),
         status: true,
       }
     },
@@ -402,6 +406,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
     removeWorkflow({ id }) {
       const chat = flows.list.find((one) => one.id === id)?.chat
       flows.remove({ id })
+      schedules?.remove({ kind: 'workflow', id })
       if (!find(chat)) return
       stop(chat)
       save(find(chat), now())
@@ -444,6 +449,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, m
     /** Aborts the work and saves what has been produced so far. */
     close() {
       memory?.close()
+      schedules?.close()
       queued.clear()
       for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')
       flows?.close()

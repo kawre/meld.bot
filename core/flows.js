@@ -12,6 +12,10 @@ const LEAD = 'meldbot'
 const invalid = (message = 'Invalid data.') => new ChatError('invalid', message)
 const gone = () => new ChatError('not-found', 'This workflow no longer exists.')
 const docOf = (id) => `runs:${id}`
+const readInput = (input) => {
+  if (typeof input !== 'string') throw invalid()
+  if (input.length > LIMITS.input) throw invalid('This text can have at most 20000 characters.')
+}
 
 /** Lets only so many through at once, in the order they came. */
 export function createQueue(limit) {
@@ -226,15 +230,15 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
       delete news.edits[id]
     },
 
-    /** Only for the user: from the board, or after a yes to an agent. A repeated request changes nothing. */
-    start({ id, run, input = '' }) {
+    /** Only for the user: from the board, on a schedule they set, or by an agent they asked. A repeated request changes nothing. */
+    start({ id, run, input = '' }, by = 'user') {
       const plan = get(id)
-      if (!ID.test(run) || typeof input !== 'string') throw invalid()
+      if (!ID.test(run)) throw invalid()
       if (find(run)) return
-      if (input.length > LIMITS.input) throw invalid('This text can have at most 20000 characters.')
+      readInput(input)
       if (problems(plan, chat().status().agents).length > 0) throw invalid('This workflow cannot run yet. The board shows what is missing.')
       if ([...active.values()].some((one) => one.plan.id === id)) throw new ChatError('conflict', 'This workflow is already running.')
-      const first = newRun(plan, { run, input: input.trim(), now: now() })
+      const first = newRun(plan, { run, input: input.trim(), now: now(), by })
       const runner = launch(plan, first)
       try {
         keep(first)
@@ -244,6 +248,16 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
         throw error
       }
       runner.go()
+    },
+    get job() {
+      return {
+        has: (id) => all.has(id),
+        check(id, input) {
+          get(id)
+          readInput(input)
+        },
+        run: ({ id, input, by }) => this.start({ id, run: newId(), input }, by),
+      }
     },
     /** A repeated request changes nothing. */
     stop({ run }) {

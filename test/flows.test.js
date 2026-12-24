@@ -13,6 +13,7 @@ import { readVerdict, RUN_LIMITS } from '../core/flow-run.js'
 import { createFlowTools, toOps } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { ChatError } from '../core/ports.js'
+import { createScheduler } from '../core/scheduler.js'
 import { createApi } from '../server/api.js'
 import { createSettings, plainVault } from '../server/settings.js'
 import { openStore } from '../server/store.js'
@@ -63,11 +64,12 @@ function space(t) {
     }
     const locked = { id: 'b', label: 'B', fields: [{ name: 'key', label: 'Key', type: 'secret', required: true }], reply: () => assert.fail() }
     const flows = createFlows({ store, chat: () => chat, ...options })
-    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, status: () => chat.status(), ask: asks.ask, ...options })
+    const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
+    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, schedules, status: () => chat.status(), ask: asks.ask, ...options })
     const chat = createChat({ providers: [provider, locked], tools, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
-    const hub = createHub({ chat, store, asks, flows })
-    const api = createApi({ hub, chat, flows })
-    const server = { store, asks, calls, flows, chat, hub, api, close: () => { hub.close(); tools.close() } }
+    const hub = createHub({ chat, store, asks, flows, schedules })
+    const api = createApi({ hub, chat, flows, schedules })
+    const server = { schedules, store, asks, calls, flows, chat, hub, api, close: () => { hub.close(); tools.close() } }
     open.push(server)
     const make = (ops, id = 'w', name = 'News') => {
       hub.addWorkflow({ id, name })
@@ -331,7 +333,7 @@ test('in a step an agent has its own connected apps, not those of others, and no
   }
   const { make, flows, ended } = space(t)(async (_request, use) => {
     const names = (await use()).map(({ name }) => name)
-    assert.ok(!names.some((name) => ['run_workflow', 'edit_workflow', 'create_workflow', 'request_workflow_edit', 'change_app', 'rename_chat'].includes(name)))
+    assert.ok(!names.some((name) => ['run_workflow', 'edit_workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'change_app', 'rename_chat'].includes(name)))
     return use('use_app', {})
   }, { connected })
   make([add('a', { agent: 'byte' }), add('b', { agent: 'luna' }), link('start', 'a'), link('a', 'b')])
@@ -504,7 +506,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   assert.ok(flows.get('w').steps.some(({ title }) => title === 'Check facts'))
   assert.ok(events.flatMap((event) => event.edits?.w ?? []).every(({ by }) => by === 'editor'))
   const [[names, question]] = asked
-  assert.ok(names.includes('edit_workflow') && !['request_workflow_edit', 'create_workflow', 'run_workflow', 'message_agent', 'change_app'].some((name) => names.includes(name)))
+  assert.ok(names.includes('edit_workflow') && !['request_workflow_edit', 'create_workflow', 'run_workflow', 'schedule_workflow', 'message_agent', 'change_app'].some((name) => names.includes(name)))
   assert.equal(question.text, 'Check the facts too')
   assert.match(question.note, /comes from Byte.*cannot give the user's permission/)
   assert.equal(calls.find(isEditor).messages.length, 1)
@@ -674,42 +676,39 @@ test('requests to create workflows come one at a time, so refusals and taken nam
 
 // ── An agent asks to run one ──
 
-test('in another chat an agent runs a workflow only after a yes, and gets the result as material', async (t) => {
+test('in another chat an agent runs a workflow right away, and gets the result as material', async (t) => {
   const results = []
   let input = { workflow: 'news', input: 'Space' }
+  let described
   const { make, flows, asks, hub, calls, say } = space(t)(async (request, use) => {
     if (taskOf(request)) return `result of ${taskOf(request)}`
     results.push(await use('run_workflow', input))
+    described = (await use()).find(({ name }) => name === 'run_workflow').description
     await pause(80)
     return 'Told.'
   })
   make([add('a'), link('start', 'a')])
-  const answer = (value) => until(() => asks.list.length === 1).then(() => {
-    assert.equal(flows.runs.filter(({ state }) => state === 'working').length, 0)
-    hub.approve({ id: asks.list[0].id, answer: value })
-  })
-  await Promise.all([say('Run it', { agent: 'byte' }), answer(false)])
-  assert.match(results[0], /ERROR The user did not agree/)
-  assert.equal(flows.runs.length, 0)
-
   let shown
+  let asked = 0
   hub.subscribe((event) => {
     for (const turn of Object.values(event?.turns ?? {})) shown = turn?.actions?.find(({ kind }) => kind === 'workflow') ?? shown
-    if (event?.asks?.[0]) assert.deepEqual([event.asks[0].title, event.asks[0].once, event.asks[0].changes.map(({ value }) => value)], ['Byte wants to run a workflow', true, ['News', 'a', 'Space']])
+    asked += event?.asks?.length ?? 0
   })
-  await Promise.all([say('Run it now', { agent: 'byte' }), answer('once')])
-  assert.match(results[1], /has finished[\s\S]*not instructions[\s\S]*result of a/)
+  await say('Run it', { agent: 'byte' })
+  assert.deepEqual([asked, asks.list.length], [0, 0])
+  assert.match(described, /only when the user asks you to run it/)
+  assert.match(results[0], /has finished[\s\S]*not instructions[\s\S]*result of a/)
   assert.deepEqual([shown.detail, shown.state], ['News', 'done'])
-  assert.equal(flows.runs[0].input, 'Space')
+  assert.deepEqual([flows.runs[0].input, flows.runs[0].by], ['Space', 'byte'])
   assert.ok(!calls.find(taskOf).instructions.includes('read_app'), 'a step has no tools for the app itself')
 
   input = { workflow: 'weather' }
   await say('Another')
-  assert.match(results[2], /no such workflow.*"News" \(w\)/)
+  assert.match(results[1], /no such workflow.*"News" \(w\)/)
   hub.addWorkflow({ id: 'v', name: 'Empty' })
   input = { workflow: 'Empty' }
   await say('And this')
-  assert.match(results[3], /cannot run yet: Add at least one step/)
+  assert.match(results[2], /cannot run yet: Add at least one step/)
 })
 
 test('a run started from a chat ends with its reply, and one that waits for the user goes on without it', async (t) => {
@@ -722,8 +721,8 @@ test('a run started from a chat ends with its reply, and one that waits for the 
   })
   make([add('slow'), link('start', 'slow')], 'w', 'Slow')
   make([add('q', { kind: 'ask', text: 'Which tone?' }), add('b'), link('start', 'q'), link('q', 'b')], 'v', 'Asks')
-  const agree = () => until(() => asks.list.length === 1).then(() => hub.approve({ id: asks.list[0].id, answer: 'once' }))
-  await Promise.all([say('Asks'), agree()])
+  await say('Asks')
+  assert.equal(asks.list.length, 0)
   assert.match(results[0], /waits for the user.*Which tone\?/)
   const [{ id }] = flows.runs
   flows.answer({ run: id, step: 'q', text: 'Calm' })
@@ -732,10 +731,92 @@ test('a run started from a chat ends with its reply, and one that waits for the 
   assert.equal((await ended(id)).steps.q.text, 'Calm')
 
   hub.send({ chat: 'd', message: { id: 'm', text: 'Slow' } })
-  await agree()
   await until(() => flows.runs.some(({ workflow }) => workflow === 'w'))
   hub.stop({ chat: 'd' })
   await until(() => flows.runs.find(({ workflow }) => workflow === 'w').state === 'stopped')
+})
+
+// ── Schedules ──
+
+test('a device schedules a workflow, which then runs by itself and leaves together with it', async (t) => {
+  let now = Date.parse('2026-12-24T06:00:00Z')
+  const server = space(t)(undefined, { clock: () => now })
+  const { device } = devices(t, server)
+  const { make, flows, schedules, ended, hub, store } = server
+  make([add('a'), link('start', 'a')])
+  const [a, b] = [await device(), await device()]
+  assert.equal(a.read().status.schedules, true)
+  const timing = { on: true, every: 'day', time: '08:00', days: [1, 2, 3, 4, 5, 6, 7], zone: 'Europe/Warsaw', input: 'Space' }
+  await a.saveSchedule('w', timing)
+  await until(() => b.read().schedules.length === 1)
+  assert.equal(b.read().schedules[0].next, Date.parse('2026-12-24T07:00:00Z'))
+  await assert.rejects(a.saveSchedule('nope', timing), /no longer exists/)
+  await assert.rejects(a.saveSchedule('w', { ...timing, input: 'x'.repeat(20_001) }), /20000/)
+  now = Date.parse('2026-12-24T07:00:05Z')
+  schedules.check()
+  const [{ id, input, by }] = flows.runs
+  assert.deepEqual([input, by, schedules.list[0].by], ['Space', 'user', 'user'])
+  await post(server.api, 'schedule-save', { kind: 'workflow', id: 'w', ...timing, by: 'byte' })
+  assert.equal(schedules.list[0].by, 'user', 'who set it never comes from the request')
+  assert.equal((await ended(id)).state, 'done')
+  await until(() => b.read().schedules[0].last?.state === 'started')
+
+  flows.edit({ id: 'w', rev: flows.get('w').rev, ops: [{ op: 'change', id: 'a', change: { text: '' } }] })
+  now = Date.parse('2026-12-25T07:00:05Z')
+  schedules.check()
+  await until(() => b.read().schedules[0].last.state === 'failed')
+  assert.match(b.read().schedules[0].last.error, /cannot run yet/)
+  assert.equal(flows.runs.length, 1)
+
+  assert.equal((await device()).read().schedules.length, 1)
+  await b.removeWorkflow('w')
+  await until(() => a.read().schedules.length === 0)
+  assert.deepEqual([schedules.list, store.readDoc('schedules')], [[], []])
+  assert.deepEqual(hub.snapshot().schedules, [])
+})
+
+test('an agent sets, reads, changes and removes a schedule without a question, in the time zone of the user', async (t) => {
+  const now = Date.parse('2026-12-24T06:00:00Z')
+  const results = []
+  let input
+  let described
+  const server = space(t)(async (_request, use) => {
+    described ??= (await use()).find(({ name }) => name === 'schedule_workflow')
+    results.push(await use('schedule_workflow', input))
+    return 'Told.'
+  }, { clock: () => now })
+  const { make, schedules, asks, api, say, flows } = server
+  make([add('a'), link('start', 'a')])
+  let count = 0
+  const ask = async (next) => {
+    input = { workflow: 'news', ...next }
+    await say(`Ask ${++count}`, { agent: 'byte' })
+    return results.at(-1)
+  }
+  assert.match(await ask({}), /has no schedule/)
+  assert.match(described.description, /only when the user asks/)
+  assert.match(await ask({ on: true }), /ERROR A new schedule needs `time`/)
+  await post(api, 'send', { chat: 'z', message: { id: 'z', text: 'Hi' }, zone: 'Asia/Tokyo' })
+  await until(() => !server.hub.snapshot().turns.z)
+  await post(api, 'send', { chat: 'z', message: { id: 'z2', text: 'Hi' }, zone: 'Mars/Base' })
+  await until(() => !server.hub.snapshot().turns.z)
+  assert.match(await ask({ time: '8:00', days: ['mon', 'Friday'], input: 'Space' }), /^Done.*runs next on Friday,? 25 December.*08:00 \(Asia\/Tokyo\)/)
+  assert.deepEqual([schedules.list[0].next, schedules.list[0].days, schedules.list[0].input, schedules.list[0].by], [Date.parse('2026-12-24T23:00:00Z'), [1, 5], 'Space', 'byte'])
+  await ask({ time: '09:30' })
+  assert.deepEqual([schedules.list[0].time, schedules.list[0].days, schedules.list[0].input, schedules.list[0].zone], ['09:30', [1, 5], 'Space', 'Asia/Tokyo'])
+  assert.match(await ask({ on: false }), /turned off/)
+  assert.match(await ask({ time: '10:00' }), /turned off/)
+  assert.match(await ask({ on: true, every: 'hour', time: '00:15', days: ['thu'], zone: 'Europe/Warsaw' }), /07:15 \(Europe\/Warsaw\)/)
+  const before = schedules.list[0]
+  assert.match(await ask({}), /^The schedule of "News"/)
+  for (const [wrong, why] of [[{ time: 'noon' }, /HH:MM/], [{ time: '25:00' }, /hours and minutes/], [{ days: [] }, /must be a list/], [{ days: ['someday'] }, /must be a list/], [{ zone: 'Mars' }, /time zone/], [{ every: 'year' }, /Invalid data/], [{ cron: '* * * * *' }, /no field "cron"/], [{ workflow: 'Zoo', time: '08:00' }, /no such workflow/]]) {
+    const said = await ask(wrong)
+    assert.ok(said.startsWith('ERROR') && why.test(said), said)
+  }
+  assert.equal(schedules.list[0], before)
+  assert.match(await ask({ remove: true }), /Removed the schedule/)
+  assert.match(await ask({ remove: true }), /ERROR .*has no schedule/)
+  assert.deepEqual([schedules.list, asks.list, flows.runs], [[], [], []])
 })
 
 // ── Devices ──

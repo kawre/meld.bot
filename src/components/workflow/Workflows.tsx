@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { fromServer, t } from '../../i18n'
 import type { Mirror } from '../../lib/mirror'
 import type { Account } from '../../lib/useAccounts'
-import type { Answer, Ask, FlowEdit, FlowRun, Status, Workflow } from '../../types'
+import type { Answer, Ask, FlowEdit, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import './workflow.css'
@@ -12,9 +12,11 @@ const newId = () => crypto.randomUUID()
 type Props = {
   mirror: Mirror
   status: Status | null
+  loaded: boolean
   workflows: Workflow[]
   runs: FlowRun[]
   edits: Record<string, FlowEdit[]>
+  schedules: Schedule[]
   /** The open workflow; without it the list shows. */
   open?: Workflow
   accounts: Account[]
@@ -32,7 +34,7 @@ type Props = {
 }
 
 /** Everything about workflows, loaded only when the user goes there. */
-export default function Workflows({ mirror, status, workflows, runs, edits, open, accounts, narrow, nav, chatOpen, onChat, onOpen, onRemove, asks, onAnswer, onNotice, onAccounts }: Props) {
+export default function Workflows({ mirror, status, loaded, workflows, runs, edits, schedules, open, accounts, narrow, nav, chatOpen, onChat, onOpen, onRemove, asks, onAnswer, onNotice, onAccounts }: Props) {
   if (open) {
     return (
       <Editor
@@ -41,6 +43,7 @@ export default function Workflows({ mirror, status, workflows, runs, edits, open
         workflow={open}
         runs={runs}
         edits={edits[open.id]}
+        schedule={schedules.find(({ id }) => id === open.id)}
         accounts={accounts}
         narrow={narrow}
         chatOpen={chatOpen}
@@ -67,8 +70,10 @@ export default function Workflows({ mirror, status, workflows, runs, edits, open
     <Home
       narrow={narrow}
       nav={nav}
+      loaded={loaded}
       workflows={workflows}
       runs={runs}
+      schedules={schedules}
       status={status}
       asks={asks}
       onAnswer={onAnswer}

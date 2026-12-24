@@ -1,0 +1,53 @@
+import { fromServer, locale, t } from '../i18n/index.ts'
+import type { FlowRun, Schedule } from '../types.ts'
+import type { Agent } from './agents.ts'
+
+export type Timing = Pick<Schedule, 'on' | 'every' | 'time' | 'days' | 'zone' | 'input'>
+
+const MONDAY = Date.UTC(2024, 0, 1, 12)
+export const DAYS = [1, 2, 3, 4, 5, 6, 7]
+
+export const newTiming = (): Timing => ({ on: true, every: 'day', time: '08:00', days: DAYS, zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', input: '' })
+export const timingOf = ({ on, every, time, days, zone, input }: Schedule): Timing => ({ on, every, time, days, zone, input })
+
+export const dayName = (day: number, weekday: 'short' | 'long') =>
+  new Date(MONDAY + (day - 1) * 86_400_000).toLocaleDateString(locale(), { weekday, timeZone: 'UTC' })
+
+export const toggleDay = (days: number[], day: number) => (days.includes(day) ? days.filter((one) => one !== day) : [...days, day])
+
+export function rhythm({ every, time, days }: Schedule) {
+  const when = days.length === 7 ? '' : DAYS.filter((day) => days.includes(day)).map((day) => dayName(day, 'short')).join(', ')
+  if (every === 'hour') return [t('Every hour, at minute {minute}', { minute: Number(time.split(':')[1]) }), when].filter(Boolean).join(' · ')
+  return `${when || t('Every day')}, ${time}`
+}
+
+export function managed(agents: Record<string, Agent>, by?: string) {
+  if (by === 'user') return t('Managed by you')
+  return by && agents[by] ? t('Managed by {name}', { name: agents[by].name }) : ''
+}
+
+export function progress({ steps }: FlowRun) {
+  const states = Object.values(steps).map(({ state }) => state)
+  if (states.includes('asking')) return t('Waits for you')
+  return t('{count} of {all}', { count: states.filter((state) => ['done', 'skipped', 'failed'].includes(state)).length, all: states.length })
+}
+
+export function readClock(text: string) {
+  const [, hour, minute] = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(text) ?? []
+  return hour ? `${hour.padStart(2, '0')}:${minute}` : text.trim()
+}
+
+export const clockAt = (time: number) => {
+  const date = new Date(time)
+  const today = date.toDateString() === new Date().toDateString()
+  return date.toLocaleString(locale(), { ...(!today && { weekday: 'short', day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })
+}
+
+export const nextRun = (schedule?: Schedule) => (schedule?.on && schedule.next ? t('Next run: {when}', { when: clockAt(schedule.next) }) : '')
+
+export function trouble(schedule?: Schedule) {
+  const last = schedule?.last
+  if (last?.state === 'missed') return t('Skipped on {when}, because Meldbot was not running.', { when: clockAt(last.at) })
+  if (last?.state === 'failed') return `${t('Did not start on {when}.', { when: clockAt(last.at) })} ${fromServer(last.error ?? '')}`
+  return ''
+}

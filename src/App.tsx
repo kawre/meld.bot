@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Activity } from './components/Activity'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
@@ -43,8 +43,23 @@ import { Button } from './ui/Button'
 import { Round } from './ui/Round'
 import { Spinner } from './ui/Spinner'
 
-/** Loaded only when needed, so that the chat starts as fast as without it. */
-const Workflows = lazy(() => import('./components/workflow/Workflows'))
+/** Loaded only after the chat, so that the chat starts as fast as without it. */
+let readyWorkflows: typeof import('./components/workflow/Workflows')['default'] | undefined
+const loadWorkflows = async () => {
+  const module = await import('./components/workflow/Workflows')
+  readyWorkflows = module.default
+  return module
+}
+const LazyWorkflows = lazy(loadWorkflows)
+
+function Workflows(props: ComponentProps<typeof LazyWorkflows>) {
+  const [Page] = useState(() => readyWorkflows ?? LazyWorkflows)
+  return (
+    <Suspense fallback={<main className="main"><div className="loading" data-now><Spinner size="large" label={t('Loading…')} /></div></main>}>
+      <Page {...props} />
+    </Suspense>
+  )
+}
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
@@ -80,7 +95,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, edits } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
@@ -117,6 +132,11 @@ export function App({ mirror }: { mirror: Mirror }) {
   useEffect(() => {
     if (begun) setLast(active?.id ?? null)
   }, [begun, active?.id])
+  useEffect(() => {
+    if (!begun) return
+    const timer = setTimeout(() => void loadWorkflows().catch(() => {}), 1000)
+    return () => clearTimeout(timer)
+  }, [begun])
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
@@ -363,27 +383,27 @@ export function App({ mirror }: { mirror: Mirror }) {
         <div className="scrim" onClick={closePanels} />
 
         {view === 'workflows' ? (
-          <Suspense fallback={<main className="main"><div className="loading"><Spinner size="large" label={t('Loading…')} /></div></main>}>
-            <Workflows
-              mirror={mirror}
-              status={status}
-              workflows={workflows}
-              runs={runs}
-              edits={edits}
-              open={flow}
-              accounts={accounts}
-              narrow={narrow}
-              nav={narrowNav}
-              chatOpen={narrow ? flowTalk : flowChat}
-              onChat={narrow ? setFlowTalk : setFlowChat}
-              onOpen={goToFlows}
-              onRemove={removeFlow}
-              asks={asks}
-              onAnswer={answer}
-              onNotice={onProblem}
-              onAccounts={() => openServerSettings('accounts')}
-            />
-          </Suspense>
+          <Workflows
+            mirror={mirror}
+            status={status}
+            loaded={known}
+            workflows={workflows}
+            runs={runs}
+            edits={edits}
+            schedules={schedules}
+            open={flow}
+            accounts={accounts}
+            narrow={narrow}
+            nav={narrowNav}
+            chatOpen={narrow ? flowTalk : flowChat}
+            onChat={narrow ? setFlowTalk : setFlowChat}
+            onOpen={goToFlows}
+            onRemove={removeFlow}
+            asks={asks}
+            onAnswer={answer}
+            onNotice={onProblem}
+            onAccounts={() => openServerSettings('accounts')}
+          />
         ) : view === 'connections' ? (
           <Connections narrow={narrow} nav={narrowNav} status={status} online={online !== false} />
         ) : (

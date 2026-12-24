@@ -14,6 +14,7 @@
 .flow-board[data-panning] { cursor: grabbing; }
 .flow-world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
 .main.flow > .topbar { background: none; }
+.main.flow > .topbar:has(.ui-menu) { z-index: 5; }
 
 /* Links */
 .flow-links { position: absolute; overflow: visible; pointer-events: none; }
@@ -152,6 +153,14 @@
 .flow-run > p { padding: 6px 10px 2px; color: var(--muted); font-size: var(--text-footnote); }
 .flow-run form { display: grid; gap: 10px; padding: 8px; }
 .flow-run :is(.ui-input, .ui-row-title), .flow-panel .ui-input { font-size: var(--text-subheadline); }
+.flow-schedule-area[data-on='true'] > .ui-round { color: var(--accent); }
+.flow-schedule form { gap: 14px; }
+.flow-schedule .flow-views { justify-self: start; }
+.flow-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.flow-days > * { min-height: 32px; border-radius: var(--radius-small); background: var(--soft); color: var(--muted); font-size: var(--text-footnote); }
+.flow-days > [aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.flow-schedule-note { color: var(--muted); font-size: var(--text-footnote); }
+.flow-schedule-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .flow-run .ui-input { --field-line: var(--edge); border-radius: var(--radius-small); padding-inline: 12px; background: var(--paper); }
 .flow-run .ui-row-text > small { white-space: normal; }
 .flow-run .ui-row > small { color: var(--muted); }
@@ -239,6 +248,14 @@
 }
 .flow-list li { position: relative; }
 .flow-list .ui-row { min-height: 60px; padding-right: 52px; }
+.flow-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.flow-now .flow-list { grid-template-columns: minmax(0, 1fr); }
+.flow-now .ui-row-text > small { white-space: normal; }
+.flow-now h2, .flow-all { color: var(--muted); font-size: var(--text-subheadline); font-weight: 500; }
+.flow-all { margin-bottom: -12px; }
+.flow-now .ui-row { padding-right: 16px; }
+.flow-now .ui-row > .ui-spinner, .flow-now .ui-row > svg { flex: none; margin-left: auto; }
+.flow-now .ui-row > svg { color: var(--accent); }
 .flow-crew-faces { flex: none; display: flex; justify-content: center; min-width: 34px; color: var(--muted); }
 .flow-crew-faces > * + * { margin-left: -7px; }
 .flow-list .remove[data-size='tiny'] { height: 32px; opacity: 1; }
@@ -263,6 +280,8 @@
 .flow-views { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
 .flow-views > * { min-height: 30px; }
 @media (max-width: 760px) {
+  .flow-schedule-area { position: static; }
+  .flow-schedule { top: calc(100% - 6px); right: 12px; }
   .flow-chat {
     inset: calc(var(--bar) + env(safe-area-inset-top)) 0 0;
     z-index: 1;

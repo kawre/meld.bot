@@ -1,10 +1,13 @@
 import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
-import type { Answer, Ask, FlowRun, Status, Workflow } from '../../types'
+import { useAgents } from '../../lib/agents'
+import { managed, nextRun, progress, rhythm } from '../../lib/schedules'
+import type { Answer, Ask, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { Round } from '../../ui/Round'
 import { Row } from '../../ui/Row'
+import { Spinner } from '../../ui/Spinner'
 import { Avatar } from '../Agents'
 import { Consent } from '../Consent'
 import { outcomes, whenOf } from './Runs'
@@ -25,8 +28,10 @@ export function Examples({ onPick }: { onPick(text: string): void }) {
 type Props = {
   narrow: boolean
   nav?: ReactNode
+  loaded?: boolean
   workflows: Workflow[]
   runs: FlowRun[]
+  schedules: Schedule[]
   status: Status | null
   asks: Ask[]
   onAnswer(id: string, answer: Answer): void
@@ -36,9 +41,14 @@ type Props = {
 }
 
 /** The workflows list, with an option to add a new workflow. */
-export function Home({ narrow, nav, workflows, runs, status, asks, onAnswer, onOpen, onCreate, onRemove }: Props) {
+export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, status, asks, onAnswer, onOpen, onCreate, onRemove }: Props) {
   const [asked, ask] = useState<string | null>(null)
   const sorted = workflows.toSorted((a, b) => b.updatedAt - a.updatedAt)
+  const agents = useAgents()
+  const nameOf = (id: string) => workflows.find((one) => one.id === id)?.name
+  const face = (by?: string) => <span className="flow-crew-faces">{by && agents[by] ? <Avatar agent={by} size={26} /> : <Icon name={by === 'user' ? 'user' : 'workflow'} size={18} />}</span>
+  const running = runs.filter(({ state }) => state === 'working').toReversed()
+  const planned = schedules.filter(({ on }) => on).toSorted((a, b) => (a.next ?? 0) - (b.next ?? 0))
   return (
     <main className="main pane flow-home">
       {narrow && nav && <header className="topbar">{nav}</header>}
@@ -49,7 +59,32 @@ export function Home({ narrow, nav, workflows, runs, status, asks, onAnswer, onO
         </div>
         {/* An agent in a run may be waiting for an answer while its board is closed. */}
         <Consent asks={asks} safe={status?.safe ?? false} onAnswer={onAnswer} />
-        {sorted.length > 0 ? (
+        {running.length > 0 && (
+          <section className="flow-now">
+            <h2>{t('Running now')}</h2>
+            <ul className="flow-list" aria-label={t('Running now')}>
+              {running.map((run) => (
+                <li key={run.id}>
+                  <Row lead={face(run.by)} title={nameOf(run.workflow)} note={[managed(agents, run.by), progress(run), whenOf(run.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => onOpen(run.workflow)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {planned.length > 0 && (
+          <section className="flow-now">
+            <h2>{t('Scheduled')}</h2>
+            <ul className="flow-list" aria-label={t('Scheduled')}>
+              {planned.map((schedule) => (
+                <li key={schedule.id}>
+                  <Row lead={face(schedule.by)} title={nameOf(schedule.id)} note={[managed(agents, schedule.by), rhythm(schedule), nextRun(schedule)].filter(Boolean).join(' · ')} trail={schedule.last && schedule.last.state !== 'started' ? <Icon name="warning" size={15} /> : undefined} onPress={() => onOpen(schedule.id)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {running.length + planned.length > 0 && <h2 className="flow-all">{t('All workflows')}</h2>}
+        {!loaded && sorted.length === 0 ? <div className="loading" data-now><Spinner size="large" label={t('Loading…')} /></div> : sorted.length > 0 ? (
           <ul className="flow-list" aria-label={t('Workflows')}>
             {sorted.map(({ id, name, steps }) => {
               const crew = [...new Set(steps.flatMap(({ agent }) => agent ?? []))].slice(0, 4)

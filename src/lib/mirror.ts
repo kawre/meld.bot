@@ -240,7 +240,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     const { id, text, files } = message
     const sent = (queues.get(chat) ?? Promise.resolve()).then(async () => {
       try {
-        await command('send', { chat, agent, message: { id, text, files }, think })
+        await command('send', { chat, agent, message: { id, text, files }, think, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
         // Usually an event from the server has done this already; what remains here are messages that arrived twice.
         const unsent = state.unsent.filter((item) => !arrived(item, state.chats.find((one) => one.id === item.chat), state.turns[item.chat]))
         if (unsent.length < state.unsent.length) set({ unsent })
@@ -342,6 +342,8 @@ export async function openMirror(storage: Storage, to = api.here) {
     runWorkflow: boards.run,
     stopRun: boards.stop,
     answerStep: boards.answer,
+    saveSchedule: boards.saveSchedule,
+    removeSchedule: boards.removeSchedule,
     restore: (chat: Chat) => change(chat.id, chat, 'restore'),
     /** The user's reaction to a finished message; null removes it. */
     async react(id: string, message: string, emoji: string | null) {

@@ -36,11 +36,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
  * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps agents may use
  * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
+ * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows }) {
+export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -95,7 +96,14 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       'workflow-stop': (body) => flows.stop(body),
       'workflow-answer': (body) => flows.answer(body),
     }),
-    send: hub.send,
+    ...(schedules && {
+      'schedule-save': (body) => schedules.save(body),
+      'schedule-remove': (body) => schedules.remove(body),
+    }),
+    send(body) {
+      schedules?.locate(body.zone)
+      return hub.send(body)
+    },
     stop: hub.stop,
     react: hub.react,
     retry: hub.retry,
