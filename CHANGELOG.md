@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.7.0](https://github.com/kawre/meld.bot/compare/v1.6.1...v1.7.0) (2026-12-24)
+
+
+### Features
+
+* let agents ask for a decision with buttons in the chat ([#60](https://github.com/kawre/meld.bot/issues/60)) ([1c405ec](https://github.com/kawre/meld.bot/commit/1c405ec09433a2b24dfc7bb682afd6715348f048))
+* let agents lead coding agents in other programs ([#56](https://github.com/kawre/meld.bot/issues/56)) ([9246915](https://github.com/kawre/meld.bot/commit/92469151febde980cca5a3b73b7af99d40a511db))
+* let agents speak plainly and decide small things themselves ([#59](https://github.com/kawre/meld.bot/issues/59)) ([46d06c1](https://github.com/kawre/meld.bot/commit/46d06c1da688e002c8731e19cbd6065353649a28))
+* let the user choose how freely agents work and see every action in the chat ([#61](https://github.com/kawre/meld.bot/issues/61)) ([8425e47](https://github.com/kawre/meld.bot/commit/8425e47f95da45e2693576bd39191bed0c2600c0))
+* run workflows in the background and always show what an agent is doing ([#53](https://github.com/kawre/meld.bot/issues/53)) ([91f9552](https://github.com/kawre/meld.bot/commit/91f95528769a2e8707e90bb187d06af431585b32))
+* show tasks in other programs above the message field and send files with them ([#58](https://github.com/kawre/meld.bot/issues/58)) ([7bd78b0](https://github.com/kawre/meld.bot/commit/7bd78b0532ff72fd4e0368129959113104a07776))
+* write workflows as Python files that agents build, test and debug ([#55](https://github.com/kawre/meld.bot/issues/55)) ([548e602](https://github.com/kawre/meld.bot/commit/548e602a21eddd6fd31cb5a12b464d8cfd60ba7d))
+
+
+### Bug Fixes
+
+* even out the spacing in the connected apps settings ([#57](https://github.com/kawre/meld.bot/issues/57)) ([cb04ac3](https://github.com/kawre/meld.bot/commit/cb04ac35e75aacbfd94a4787cc0c4a1bb5e68740))
+* make workflows, steps, runs and groups on servers without HTTPS ([#52](https://github.com/kawre/meld.bot/issues/52)) ([be30d76](https://github.com/kawre/meld.bot/commit/be30d769decf005a1d9fe8e22fd2155053d5443e))
+* shorten the agents' prompts and follow coding tasks to their last report ([#62](https://github.com/kawre/meld.bot/issues/62)) ([8857fdb](https://github.com/kawre/meld.bot/commit/8857fdb84de447fcfb6c0ce2946199e59a23e82b))
+
 ## [1.6.1](https://github.com/kawre/meld.bot/compare/v1.6.0...v1.6.1) (2026-12-24)
 
 
