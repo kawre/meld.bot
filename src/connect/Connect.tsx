@@ -102,7 +102,7 @@ export function Connect({ initial }: { initial: List }) {
   if (step.name === 'setup') {
     return (
       <Frame>
-        <Avatar size={112} plush />
+        <Avatar size={80} />
         <h1>{t('Where should Meldbot run?')}</h1>
         <p>{t('Your chats and agents will live there. You can change this later.')}</p>
         {problem}
