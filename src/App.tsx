@@ -1,4 +1,5 @@
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { AccessMode } from './components/AccessMode'
 import { Background } from './components/Background'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
@@ -19,6 +20,7 @@ import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
+import { Splash } from './components/Splash'
 import { Thread } from './components/Thread'
 import { Titlebar, type View } from './components/Titlebar'
 import { Starters, Welcome } from './components/Welcome'
@@ -63,6 +65,7 @@ function Workflows(props: ComponentProps<typeof LazyWorkflows>) {
 }
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const SPLASH_LIMIT = 10_000
 
 type Toast = { text: string; action?: string; run?(): void }
 
@@ -141,6 +144,16 @@ export function App({ mirror }: { mirror: Mirror }) {
   }, [begun])
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+
+  const [covered, setCovered] = useState(true)
+  if (covered && (online !== null || status?.locked)) setCovered(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setCovered(false), SPLASH_LIMIT)
+    return () => clearTimeout(timer)
+  }, [])
+  useEffect(() => {
+    if (!covered && !matchMedia('(pointer: coarse)').matches && !document.querySelector('dialog[open]')) input.current?.focus()
+  }, [covered])
 
   // Another chat that is waiting to be read or is replying right now.
   const elsewhere = elsewhereOf(chats, replying, active?.id)
@@ -322,6 +335,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     <div
       ref={applySidebarWidth}
       className="app"
+      inert={covered}
       data-view={view}
       data-sidebar={view === 'agents' && sidebar}
       data-sidebar-anim={(view === 'agents' && sidebar && sidebarAnim) || undefined}
@@ -332,6 +346,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         }
       }}
     >
+      {covered && createPortal(<Splash />, document.body)}
       <MarkFilter />
       {titlebar && (
         <Titlebar
