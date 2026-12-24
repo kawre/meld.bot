@@ -9,6 +9,7 @@ const MESSAGES = 12
 const MAX_TEXT = 20_000
 /** The longest wait T3 Code allows is 45 seconds. */
 const WAIT = 40_000
+const PICTURES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp']
 
 const STATES = {
   idle: 'idle', completed: 'done', failed: 'failed', interrupted: 'stopped', cancelled: 'stopped', rolled_back: 'stopped', waiting: 'waiting',
@@ -24,6 +25,7 @@ export function createT3Code() {
     name: NAME,
     about: 'Runs Claude Code, Codex and other coding agents in your projects.',
     example: 'https://computer.tailnet.ts.net',
+    files: true,
     ...createSignIn({ name: NAME, path: PATH }),
     open(address, { token }) {
       const client = createClient({ name: NAME, url: new URL(PATH, address).href, token })
@@ -39,6 +41,13 @@ export function createT3Code() {
         }
         return found
       }
+      /** Nothing has started yet when a file does not arrive. One that is never sent expires over there. */
+      const upload = (files, signal) => Promise.all(files.map(async ({ name, type, data }) => {
+        const file = { type: PICTURES.includes(type) ? 'image' : 'file', name: name.trim().slice(0, 255) || 'file', mimeType: type, sizeBytes: data.length }
+        const { attachmentId, relativeUrl } = await client.call('t3_attachment_prepare_upload', { upload: file }, { signal })
+        await client.upload(relativeUrl, data, { signal, patience: 60_000 })
+        return { ...file, id: attachmentId }
+      }))
 
       return {
         async places(signal) {
@@ -53,10 +62,12 @@ export function createT3Code() {
           const { threads = [] } = await client.call('t3_thread_list', { ...(place ? { projectId: place } : { allProjects: true }), limit: TASKS }, { signal })
           return threads.map((thread) => ({ id: thread.threadId, title: thread.title, place: thread.projectId, state: thread.waitingForInput ? 'waiting' : stateOf(thread.status), model: modelOf(thread) }))
         },
-        async start({ place, title, text, model, base, request }, signal) {
+        async start({ place, title, text, model, base, files = [], request }, signal) {
+          const attachments = await upload(files, signal)
           const at = model?.indexOf('/')
           const { threadId, runId } = await client.call('t3_thread_launch', {
             projectId: place, title, message: text, clientRequestId: request,
+            ...(attachments.length > 0 && { attachments }),
             ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1) } }),
             ...(base && { workspaceStrategy: { type: 'worktree', baseRef: base, startFromOrigin: base.startsWith('origin/') } }),
           }, { signal, patience: 60_000 })
@@ -73,8 +84,11 @@ export function createT3Code() {
               (type === 'assistant_message' ? [{ from: 'agent', text }] : type === 'user_message' ? [{ from: 'user', text }] : [])),
           }
         },
-        async send({ task, text, request }, signal) {
-          const { runId } = await client.call('t3_thread_send', { threadId: task, message: text, mode: 'auto', clientRequestId: request }, { signal })
+        async send({ task, text, files = [], request }, signal) {
+          const attachments = await upload(files, signal)
+          const { runId } = attachments.length > 0
+            ? await client.call('t3_thread_send_attachments', { threadId: task, message: text, attachments, clientRequestId: request }, { signal })
+            : await client.call('t3_thread_send', { threadId: task, message: text, mode: 'auto', clientRequestId: request }, { signal })
           return { task, run: runId ?? undefined }
         },
         async wait({ task, run }, signal) {

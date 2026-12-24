@@ -99,6 +99,14 @@ export function createClient({ name, url, token }) {
   }))
 
   return {
+    /** Sends a file to an address a tool has just given. The address is the permission, so the token stays out. */
+    async upload(path, data, options) {
+      const target = URL.canParse(path, url) ? new URL(path, url) : undefined
+      if (target?.origin !== new URL(url).origin) throw odd(name)
+      const { status } = await request(name, target, { ...options, method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: data })
+      if (status >= 500) throw silent(name)
+      if (status < 200 || status > 299) throw new Error(`${name} did not accept a file (${status}).`)
+    },
     /** The data a tool returned. A refusal of the tool is an ordinary error, for the agent. */
     async call(tool, input, options) {
       await ready()

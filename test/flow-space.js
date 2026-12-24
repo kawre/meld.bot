@@ -74,7 +74,7 @@ export function space(t) {
     const links = openAdapters({ store, vault: plainVault, ...options })
     const adapters = createAdapters({ adapters: links, ask: asks.ask, hub: () => hub, store, ...options })
     const chat = createChat({ providers: [provider, locked], tools, adapters, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
-    const hub = createHub({ chat, store, asks, flows, schedules })
+    const hub = createHub({ chat, store, asks, flows, schedules, adapters })
     const api = createApi({ hub, chat, flows, schedules, adapters: links })
     const server = { links, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
     open.push(server)
@@ -87,8 +87,8 @@ export function space(t) {
       await until(() => flows.runs.find((run) => run.id === id)?.state !== 'working')
       return flows.runs.find((run) => run.id === id)
     }
-    const say = async (text, { chat: id = 'c', agent } = {}) => {
-      hub.send({ chat: id, agent, message: { id: text.replace(/\W/g, '-'), text } })
+    const say = async (text, { chat: id = 'c', agent, files } = {}) => {
+      hub.send({ chat: id, agent, message: { id: text.replace(/\W/g, '-'), text, ...(files && { files }) } })
       await until(() => !hub.working && !hub.snapshot().turns[id])
       return hub.snapshot().chats.find((one) => one.id === id).messages.at(-1)
     }
