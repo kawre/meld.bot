@@ -5,6 +5,8 @@ import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
+import { statusOf } from '../../src/lib/activity'
+import { isNotice } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -104,7 +106,8 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
-  const doing = turn?.doing?.[chat.agent ?? 'meldbot']
+  const agents = useAgents()
+  const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
   // A longer chat appears only once it is at its end, without flashing its beginning.
   const [settled, setSettled] = useState(rows.length < 3)
@@ -187,6 +190,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
+          if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
           const mine = item.role === 'user'
           const delivered = mine ? deliveryOf(item) : undefined
           // Until a message arrives and its reply ends, the server has nothing to change.
@@ -223,7 +227,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
             {failed && retry && (
               <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
             )}
-            {delivery && <Receipt key={tail?.id} status={delivery} color={color} />}
+            {delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
           </View>
         }
       />

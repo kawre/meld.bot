@@ -1,32 +1,16 @@
-// What the area above the message field says the agents are doing.
+// What is said beside the dots of an agent at work, and above the message field about work in the background.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createActions } from '../core/actions.js'
 import { setLanguage } from '../src/i18n/index.ts'
-import { activityOf, describeAction, elapsed } from '../src/lib/activity.ts'
+import { describeAction, statusOf } from '../src/lib/activity.ts'
+import { backgroundOf, isNotice } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
-const waiting = action('w', 'meldbot', { kind: 'agent', target: 'byte' })
-const ids = (list) => list.map(({ id }) => id)
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
 
-test('waiting for an agent is not shown while that agent is visibly working', () => {
-  const busy = activityOf({ tail: [], actions: [waiting, action('c', 'byte')] })
-  assert.deepEqual([ids(busy.now), ids(busy.past)], [['c'], []])
-  const between = activityOf({ tail: [], actions: [waiting, action('c', 'byte', { state: 'done' }), action('o', 'luna')] })
-  assert.deepEqual([ids(between.now), ids(between.past)], [['w', 'o'], ['c']])
-  assert.deepEqual(activityOf({ tail: [] }), { now: [], past: [], writing: false })
-})
-
-test('an agent takes the place of the line that waited for it', () => {
-  const second = action('w2', 'meldbot', { kind: 'agent', target: 'luna' })
-  const { now } = activityOf({ tail: [], actions: [waiting, second, action('l', 'luna'), action('b', 'byte')] })
-  assert.deepEqual(ids(now), ['b', 'l'])
-  assert.deepEqual(ids(activityOf({ tail: [], actions: [waiting, second, action('b', 'byte')] }).now), ['b', 'w2'])
-})
-
 test('the reply counts as being written only when the last agent message is real reply text', () => {
-  const writing = (...tail) => activityOf({ tail }).writing
+  const writing = (...tail) => statusOf({ accepted: true, tail }, 'meldbot', nameOf) === 'Writing the reply'
   const says = (more) => ({ role: 'assistant', text: 'Hi', ...more })
   assert.equal(writing(says()), true)
   assert.equal(writing(says(), { role: 'user', text: 'Also this' }), true, 'a follow-up does not hide it')
@@ -36,27 +20,49 @@ test('the reply counts as being written only when the last agent message is real
   assert.equal(writing({ role: 'user', text: 'Hi' }), false)
 })
 
-test('an action is described by its kind and state, and an unknown kind looks like a tool', (t) => {
-  t.after(() => setLanguage('en'))
-  const told = (more) => describeAction(action('a', 'byte', more), nameOf)
-  const asked = { kind: 'agent', target: 'luna' }
-  assert.deepEqual(told(asked), { icon: 'agent', text: 'Waiting for Luna' })
-  assert.equal(told({ ...asked, state: 'done' }).text, 'Luna replied')
-  assert.equal(told({ ...asked, state: 'failed' }).text, 'Luna did not reply')
-  assert.equal(told({ state: 'failed' }).text, 'Ran a command', 'without a text of its own for a failure')
-  assert.deepEqual(told({ kind: 'teleport' }), { icon: 'tool', text: 'Using a tool' })
-  assert.equal(told({ kind: 'teleport', state: 'done' }).text, 'Used a tool')
-
-  setLanguage('pl')
-  assert.equal(told(asked).text, 'Czeka na: Luna')
-  assert.equal(told({ ...asked, state: 'failed' }).text, 'Luna: brak odpowiedzi')
-  assert.equal(told({ kind: 'teleport' }).text, 'U\u017cywa narz\u0119dzia')
+test('there is always a status beside the dots, and the words of the agent come first', () => {
+  const status = (turn) => statusOf({ accepted: true, tail: [], ...turn }, 'meldbot', nameOf)
+  const asking = action('w', 'meldbot', { kind: 'agent', target: 'luna' })
+  assert.equal(status({}), 'Thinking')
+  assert.equal(status({ doing: { luna: 'Reading' }, actions: [action('c', 'luna')] }), 'Thinking', 'another agent does not speak for this one')
+  assert.equal(status({ actions: [action('c', 'meldbot', { state: 'done' })] }), 'Thinking')
+  assert.equal(status({ actions: [asking, action('c', 'luna')] }), 'Waiting for Luna')
+  assert.equal(status({ actions: [action('c', 'meldbot'), action('s', 'meldbot', { kind: 'search' })] }), 'Searching the web')
+  assert.equal(status({ tail: [{ role: 'assistant', text: 'Hi' }] }), 'Writing the reply')
+  assert.equal(status({ doing: { meldbot: 'Comparing sources' }, actions: [asking] }), 'Comparing sources')
 })
 
-test('the time of waiting is written as minutes and seconds', () => {
-  assert.equal(elapsed(0, 7999), '0:07')
-  assert.equal(elapsed(1000, 751_000), '12:30')
-  assert.equal(elapsed(5000, 0), '0:00', "a device's clock can be behind the server's")
+test('an action is described by its kind, and an unknown kind looks like a tool', (t) => {
+  t.after(() => setLanguage('en'))
+  const told = (kind, target) => describeAction({ kind, target }, nameOf)
+  assert.equal(told('agent', 'luna'), 'Waiting for Luna')
+  assert.equal(told('teleport'), 'Working on it')
+  setLanguage('pl')
+  assert.equal(told('agent', 'luna'), 'Czeka na: Luna')
+  assert.equal(told('teleport'), 'Pracuje nad tym')
+})
+
+test('a workflow the editor is working on shows as background work, and its news as a notice', () => {
+  const flows = [{ id: 'f', name: 'Report', chat: 'flow-f', steps: [] }, { id: 'g', name: 'Other', chat: 'flow-g', steps: [] }]
+  const turns = { 'flow-f': { accepted: true, tail: [], doing: { editor: 'Looking for sources' } }, c: { accepted: true, tail: [] } }
+  assert.deepEqual(backgroundOf(flows, [], turns), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
+  assert.deepEqual([{ role: 'user', by: 'editor' }, { role: 'user', by: 'byte' }, { role: 'user' }].map(isNotice), [true, false, false])
+})
+
+test('only workflows still running show as background work, with the step they are on', () => {
+  const steps = [{ id: 's', title: 'Start' }, { id: 'a', title: 'Collect invoices' }, { id: 'b', title: 'Pick a month' }]
+  const flows = [{ id: 'f', name: 'Monthly report', steps }]
+  const run = (id, states, more) => ({ id, workflow: 'f', state: 'working', steps: Object.fromEntries(steps.map((step, at) => [step.id, { state: states[at] }])), ...more })
+  const all = [
+    run('1', ['done', 'working', 'waiting']),
+    run('2', ['done', 'working', 'asking']),
+    run('3', ['done', 'done', 'done'], { state: 'done' }),
+    run('4', ['done', 'working', 'waiting'], { workflow: 'removed' }),
+  ]
+  assert.deepEqual(backgroundOf(flows, all, {}), [
+    { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', asking: false },
+    { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', asking: true },
+  ])
 })
 
 function record() {

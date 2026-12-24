@@ -1,0 +1,45 @@
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { radius } from '../../src/design/tokens'
+import { t } from '../../src/i18n'
+import { backgroundOf } from '../../src/lib/background'
+import type { FlowRun, Turn, Workflow } from '../../src/types'
+import { colors } from './theme'
+import { Glass } from './ui/Glass'
+import { Icon } from './ui/Icon'
+import { Label } from './ui/Label'
+import { Press } from './ui/Press'
+
+const MAX_SHOWN = 4
+
+type Props = { workflows: Workflow[]; runs: FlowRun[]; turns: Record<string, Turn>; onOpen(workflow: string): void }
+
+export function Background({ workflows, runs, turns, onOpen }: Props) {
+  const tasks = backgroundOf(workflows, runs, turns)
+  if (tasks.length === 0) return null
+  return (
+    <View style={styles.seat} accessibilityLabel={t('Running in the background')}>
+      <Glass style={styles.box}>
+        {tasks.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, asking }) => (
+          <Press key={id} label={[name, step, progress].filter(Boolean).join('. ')} style={styles.line} onPress={() => onOpen(workflow)}>
+            {asking ? <Icon name="question" size={16} color={colors.ink} /> : <ActivityIndicator size="small" color={colors.muted} />}
+            <View style={styles.text}>
+              <Label kind="subheadline" numberOfLines={1} style={styles.name}>{name}</Label>
+              {step ? <Label kind="footnote" muted numberOfLines={1}>{step}</Label> : null}
+            </View>
+            <Label kind="footnote" muted={!asking}>{progress}</Label>
+            <Icon name="chevronRight" size={12} color={colors.muted} />
+          </Press>
+        ))}
+        {tasks.length > MAX_SHOWN && <View style={styles.line}><Label kind="footnote" muted>{t('{count} more', { count: tasks.length - MAX_SHOWN })}</Label></View>}
+      </Glass>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  seat: { paddingBottom: 6 },
+  box: { overflow: 'hidden', borderRadius: radius.large, borderCurve: 'continuous', paddingVertical: 4 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14 },
+  text: { flex: 1 },
+  name: { fontWeight: '600' },
+})

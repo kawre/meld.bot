@@ -268,23 +268,18 @@ export function createFlows({ store, chat, runScript, limits, newId = () => cryp
       if (text.length > LIMITS.input) throw invalid('This text can have at most 20000 characters.')
       if (!active.get(run)?.runner.answer(step, text.trim())) throw new ChatError('conflict', 'This question is no longer waiting for an answer.')
     },
-    /** Waits until a run ends or only the user can move it. After `time` it gives back whatever there is. */
-    wait(id, signal, time) {
-      const stands = (run) => run.state !== 'working' || (Object.values(run.steps).some(({ state }) => state === 'asking') && !active.get(id)?.runner.working)
+    /** Waits until a run is over. Without it, e.g. when its workflow was removed, there is nothing. */
+    wait(id) {
       return new Promise((resolve) => {
-        const finish = () => {
-          clearTimeout(timer)
+        const watch = (run) => {
+          if (run?.id !== id || run.state === 'working') return
           watchers.delete(watch)
-          signal.removeEventListener('abort', finish)
-          resolve(find(id))
+          resolve(run)
         }
-        const watch = (run) => run.id === id && stands(run) && finish()
-        const timer = setTimeout(finish, time)
-        timer.unref?.()
-        watchers.add(watch)
-        signal.addEventListener('abort', finish, { once: true })
         const run = find(id)
-        if (!run || signal.aborted || stands(run)) finish()
+        if (!run) return resolve(undefined)
+        watchers.add(watch)
+        watch(run)
       })
     },
     close() {

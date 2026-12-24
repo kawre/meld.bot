@@ -23,7 +23,7 @@ export type Rise = {
   y: SharedValue<number>
   /** From the capsule (0) to the card (1). */
   spread: SharedValue<number>
-  /** Height of the text, thumbnails and activity. */
+  /** Height of the text, thumbnails and background work. */
   content: SharedValue<number>
   /** How much of the bottom the card alone covers, and how much the card with the keyboard. */
   card: SharedValue<number>

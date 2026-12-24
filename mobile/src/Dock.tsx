@@ -23,7 +23,7 @@ type Props = {
   think: boolean
   onThink(): void
   suggestion?: string
-  activity?: ReactNode
+  background?: ReactNode
   inputId: string
   bottom: number
   rise: ReturnType<typeof useRise>
