@@ -182,7 +182,7 @@
 .flow-panel-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; padding: 6px 14px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .flow-panel .ui-field { font-size: var(--text-footnote); }
 .flow-panel .ui-input { background: var(--paper); border-radius: var(--radius-small); padding-inline: 12px; }
-.flow-panel textarea.ui-input { resize: none; field-sizing: content; min-height: 74px; max-height: 220px; }
+.flow-panel .ui-input:not([data-size='small']) { resize: none; field-sizing: content; min-height: 74px; max-height: 220px; }
 .flow-panel-body > .ui-button { justify-self: start; }
 .flow-panel-body > .ui-button[data-kind='quiet'] { margin: -4px 0 -4px -8px; }
 .flow-kinds { display: flex; gap: 2px; padding: 3px; border-radius: 19px; background: var(--paper); }
