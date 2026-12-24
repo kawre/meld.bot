@@ -110,7 +110,7 @@ export const CHANGE_APP = {
  * @param {object} parts
  * @param {ReturnType<import('./chat.js').createChat>} parts.chat
  * @param {ReturnType<import('./hub.js').createHub>} parts.hub
- * @param {() => import('./catalog.js').Facts} [parts.facts]
+ * @param {() => import('./catalog.js').Facts | Promise<import('./catalog.js').Facts>} [parts.facts]
  */
 export const reach = ({ chat, hub, facts = () => ({}) }) => ({
   editable: chat.editable,
@@ -445,7 +445,7 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
     }),
     async settings() {
       const accounts = await each(async ({ id }) => `signed in${(({ plan }) => (plan ? `, plan ${plan}` : ''))(await app().models(id))}`, ({ dynamic }) => dynamic)
-      return { hint: 'Names are as in the English interface; the user may see them in another language. You cannot change any of these.', settings: describeSettings({ status: app().status(), facts: app().facts(), accounts }) }
+      return { hint: 'Names are as in the English interface; the user may see them in another language. You cannot change any of these.', settings: describeSettings({ status: app().status(), facts: await app().facts(), accounts }) }
     },
   }
   /** Asks every usable account; one that does not answer says why instead. */

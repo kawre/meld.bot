@@ -1,4 +1,5 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { describeApps } from './apps.js'
 import { GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
@@ -54,10 +55,11 @@ const skills = {
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').TokenVault} [ports.tokens]
+ * @param {ReturnType<import('./apps.js').createApps>} [ports.connected] the user's apps outside Meldbot
  * @param {ReturnType<import('./control.js').createControl>} [ports.control] what agents can do in the app itself
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ providers, settings, tools, papers, files, tokens, control, setting = DESKTOP }) {
+export function createChat({ providers, settings, tools, papers, files, tokens, connected, control, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -277,12 +279,13 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
         const ask = async (messages, signal) => {
           // A vault that is down does not stop an ordinary reply.
           const held = desk && tokens ? await Promise.resolve(tokens.held({ agent: who })).catch(() => []) : []
+          const linked = desk && outside ? await connected.held(who) : []
           // Programs number their actions anew in every reply.
           const own = ++count
           const onAction = (action) => reportAction({ ...action, id: `${own}-${action.id}`, agent: who })
-          const tools = desk && await desk.open(chain, held)
+          const tools = desk && await desk.open(chain, held, linked)
           // The ending comes last, because models follow the last instructions most closely.
-          const full = [instructions, describeTokens(held), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
+          const full = [instructions, describeTokens(held), describeApps(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
           // Other agents' words are among them, and a token one may read is not for the rest.
           return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction }, config, signal)
         }
@@ -292,10 +295,12 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const cabinet = files?.state() === 'on' ? files : undefined
       // A question outside a chat has no one to show a request to.
       const app = thread ? control?.open({ chat: thread, agent: id, onAction: reportAction }) : undefined
+      const nameOf = (id) => customOf(id)?.name ?? id
+      const outside = thread ? connected?.open({ nameOf, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, app, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, app, outside: outside && { tools: connected.tools, call: outside }, tools, thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens, onSecret: mask.add, hide: mask.hide,
         lead: LEAD,
-        nameOf: (id) => customOf(id)?.name ?? id,
+        nameOf,
         messages: history,
         ask(who, messages, chain, stop) {
           if (!agentIds().includes(who)) throw new ChatError('not-found', 'This agent no longer exists.')

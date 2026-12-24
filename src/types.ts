@@ -92,6 +92,14 @@ export type TokenUse = { at: number; agent: string; asker?: string; token: strin
 /** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
 export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
 
+/** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
+export type App = { id: string; name: string; label: string; agents: string[]; state: 'on' | 'waiting' | 'expired' | 'failed' | 'unknown' }
+export type FoundApp = { id: string; name: string; about: string }
+/** An agent used an app or tried to. `running` stays when nobody knows how it ended. */
+export type AppUse = { at: number; agent: string; asker?: string; app: string; action: string; kind?: 'read' | 'change'; outcome: 'running' | 'done' | 'failed' | 'refused' }
+/** `problem` says why the state of the apps could not be checked. The newest use is first. */
+export type Apps = { state: 'on' | 'sealed'; key: boolean; problem?: string; apps: App[]; log: AppUse[] }
+
 /**
  * One thing that will be different in the app: `value` only says what it is about, `before` alone disappears and `after` alone is new.
  * `label` is a text of the interface.
@@ -178,6 +186,8 @@ export type Status = {
   files?: 'on' | 'off' | 'sealed'
   /** Where the vault with private tokens is: `apart` from the agents, `here` in the same program, or `off`. Older servers do not send this. */
   vault?: 'apart' | 'here' | 'off'
+  /** The same for the key to the connected apps, which the vault keeps too. */
+  apps?: 'apart' | 'here' | 'off'
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

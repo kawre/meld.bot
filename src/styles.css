@@ -1038,6 +1038,12 @@ ul { list-style: none; }
 .settings .sign-in .ui-input { background: var(--raised); }
 .token-log { display: grid; gap: 8px; margin: 0; padding: 0; color: var(--ink); list-style: none; overflow-wrap: anywhere; }
 .token-log small { display: block; color: var(--muted); font-size: var(--text-footnote); }
+.app-search { display: flex; gap: 8px; }
+.app-search .ui-input { flex: 1; }
+.app-choice { display: grid; margin: 0; padding: 0; color: var(--ink); list-style: none; }
+.app-choice li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.app-choice span { min-width: 0; overflow-wrap: anywhere; }
+.app-choice small { display: block; color: var(--muted); font-size: var(--text-footnote); }
 
 /* Notification */
 .toast-area { position: absolute; z-index: 4; top: calc(env(safe-area-inset-top) + 60px); left: 50%; transform: translateX(-50%); }

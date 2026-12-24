@@ -18,6 +18,7 @@ const looks: Record<string, Look> = {
   agent: { icon: 'agent', working: 'Waiting for {name}', done: '{name} replied', failed: '{name} did not reply' },
   workflow: { icon: 'workflow', working: 'Running a workflow', done: 'Ran a workflow' },
   token: { icon: 'token', working: 'Using a token', done: 'Used a token', failed: 'Could not use a token' },
+  app: { icon: 'tool', working: 'Using an app', done: 'Used an app', failed: 'Could not use an app' },
   title: { icon: 'edit', working: 'Renaming the chat', done: 'Renamed the chat' },
   // Changes in the app itself, named like the actions in core/control.js.
   read_app: { icon: 'search', working: 'Looking around Meldbot', done: 'Looked around Meldbot', failed: 'Could not look around Meldbot' },

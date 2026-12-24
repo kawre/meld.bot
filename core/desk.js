@@ -97,13 +97,14 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(agent: string, status: string) => void} options.onStatus an empty one removes the previous one
  * @param {ReturnType<import('./files.js').createFiles>} [options.files] missing when agents cannot keep files here
  * @param {import('./ports.js').TokenVault} [options.tokens]
+ * @param {{tools: ReturnType<import('./apps.js').createApps>['tools'], call: ReturnType<ReturnType<import('./apps.js').createApps>['open']>}} [options.outside] the user's connected apps
  * @param {(value: string) => void} [options.onSecret] a token whose text an agent has just been given
  * @param {(text: string) => string} [options.hide] takes such tokens out of what one agent answers another
  * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself, only for the agent the user talks to
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, app, files, tokens, onSecret, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, app, outside, files, tokens, onSecret, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -251,12 +252,13 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     colleaguesOf,
     /**
      * Opens the tools for an agent. The address stays the same in later replies in this chat, for programs that keep a session.
-     * `held` are the tokens this agent may use.
+     * `held` are the tokens and `linked` the connected apps this agent may use.
      */
-    async open(chain, held = []) {
+    async open(chain, held = [], linked = []) {
       const own = chain.length === 1 && app ? app.tools : []
+      const apart = outside?.tools(linked) ?? []
       const link = await tools.open(`${thread}|${chain.join('>')}`, {
-        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held), ...own],
+        list: [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...toolsFor(held), ...apart, ...own],
         async call(name, input, stop) {
           if (name === READ_SKILL.name) return readSkill(chain, input)
           if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
@@ -266,6 +268,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
           if (name === RENAME_CHAT.name) return renameChat(chain, input)
           if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
           if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
+          // Without tokens the agent has read: the user could not see them in what is sent.
+          if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
           // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
           if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), AbortSignal.any([signal, over.signal, stop]))
           throw refuse('There is no such tool.')
