@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import { bundle, connect, deploy, installCommand, parcel } from '../docker/deploy.js'
-import { listFiles, readDraft, sign } from '../docker/sign.js'
+import { listFiles, readDraft, release, sign, start } from '../docker/sign.js'
 import app from '../package.json' with { type: 'json' }
 import { createApi } from '../server/api.js'
 import { createUpdates } from '../server/updates.js'
@@ -49,6 +49,56 @@ test('a release is signed whole, with its version, and only while it is a draft'
   assert.equal(readDraft('v1.5.0', { isDraft: true, targetCommitish: commit }), commit)
   assert.throws(() => readDraft('v1.5.0', { isDraft: false, targetCommitish: commit }), /already published/)
   assert.throws(() => readDraft('v1.5.0', { isDraft: true, targetCommitish: 'main' }), /which commit/)
+})
+
+test('a draft is built from its own commit, signed after a yes, and only then published', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+  t.after(() => rmSync(folder, { recursive: true }))
+  const key = path.join(folder, 'key')
+  assert.equal((await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key])).code, 0)
+  const commit = 'b'.repeat(40)
+  async function publish({ tag = 'v1.5.0', answer = tag, built = '1.5.0', signed = true, own = key } = {}) {
+    const calls = []
+    let copy
+    const fake = (command, args, options = {}) => {
+      if (command === 'ssh-keygen') return start(command, args, options)
+      calls.push([command, ...args].join(' '))
+      if (args[1] === 'view') return JSON.stringify({ isDraft: true, targetCommitish: commit })
+      if (args[0] === 'describe') return 'v1.4.1'
+      if (args.includes('worktree')) {
+        assert.equal(args.at(-1), commit)
+        copy = args.at(-2)
+        mkdirSync(path.join(copy, 'docker'), { recursive: true })
+        writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ version: built }))
+        if (signed) writeFileSync(path.join(copy, 'docker', 'release.pub'), readFileSync(`${key}.pub`))
+      }
+      if (command === 'npm run package:server') {
+        assert.equal(options.cwd, copy)
+        mkdirSync(path.join(copy, 'release', 'server'), { recursive: true })
+        for (const name of ['install.sh', 'meldbot-server.tgz']) writeFileSync(path.join(copy, 'release', 'server', name), name)
+      }
+      if (args[1] === 'upload') for (const name of ['install.sh', 'meldbot-server.tgz', 'meldbot.sums', 'meldbot.sums.sig']) assert.ok(args.some((file) => path.basename(file) === name && existsSync(file)), name)
+      return ''
+    }
+    const error = await release(tag, { key: own, run: fake, ask: async () => answer, say() {} }).then(() => null, ({ message }) => message)
+    if (copy) assert.equal(existsSync(copy), false, 'the copy was left behind')
+    return { error, calls, sent: calls.filter((call) => /release (upload|edit)/.test(call)).map((call) => call.split(' ').slice(0, 4).join(' ')) }
+  }
+
+  assert.deepEqual((await publish()).sent, ['gh release upload v1.5.0', 'gh release edit v1.5.0'])
+  for (const [options, message] of [
+    [{ answer: 'yes' }, /Nothing was signed/],
+    [{ built: '1.4.1' }, /has version 1\.4\.1/],
+    [{ signed: false }, /no docker\/release\.pub/],
+    [{ tag: 'latest' }, /Which release/],
+    [{ own: path.join(folder, 'none') }, /no key/],
+  ]) {
+    const { error, sent } = await publish(options)
+    assert.match(error, message)
+    assert.deepEqual(sent, [])
+  }
+  assert.ok(!(await publish({ answer: '' })).calls.some((call) => call.includes('worktree')), 'something was built without a yes')
+  assert.throws(() => start('no-such-program', []), /Could not start/)
 })
 
 test('a version in progress is one line about it and separate code for the server and the computer', () => {
