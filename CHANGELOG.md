@@ -1,5 +1,42 @@
 # Changelog
 
+## [1.3.0](https://github.com/kawre/meld.bot/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* a board for workflows, drawn by the agent with its own cursor ([#33](https://github.com/kawre/meld.bot/issues/33)) ([0ac2d97](https://github.com/kawre/meld.bot/commit/0ac2d97aee6fd9f2bf9437e2c9fe34f0e2cf6a5c))
+* a clearer list for choosing a model ([#19](https://github.com/kawre/meld.bot/issues/19)) ([fbcbfc9](https://github.com/kawre/meld.bot/commit/fbcbfc93c3ca84418b0c0a21a76144b30e07d38a))
+* a spinner wherever content is being fetched ([#12](https://github.com/kawre/meld.bot/issues/12)) ([ca8157d](https://github.com/kawre/meld.bot/commit/ca8157d98b29dcff38d21325dce84451c5690dfd))
+* a start screen for each agent ([#15](https://github.com/kawre/meld.bot/issues/15)) ([7df1131](https://github.com/kawre/meld.bot/commit/7df11314f2750b6d72f7d3f368e72d5161c770cb))
+* a vault with private tokens for agents ([#21](https://github.com/kawre/meld.bot/issues/21)) ([a64ebe8](https://github.com/kawre/meld.bot/commit/a64ebe8d21413a2e591b1c842edb9ec44c561286))
+* agents can do in the app what the user can, and only look at the settings ([#23](https://github.com/kawre/meld.bot/issues/23)) ([6977e8c](https://github.com/kawre/meld.bot/commit/6977e8c1ffb9cc38ceab6fa71f8bc90a2fb3d928))
+* agents can use the user's apps through Composio ([#29](https://github.com/kawre/meld.bot/issues/29)) ([39115e1](https://github.com/kawre/meld.bot/commit/39115e10f25d4f7bc287eeb7e772d39fcdeb0bf6))
+* agents show feelings and rename the chat ([#8](https://github.com/kawre/meld.bot/issues/8)) ([a01f436](https://github.com/kawre/meld.bot/commit/a01f43614d1d8c247c536adb7bde2c578a4b0873))
+* agents show pictures in the chat ([#26](https://github.com/kawre/meld.bot/issues/26)) ([9d7982a](https://github.com/kawre/meld.bot/commit/9d7982a1bd4c9ac077bd6310a69d54c740f33ee9))
+* agents show the step they are on beside the moving dots ([#11](https://github.com/kawre/meld.bot/issues/11)) ([dc8314a](https://github.com/kawre/meld.bot/commit/dc8314a6d439892dbfb09e10fa62b67f0f35bc64))
+* agents suggest your next message ([#18](https://github.com/kawre/meld.bot/issues/18)) ([44ac029](https://github.com/kawre/meld.bot/commit/44ac0296bc2dc0d2ed32628222204fa97c514f7a))
+* ask for the password of a locked PDF ([#25](https://github.com/kawre/meld.bot/issues/25)) ([d0f9f7d](https://github.com/kawre/meld.bot/commit/d0f9f7dfad532da518333f895e24cde07264848e))
+* attach PDFs that every agent can read ([#22](https://github.com/kawre/meld.bot/issues/22)) ([589cd9c](https://github.com/kawre/meld.bot/commit/589cd9c57b4a7bf63104adec2ce98dc3b45aeb01))
+* deploy a version in progress in full, without a release ([#31](https://github.com/kawre/meld.bot/issues/31)) ([b89f6df](https://github.com/kawre/meld.bot/commit/b89f6dfcf523b6655e0ea7a677b14e3e4fca112d))
+* emoji reactions on chat bubbles ([#24](https://github.com/kawre/meld.bot/issues/24)) ([a0d850a](https://github.com/kawre/meld.bot/commit/a0d850ae26200c36f9bc5acc393723dc139a8bc3))
+* every agent keeps its own private files ([#20](https://github.com/kawre/meld.bot/issues/20)) ([dfd9380](https://github.com/kawre/meld.bot/commit/dfd9380ade115be68861c4bcc3c9be073e8fec51))
+* resizable chat panel and a new agent button ([#14](https://github.com/kawre/meld.bot/issues/14)) ([8ab1fec](https://github.com/kawre/meld.bot/commit/8ab1fec40ad1df22c12df1020ececaea176edfa4))
+* server settings hold the server's own settings ([#10](https://github.com/kawre/meld.bot/issues/10)) ([e8c46ed](https://github.com/kawre/meld.bot/commit/e8c46ed8fef134199c7eca57c25346b4e6fa0a37))
+* skills, shared instructions and agents that ask each other ([#7](https://github.com/kawre/meld.bot/issues/7)) ([df8e9dd](https://github.com/kawre/meld.bot/commit/df8e9dd2c314e8af5d63016a23914ccb415c1eda))
+* the agent watches the message field while you type ([#9](https://github.com/kawre/meld.bot/issues/9)) ([73e4296](https://github.com/kawre/meld.bot/commit/73e42969eec3165e3414d9e285114f0abe006898))
+* the phone app catches up with the desktop ([#35](https://github.com/kawre/meld.bot/issues/35)) ([59b6756](https://github.com/kawre/meld.bot/commit/59b6756810899bd2386e8fa1d25b48ee5c86fa29))
+* workflows are saved, edited by agents and run on the server ([#30](https://github.com/kawre/meld.bot/issues/30)) ([9ee7769](https://github.com/kawre/meld.bot/commit/9ee7769b011fd98e3f3d7ecd8476f4e1c6acde30))
+
+
+### Bug Fixes
+
+* agents name older chats too ([#27](https://github.com/kawre/meld.bot/issues/27)) ([9d8176b](https://github.com/kawre/meld.bot/commit/9d8176b81bd5a0647561038b221821c988c24117))
+* buttons under the last reply stay free, and characters are flat everywhere ([#32](https://github.com/kawre/meld.bot/issues/32)) ([8e8a261](https://github.com/kawre/meld.bot/commit/8e8a2616b3d5380f5d5c05e669c762c8878338c8))
+* chat titles are short ([#13](https://github.com/kawre/meld.bot/issues/13)) ([5d16274](https://github.com/kawre/meld.bot/commit/5d1627418f703fefd47acecc21aed098c4230ed4))
+* Gemini agents follow their own instructions and nobody else's ([#17](https://github.com/kawre/meld.bot/issues/17)) ([7e2fcbb](https://github.com/kawre/meld.bot/commit/7e2fcbb23b5d40d6cb879ccfb906794e88381a70))
+* the list of workflows shows waiting questions, and a chat stays at its end ([#34](https://github.com/kawre/meld.bot/issues/34)) ([fb461a2](https://github.com/kawre/meld.bot/commit/fb461a28cac65ed642d8901723312def852a417a))
+
 ## [1.2.0](https://github.com/kawre/meld.bot/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 
