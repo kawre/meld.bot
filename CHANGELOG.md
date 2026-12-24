@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/kawre/meld.bot/compare/v1.4.0...v1.4.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* script steps run on the agents' computer, and memory updates have no tools ([#38](https://github.com/kawre/meld.bot/issues/38)) ([6e8ad00](https://github.com/kawre/meld.bot/commit/6e8ad005e1725c2a60424b00b28130fc93228afc))
+
 ## [1.4.0](https://github.com/kawre/meld.bot/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 
