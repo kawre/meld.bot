@@ -6,17 +6,23 @@ export type Size = { width: number; height: number }
 
 const LEAST = 0.25
 const MOST = 1.75
+const WHEEL_STEP = 0.05
+const WHEEL_NOTCH = 25
 export const clampZoom = (zoom: number) => Math.max(LEAST, Math.min(MOST, zoom))
 
 export const toScreen = ({ x, y, zoom }: View, point: Point): Point => ({ x: x + point.x * zoom, y: y + point.y * zoom })
 export const toBoard = ({ x, y, zoom }: View, point: Point): Point => ({ x: (point.x - x) / zoom, y: (point.y - y) / zoom })
 export const moveBy = (view: View, x: number, y: number): View => ({ ...view, x: view.x + x, y: view.y + y })
 
-/** What lies under the point stays there. */
-export function zoomAt(view: View, point: Point, times: number): View {
-  const zoom = clampZoom(view.zoom * times)
+function zoomTo(view: View, point: Point, next: number): View {
+  const zoom = clampZoom(next)
   const under = toBoard(view, point)
   return { x: point.x - under.x * zoom, y: point.y - under.y * zoom, zoom }
+}
+
+/** What lies under the point stays there. */
+export function zoomAt(view: View, point: Point, times: number): View {
+  return zoomTo(view, point, view.zoom * times)
 }
 
 /** Two fingers: they hold the same two places of the board all the time. */
@@ -60,7 +66,8 @@ export function wheel(view: View, { deltaX, deltaY, deltaMode, ctrlKey }: Wheel,
   const notched = deltaMode !== 0 || (deltaX === 0 && Number.isInteger(deltaY) && Math.abs(deltaY) >= 60)
   if (!ctrlKey && !notched) return moveBy(view, -deltaX, -deltaY)
   const pixels = deltaMode === 0 ? deltaY : deltaY * 33
-  return zoomAt(view, point, Math.exp(-Math.max(-120, Math.min(120, pixels)) * (ctrlKey && !notched ? 0.01 : 0.0016)))
+  const step = -Math.max(-WHEEL_NOTCH, Math.min(WHEEL_NOTCH, pixels)) * (WHEEL_STEP / WHEEL_NOTCH)
+  return zoomTo(view, point, view.zoom + step)
 }
 
 /** Moves the view when there would be no space for the panel of a step: beside it, or on a narrow screen under it. */

@@ -19,7 +19,7 @@ import { CutLink, Link, progressOf } from './Links'
 import { kinds, Step } from './Step'
 import { StepPanel } from './StepPanel'
 
-const PORTS = { start: ['on'], agent: ['on'], ask: ['on'], check: ['yes', 'no'], end: [] } satisfies Record<StepKind, ('yes' | 'no' | 'on')[]>
+const PORTS = { start: ['on'], agent: ['on'], script: ['on'], ask: ['on'], check: ['yes', 'no'], end: [] } satisfies Record<StepKind, ('yes' | 'no' | 'on')[]>
 /** The pointer has to go this far before a press becomes a drag. */
 const SLACK = 4
 const REST = 1500
@@ -400,7 +400,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     const before = workflow.steps.find(({ id }) => id === (from?.id ?? selected))
     const way = from ?? (before && freeWay(workflow, before))
     const after = before && way ? [before.id] : undefined
-    const step: FlowStep = { id: newId(), kind, title: t(kind === 'agent' ? 'New task' : kinds[kind].name), text: '', ...((kind === 'agent' || kind === 'check') && { agent }), ...(at ?? place(workflow, { after })) }
+    const step: FlowStep = { id: newId(), kind, title: t(kind === 'agent' ? 'New task' : kind === 'script' ? 'New script' : kinds[kind].name), text: '', ...((kind === 'agent' || kind === 'check') && { agent }), ...(at ?? place(workflow, { after })) }
     const ops: FlowOp[] = [{ op: 'add', step }, ...(before && way ? linkOps({ ...way, id: before.id }, step.id) : [])]
     if (!change(ops)) return
     onSelect(step.id)
@@ -611,7 +611,7 @@ function AddStep({ onAdd }: { onAdd(kind: StepKind): void }) {
       <Button kind="soft" size="tiny" icon="add" label={t('Step')} about={t('Add a step')} aria-expanded={open} onPress={() => setOpen(!open)} />
       {open && (
         <div className="ui-menu">
-          {(['agent', 'check', 'ask', 'end'] as const).map((kind) => (
+          {(['agent', 'script', 'check', 'ask', 'end'] as const).map((kind) => (
             <Row key={kind} size="small" icon={kinds[kind].icon} title={t(kinds[kind].name)} onPress={() => {
               setOpen(false)
               onAdd(kind)

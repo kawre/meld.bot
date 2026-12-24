@@ -24,8 +24,9 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').Pictures} [ports.pictures]
  * @param {ReturnType<import('./flows.js').createFlows>} [ports.flows]
+ * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, files, pictures, flows, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, flows, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -139,6 +140,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, n
   }
 
   function answer(id, history, think) {
+    memory?.cancel(id)
     let next
     const run = startRun({
       chat, id, agent: get(id).agent, history, think, newId, now,
@@ -162,7 +164,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, n
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
       const saved = finish(id, messages, !again, again ? undefined : next)
-      if (!again) return
+      if (!again) return memory?.note(get(id))
       const told = tell(saved)
       if (told !== saved) save({ ...get(id), messages: told })
       answer(id, told, think)
@@ -243,6 +245,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, n
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       const run = runs.get(id)
       if (run) {
+        memory?.cancel(id)
         const before = [...get(id).messages, next]
         const told = tell(before)
         if (told !== before) save({ ...get(id), messages: told.slice(0, -1) })
@@ -330,6 +333,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, n
     },
     remove({ chat: id }) {
       if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
+      memory?.forget(id)
       stop(id)
       if (find(id)) save(find(id), now())
       purge()
@@ -392,6 +396,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, n
 
     /** Aborts the work and saves what has been produced so far. */
     close() {
+      memory?.close()
       for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')
       flows?.close()
       flush()

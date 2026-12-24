@@ -22,7 +22,7 @@ const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'accounts', label: 'Accounts', icon: 'user' },
   { id: 'instructions', label: 'Instructions and skills', icon: 'skill' },
   { id: 'vault', label: 'Vault', icon: 'token' },
-  { id: 'apps', label: 'Connected apps', icon: 'workflow' },
+  { id: 'apps', label: 'Connected apps', icon: 'connections' },
   { id: 'devices', label: 'Devices', icon: 'qr' },
 ]
 

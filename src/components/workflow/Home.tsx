@@ -1,14 +1,11 @@
-import { useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
-import { LEAD } from '../../lib/agents'
-import type { Answer, Ask, Attachment, FlowRun, Status, Workflow } from '../../types'
+import type { Answer, Ask, FlowRun, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
 import { Round } from '../../ui/Round'
 import { Row } from '../../ui/Row'
 import { Avatar } from '../Agents'
-import { Companion } from '../Companion'
-import { Composer } from '../Composer'
 import { Consent } from '../Consent'
 import { outcomes, whenOf } from './Runs'
 
@@ -27,53 +24,32 @@ export function Examples({ onPick }: { onPick(text: string): void }) {
 
 type Props = {
   narrow: boolean
+  nav?: ReactNode
   workflows: Workflow[]
   runs: FlowRun[]
   status: Status | null
   asks: Ask[]
   onAnswer(id: string, answer: Answer): void
-  onSidebar(): void
   onOpen(id: string): void
-  /** Makes a workflow from an idea. False when nobody could work on it now. */
-  onIdea(text: string, files: Attachment[], think: boolean): boolean
-  onEmpty(): void
+  onCreate(): void
   onRemove(id: string): void
-  onNotice(text: string): void
 }
 
-/** The workflows. A new one begins with an idea. */
-export function Home({ narrow, workflows, runs, status, asks, onAnswer, onSidebar, onOpen, onIdea, onEmpty, onRemove, onNotice }: Props) {
-  const draft = useRef<(text: string) => void>(null)
-  const input = useRef<HTMLTextAreaElement>(null)
-  const [think, setThink] = useState(false)
+/** The workflows list, with an option to add a new workflow. */
+export function Home({ narrow, nav, workflows, runs, status, asks, onAnswer, onOpen, onCreate, onRemove }: Props) {
   const [asked, ask] = useState<string | null>(null)
   const sorted = workflows.toSorted((a, b) => b.updatedAt - a.updatedAt)
   return (
-    <main className="main flow-home" data-empty data-some={sorted.length > 0 || undefined}>
-      {narrow && <header className="topbar"><Round kind="floating" size="large" icon="panel" label={t('Agents panel')} aria-controls="history" onPress={onSidebar} /></header>}
-      <div className="welcome column">
-        <h1>{t('What should happen, step by step?')}</h1>
-        <div className="peek"><Companion agent={LEAD} working={false} size={104} /></div>
-      </div>
-      <div className="column dock">
+    <main className="main pane flow-home">
+      {narrow && nav && <header className="topbar">{nav}</header>}
+      <div className="pane-body">
+        <div className="pane-head">
+          <h1>{t('Workflows')}</h1>
+          <Button kind="strong" size="small" icon="add" label={t('New workflow')} disabled={status?.workflows === false} onPress={onCreate} />
+        </div>
         {/* An agent in a run may be waiting for an answer while its board is closed. */}
         <Consent asks={asks} safe={status?.safe ?? false} onAnswer={onAnswer} />
-        <Composer
-          busy={false}
-          input={input}
-          insertRef={draft}
-          agent={LEAD}
-          skills={[]}
-          think={think}
-          onThink={setThink}
-          onSend={(text, files) => onIdea(text, files, think)}
-          onStop={() => {}}
-          onNotice={onNotice}
-        />
-      </div>
-      <div className="flow-shelf column">
-        <Examples onPick={(text) => draft.current?.(text)} />
-        {sorted.length > 0 && (
+        {sorted.length > 0 ? (
           <ul className="flow-list" aria-label={t('Workflows')}>
             {sorted.map(({ id, name, steps }) => {
               const crew = [...new Set(steps.flatMap(({ agent }) => agent ?? []))].slice(0, 4)
@@ -94,8 +70,13 @@ export function Home({ narrow, workflows, runs, status, asks, onAnswer, onSideba
               )
             })}
           </ul>
+        ) : (
+          <div className="ui-empty">
+            <Icon name="workflow" size={28} />
+            <p>{t('No workflows yet')}</p>
+            <Button kind="soft" size="small" icon="add" label={t('New workflow')} disabled={status?.workflows === false} onPress={onCreate} />
+          </div>
         )}
-        <Button className="flow-blank" kind="quiet" size="tiny" icon="add" label={t('Empty board')} disabled={status?.workflows === false} onPress={onEmpty} />
       </div>
     </main>
   )

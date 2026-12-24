@@ -10,6 +10,7 @@ import { Avatar } from '../Agents'
 export const kinds = {
   start: { icon: 'run', name: 'Start' },
   agent: { icon: 'agent', name: 'Task' },
+  script: { icon: 'command', name: 'Script' },
   check: { icon: 'branch', name: 'Check' },
   ask: { icon: 'question', name: 'Question to you' },
   end: { icon: 'end', name: 'Result' },

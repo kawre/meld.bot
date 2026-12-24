@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Activity } from './components/Activity'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
-import { PanelResize } from './components/PanelResize'
+import { applySidebarWidth, PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTitle } from './components/ChatTitle'
+import { Connections } from './components/Connections'
 import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
@@ -19,7 +20,7 @@ import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Thread } from './components/Thread'
-import { Titlebar } from './components/Titlebar'
+import { Titlebar, type View } from './components/Titlebar'
 import { Starters, Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
@@ -64,6 +65,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
+  const [sidebarAnim, setSidebarAnim] = useState(false)
   const [aside, setAside] = useStored('meldbot.aside', false)
   const [panel, setPanel] = useStored<'browser' | 'files'>('meldbot.panel', 'browser')
   const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
@@ -79,9 +81,12 @@ export function App({ mirror }: { mirror: Mirror }) {
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
   const { workflows, runs, edits } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  /** The open workflow, '' on the list of them, and null in the chats. */
-  const [place, setPlace] = useState<string | null>(null)
-  const flow = workflows.find(({ id }) => id === place)
+  /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
+  const [view, setView] = useState<View>('agents')
+  const [flowId, setFlowId] = useState('')
+  const flow = view === 'workflows' ? workflows.find(({ id }) => id === flowId) : undefined
+  const hasWorkflows = !status || Boolean(status.workflows)
+  const hasConnections = !status || Boolean(status.editable && status.apps)
   const [flowChat, setFlowChat] = useStored('meldbot.boardChat', true)
   const [flowTalk, setFlowTalk] = useState(false)
   const known = loaded || online === false
@@ -136,9 +141,23 @@ export function App({ mirror }: { mirror: Mirror }) {
     return () => clearTimeout(timer)
   }, [toast])
 
+  function toggleSidebar(next: boolean) {
+    setSidebarAnim(next)
+    setSidebar(next)
+  }
+
+  function openView(next: View) {
+    setSidebarAnim(false)
+    setView(next)
+    if (next === 'workflows') setFlowId('')
+    setFlowTalk(false)
+    if (narrow) closePanels()
+  }
+
   /** No chat: a clean screen with the given agent, the lead by default. */
   function go(id: string | null, who = LEAD) {
-    setPlace(null)
+    setSidebarAnim(false)
+    setView('agents')
     setGoal(undefined)
     open(id)
     choose(who)
@@ -146,17 +165,20 @@ export function App({ mirror }: { mirror: Mirror }) {
   }
 
   function goToFlows(id = '') {
-    setPlace(id)
+    setSidebarAnim(false)
+    setView('workflows')
+    setFlowId(id)
     setFlowTalk(false)
     if (narrow) setSidebar(false)
   }
   function removeFlow(id: string) {
-    if (place === id) setPlace('')
+    if (flowId === id) setFlowId('')
     mirror.removeWorkflow(id).catch((error: Error) => onProblem(fromServer(error.message)))
   }
 
   /** In a narrow window the panels lie over the chat. */
   function closePanels() {
+    setSidebarAnim(false)
     setSidebar(false)
     setAside(false)
   }
@@ -195,7 +217,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (key !== 'k' && key !== 'b') return
     event.preventDefault()
     if (key === 'k') go(null)
-    else setSidebar(!sidebar)
+    else if (view === 'agents') toggleSidebar(!sidebar)
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey(event)
@@ -258,23 +280,45 @@ export function App({ mirror }: { mirror: Mirror }) {
     )
   }
 
+  const narrowNav = narrow ? (
+    <div className="pane-views" role="navigation" aria-label={t('Views')}>
+      <Round kind="floating" size="large" icon="agents" label={t('Agents')} pressed={view === 'agents'} onPress={() => openView('agents')} />
+      {hasWorkflows && <Round kind="floating" size="large" icon="workflow" label={t('Workflows')} pressed={view === 'workflows'} onPress={() => openView('workflows')} />}
+      {hasConnections && <Round kind="floating" size="large" icon="connections" label={t('Connections')} pressed={view === 'connections'} onPress={() => openView('connections')} />}
+    </div>
+  ) : undefined
+
   return (
-    <div className="app" data-sidebar={sidebar} data-aside={place === null ? aside : Boolean(flow) && flowChat && !narrow}>
+    <div
+      ref={applySidebarWidth}
+      className="app"
+      data-view={view}
+      data-sidebar={view === 'agents' && sidebar}
+      data-sidebar-anim={(view === 'agents' && sidebar && sidebarAnim) || undefined}
+      data-aside={view === 'agents' ? aside : Boolean(flow) && flowChat && !narrow}
+      onTransitionEnd={(event) => {
+        if (sidebarAnim && (event.propertyName === 'width' || event.propertyName === 'transform') && event.target instanceof HTMLElement && event.target.classList.contains('sidebar')) {
+          setSidebarAnim(false)
+        }
+      }}
+    >
       <MarkFilter />
       {titlebar && (
         <Titlebar
           accounts={online === false ? [] : accounts}
           narrow={narrow}
+          view={view}
+          onView={openView}
+          hasWorkflows={hasWorkflows}
+          hasConnections={hasConnections}
           sidebar={sidebar}
-          onSidebar={setSidebar}
+          onSidebar={toggleSidebar}
           onSearch={() => setSearching(true)}
-          workflows={place !== null}
-          onWorkflows={status?.workflows ? () => (place === null ? goToFlows() : setPlace(null)) : undefined}
-          back={place === null ? back : () => setPlace(flow ? '' : null)}
-          forward={place === null ? forward : undefined}
+          back={view === 'agents' ? back : view === 'workflows' && flow ? () => setFlowId('') : () => openView('agents')}
+          forward={view === 'agents' ? forward : undefined}
         >
           {flow && <ChatTitle key={flow.id} workflow title={flow.name} onRename={(name) => void mirror.editWorkflow(flow.id, [{ op: 'rename', name }]).catch((error: Error) => onProblem(fromServer(error.message)))} onRemove={() => removeFlow(flow.id)} />}
-          {place === null && active && (
+          {view === 'agents' && active && (
             <ChatTitle
               key={active.id}
               title={active.title}
@@ -290,30 +334,35 @@ export function App({ mirror }: { mirror: Mirror }) {
       )}
 
       <div className="body">
-        <Sidebar
-          open={sidebar}
-          onSearch={() => setSearching(true)}
-          onWorkflows={status?.workflows ? () => goToFlows() : undefined}
-          narrow={narrow}
-          chats={chats}
-          latest={latest}
-          agent={place === null ? agent : ''}
-          layout={layout}
-          onLayout={setLayout}
-          busy={inFlight}
-          helping={helping}
-          onToggle={setSidebar}
-          onAgent={visit}
-          onNew={(id) => go(null, id)}
-          onCreate={status?.editable ? () => setTuning({}) : undefined}
-          onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
-          onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-          foot={<ServerIsland name={server} online={online !== false} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
-        />
-        {sidebar && !narrow && <PanelResize side="left" />}
+        {view === 'agents' && (
+          <>
+            <Sidebar
+              open={sidebar}
+              onSearch={() => setSearching(true)}
+              onWorkflows={hasWorkflows ? () => openView('workflows') : undefined}
+              onConnections={hasConnections ? () => openView('connections') : undefined}
+              narrow={narrow}
+              chats={chats}
+              latest={latest}
+              agent={agent}
+              layout={layout}
+              onLayout={setLayout}
+              busy={inFlight}
+              helping={helping}
+              onToggle={toggleSidebar}
+              onAgent={visit}
+              onNew={(id) => go(null, id)}
+              onCreate={status?.editable ? () => setTuning({}) : undefined}
+              onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
+              onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
+              foot={<ServerIsland name={server} online={online !== false} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
+            />
+            {sidebar && !narrow && <PanelResize side="left" />}
+          </>
+        )}
         <div className="scrim" onClick={closePanels} />
 
-        {place !== null ? (
+        {view === 'workflows' ? (
           <Suspense fallback={<main className="main"><div className="loading"><Spinner size="large" label={t('Loading…')} /></div></main>}>
             <Workflows
               mirror={mirror}
@@ -324,17 +373,19 @@ export function App({ mirror }: { mirror: Mirror }) {
               open={flow}
               accounts={accounts}
               narrow={narrow}
+              nav={narrowNav}
               chatOpen={narrow ? flowTalk : flowChat}
               onChat={narrow ? setFlowTalk : setFlowChat}
               onOpen={goToFlows}
               onRemove={removeFlow}
               asks={asks}
               onAnswer={answer}
-              onSidebar={() => setSidebar(true)}
               onNotice={onProblem}
               onAccounts={() => openServerSettings('accounts')}
             />
           </Suspense>
+        ) : view === 'connections' ? (
+          <Connections narrow={narrow} nav={narrowNav} status={status} online={online !== false} />
         ) : (
         <>
         <main className="main" data-empty={first || undefined}>
@@ -348,7 +399,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                   label={t('Agents panel')}
                   aria-expanded={sidebar}
                   aria-controls="history"
-                  onPress={() => setSidebar(true)}
+                  onPress={() => toggleSidebar(true)}
                 />
                 {active && <Round kind="floating" size="large" icon="newChat" label={t('New chat')} onPress={() => go(null, agent)} />}
               </>

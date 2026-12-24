@@ -6,6 +6,7 @@ const language = ipcRenderer.sendSync('get-language')
 
 contextBridge.exposeInMainWorld('desktop', {
   platform: process.platform,
+  ...(process.argv.includes('--meldbot-here') && { here: true }),
   ...(theme && { theme }),
   setTheme: (theme) => ipcRenderer.send('theme', theme),
   ...(language && { language }),

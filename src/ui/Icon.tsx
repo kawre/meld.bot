@@ -1,7 +1,7 @@
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Bot, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CircleAlert, Clock3, Cloud, CloudOff, Copy, Ellipsis, FileText, Flag, FolderInput, FolderPlus, GitFork, Globe, KeyRound, Layers, LayoutGrid, Lightbulb, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
-  Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
+  Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plug, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
   Pin, PinOff, Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserPlus, UserRound, UsersRound, Workflow, Wrench, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
@@ -45,7 +45,9 @@ const glyphs = {
   command: [SquareTerminal],
   skill: [BookOpen],
   agent: [MessageCircle],
+  agents: [Bot],
   workflow: [Workflow],
+  connections: [Plug],
   tool: [Wrench],
   token: [KeyRound],
   run: [FullPlay, 0.88],

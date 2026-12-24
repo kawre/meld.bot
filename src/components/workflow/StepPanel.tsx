@@ -18,6 +18,7 @@ import { kinds, runTexts } from './Step'
 const questions: Record<StepKind, Text> = {
   start: 'What you give at the beginning',
   agent: 'What to do',
+  script: 'Command to run',
   check: 'A question with the answer yes or no',
   ask: 'What to ask you',
   end: 'How to show the result (optional)',
@@ -145,7 +146,7 @@ function Fields({ workflow, step, problems, onChange, onConnect, onRemove }: Pro
       )}
       {kind !== 'start' && kind !== 'end' && (
         <div className="flow-kinds" role="group" aria-label={t('Kind of step')}>
-          {(['agent', 'check', 'ask'] as const).map((one) => (
+          {(['agent', 'script', 'check', 'ask'] as const).map((one) => (
             <Button key={one} kind="quiet" size="tiny" label={t(one === 'ask' ? 'Question' : kinds[one].name)} about={t(kinds[one].name)} pressed={kind === one} disabled={!fits(one)} onPress={() => kind !== one && change({ kind: one })} />
           ))}
         </div>
@@ -158,7 +159,7 @@ function Fields({ workflow, step, problems, onChange, onConnect, onRemove }: Pro
           <span>{agentOf(agents, step.agent).name}</span>
         </div>
       )}
-      <Saved label={t(questions[kind])} value={text} most={LIMITS.text} long onSave={(text) => change({ text })} />
+      <Saved label={t(questions[kind])} value={text} most={LIMITS.text} long code={kind === 'script'} onSave={(text) => change({ text })} />
       {(next.length > 0 || (free && reachable.length > 0)) && (
         <ul className="flow-next" aria-label={t('What comes next')}>
           {next.map(({ to, when }) => (
@@ -190,7 +191,7 @@ function Fields({ workflow, step, problems, onChange, onConnect, onRemove }: Pro
 }
 
 /** A field that saves when the user leaves it. Until something is typed, it follows what agents change. */
-function Saved({ label, value, most, long, needed, onSave }: { label: string; value: string; most: number; long?: boolean; needed?: boolean; onSave(value: string): void }) {
+function Saved({ label, value, most, long, code, needed, onSave }: { label: string; value: string; most: number; long?: boolean; code?: boolean; needed?: boolean; onSave(value: string): void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const latest = useRef({ draft, value, onSave })
   useEffect(() => {
@@ -206,7 +207,7 @@ function Saved({ label, value, most, long, needed, onSave }: { label: string; va
   }
   // The panel may close before the field loses focus.
   useEffect(() => save, [])
-  const common = { label, above: true, value: draft ?? value, maxLength: most, onBlur: save }
+  const common = { label, above: true, value: draft ?? value, maxLength: most, onBlur: save, ...(code && { className: 'command', spellCheck: false }) }
   return long ? (
     <Field {...common} multiline rows={3} onChange={({ target }) => setDraft(target.value)} />
   ) : (

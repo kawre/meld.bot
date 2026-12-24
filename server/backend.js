@@ -7,6 +7,7 @@ import { createFiles } from '../core/files.js'
 import { createFlows } from '../core/flows.js'
 import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
+import { createMemory } from '../core/memory.js'
 import { createPapers } from '../core/papers.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
@@ -16,6 +17,7 @@ import { openShelf } from './files.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
 import { createSettings } from './settings.js'
+import { createScriptRunner } from './script.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
@@ -61,10 +63,11 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
   const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
-  const flows = createFlows({ store, chat: () => chat })
+  const flows = createFlows({ store, chat: () => chat, runScript: createScriptRunner() })
   const flowTools = createFlowTools({ flows: () => flows, status: () => chat.status(), ask })
   const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
-  const hub = createHub({ chat, store, asks, papers, files, pictures, flows })
+  const memory = createMemory({ store, chat: () => chat, files })
+  const hub = createHub({ chat, store, asks, papers, files, pictures, flows, memory })
   return {
     hub,
     ready: () => chat.status().ready,

@@ -10,7 +10,7 @@ import { ChatError } from './ports.js'
  * @typedef {import('../src/types.ts').FlowRun} FlowRun
  */
 
-export const KINDS = /** @type {const} */ (['start', 'agent', 'check', 'ask', 'end'])
+export const KINDS = /** @type {const} */ (['start', 'agent', 'script', 'check', 'ask', 'end'])
 export const LIMITS = { steps: 40, title: 40, name: 80, text: 4000, /** What the user gives a run or answers to a step. */ input: 20_000 }
 /** So many of the latest runs of each workflow are kept. */
 export const KEPT_RUNS = 5
@@ -244,6 +244,7 @@ export function problems({ steps, links }, agents) {
     const all = []
     if (kind !== 'start' && !leads(links, start?.id ?? '', id)) all.push('Nothing leads to this step from the start.')
     if (kind === 'agent' && !text) all.push('Say what to do in this step.')
+    if (kind === 'script' && !text) all.push('Write the command to run in this step.')
     if (kind === 'check' && !text) all.push('Write a question that can be answered with yes or no.')
     if (kind === 'ask' && !text) all.push('Write the question for this step.')
     if (kind === 'check' && out.length === 0) all.push('Connect what happens after yes or after no.')

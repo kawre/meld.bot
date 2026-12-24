@@ -89,7 +89,7 @@ export function Board({ flow, run, edit }: { flow: Workflow; run?: FlowRun; edit
     <Group title={t('Steps')}>
       {nodes.sort((a, b) => a.x - b.x || a.y - b.y).map(s => {
         const next = links.filter(l => l.from === s.id).map(l => [l.when && way(l.when), byId.get(l.to)?.title].filter(Boolean).join(' → '))
-        return <Row key={s.id} title={s.title} icon={s.kind === 'ask' ? 'question' : s.kind === 'end' ? 'end' : 'branch'}
+        return <Row key={s.id} title={s.title} icon={s.kind === 'ask' ? 'question' : s.kind === 'end' ? 'end' : s.kind === 'script' ? 'command' : 'branch'}
           note={next.length ? t('Next: {names}', { names: next.join(', ') }) : t(kinds[s.kind])} onPress={() => edit(s.id)} />
       })}
     </Group>
@@ -148,7 +148,7 @@ export function StepEditor({ flow, id }: { flow: Workflow; id: string }) {
     </Group>}
     <Field above label={t('Title')} maxLength={LIMITS.title} value={title} onChangeText={name} />
     <Field above multiline label={t(kind === 'check' ? 'A question with the answer yes or no' : kind === 'ask' ? 'What to ask you' :
-      kind === 'end' ? 'How to show the result (optional)' : kind === 'start' ? 'What you give at the beginning' : 'Instructions')}
+      kind === 'end' ? 'How to show the result (optional)' : kind === 'start' ? 'What you give at the beginning' : kind === 'script' ? 'Command to run' : 'Instructions')}
       maxLength={LIMITS.text} value={text} onChangeText={write} />
     {(kind === 'agent' || kind === 'check') && <Group title={t('Who does it')}>
       {Object.entries(agents).map(([key, a]) => <Row size="medium" key={key} title={a.name} selected={agent === key} onPress={() => assign(key)} />)}

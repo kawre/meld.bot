@@ -4,12 +4,11 @@ import path from 'node:path'
 import { userFile } from './files.js'
 import { connect, REMOTE_URL } from './remote.js'
 
-const DEV_URL = 'http://localhost:5173'
 const isDev = process.argv.includes('--dev')
 // The shell: a local window for an app served from a VPS (see remote.js).
 const isRemote = process.argv.includes('--remote')
 /** A single fixed address; without it the server is picked from the list. */
-const fixed = isRemote ? { id: 'tunnel', url: REMOTE_URL } : isDev ? { id: 'dev', url: DEV_URL } : null
+const fixed = isRemote ? { id: 'tunnel', url: REMOTE_URL } : null
 
 // Our own protocol instead of file://, so that localStorage and paths work as in a browser.
 protocol.registerSchemesAsPrivileged([
@@ -59,6 +58,7 @@ let servers = null
 /** @param {string} [code] the access code; the server's interface remembers it by itself */
 function openWindow(server, code) {
   const previous = main
+  const isHere = server.id === 'here'
   const win = new BrowserWindow({
     ...look(),
     width: 1080,
@@ -69,8 +69,8 @@ function openWindow(server, code) {
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       // Each server has its own sign-in and storage, so one cannot see another's data.
-      ...(!fixed && !server.url.startsWith('app:') && { partition: `persist:${server.id}` }),
-      ...(!fixed && { additionalArguments: ['--meldbot-servers'] }),
+      ...(!fixed && !isHere && { partition: `persist:${server.id}` }),
+      ...(!fixed && { additionalArguments: ['--meldbot-servers', ...(isHere ? ['--meldbot-here'] : [])] }),
     },
   })
   main = win
@@ -156,7 +156,7 @@ ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
 // A server's page knows the names of the others and can switch the window, but it cannot see addresses or codes and cannot add anything.
-ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && !servers.current().url.startsWith('app:') }))
+ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && servers.active().id !== 'here' }))
 ipcMain.handle('list-servers', () => servers?.names() ?? [])
 ipcMain.handle('measure-server', (_event, id) => servers?.measure(id) ?? null)
 ipcMain.on('pick-server', (_event, id) => servers?.pick(id))
@@ -174,10 +174,16 @@ app.on('second-instance', () => {
 
 function reopen() {
   if (!app.isReady()) return
-  if (servers?.isNew()) return servers.open()
-  openWindow(fixed ?? servers.current())
+  if (!isDev && servers?.isNew()) return servers.open()
+  openWindow(fixed ?? (isDev ? servers.active() : servers.current()))
 }
 let local = null
+let devServer = null
+const closeDev = () => {
+  const server = devServer
+  devServer = null
+  return server?.close()
+}
 let makeLink
 
 app.whenReady().then(async () => {
@@ -188,8 +194,36 @@ app.whenReady().then(async () => {
     const { hasData, serveLocal } = await import('./local.js')
     const fresh = !hasData()
     local = serveLocal()
+    let hereUrl
+    if (isDev) {
+      const { createServer } = await import('vite')
+      const { toMiddleware } = await import('../server/api.js')
+      const api = toMiddleware(local.api, () => ({ safe: true }))
+      let devUrl = ''
+      devServer = await createServer({
+        root: path.join(import.meta.dirname, '..'),
+        server: { host: '127.0.0.1', port: 5173 },
+        plugins: [
+          {
+            name: 'meldbot-desktop-api',
+            configureServer(server) {
+              server.middlewares.use((req, res, next) => {
+                if (req.url?.startsWith('/api/') && req.headers.origin && req.headers.origin !== devUrl) {
+                  res.writeHead(403, { 'content-type': 'application/json' }).end('{"code":"forbidden","error":"Access denied."}')
+                  return
+                }
+                return api(req, res, next)
+              })
+            },
+          },
+        ],
+      })
+      await devServer.listen()
+      devUrl = `http://127.0.0.1:${devServer.httpServer.address().port}`
+      hereUrl = devUrl
+    }
     ;({ makeLink } = await import('../core/link.js'))
-    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look, fresh })
+    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look, fresh, hereUrl })
     protocol.handle('app', (request) => {
       const { host } = new URL(request.url)
       if (host === servers.host) return servers.serve(request)
@@ -203,9 +237,14 @@ app.whenReady().then(async () => {
   })
 })
 
+app.on('will-quit', () => void closeDev())
+
 app.on('window-all-closed', async () => {
   if (process.platform === 'darwin') return
   // Agents finish what they started; only then does the program quit.
   await local?.idle()
-  if (BrowserWindow.getAllWindows().length === 0) app.quit()
+  if (BrowserWindow.getAllWindows().length === 0) {
+    await closeDev()
+    app.quit()
+  }
 })

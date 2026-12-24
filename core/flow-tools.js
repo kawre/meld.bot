@@ -23,9 +23,9 @@ const text = (description) => ({ type: 'string', description })
 const FIELDS = {
   op: { type: 'string', enum: ['add', 'change', 'remove', 'link', 'unlink', 'move', 'rename', 'tidy'] },
   step: text('Title or id of the step to change, remove, move, or to link from.'),
-  kind: { type: 'string', enum: KINDS.filter((kind) => kind !== 'start'), description: 'agent does a task, check answers a question with yes or no, ask asks the user, end presents the result. Default agent.' },
+  kind: { type: 'string', enum: KINDS.filter((kind) => kind !== 'start'), description: 'agent does a task, script runs a shell command (receives previous output on stdin and passes stdout on), check answers a question with yes or no, ask asks the user, end presents the result. Default agent.' },
   title: text('A short name of the step, two to four words, different from the other steps.'),
-  text: text('agent: the whole task. check: a yes/no question about the work so far. ask: the question to the user. end: how to present the result. start: what the user should give.'),
+  text: text('agent: the whole task. script: the command to run (stdin gets previous step output; stdout goes to the next step). check: a yes/no question about the work so far. ask: the question to the user. end: how to present the result. start: what the user should give.'),
   agent: text('Who does it, for agent and check. Default meldbot.'),
   after: { type: ['string', 'array'], items: { type: 'string' }, description: 'Title or id of the step it follows; a list when it needs the results of several. The first step follows "start".' },
   when: { type: 'string', enum: ['yes', 'no'], description: 'Needed when the step before is a check: which answer leads here.' },
@@ -250,11 +250,23 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
         }
       }
 
-      function edit({ operations }) {
+      function edit({ operations }, stop) {
         if (count >= MAX_EDITS) throw refuse('No more changes in this reply. Tell the user what is still missing.')
         const workflow = flows().get(beside)
         return during('edit_workflow', workflow.name, async () => {
-          const { ops } = toOps(workflow, operations, crew())
+          const { ops, after } = toOps(workflow, operations, crew())
+          const scripts = scriptChanges(workflow, after)
+          if (scripts.length > 0) {
+            if (refusals >= MAX_REFUSALS) throw refuse('The user keeps refusing, so ask no more in this reply.')
+            const changes = scripts.map(({ title, text }) => ({ label: `Script: ${title}`, value: text }))
+            const answer = await ask({ title: `${nameOf(agent)} wants to add or change a script step`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
+            if (stop.aborted) throw refuse('The reply has ended.')
+            if (!answer) {
+              refusals++
+              throw refuse('The user did not agree. Do not try again unless the user asks for it.')
+            }
+            if (flows().get(beside).rev !== workflow.rev) throw refuse('Someone changed the workflow while the user was deciding, so nothing was changed.')
+          }
           const next = ops.length > 0 ? flows().edit({ id: beside, rev: workflow.rev, ops }, agent) : workflow
           return `Done. The user sees it. The workflow is now:\n${describe(next, undefined, status().agents)}`
         })
@@ -273,6 +285,7 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
         const changes = [
           { label: 'Workflow', value: name },
           { label: 'Steps', value: steps.filter(({ kind }) => !['start', 'end'].includes(kind)).map(({ title }) => title).join(', ') },
+          ...steps.filter(({ kind }) => kind === 'script').map(({ title, text }) => ({ label: `Script: ${title}`, value: text })),
           ...(input.trim() ? [{ label: 'What it gets', value: input.trim() }] : []),
         ]
         return during('workflow', name, async () => {
@@ -298,11 +311,19 @@ export function createFlowTools({ flows, status, ask, newId = () => crypto.rando
         tools,
         async call(name, input, stop) {
           if (name === READ_WORKFLOW.name) return describe(flows().get(beside), crew(), status().agents)
-          return name === EDIT_WORKFLOW.name ? edit(Object(input)) : run(Object(input), stop)
+          return name === EDIT_WORKFLOW.name ? edit(Object(input), stop) : run(Object(input), stop)
         },
       }
     },
   }
+}
+
+function scriptChanges(before, after) {
+  return after.steps.flatMap((step) => {
+    if (step.kind !== 'script') return []
+    const was = before.steps.find(({ id }) => id === step.id)
+    return !was || was.kind !== 'script' || was.text !== step.text ? [{ title: step.title, text: step.text }] : []
+  })
 }
 
 function report(run, steps) {

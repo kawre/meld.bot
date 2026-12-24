@@ -22,7 +22,7 @@ const { check, enter, measure } = createEntrance((url, headers) =>
  * @param {() => Electron.BrowserWindowConstructorOptions} options.look the look shared with the app window
  * @param {boolean} [options.fresh] there is no Meldbot data on this computer yet
  */
-export function createServers({ onPick, look, fresh = false }) {
+export function createServers({ onPick, look, fresh = false, hereUrl }) {
   const file = userFile('servers.json')
   let saved = { current: HERE.id, list: [] }
   try {
@@ -38,8 +38,11 @@ export function createServers({ onPick, look, fresh = false }) {
   }
   // The question of where Meldbot should run comes back on every start until someone chooses.
   if (saved.setup) save(saved)
-  const all = () => [HERE, ...saved.list]
-  const current = () => all().find(({ id }) => id === saved.current) ?? HERE
+  const here = hereUrl ? { ...HERE, url: hereUrl } : HERE
+  const all = () => [here, ...saved.list]
+  const current = () => all().find(({ id }) => id === saved.current) ?? here
+  let activeId = hereUrl ? here.id : current().id
+  const active = () => all().find(({ id }) => id === activeId) ?? here
 
   let win = null
   /** Why the window opened by itself: a message, or a request for a new code to the open server. */
@@ -51,12 +54,14 @@ export function createServers({ onPick, look, fresh = false }) {
     const known = saved.list.find((server) => server.url === origin)
     const server = known ?? { id: randomUUID(), name: new URL(origin).host, url: origin }
     save({ current: server.id, list: known ? saved.list : [...saved.list, server] })
+    activeId = server.id
     show(server, code)
   }
   function pick(id) {
     const server = all().find((one) => one.id === id)
     if (!server) return
     save({ current: id, list: saved.list })
+    activeId = id
     show(server)
   }
   function show(server, code) {
@@ -65,11 +70,11 @@ export function createServers({ onPick, look, fresh = false }) {
   }
   /** Disappears from the list. The chats stay on the server. */
   function remove(id) {
-    if (id === saved.current) throw new Error('This server is open. Pick another one first.')
+    if (id === saved.current || id === activeId) throw new Error('This server is open. Pick another one first.')
     save({ ...saved, list: saved.list.filter((server) => server.id !== id) })
   }
 
-  const actions = { list: () => ({ servers: all(), current: current().id, setup: Boolean(saved.setup), ...reason }), check, connect, pick, remove }
+  const actions = { list: () => ({ servers: all(), current: active().id, setup: Boolean(saved.setup), ...reason }), check, connect, pick, remove }
   ipcMain.handle('servers', async (event, name, value) => {
     // Pages from servers can only open this window; they have no access to the list.
     if (URL.parse(event.senderFrame?.url ?? '')?.host !== HOST || !Object.hasOwn(actions, name)) return { error: 'Access denied.' }
@@ -83,11 +88,12 @@ export function createServers({ onPick, look, fresh = false }) {
   return {
     host: HOST,
     current,
+    active,
     pick,
     /** It has yet to be chosen where Meldbot should run. */
     isNew: () => Boolean(saved.setup),
     /** The list for the panel in the app, without addresses. */
-    names: () => all().map(({ id, name }) => ({ id, name, here: id === HERE.id, current: id === current().id })),
+    names: () => all().map(({ id, name }) => ({ id, name, here: id === here.id, current: id === active().id })),
     /** Response time of a server from the list. */
     async measure(id) {
       const server = saved.list.find((one) => one.id === id)
@@ -95,8 +101,8 @@ export function createServers({ onPick, look, fresh = false }) {
     },
     /** The open server introduces itself. */
     rename(name) {
-      const server = current()
-      if (typeof name !== 'string' || !name.trim() || server === HERE || server.name === name.trim().slice(0, 60)) return
+      const server = active()
+      if (typeof name !== 'string' || !name.trim() || server === here || server.name === name.trim().slice(0, 60)) return
       save({ ...saved, list: saved.list.map((one) => (one.id === server.id ? { ...one, name: name.trim().slice(0, 60) } : one)) })
     },
     /** @param {{ problem?: string, renew?: boolean, add?: boolean }} [why] */

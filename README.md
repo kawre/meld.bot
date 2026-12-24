@@ -265,7 +265,7 @@ The window sets up the SSH tunnel itself and restores it after the network drops
 
 ```bash
 npm run dev           # the web version, accounts through MELDBOT_ACCOUNTS=1 in .env, a separate database in node_modules/.meldbot
-npm run dev:desktop   # the Electron window with live changes
+npm run dev:desktop   # Electron on this computer's server with live GUI updates
 npm run desktop       # Electron on built files
 npm test
 ```
