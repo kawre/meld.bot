@@ -35,7 +35,7 @@ export async function startT3() {
     },
     t3_thread_read: ({ threadId }) => {
       const { title, status, items } = find(threadId)
-      return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', pendingRequestCount: find(threadId).permission ? 1 : 0 }, items }
+      return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', latestRunId: find(threadId).run, activeRunId: status === 'running' ? find(threadId).run : null, pendingBackgroundTasks: find(threadId).watching ? [{ kind: 'monitor', awaited: true }] : [], pendingRequestCount: find(threadId).permission ? 1 : 0 }, items }
     },
     t3_thread_send({ threadId, message }) {
       const thread = find(threadId)
@@ -65,6 +65,8 @@ export async function startT3() {
     if (text) thread.items.push({ type: 'assistant_message', text, runId: thread.run })
     for (const go of thread.waiting.splice(0)) go()
   }
+  /** Something the coding agent waited for has happened, so it goes on by itself. */
+  state.resume = (id) => Object.assign(state.threads.get(id), { status: 'running', run: `r${++count}` })
   /** What the user does in the browser: agrees, and copies the address it ended at. */
   state.agree = (page) => {
     const query = new URL(page).searchParams

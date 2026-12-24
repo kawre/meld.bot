@@ -4,6 +4,7 @@
 export const server = {
   'Workflow created: {name}': 'Proces gotowy: {name}',
   'Task finished: {name}': 'Zadanie skończone: {name}',
+  'News from the task: {name}': 'Wieści z zadania: {name}',
   'Task did not finish: {name}': 'Zadanie nie zostało skończone: {name}',
   'Task waits for you: {name}': 'Zadanie czeka na Ciebie: {name}',
   'Task can no longer be followed: {name}': 'Nie da się już śledzić zadania: {name}',

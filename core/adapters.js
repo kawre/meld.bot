@@ -104,13 +104,14 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
   }
 
   /** Waits for the end of a task, also through a network that is gone or a computer that sleeps. */
-  async function outcome(job, { signal, tell, mark }) {
-    const { adapter, task, run, title, at } = job
+  async function outcome(job, { signal, tell, mark, change }) {
+    const { adapter, task, title, at } = job
     const label = nameOfTask(adapter, task, title)
     const about = `The task ${JSON.stringify(label)}`
+    // A newer message to the same task has a state of its own.
+    const replaced = () => background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)
     const settle = (state) => {
-      // A newer message to the same task has a state of its own.
-      if (!signal.aborted && !background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)) log.mark(adapter, task, state)
+      if (!signal.aborted && !replaced()) log.mark(adapter, task, state)
     }
     let delay = FIRST_PAUSE
     let told = false
@@ -118,6 +119,18 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
       const held = adapters.find(adapter)
       if (!held) return
       try {
+        const { run } = job
+        if (job.goesOn) {
+          if (replaced() || !background.list.some(({ id }) => id === job.id)) return
+          const { goesOn, latest } = await adapters.worker(adapter).read({ task }, signal)
+          if (signal.aborted) return
+          delay = FIRST_PAUSE
+          if (latest && latest !== run) change({ run: latest, goesOn: false })
+          else if (!goesOn) return settle('done')
+          else if (now() - at > PATIENCE) return settle('unknown')
+          else await pause(ASKING_PAUSE, signal)
+          continue
+        }
         const { state } = await adapters.worker(adapter).wait({ task, run }, signal)
         delay = FIRST_PAUSE
         if (state === 'waiting') {
@@ -135,14 +148,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
           continue
         }
         if (state === 'stopped') return settle('stopped')
-        const { messages, branch } = await adapters.worker(adapter).read({ task, run }, signal)
+        const { messages, branch, goesOn } = await adapters.worker(adapter).read({ task, run }, signal)
+        if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done'
-        settle(ended ? 'done' : 'failed')
-        return {
-          text: `${ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
-          note: `${about} in ${held.name} ${ended ? 'has finished' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
+        const more = ended && run && goesOn && !replaced()
+        settle(more ? 'working' : ended ? 'done' : 'failed')
+        const news = {
+          text: `${more ? 'News from the task' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
+          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : ended ? 'has finished' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said ? material(held.name, said, MAX_RESULT) : 'It gave no answer.'}`,
         }
+        if (!more) return news
+        change({ goesOn: true })
+        await tell(news)
       } catch (error) {
         if (signal.aborted) return
         const lost = error?.code !== 'network' ? (error instanceof ChatError ? error.message : 'It cannot be checked.') : now() - at > PATIENCE ? 'There was no connection for too long.' : ''

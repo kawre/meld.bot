@@ -169,6 +169,36 @@ test('the end is heard of after a restart and a lost connection, and a question 
   await until(() => next.store.readDoc('adapter-tasks').length === 0)
 })
 
+test('a coding agent that reports early and goes on by itself is followed to its last report, also after a restart', async (t) => {
+  const { t3, server, serve, woken, id } = await stage(t, (use) => use('start_task', TASK))
+  await server.links.save({ id, asks: false })
+  await server.say('Go', { agent: 'byte' })
+  const thread = t3.threads.get('t1')
+  thread.watching = true
+  t3.end('t1', 'The pull request is open, the checks are running.')
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'News from the task: #1 Fix login')
+  assert.match(woken[0].note, /is not finished[\s\S]*You are woken again[\s\S]*the checks are running/)
+  await pause(60)
+  assert.equal(woken.length, 1, 'the same report comes once')
+  assert.equal(server.hub.snapshot().tasks.length, 1)
+
+  server.close()
+  server.store.close()
+  const again = serve()
+  await pause(60)
+  assert.equal(woken.length, 1, 'a restart does not repeat it')
+  t3.resume('t1')
+  await pause(30)
+  thread.watching = false
+  t3.end('t1', 'All checks are green.')
+  await until(() => woken.length === 2)
+  assert.equal(woken[1].text, 'Task finished: #1 Fix login')
+  assert.match(woken[1].note, /has finished[\s\S]*All checks are green/)
+  assert.ok(!woken[1].note.includes('the checks are running'))
+  await until(() => again.hub.snapshot().tasks.length === 0)
+})
+
 test('a sign-in that is over is said plainly, and the refusal of the other program reaches the agent', async (t) => {
   const said = []
   const { t3, server, id } = await stage(t, async (use) => {

@@ -4,7 +4,7 @@ import { problems } from '../core/flow.js'
 import { ChatError } from '../core/ports.js'
 import { add, devices, isEditor, link, pause, post, reply, space, taskOf, until } from './flow-space.js'
 
-const isWoken = ({ messages }) => messages.at(-1).note?.includes('work you started in the background has ended')
+const isWoken = ({ messages }) => messages.at(-1).note?.includes('there is news of work you started in the background')
 const NEWS = `from meldbot import *
 
 @step
