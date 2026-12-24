@@ -1,5 +1,5 @@
 // Checks a server installed in containers, for .github/workflows/server.yml. It talks to it the way a device does.
-// usage: MELDBOT_PASSWORD=… node scripts/check_server.js before|after
+// usage: MELDBOT_PASSWORD=… node scripts/check_server.js before|code|after
 import assert from 'node:assert/strict'
 
 const SERVER = 'http://127.0.0.1:5173/api'
@@ -30,6 +30,18 @@ async function snapshot() {
   throw new Error('The server sent no chats.')
 }
 
+async function survived() {
+  const { chats } = await snapshot()
+  assert.equal(chats.find(({ id }) => id === CHAT)?.messages[0].text, QUESTION, 'the chat did not survive the update')
+  console.log('The chat survived the update.')
+}
+async function reads() {
+  const { makePdf } = await import('../test/pdfs.js')
+  const { pages } = await post('read-pdf', { data: Buffer.from(makePdf(['One', 'Two'])).toString('base64') })
+  assert.equal(pages, 2)
+  console.log('The server reads a PDF.')
+}
+
 const steps = {
   async before() {
     // No account is signed in, so the reply is an error, but the question is saved.
@@ -37,10 +49,14 @@ const steps = {
     const { chats } = await snapshot()
     assert.ok(chats.some(({ id }) => id === CHAT), 'the chat was not saved')
   },
+  /** New code in the containers of the latest release, which may lack some of them. */
+  async code() {
+    await survived()
+    await reads()
+  },
   async after() {
-    const { chats } = await snapshot()
-    assert.equal(chats.find(({ id }) => id === CHAT)?.messages[0].text, QUESTION, 'the chat did not survive the update')
-    console.log('The chat survived the update.')
+    await survived()
+    await reads()
 
     assert.equal((await get('status')).vault, 'apart', 'the vault is not in a container of its own')
     const VALUE = 'made-up-token-for-the-install-check'
@@ -54,11 +70,6 @@ const steps = {
     const apps = await get('apps')
     assert.deepEqual([apps.state, apps.key, apps.apps], ['on', false, []], 'the vault does not answer for connected apps')
     console.log('The vault answers for connected apps.')
-
-    const { makePdf } = await import('../test/pdfs.js')
-    const { pages } = await post('read-pdf', { data: Buffer.from(makePdf(['One', 'Two'])).toString('base64') })
-    assert.equal(pages, 2)
-    console.log('The server reads a PDF.')
   },
 }
 await steps[process.argv[2]]()

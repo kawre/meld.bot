@@ -34,7 +34,7 @@ export function Unlock({ onStatus }: { onStatus(status: Status): void }) {
   return (
     <main className="onboarding" style={{ '--tint': useAgent(LEAD).color } as CSSProperties}>
       <div className="onboarding-column">
-        <Avatar size={168} plush />
+        <Avatar size={112} />
         <h1>{t('Enter the access code')}</h1>
         <p>{connect ? t('The server {host} is waiting for a code.', { host: location.host }) : t('A connected device shows the code: Server settings → Connect a device. Scanned with a camera, it opens Meldbot right away.')}</p>
         {connect ? (

@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync } from 'node:zlib'
-import { parcel } from '../docker/deploy.js'
+import { bundle, connect, deploy, installCommand, parcel } from '../docker/deploy.js'
 import app from '../package.json' with { type: 'json' }
 import { createApi } from '../server/api.js'
 import { createUpdates } from '../server/updates.js'
@@ -48,6 +48,48 @@ test('a version in progress is one line about it and separate code for the serve
   assert.equal(now, '0')
   assert.deepEqual(parcel(files), data)
   assert.match(parcel(files, { now: true }).toString('utf8', 0, end), / 1$/)
+})
+
+test('a full install carries what a release has, and runs only from the folder the server made', () => {
+  const files = ['docker/get.sh', 'docker/update.sh', 'compose.yaml'].map((name) => ({ name, data: Buffer.from(`${name}\n`) }))
+  const tar = bundle(files)
+  const text = tar.toString('latin1')
+  for (const name of ['meldbot-server.tgz', 'install.sh', 'update.sh']) assert.ok(text.includes(`${name}\0`), name)
+  assert.ok(text.includes('docker/get.sh\n') && text.includes('docker/update.sh\n'))
+  assert.deepEqual(bundle(files), tar)
+  assert.match(installCommand('/tmp/tmp.aB1', false), /^sudo env bash \/tmp\/tmp\.aB1\/update\.sh full \/tmp\/tmp\.aB1;/)
+  assert.match(installCommand('/tmp/tmp.aB1', true), /^sudo env MELDBOT_NOW=1 bash /)
+  for (const folder of ['', '/tmp/a b', '/tmp/a;reboot', 'tmp']) assert.throws(() => installCommand(folder, false))
+})
+
+test('deploying sends the code alone, or everything and then installs it with a terminal for the password', async () => {
+  const files = ['docker/get.sh', 'docker/update.sh', 'compose.yaml', 'docker/server.Dockerfile', 'docker/computer/Dockerfile'].map((name) => ({ name, data: Buffer.from(name) }))
+  const calls = []
+  const ssh = async (command, options) => {
+    calls.push({ command, ...options })
+    return options.quiet ? '/tmp/tmp.x1' : ''
+  }
+  await deploy(files, { now: true }, ssh, () => {})
+  await deploy(files, { full: true }, ssh, () => {})
+  const [code, send, install] = calls
+  assert.equal(calls.length, 3)
+  assert.equal(code.command, 'sudo -n /usr/local/lib/meldbot/update dev')
+  assert.deepEqual(code.input, parcel(files, { now: true }))
+  assert.deepEqual(send.input, bundle(files))
+  assert.ok(send.options.includes('BatchMode=yes'))
+  assert.deepEqual([install.command, install.options, install.input], [installCommand('/tmp/tmp.x1', false), ['-t'], undefined])
+})
+
+test('a command on the server gets what it is sent, and its failure stops the deploy', async () => {
+  const args = []
+  const node = (script) => connect('name@server', (list, options) => {
+    args.push(list)
+    return spawn(process.execPath, ['-e', script], options)
+  })
+  assert.equal(await node('process.stdin.pipe(process.stdout)')('cat', { options: ['-t'], input: Buffer.from('hello\n'), quiet: true }), 'hello')
+  assert.deepEqual(args[0], ['-t', '-o', 'ConnectTimeout=15', 'name@server', 'cat'])
+  await assert.rejects(node('process.exit(3)')('false', { quiet: true }), /was not installed/)
+  await assert.rejects(connect('server', (_, options) => spawn('no-such-program', [], options))('true', { quiet: true }), /Could not start ssh/)
 })
 
 test('an update waits until agents finish writing', async (t) => {
