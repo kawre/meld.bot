@@ -1,5 +1,6 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
 import { createDesk } from './desk.js'
+import { ENDING } from './ending.js'
 import { createLead } from './lead.js'
 import { ChatError } from './ports.js'
 import { calledSkill, findSkill, readSkills } from './skills.js'
@@ -17,7 +18,7 @@ const EXPRESSION =
   'You have feelings, and the user likes to see them. When something in your work makes you glad, curious, surprised or worried, show it with the express tool next to a progress sentence, honestly and at most a few times in a reply. Do not describe the tool or your dots in words.'
 /** Only for the agent the user talks to. The title itself stays out, because changed instructions restart a kept session. */
 const TITLE =
-  'The title of this chat in the user\'s list is the beginning of their first message until someone changes it. In a new chat, as soon as the topic is clear, give it a short title of two to four words with rename_chat, also when the answer itself needs no tools. Do it again only when the chat has moved on to something else.'
+  'When the chat has moved on to another topic, give it a new title with rename_chat.'
 /** Rules at the computer; other places, e.g. the phone, pass their own. */
 const DESKTOP =
   'When the user asks for something on their computer and you have a command tool, use it instead of giving a command to paste; the app itself asks the user for permission.'
@@ -246,6 +247,8 @@ export function createChat({ providers, settings, tools, pictures, setting = DES
           desk && onTitle && chain.length === 1 && TITLE,
           describeSkills(skillsOf(who), Boolean(desk)),
           desk && describeTeam(desk.colleaguesOf(chain)),
+          // At the end, because models follow the last instructions most closely.
+          onTitle && chain.length === 1 && ENDING,
         ].filter(Boolean).join('\n')
         // The chat's counter does not cover the helpers' separate context windows.
         const onContext = who === id && chain.length === 1 && reportContext
@@ -307,7 +310,7 @@ function describeSkills(skills, readable) {
   if (unique.length === 0) return ''
   const intro = "Your skills, i.e. the user's instructions for particular tasks."
   return readable
-    ? `${intro} When one fits, first read it with the read_skill tool and then follow it:\n${unique.map(({ name, about }) => `- ${name}: ${about}`).join('\n')}`
+    ? `${intro} When the request matches one, always read it with the read_skill tool before you answer, also when you could manage without it, and then follow it. They are not files, so never look for them on the disk:\n${unique.map(({ name, about }) => `- ${name}: ${about}`).join('\n')}`
     : `${intro} Follow one only when it fits:\n${unique.map(({ name, about, text }) => `## ${name}\nWhen: ${about}\n${text}`).join('\n\n')}`
 }
 

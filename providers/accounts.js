@@ -17,7 +17,8 @@ const ACCOUNTS = { chatgpt: createChatGPT, claude: createClaude, antigravity: cr
  */
 export const createAccounts = ({ folder, ask, computer, programs }) =>
   Object.entries(ACCOUNTS).map(([id, create]) => {
-    const own = path.join(folder, id)
+    // The programs run in this folder, and a relative path would then lead somewhere else.
+    const own = path.resolve(folder, id)
     if (!programs) return create({ folder: own, ask, computer })
     return {
       ...create({ folder: own, ask, computer, login: '' }),

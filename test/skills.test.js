@@ -6,6 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
+import { createEnding } from '../core/ending.js'
 import { createHub } from '../core/hub.js'
 import { calledSkill, parseSkill, readSkills, slugOf } from '../core/skills.js'
 import { titleOf } from '../core/title.js'
@@ -418,4 +419,39 @@ test('a new chat is named after the beginning of the question, in whole words', 
   assert.equal(titleOf({ text: 'Search the web: which is taller, the Eiffel Tower or the Chrysler Building?' }), 'Search the web: which is taller, the…')
   assert.equal(titleOf({ text: 'x'.repeat(60) }), `${'x'.repeat(40)}…`)
   assert.equal(titleOf({ text: '', files: [{ name: 'photo.jpg' }] }), 'photo.jpg')
+})
+
+test('a reply ends with a hidden title and next message', async (t) => {
+  let answer
+  const { hub, settled } = serve(t, () => answer)
+  const say = async (id, text, reply) => {
+    answer = reply
+    hub.send({ chat: 'c', agent: 'byte', message: { id, text } })
+    await settled()
+    const { title, next, messages } = hub.snapshot().chats[0]
+    return [title, next, messages.at(-1).text]
+  }
+  assert.deepEqual(await say('a', 'Where to go in May?', 'Oslo.\n<chat-title>Trip to Oslo</chat-title><chat-next>Make it cheaper</chat-next>'), ['Trip to Oslo', 'Make it cheaper', 'Oslo.'])
+  // Later replies do not keep changing the title, and an old suggestion does not stay.
+  assert.deepEqual(await say('b', 'And June?', 'Bergen.\n<chat-title>Trip to Bergen</chat-title><chat-next></chat-next>'), ['Trip to Oslo', undefined, 'Bergen.'])
+  assert.deepEqual(await say('c', 'Thanks', 'Any time'), ['Trip to Oslo', undefined, 'Any time'])
+})
+
+test('the hidden ending never shows, however the reply is cut into pieces', () => {
+  const read = (text, size) => {
+    const found = []
+    const ending = createEnding((kind, inside) => found.push([kind, inside]))
+    let shown = ''
+    for (let at = 0; at < text.length; at += size) {
+      shown += ending.take(text.slice(at, at + size))
+      assert.doesNotMatch(shown, /<chat/)
+    }
+    return [shown + ending.close(), found]
+  }
+  for (const size of [1, 2, 7, 500]) {
+    assert.deepEqual(read('Use a <b> tag, a < b.\n\n<chat-title>HTML</chat-title>\n<chat-next>Show more</chat-next>\n', size), ['Use a <b> tag, a < b.', [['title', 'HTML'], ['next', 'Show more']]])
+    assert.deepEqual(read('Ends with <c', size), ['Ends with <c', []])
+    // Cut off by a limit, or far too long.
+    assert.deepEqual(read(`Done <chat-title>${'x'.repeat(50)}`, size), ['Done', []])
+  }
 })

@@ -37,6 +37,8 @@ export function createAntigravity({
     ask,
     computer,
     picturesOf: pictures,
+    system: ({ agentCapabilities: can }, append) =>
+      can?._meta?.antigravity?.systemPrompt?.append ? { antigravity: { systemPrompt: { append } } } : undefined,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
   })
 

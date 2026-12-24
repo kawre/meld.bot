@@ -91,7 +91,7 @@ test('the reply gets the last context state, without adding up calls', async (t)
   const chat = createChat({ providers: [chatgpt(t)], settings })
   const run = startRun({
     chat, id: 'test', agent: 'byte', history: [{ ...user('hey'), id: 'q' }],
-    think: false, newId: () => 'a', now: Date.now, onChange() {},
+    think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
   })
   const { messages } = await run.done
   assert.deepEqual(messages.at(-1).context, { provider: 'chatgpt', model: 'b', used: 12345, limit: 200000 })

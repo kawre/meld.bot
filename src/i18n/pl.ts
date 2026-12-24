@@ -290,6 +290,7 @@ export const ui = {
   'Correct the mistakes in this text and list what you changed:\n': 'Popraw błędy w tym tekście i wypisz, co zmieniasz:\n',
   'Plan a trip': 'Zaplanuj podróż',
   'Plan a trip day by day. Where, when and with whom: ': 'Zaplanuj podróż dzień po dniu. Dokąd, kiedy i z kim: ',
+  'Use': 'Użyj', 'Use the suggested message': 'Użyj podpowiedzianej wiadomości',
   'Delegate to the team': 'Zleć zespołowi',
   'Delete chat': 'Usuń rozmowę',
   'Delete the chat?': 'Usunąć rozmowę?',

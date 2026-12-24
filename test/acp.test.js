@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { createAcpProvider } from '../providers/acp.js'
+import { createAntigravity } from '../providers/antigravity.js'
 
 /** A fake ACP agent: echoes what it received, so the test sees all the traffic. */
 const AGENT = `
@@ -14,14 +15,16 @@ const options = [
   { id: 'm', category: 'model', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
 ]
 let count = 0, turn
+const rules = {}
 const say = (sessionId, text, messageId = '1') =>
   send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } } } })
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line)
-  if (method === 'initialize') send({ id, result: {} })
+  if (method === 'initialize') send({ id, result: { agentCapabilities: { _meta: { antigravity: { systemPrompt: { append: process.argv.includes('system') } } } } } })
   else if (method === 'session/new') {
     if (process.argv.includes('signed-out')) send({ id, error: { code: -32000, message: 'Authentication required' } })
-    else send({ id, result: { sessionId: 's' + ++count + (process.argv.includes('where') ? params.cwd : ''), configOptions: options, plan: 'Pro' } })
+    else send({ id, result: { sessionId: 's' + ++count, configOptions: options, plan: 'Pro' } })
+    rules['s' + count] = params._meta?.antigravity.systemPrompt.append
   } else if (method === 'session/set_config_option') {
     options.find((o) => o.id === params.configId).currentValue = params.value
     send({ id, result: { configOptions: options } })
@@ -31,21 +34,21 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     if (text === 'crash') process.exit(1)
     if (text === 'wait') return say(params.sessionId, 'holding')
     if (text.startsWith('tool')) { turn.quiet = text.endsWith(\'quietly\'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } }) }
-    say(params.sessionId, JSON.stringify({ session: params.sessionId, blocks: params.prompt.map((b) => b.type), set: options.map((o) => o.currentValue) }))
+    say(params.sessionId, JSON.stringify({ session: params.sessionId, blocks: params.prompt.map((b) => b.type), set: options.map((o) => o.currentValue), rules: rules[params.sessionId] }))
     send({ id, result: { stopReason: 'end_turn' } })
   } else if (method === 'session/cancel') send({ id: turn.id, result: { stopReason: 'cancelled' } })
   else if (id === 'p') { if (!turn.quiet) { say(turn.sessionId, 'step'); say(turn.sessionId, result.outcome.optionId, '2') } send({ id: turn.id, result: { stopReason: 'end_turn' } }) }
   else if (id !== undefined) send({ id, result: {} })
 })`
 
-function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath, from = (folder) => folder } = {}) {
+function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-'))
   const provider = createAcpProvider({
     id: 'x',
     label: 'Agent',
     command,
     args: ['-e', AGENT, '--', ...extra],
-    folder: from(folder),
+    folder,
     ask,
     via: 'agent',
     login: 'agent login',
@@ -117,10 +120,29 @@ test('ACP: model list, not signed in and no program', async (t) => {
   await assert.rejects(start(t, { command: () => null }).provider.describe(), { code: 'missing' })
 })
 
-test('ACP: the agent gets the full path to its instructions', async (t) => {
-  const { reply, folder } = start(t, { extra: ['where'], from: (folder) => path.relative(process.cwd(), folder) })
-  const { session } = JSON.parse(await reply([user('one')], { profile: 'byte' }))
-  assert.equal(session, 's1' + path.join(folder, 'profile-byte'))
+test('Gemini: each session has its own instructions, and no file shows them to the next agent', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-agy-'))
+  const provider = createAntigravity({ folder, ask: () => assert.fail(), command: () => process.execPath, args: ['-e', AGENT, '--', 'system'] })
+  t.after(() => {
+    provider.stop()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  const files = ['byte', 'luna'].map((id) => path.join(folder, `profile-${id}`, 'AGENTS.md'))
+  // Left by an older version.
+  mkdirSync(path.dirname(files[0]), { recursive: true })
+  writeFileSync(files[0], 'old')
+  const ask = async (chat, profile, messages, instructions = profile) => {
+    let text = ''
+    for await (const part of await provider.reply({ chat, messages, think: false, profile, instructions }, { model: 'b' }, new AbortController().signal)) text += part
+    return text
+  }
+  const rulesOf = (reply) => JSON.parse(reply).rules.split('\n')[0]
+  const first = await ask('c', 'byte', [user('one')])
+  assert.equal(rulesOf(first), 'byte')
+  assert.equal(rulesOf(await ask('d', 'luna', [user('one')])), 'luna')
+  assert.equal(rulesOf(await ask('c', 'byte', [user('one'), bot(first), user('two')])), 'byte', 'a kept session keeps its own')
+  assert.equal(rulesOf(await ask('c', 'byte', [user('one'), bot(first), user('two')], 'byte with a new note')), 'byte with a new note')
+  assert.ok(files.every((file) => !existsSync(file)))
 })
 
 test("ACP: changing the profile separates sessions and keeps both agents' instructions", async (t) => {

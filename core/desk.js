@@ -53,7 +53,7 @@ const SHOW_STATUS = {
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
-    'Gives this chat a short title in the user\'s list. Use it in a new chat as soon as the topic is clear, and later only when the chat has moved on to another topic, not for a passing question. Call it at the same time as another tool when you can.',
+    'Gives this chat a short title in the user\'s list. A new chat gets one by itself, so use it only when the chat has moved on to another topic or the user asks, not for a passing question. Call it at the same time as another tool when you can.',
   inputSchema: {
     type: 'object',
     properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. No verbs such as "help with", no quotation marks, no full stop. Good: "Trip to Oslo", "Login bug". Bad: "Planning a weekend trip to Oslo in May".` } },

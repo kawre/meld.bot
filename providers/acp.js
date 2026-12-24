@@ -1,9 +1,10 @@
 // A provider based on the Agent Client Protocol: runs an agent signed in to the user's account
 // and talks to it over stdin/stdout. Another subscription with an ACP agent is just new configuration.
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
+import { withoutEnding } from '../core/ending.js'
 import { ChatError } from '../core/ports.js'
 import { action, describeTool } from './actions.js'
 import { createConsent } from './consent.js'
@@ -25,15 +26,14 @@ const AUTH_REQUIRED = -32000
  * @param {() => string | null} options.command path to the agent, null when there is none
  * @param {string[]} options.args
  * @param {string} options.folder the agent's separate working folder
+ * @param {(greeting: object, instructions: string) => object | undefined} [options.system] the `_meta` of a session that carries the instructions, when the program can take them this way
  * @param {import('./consent.js').Ask} options.ask permission request
  * @param {string} [options.computer] address of the tools of the agents' separate computer
  * @param {(session: object) => string | undefined} [options.planOf] name of the account's plan
  * @param {(session: string) => string} [options.picturesOf] the folder where the agent leaves pictures it makes in a session
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder: given, ask, computer, planOf, picturesOf }) {
-  // The program runs in this folder and would look for a relative one inside it, and so miss its instructions.
-  const folder = path.resolve(given)
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf }) {
   // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
@@ -71,19 +71,20 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     command,
     args,
     folder,
-    greet: (link) =>
-      link.call('initialize', {
+    greet: async (link) => {
+      link.greeting = await link.call('initialize', {
         protocolVersion: 1,
         clientCapabilities: {},
         clientInfo: { name: 'meldbot', title: 'Meldbot', version: '1.0.0' },
-      }),
+      })
+    },
     onNotify: (method, params) => method === 'session/update' && listeners.get(params.sessionId)?.(params.update),
     // We do not give the agent files or a terminal through Meldbot.
     onRequest: async (method, params) => (method === 'session/request_permission' ? askUser(params) : undefined),
   })
 
-  const open = (link, cwd = folder, servers = [computerFor()].filter(Boolean)) =>
-    link.call('session/new', { cwd, mcpServers: servers }).catch((error) => {
+  const open = (link, cwd = folder, servers = [computerFor()].filter(Boolean), meta) =>
+    link.call('session/new', { cwd, mcpServers: servers, ...(meta && { _meta: meta }) }).catch((error) => {
       if (error.rpc !== AUTH_REQUIRED) throw error
       // The next attempt starts the agent afresh, with the new sign-in.
       connection.stop()
@@ -237,9 +238,15 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         // Each role has its own instructions, even when tabs are opened in parallel.
         const cwd = path.join(folder, 'profile-' + profile)
         mkdirSync(cwd, { recursive: true })
-        writeFileSync(path.join(cwd, 'AGENTS.md'), `${instructions}\n${RULES}\n`)
+        const file = path.join(cwd, 'AGENTS.md')
+        const text = `${instructions}\n${RULES}\n`
+        const meta = system?.(link.greeting, text)
+        // All sessions share one process, and `agy` 1.6.3 shows each of them the files of every session before it,
+        // so with a better way a file from an older Meldbot must go too.
+        if (meta) rmSync(file, { force: true })
+        else writeFileSync(file, text)
         const servers = [computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
-        const result = await open(link, cwd, servers)
+        const result = await open(link, cwd, servers, meta)
         session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
           session.kept = true
@@ -274,7 +281,8 @@ function describeCall({ sessionUpdate, name, title, kind, rawInput }) {
 const trace = (messages) => {
   const turns = []
   for (const { role, text } of messages) {
-    const words = text.replace(/\s+/g, '')
+    // The chat is saved without the hidden ending.
+    const words = withoutEnding(text).replace(/\s+/g, '')
     if (turns.at(-1)?.[0] === role) turns.at(-1)[1] += words
     else if (words) turns.push([role, words])
   }

@@ -16,6 +16,9 @@ import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { isIOS } from './theme'
 
+/** The folded field has room for one line. */
+const short = (text: string) => (text.length > 26 ? `${text.slice(0, 25).trimEnd()}…` : text)
+
 export type Draft = { text: string; files: Attachment[] }
 
 /** The strip of thumbnails above the text. */
@@ -28,6 +31,8 @@ type Props = {
   agent?: string
   busy: boolean
   draft: Draft
+  /** What the agent thinks the user may want to write next. */
+  suggestion?: string
   /** What the agents are doing, shown above the card. */
   activity?: ReactNode
   inputId: string
@@ -51,9 +56,10 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, draft: { text, files }, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, draft: { text, files }, suggestion, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const ready = text.trim() !== '' || files.length > 0
+  const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
   const typed = useRef(field)
@@ -121,7 +127,7 @@ export function Composer({ agent, busy, draft: { text, files }, activity, inputI
               typed.current = height
               measured()
             }}
-            placeholder={busy ? t('Add something…') : t('Ask {name}', { name })}
+            placeholder={busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
@@ -146,7 +152,8 @@ export function Composer({ agent, busy, draft: { text, files }, activity, inputI
             />
           </Animated.View>
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
-          {(!busy || ready) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
+          {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
+          {(!busy || ready) && !hint && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
     </View>
