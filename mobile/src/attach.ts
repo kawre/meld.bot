@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker'
 import { ActionSheetIOS, Alert, Linking } from 'react-native'
 import { t } from '../../src/i18n'
-import { isPdf, readPdf, unread, warnPdf } from '../../src/lib/pdf'
+import { addPdf, isPdf, unread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
 import { isIOS } from './theme'
@@ -12,8 +12,8 @@ import { isIOS } from './theme'
 const MAX_SIDE = 1600
 const MAX_TEXT = 400_000
 
-/** `ready` is there for a PDF, which shows right away while the server is still reading it. */
-type Picked = { file: Attachment; ready?: Promise<Attachment> }
+/** `pdf` shows right away, and only then goes to the server to be read. */
+type Picked = { file: Attachment; pdf?: File }
 type Picture = { uri: string; name: string; width?: number; height?: number }
 
 /** Shrinks an image and, along the way, turns HEIC from an iPhone into JPEG, which every model can read. */
@@ -54,7 +54,7 @@ async function pickFiles() {
   if (canceled) return []
   return Promise.all(result.map(async (file): Promise<Picked> => {
     if (!isPdf(file)) return { file: await read(file) }
-    return { file: unread(file.name), ready: readPdf(file, () => file.base64(), session.read()?.connection) }
+    return { file: unread(file.name), pdf: file }
   }))
 }
 
@@ -87,16 +87,8 @@ export function attach(change: (edit: (files: Attachment[]) => Attachment[]) => 
   function add(picked: Picked[]) {
     if (picked.length === 0) return
     change((all) => [...all, ...picked.map(({ file }) => file)])
-    for (const { file, ready } of picked) {
-      const put = (now: Attachment[]) => change((all) => all.flatMap((one) => (one === file ? now : [one])))
-      ready?.then((done) => {
-        put([done])
-        const warning = warnPdf(done)
-        if (warning) Alert.alert(done.name, warning)
-      }).catch((error: Error) => {
-        put([])
-        refuse(error)
-      })
+    for (const { file, pdf } of picked) {
+      if (pdf) void addPdf(pdf, () => pdf.base64(), file, { edit: change, onRefuse: refuse, onWarn: Alert.alert }, session.read()?.connection)
     }
   }
   const run = (pick: () => Promise<Picked[]>) => void pick().then(add).catch(refuse)

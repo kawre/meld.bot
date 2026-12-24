@@ -14,17 +14,67 @@ export const isPdf = ({ type, name }: { type: string; name: string }) => type ==
 export const unread = (name: string): Attachment => ({ name, kind: 'pdf', data: '' })
 export const isUnread = ({ kind, data }: Attachment) => kind === 'pdf' && data === ''
 
+/** A PDF that waits in the message field for its password. The password goes to `unlock` and is kept nowhere. */
+export type Locked = Attachment & { unlock(password: string): void; problem?: string }
+export const isLocked = (file: Attachment): file is Locked => 'unlock' in file
+
 /** @param encode the file in base64; called only when its size is right */
-export async function readPdf({ name, size }: { name: string; size: number }, encode: () => Promise<string>, to?: Connection): Promise<Attachment> {
-  if (size > MAX_PDF) throw new Error(t('The file "{name}" is too large (limit 25 MB)', { name }))
+export async function readPdf({ name, size }: { name: string; size: number }, encode: () => Promise<string>, to?: Connection, password?: string): Promise<Attachment> {
+  if (size > MAX_PDF) throw new Error(t('This PDF is too large (limit 25 MB).'))
   try {
-    const { id, pages, missed } = await command<{ id: string; pages: number; missed?: string }>('read-pdf', { data: await encode() }, to, PATIENCE)
+    const { id, pages, missed } = await command<{ id: string; pages: number; missed?: string }>('read-pdf', { data: await encode(), ...(password && { password }) }, to, PATIENCE)
     return { name, kind: 'pdf', data: id, pages, ...(missed && { missed }) }
   } catch (error) {
     // A server from before PDFs does not know this address.
-    const old = error instanceof ApiError && error.code === 'not-found'
-    throw new Error(`${name}: ${old ? t('This server cannot read PDFs yet. Update Meldbot on it.') : (error as Error).message}`)
+    if (error instanceof ApiError && error.code === 'not-found') throw new Error(t('This server cannot read PDFs yet. Update Meldbot on it.'))
+    throw error
   }
+}
+
+type Field = {
+  /** Changes the files in the message field. */
+  edit(change: (files: Attachment[]) => Attachment[]): void
+  /** The file does not stay in the field. */
+  onRefuse(error: Error): void
+  onWarn(name: string, warning: string): void
+}
+
+/** After these the same file can still open, so its card stays and asks again. */
+const AGAIN = ['wrong-password', 'limit', 'network']
+
+/** Has the server read the PDF shown as `card`, and updates the card. A locked one asks for its password in place. */
+export async function addPdf(file: { name: string; size: number }, encode: () => Promise<string>, card: Attachment, { edit, onRefuse, onWarn }: Field, to?: Connection) {
+  let shown = card
+  function put(now?: Attachment) {
+    const old = shown
+    if (now) shown = now
+    edit((files) => files.flatMap((one) => (one !== old ? [one] : now ? [now] : [])))
+  }
+  async function read(password?: string) {
+    try {
+      const ready = await readPdf(file, encode, to, password)
+      put(ready)
+      const warning = warnPdf(ready)
+      if (warning) onWarn(file.name, warning)
+    } catch (error) {
+      const { message } = error as Error
+      const code = error instanceof ApiError ? error.code : ''
+      const again = password !== undefined && AGAIN.includes(code)
+      if (code !== 'locked' && !again) {
+        put()
+        return onRefuse(new Error(`${file.name}: ${message}`))
+      }
+      put({
+        ...unread(file.name),
+        ...(again && { problem: message }),
+        unlock(password: string) {
+          put(unread(file.name))
+          void read(password)
+        },
+      } as Locked)
+    }
+  }
+  await read()
 }
 
 /** Pages and what is missing, in one short line. */

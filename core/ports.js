@@ -173,14 +173,15 @@
 /** What the screen shows about a PDF; `missed` are the pages agents do not see. @typedef {{pages: number, missed?: string}} PdfCard */
 
 /**
- * The PDF reading port. A file that cannot be read is a ChatError.
- * @typedef {{read: (bytes: Uint8Array) => Promise<Reading>}} PdfReader
+ * The PDF reading port. A file that cannot be read is a ChatError: 'locked' when it needs a password, 'wrong-password'
+ * when this one does not open it. The password must stay in the reader.
+ * @typedef {{read: (bytes: Uint8Array, password?: string) => Promise<Reading>}} PdfReader
  */
 
 /** An error the user can understand. */
 export class ChatError extends Error {
   /**
-   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden'} code
+   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden' | 'locked' | 'wrong-password'} code
    * @param {string} message
    */
   constructor(code, message) {
