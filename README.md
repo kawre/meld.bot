@@ -14,6 +14,8 @@ Above the message field you see what the agents are doing right now: searching, 
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
+When an agent needs you to decide between a few clear options, it shows them in the chat as buttons: pick one, mark several and confirm, or write something else if the agent allows it. The agent goes on from your answer. You can also ignore the buttons and just write a message; the question then closes. A pick is only an answer, never a permission: requests to run a command or change something still appear separately above the message field.
+
 You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Agents hear about your reactions with your next message, and the agent you talk to may react to yours.
 
 ## Skills and instructions

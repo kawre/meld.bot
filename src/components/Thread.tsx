@@ -1,15 +1,17 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
 import { fromServer, locale, t, useLanguage } from '../i18n'
-import type { Chat, Member, Message, Turn } from '../types'
+import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { Choice } from './Choice'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
 import { isNotice } from '../lib/background'
@@ -61,15 +63,18 @@ type ThreadProps = {
   goal?: string
   /** Puts the user's reaction on a message or takes it back. Missing when the server has no reactions. */
   react?(message: Message, emoji: string): void
+  onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, onChoose: onAnswer }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
   const reacting = useRef(react)
+  const choosing = useRef(onAnswer)
   useEffect(() => {
     reacting.current = react
+    choosing.current = onAnswer
   })
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   const hold = useCallback((message: Message, from: HTMLElement) => setPicking({ id: message.id, from, touch: true }), [])
@@ -77,14 +82,23 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const onChoose = useCallback<ThreadProps['onChoose']>((...answer) => {
+    pinned.current = true
+    return choosing.current(...answer)
+  }, [])
   const seen = useRef(0)
   const [away, setAway] = useState(false)
+
+  function toEnd(panel: HTMLElement) {
+    panel.scrollTop = panel.scrollHeight
+    seen.current = panel.scrollTop
+  }
 
   function jumpToLatest() {
     const panel = scroller.current!
     pinned.current = true
     setAway(false)
-    panel.scrollTop = panel.scrollHeight
+    toEnd(panel)
   }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
@@ -95,7 +109,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
   const reactable = (message: Message) =>
-    Boolean(react && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
+    Boolean(react && !message.choice && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
   const picked = picking && rows.find(({ id }) => id === picking.id)
   const reactButton = (message: Message) => (
     <Round
@@ -113,7 +127,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   useLayoutEffect(() => {
     const panel = scroller.current!
     const follow = () => {
-      if (pinned.current) panel.scrollTop = panel.scrollHeight
+      if (pinned.current) toEnd(panel)
       setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
     }
     const observer = new ResizeObserver(follow)
@@ -159,7 +173,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           { duration: motion.grow.duration, easing: 'ease-out' })
       }
     }
-    if (pinned.current) panel.scrollTop = panel.scrollHeight
+    if (pinned.current) toEnd(panel)
   }, [tail, turn, beat, still])
 
   return (
@@ -206,10 +220,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
-                    onPicture={onPicture} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
+                    onPicture={onPicture} onChoose={onChoose} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
                     onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
                   {!mine && reactable(message) && (isLast || !message.text || message.step) && <div className="actions">{reactButton(message)}</div>}
-                  {!isLast && !mine && message.text && !message.step && (
+                  {!isLast && !mine && message.text && !message.step && !message.choice && (
                     <div className="actions">
                       {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
@@ -234,13 +248,13 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           <div className="reply-seat">
             {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
             <span className="sr-only" role="status">
-              {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
+              {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
             {delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
             {canRetry && tail && (
               <div className="actions">
-                {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
+                {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
                 {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}
               </div>
@@ -313,6 +327,7 @@ type BubbleProps = {
   message: Message
   pending: boolean
   onPicture: ThreadProps['onPicture']
+  onChoose: ThreadProps['onChoose']
   /** Only for a message with a team. */
   doing?: Turn['doing']
   target?: RefObject<HTMLDivElement | null>
@@ -321,7 +336,7 @@ type BubbleProps = {
   onHold?(message: Message, element: HTMLElement): void
 }
 
-const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target, onReact, onHold }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
   const { name: asker } = useAgent(message.by)
   const [had] = useState(message.reactions)
@@ -339,6 +354,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target
       </div>
     )
   }
+  if (message.choice) return <Choice choice={message.choice} target={target} onChoose={(answer, reply) => onChoose(message, answer, reply)} />
   if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
   return (
     <div className="from-bot" ref={target} {...held}>

@@ -1,6 +1,7 @@
 // The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
+import { answered, isOpen, readAnswer, readSaved as readSavedChoice, reopen, shut, wordsOf } from './choice.js'
 import { readEmoji } from './emoji.js'
 import { EDITOR } from './flow.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
@@ -147,6 +148,29 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     return true
   }
 
+  function alter(id, next) {
+    runs.get(id)?.change(next)
+    const chat = get(id)
+    const messages = chat.messages.map(next)
+    if (messages.some((message, at) => message !== chat.messages[at])) save({ ...chat, messages })
+  }
+  function say(id, next, think, settle, agent) {
+    const run = runs.get(id)
+    if (run) {
+      memory?.cancel(id)
+      alter(id, settle)
+      const before = [...get(id).messages, next]
+      const told = tell(before)
+      if (told !== before) save({ ...get(id), messages: told.slice(0, -1) })
+      return run.steer(told.at(-1))
+    }
+    if (rows.has(id)) get(id)
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [] }
+    const messages = tell([...chat.messages.map(settle), next])
+    save({ ...heard(chat), messages, updatedAt: now() })
+    answer(id, messages, Boolean(think))
+  }
+
   function answer(id, history, think) {
     memory?.cancel(id)
     let next
@@ -183,7 +207,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     turns.delete(id)
     touch('turns', id)
     const before = get(id)
-    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
+    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && !isOpen(messages.at(-1)?.choice) && { next }) }
     try {
       save(chat)
     } catch (error) {
@@ -270,19 +294,19 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       const known = find(id)
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
-      const run = runs.get(id)
-      if (run) {
-        memory?.cancel(id)
-        const before = [...get(id).messages, next]
-        const told = tell(before)
-        if (told !== before) save({ ...get(id), messages: told.slice(0, -1) })
-        return run.steer(told.at(-1))
-      }
-      if (rows.has(id)) get(id)
-      const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
-      const messages = tell([...chat.messages, next])
-      save({ ...heard(chat), messages, updatedAt: now() })
-      answer(id, messages, Boolean(think))
+      say(id, next, think, shut, agent)
+    },
+    choose({ chat: id, message, picked, other, reply, think }) {
+      if (!ID.test(reply)) throw invalid()
+      const all = [...get(id).messages, ...(turns.get(id)?.tail ?? [])]
+      const choice = all.find((one) => one.id === message)?.choice
+      if (!choice) throw moved()
+      if (choice.answer?.message === reply) return
+      if (choice.answer) throw new ChatError('conflict', 'This choice has already been answered.')
+      if (choice.closed) throw new ChatError('conflict', 'This choice is no longer open.')
+      if (all.some((one) => one.id === reply)) throw invalid()
+      const given = readAnswer(choice, { picked, other })
+      say(id, { id: reply, role: 'user', text: wordsOf(choice, given), at: now() }, think, answered(message, { ...given, message: reply }))
     },
     /** Asks in the name of another agent and waits for the whole answer. */
     request({ chat: id, ...message }) {
@@ -347,7 +371,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       // Reactions belonged to the old words.
       const { reactions: _, heard: __, ...said } = ask(old)
       const question = { ...said, id: next.id, text, at: now() }
-      const messages = tell([...chat.messages.slice(0, at), question])
+      const messages = tell([...reopen(chat.messages.slice(0, at)).map(shut), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
       const { unread: ___, ...rest } = copy ? apart(heard(chat)) : heard(chat)
@@ -361,7 +385,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       const { unread: _, ...chat } = apart(heard(get(id)))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
-      save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
+      save({ ...chat, id: copy, messages: reopen(chat.messages.slice(0, at + 1)), updatedAt: now() })
     },
     /** Loads a picture from an agent after the user's tap. Meanwhile the chat may have moved on, so the message is looked up again. */
     async picture({ chat: id, message, index }) {
@@ -372,10 +396,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
       if (!file?.url || !pictures) throw moved()
       const picture = await loadPicture(pictures, file)
       if (find()?.url !== file.url) return
-      const next = (one) => ({ ...one, files: one.files.with(index, picture) })
-      runs.get(id)?.change(message, next)
-      const chat = get(id)
-      if (chat.messages.some((one) => one.id === message)) save({ ...chat, messages: chat.messages.map((one) => (one.id === message ? next(one) : one)) })
+      alter(id, (one) => (one.id === message ? { ...one, files: one.files.with(index, picture) } : one))
     },
     stop: ({ chat }) => stop(chat),
     /** The user's reaction to a finished message; null removes it. A repeated request changes nothing. */
@@ -543,11 +564,13 @@ function readFile({ name, kind, data, pages, missed, ...rest }) {
   if (kind === 'image') return { ...file, ...readSavedPicture(rest) }
   return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
 }
-function readSaved({ id, role, text, at, by, files, delivery, step, team, error, reactions, heard, note }) {
+function readSaved({ id, role, text, at, by, files, delivery, step, team, error, reactions, heard, note, choice }) {
   if (typeof id !== 'string' || !['user', 'assistant'].includes(role) || typeof text !== 'string') throw invalid()
   const emojis = Object.entries(Object(reactions)).flatMap(([who, emoji]) => (ID.test(who) && readEmoji(emoji) ? [[who, readEmoji(emoji)]] : []))
+  const asked = role === 'assistant' && choice ? readSavedChoice(choice) : undefined
   return {
     id, role, text,
+    ...(asked && { choice: asked }),
     ...(emojis.length > 0 && { reactions: Object.fromEntries(emojis) }),
     ...(readEmoji(heard) && { heard: readEmoji(heard) }),
     ...(typeof note === 'string' && { note: note.slice(0, 4000) }),

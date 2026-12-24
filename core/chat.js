@@ -33,6 +33,7 @@ const PICTURES = 'To show the user a picture, call the show_image tool. A Markdo
 /** Only for the agent the user talks to. The title itself stays out, because changed instructions restart a kept session. */
 const TITLE =
   'When the chat has moved on to another topic, give it a new title with rename_chat.'
+const CHOICE = 'When you need a decision that is really the user\'s and there are a few clear answers, show them with show_choice instead of asking in words.'
 /** Rules at the computer; other places, e.g. the phone, pass their own. */
 const DESKTOP =
   'When the user asks for something on their computer and you have a command tool, use it instead of giving a command to paste; the app itself asks the user for permission.'
@@ -263,7 +264,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
      * `task` is for a question from outside a chat, such as a step of a workflow: `id` keeps its tools apart from those of other
      * questions, and `chat` is where the user can watch the agent's browser.
      */
-    async reply({ chat, messages, think, agent, by, task }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact } = {}) {
+    async reply({ chat, messages, think, agent, by, task }, signal, { context: reportContext, action: reportAction = () => {}, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
       const editing = agent === EDITOR && Boolean(flows) && typeof chat === 'string' && chat !== ''
       const id = editing || agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
@@ -288,6 +289,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           desk && pictures && PICTURES,
           desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
+          desk && onChoice && chain.length === 1 && CHOICE,
           desk && app && chain.length === 1 && APP,
           desk && chain.length === 1 && board?.guide,
           describeSkills(skillsOf(who), Boolean(desk)),
@@ -312,7 +314,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
           return provider.reply({ chat, place, messages: mask.hide(messages), think: Boolean(think) || always, profile, instructions: full, tools, onContext, onAction, onPicture: desk?.onPicture }, config, signal)
         }
         // Notes about reactions speak to the agent the user talks to, not to its helpers.
-        return createTalk(ask, chain.length > 1 ? messages.map(({ note: _, ...message }) => message) : messages, stop)
+        return createTalk(ask, chain.length > 1 ? messages.map(({ note, ...message }) => (message.role === 'user' ? message : { ...message, note })) : messages, stop)
       }
       const cabinet = files?.state() === 'on' && !editing ? files : undefined
       // A question outside a chat has no one to show a request to.
@@ -322,7 +324,7 @@ export function createChat({ providers, settings, tools, papers, files, tokens, 
       const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction }) : undefined
       const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction }) : undefined
       const desk = tools && createDesk({
-        files: cabinet, pictures, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, pictures, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
         lead: editing ? EDITOR : LEAD,
         nameOf,
         messages: history,
