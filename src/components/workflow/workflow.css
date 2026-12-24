@@ -270,7 +270,8 @@
   }
   .flow-chat:not([inert]) { visibility: visible; }
   .flow-talk { width: 100%; }
-  .flow-panel { top: auto !important; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px !important; width: auto; max-height: 62%; }
+  .flow-views { padding: 0; }
+  .flow-panel { z-index: 4; top: auto !important; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px !important; width: auto; max-height: 62%; }
   .flow-asks { bottom: 72px; }
   .flow-tools { gap: 4px; }
 }

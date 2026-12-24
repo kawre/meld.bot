@@ -5,7 +5,7 @@ import { ease, gripOf, paceFor, perform, poseAt, travelTime } from '../src/lib/f
 import { along, boundsOf, drawn, freeWay, into, linkCurve, linkId, outOf, stepAt } from '../src/lib/flow/geometry.ts'
 import { difference, noHistory, record, redo, undo } from '../src/lib/flow/history.ts'
 import { arrive, begin, grab, own, played, settle, upcoming } from '../src/lib/flow/show.ts'
-import { between, fit, moveBy, pinch, sees, toBoard, toScreen, wheel, zoomAt } from '../src/lib/flow/view.ts'
+import { beside, between, fit, look, moveBy, pinch, sees, toBoard, toScreen, wheel, zoomAt } from '../src/lib/flow/view.ts'
 
 const step = (id, more = {}) => ({ id, kind: 'agent', title: `Step ${id}`, text: `do ${id}`, agent: 'byte', x: 280, y: 0, ...more })
 const add = (id, more) => ({ op: 'add', step: step(id, more) })
@@ -254,4 +254,29 @@ test('the more waits, the faster it goes, so even a large change takes a few sec
   assert.ok(time < 20_000, `40 changes take ${time} ms`)
   assert.equal(travelTime(from, from), 0)
   assert.equal(travelTime(from, { x: 90000, y: 0 }), 760)
+})
+
+test('the view shows all steps, or the place that matters when they would be too small to read', () => {
+  const size = { width: 800, height: 600 }
+  const room = { top: 0, right: 0, bottom: 0, left: 0 }
+  const few = { x: 0, y: 0, width: 400, height: 88 }
+  assert.deepEqual(look(few, size, room, { x: 0, y: 0 }), fit(few, size, room))
+  const many = { x: 0, y: 0, width: 2000, height: 88 }
+  assert.deepEqual(toScreen(look(many, size, room, { x: 1500, y: 44 }), { x: 1500, y: 44 }), { x: 400, y: 300 })
+  assert.deepEqual(look(many, size, room, { x: 1500, y: 44 }, 0.3), fit(many, size, room), 'the caller may accept smaller steps')
+})
+
+test('the view moves only when there is no space for the panel of a step', () => {
+  const room = { top: 60, right: 40, bottom: 80, left: 40 }
+  const step = { x: 0, y: 0, width: 208, height: 88 }
+  const wide = { x: 100, y: 200, zoom: 1 }
+  assert.equal(beside(wide, step, { width: 800, height: 600 }, room, 312, false), wide, 'on the right')
+  const right = { x: 340, y: 200, zoom: 1 }
+  assert.equal(beside(right, step, { width: 560, height: 600 }, room, 312, false), right, 'on the left')
+  const moved = beside({ x: 200, y: 200, zoom: 1 }, step, { width: 560, height: 600 }, room, 312, false)
+  assert.equal(moved.x + step.width + 312, 560)
+  const narrow = { width: 375, height: 800 }
+  const phone = beside({ x: 40, y: 500, zoom: 1 }, step, narrow, room, 496, true)
+  assert.ok(phone.y >= room.top && phone.y + step.height <= 800 - 496)
+  assert.equal(beside(phone, step, narrow, room, 496, true), phone)
 })
