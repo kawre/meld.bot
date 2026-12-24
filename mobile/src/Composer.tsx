@@ -4,12 +4,13 @@ import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
-import { isUnread } from '../../src/lib/pdf'
+import { isLocked, isUnread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { Face } from './Face'
 import { Files } from './Files'
+import { LOCKED } from './PdfCard'
 import { Glass } from './ui/Glass'
 import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
@@ -24,7 +25,7 @@ export type Draft = { text: string; files: Attachment[] }
 
 /** The strip of thumbnails above the text. */
 const THUMB = 72
-const FILES = THUMB + 10
+const STRIP = 10
 /** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 90 }
 
@@ -64,7 +65,7 @@ export function Composer({ agent, busy, draft: { text, files }, suggestion, acti
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
   const typed = useRef(field)
-  const strip = files.length > 0 ? FILES : 0
+  const strip = files.length > 0 ? STRIP + (files.some(isLocked) ? LOCKED : THUMB) : 0
   /** Height of what lies above the card; the chat makes room for it like for the thumbnails. */
   const over = useRef(0)
   const measured = () => {

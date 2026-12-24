@@ -15,7 +15,8 @@
 
 /**
  * An attachment. For a PDF `data` is its id, and `parts` is what the model gets instead.
- * @typedef {{name: string, kind: 'image' | 'text' | 'pdf', data: string, parts?: ({text: string} | {image: string})[]}} ChatFile
+ * `shown` is a picture the agent has shown: only its caption, in `name`.
+ * @typedef {{name: string, kind: 'image' | 'text' | 'pdf' | 'shown', data: string, parts?: ({text: string} | {image: string})[]}} ChatFile
  */
 
 /**
@@ -28,6 +29,7 @@
  * @property {string} instructions
  * @property {{url: string}} [tools] Meldbot's own tools for this agent (MCP over HTTP); the user has nothing to allow in them
  * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
+ * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
  * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
  */
 
@@ -65,8 +67,10 @@
 
 /**
  * A piece of the reply for the interface; `notes` are the agent's progress notes.
- * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]}} Part
+ * @typedef {string | Step | Steered | {team: {agent: string, label: string, provider: string, model: string, task: string, state: 'working' | 'done' | 'failed', notes: string[], text?: string}[]} | Shown} Part
  */
+
+/** A picture from an agent, in place of `was` if given. @typedef {{picture: import('../src/types.ts').Attachment, was?: import('../src/types.ts').Attachment}} Shown */
 
 /**
  * @typedef {object} SavedSettings
@@ -165,6 +169,19 @@
  */
 
 /**
+ * The port that brings the pictures agents show.
+ * @typedef {object} Pictures
+ * @property {boolean} free whether one from the web loads at once; otherwise the user decides
+ * @property {(url: URL, signal?: AbortSignal) => Promise<Uint8Array>} load
+ * @property {PictureShelf[]} shelves where agents have pictures of their own
+ */
+
+/**
+ * `about` completes the sentence "a picture you have: ..." for the agent. `open` returns null for a file that is not here.
+ * @typedef {{about: string, open(agent: string, file: string, signal: AbortSignal): Promise<Uint8Array | null | undefined>}} PictureShelf
+ */
+
+/**
  * The API key vault port. Without it keys can be neither read nor saved.
  * @typedef {{kind: string, seal: (text: string) => string, open: (sealed: string) => string}} Vault
  */
@@ -177,14 +194,15 @@
 /** What the screen shows about a PDF; `missed` are the pages agents do not see. @typedef {{pages: number, missed?: string}} PdfCard */
 
 /**
- * The PDF reading port. A file that cannot be read is a ChatError.
- * @typedef {{read: (bytes: Uint8Array) => Promise<Reading>}} PdfReader
+ * The PDF reading port. A file that cannot be read is a ChatError: 'locked' when it needs a password, 'wrong-password'
+ * when this one does not open it. The password must stay in the reader.
+ * @typedef {{read: (bytes: Uint8Array, password?: string) => Promise<Reading>}} PdfReader
  */
 
 /** An error the user can understand. */
 export class ChatError extends Error {
   /**
-   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden'} code
+   * @param {'setup' | 'missing' | 'limit' | 'network' | 'model' | 'invalid' | 'not-found' | 'conflict' | 'forbidden' | 'locked' | 'wrong-password'} code
    * @param {string} message
    */
   constructor(code, message) {

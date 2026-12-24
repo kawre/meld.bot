@@ -13,3 +13,10 @@ export function titleOf({ text, files }) {
   // A single very long word, e.g. an address, is cut anywhere.
   return `${start.slice(0, end > MAX / 3 ? end : undefined).replace(/[\s.,:;!?-]+$/, '')}…`
 }
+
+/** Whether nobody has named the chat yet. Older chats got the first 80 characters of the question instead. */
+export function isUnnamed({ title, messages: [question] }) {
+  if (!question) return false
+  const old = (question.text || question.files?.[0].name || '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  return title === titleOf(question) || title === old
+}

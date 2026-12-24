@@ -55,7 +55,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, canEdit, react, canReact } =
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } =
     useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
@@ -317,7 +317,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           {first ? (
             <Welcome agent={agent} />
           ) : known || active ? (
-            <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} react={canReact ? react : undefined}
+            <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} react={canReact ? react : undefined}
               changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
           ) : (
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>

@@ -9,7 +9,7 @@ import { createChat } from '../core/chat.js'
 import { createEnding } from '../core/ending.js'
 import { createHub } from '../core/hub.js'
 import { calledSkill, parseSkill, readSkills, slugOf } from '../core/skills.js'
-import { titleOf } from '../core/title.js'
+import { isUnnamed, titleOf } from '../core/title.js'
 import { createSettings } from '../server/settings.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
@@ -419,6 +419,24 @@ test('a new chat is named after the beginning of the question, in whole words', 
   assert.equal(titleOf({ text: 'Search the web: which is taller, the Eiffel Tower or the Chrysler Building?' }), 'Search the web: which is taller, the…')
   assert.equal(titleOf({ text: 'x'.repeat(60) }), `${'x'.repeat(40)}…`)
   assert.equal(titleOf({ text: '', files: [{ name: 'photo.jpg' }] }), 'photo.jpg')
+})
+
+test('an agent also names a chat that still has the long title older versions gave', async (t) => {
+  const text = 'Write a warm two-sentence thank-you note to my neighbours for watering the plants while we were away.'
+  const old = text.slice(0, 80)
+  assert.ok(isUnnamed({ title: old, messages: [{ text }] }))
+  assert.ok(isUnnamed({ title: titleOf({ text }), messages: [{ text }] }))
+  assert.ok(!isUnnamed({ title: 'Thank-you note', messages: [{ text }] }))
+  assert.ok(!isUnnamed({ title: 'Empty chat', messages: [] }))
+
+  const { hub, settled } = serve(t, () => 'Sure.\n<chat-title>Thank-you note</chat-title><chat-next></chat-next>')
+  for (const [chat, title] of [['old', old], ['own', 'Neighbours']]) {
+    hub.create({ chat, agent: 'byte', title })
+    hub.send({ chat, message: { id: `q-${chat}`, text } })
+  }
+  await settled()
+  const titles = Object.fromEntries(hub.snapshot().chats.map(({ id, title }) => [id, title]))
+  assert.deepEqual(titles, { old: 'Thank-you note', own: 'Neighbours' })
 })
 
 test('a reply ends with a hidden title and next message', async (t) => {

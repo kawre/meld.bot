@@ -49,6 +49,12 @@ An agent usually gives a new chat a short title too, and another one when the to
 
 The interface is in English and Polish. It follows the system language; on the computer and in the browser you can change it in "User settings". Agents reply in the language you write in.
 
+## Pictures from agents
+
+An agent can show a picture as part of its reply: from the web, from its own files or, on a server in containers, from the agents' computer. Pictures that ChatGPT and Gemini generate appear by themselves. The server fetches a picture from the web once, only over HTTPS and only from public addresses, and keeps it with the message, so your devices never contact the site. PNG, JPEG, GIF and WebP work, up to 4 MB each and four in a reply.
+
+The address of a picture can carry text out of a chat. On your own computer, agents cannot open any address they like without asking, so there a picture from the web waits as a card with the name of the site and loads when you choose **Show the picture**. On a server in containers agents have their own browser anyway, so it loads at once.
+
 ## Agents' files
 
 Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them; the phone only shows the list and texts. An agent with files can be removed only once they are deleted, so download the ones you need first.
@@ -309,7 +315,7 @@ A new command in `server/api.js` needs a line in `core/access.js` that says whet
 
 The settings form, validation and encryption come from the description of the fields (`fields`). Before connecting a subscription, check that its terms allow use in other apps.
 
-Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images, text files up to 400 kB and PDFs up to 25 MB. A PDF is read on the server as soon as you add it: agents get the text of each page, and a picture of pages without text, such as scans (up to 500 pages, 400,000 characters and 20 pictures; Meldbot says which pages did not fit). The file stays in the server's database until its chats are deleted, other devices keep only its name and number of pages, and a click opens it.
+Clicking an agent opens the latest chat with it; older ones can be found, opened and deleted in the search window (the magnifier). On the computer and in the browser it searches titles and messages, ignoring accents, and opens the chat at the latest message found. Attachments: images, text files up to 400 kB and PDFs up to 25 MB. A PDF is read on the server as soon as you add it: agents get the text of each page, and a picture of pages without text, such as scans (up to 500 pages, 400,000 characters and 20 pictures; Meldbot says which pages did not fit). The file stays in the server's database until its chats are deleted, other devices keep only its name and number of pages, and a click opens it. A PDF locked with a password asks for it in the message field. The password is used once, to read the file, and is not saved; the original stays locked, so whatever you open it in asks for the password again. What was read from it is stored like that of any other PDF.
 
 Dictation works only in the browser and the PWA; the browser's vendor (e.g. Google or Apple) recognizes the speech.
 

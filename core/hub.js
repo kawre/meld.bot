@@ -2,11 +2,12 @@
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
 import { readEmoji } from './emoji.js'
+import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
-import { titleOf } from './title.js'
+import { isUnnamed, titleOf } from './title.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const ID = /^[\w-]{1,64}$/
@@ -21,8 +22,9 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./asks.js').createAsks>} ports.asks
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers]
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
+ * @param {import('./ports.js').Pictures} [ports.pictures]
  */
-export function createHub({ chat, store, asks, papers, files, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, files, pictures, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -136,7 +138,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       chat, id, agent: get(id).agent, history, think, newId, now,
       onTitle(title, first) {
         const chat = get(id)
-        if (chat.named || (first && chat.title !== titleOf(chat.messages[0]))) return false
+        if (chat.named || (first && !isUnnamed(chat))) return false
         save({ ...chat, title: nameFrom(title) })
         return true
       },
@@ -274,7 +276,7 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       const question = { ...said, id: next.id, text, at: now() }
       const messages = tell([...chat.messages.slice(0, at), question])
       // A chat named after its first question follows the question.
-      const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
+      const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
       const { unread: ___, ...rest } = heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
@@ -287,6 +289,20 @@ export function createHub({ chat, store, asks, papers, files, newId = () => cryp
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
+    },
+    /** Loads a picture from an agent after the user's tap. Meanwhile the chat may have moved on, so the message is looked up again. */
+    async picture({ chat: id, message, index }) {
+      const find = () => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].find((one) => one.id === message)?.files?.[index]
+      const file = find()
+      // Another device was faster.
+      if (file?.data) return
+      if (!file?.url || !pictures) throw moved()
+      const picture = await loadPicture(pictures, file)
+      if (find()?.url !== file.url) return
+      const next = (one) => ({ ...one, files: one.files.with(index, picture) })
+      runs.get(id)?.change(message, next)
+      const chat = get(id)
+      if (chat.messages.some((one) => one.id === message)) save({ ...chat, messages: chat.messages.map((one) => (one.id === message ? next(one) : one)) })
     },
     stop: ({ chat }) => stop(chat),
     /** The user's reaction to a finished message; null removes it. A repeated request changes nothing. */
@@ -420,8 +436,9 @@ function readChat(raw, spare) {
   }
   return isDangling(chat) ? settle(chat, spare) : chat
 }
-function readFile({ name, kind, data, pages, missed }) {
+function readFile({ name, kind, data, pages, missed, ...rest }) {
   const file = { name: String(name), kind: ['image', 'pdf'].includes(kind) ? kind : 'text', data: String(data ?? '') }
+  if (kind === 'image') return { ...file, ...readSavedPicture(rest) }
   return kind === 'pdf' ? { ...file, pages: Number(pages) || 1, ...(typeof missed === 'string' && { missed }) } : file
 }
 function readSaved({ id, role, text, at, files, delivery, step, team, error, reactions, heard, note }) {

@@ -10,9 +10,10 @@ import { colors, type } from './theme'
 
 const mono = Platform.select({ ios: 'Menlo', default: 'monospace' })
 
+/** A model's reply must not open other apps through an arbitrary scheme. */
+const isOpenable = (url: string) => /^(https?|mailto):/i.test(url)
 function open(url: string) {
-  // A model's reply must not open other apps through an arbitrary scheme.
-  if (/^(https?|mailto):/i.test(url)) void Linking.openURL(url).catch(() => {})
+  if (isOpenable(url)) void Linking.openURL(url).catch(() => {})
 }
 
 const childrenOf = (token: Token) => ('tokens' in token ? token.tokens : undefined)
@@ -36,6 +37,8 @@ function inline(tokens: Token[] = []): ReactNode {
       // An image from the web could reveal the chat to a stranger's server, so we only show the link.
       case 'image':
       case 'link':
+        // E.g. a file on the agent's computer.
+        if (!isOpenable(token.href)) return <Fragment key={index}>{inner || t('Image')}</Fragment>
         return (
           <Text key={index} style={styles.link} accessibilityRole="link" onPress={() => open(token.href)}>
             {inner || t('Image')}

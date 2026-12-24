@@ -11,7 +11,7 @@ export function toParts(messages, whole = true) {
   const parts = []
   if (earlier.length > 0) {
     const lines = earlier.map(({ role, text, files, note }) =>
-      [role === 'user' ? 'User:' : 'You:', ...files.map(({ name }) => `[file: ${name}]`), ...(note ? [note] : []), text].join(' '),
+      [role === 'user' ? 'User:' : 'You:', ...files.map(({ name, kind }) => (kind === 'shown' ? `[you showed a picture: ${name}]` : `[file: ${name}]`)), ...(note ? [note] : []), text].join(' '),
     )
     parts.push({ text: `The chat so far:\n\n${lines.join('\n\n')}\n\nThe user's new message is at the end.` })
   }
@@ -19,7 +19,7 @@ export function toParts(messages, whole = true) {
     const image = kind === 'image' && toImage(data)
     if (pieces) parts.push(...pieces.map((piece) => (piece.image ? toImage(piece.image) : piece)))
     else if (image) parts.push(image)
-    else if (kind !== 'image') parts.push({ text: `File "${name}":\n\n${data}` })
+    else if (!['image', 'shown'].includes(kind)) parts.push({ text: `File "${name}":\n\n${data}` })
   }
   // What the app tells the model beside the user's words; the chat does not show it.
   if (last.note) parts.push({ text: last.note })

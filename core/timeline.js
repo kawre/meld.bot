@@ -5,6 +5,7 @@ import { withReaction } from './reactions.js'
 /** Once it is over, nobody is working any more. */
 const settled = (team) => team.map((member) => (member.state === 'working' ? { ...member, state: 'failed', text: 'Work interrupted.' } : member))
 
+const isLoading = ({ state }) => state === 'loading'
 const isWaiting = ({ role, delivery }) => role === 'user' && !delivery
 
 /**
@@ -25,7 +26,16 @@ export function createTimeline({ newId, now }) {
   /** The agent message that is still growing. */
   const current = () => {
     const last = tail.filter((message) => !isWaiting(message)).at(-1)
-    return last?.role === 'assistant' && !last.step && !last.team ? last : undefined
+    return last?.role === 'assistant' && !last.step && !last.team && !last.files ? last : undefined
+  }
+  /** Pictures shown one after another make one message. The reply being written stays last, so that it is not torn in two. */
+  const hang = (picture) => {
+    const open = current()
+    const last = tail.filter((message) => !isWaiting(message) && message !== open).at(-1)
+    if (last?.role === 'assistant' && last.files) return swap(last, { ...last, files: [...last.files, picture] })
+    const message = { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }
+    if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
+    else place(message)
   }
   const say = (change) => place({ id: newId(), role: 'assistant', text: '', at: now(), ...change })
 
@@ -33,9 +43,14 @@ export function createTimeline({ newId, now }) {
     get tail() {
       return tail
     },
-    /** Whether there is a real reply yet, not just progress notes. */
+    /** Whether there is a real reply yet, not just progress notes. A picture can be all of it. */
     get answered() {
-      return Boolean(current()?.text)
+      const last = tail.findLast((message) => !isWaiting(message))
+      return Boolean(current()?.text || (last?.role === 'assistant' && last.files))
+    },
+    /** Replaces one message. @param {(message: Message) => Message} next */
+    change(id, next) {
+      tail = tail.map((message) => (message.id === id ? next(message) : message))
     },
     /** @param {Message} message */
     add(message) {
@@ -52,13 +67,17 @@ export function createTimeline({ newId, now }) {
       const open = current()
       if (typeof part === 'string') {
         if (open) swap(open, { ...open, text: open.text + part })
-        else say({ text: part })
+        else if (part) say({ text: part })
       } else if (part.step) {
         if (open) swap(open, { ...open, text: open.text.trim(), step: true })
       } else if (part.team) {
         const crew = tail.find(({ team }) => team)
         if (crew) swap(crew, { ...crew, team: part.team })
         else say({ team: part.team })
+      } else if (part.picture) {
+        const holder = part.was && tail.find(({ files }) => files?.includes(part.was))
+        if (holder) swap(holder, { ...holder, files: holder.files.map((file) => (file === part.was ? part.picture : file)) })
+        else hang(part.picture)
       } else {
         const message = tail.find(({ id }) => id === part.steered)
         if (!message) return
@@ -72,6 +91,7 @@ export function createTimeline({ newId, now }) {
       tail = tail
         .filter((message) => !isWaiting(message))
         .map((message) => (message.team ? { ...message, team: settled(message.team) } : message))
+        .map((message) => (message.files?.some(isLoading) ? { ...message, files: message.files.map((file) => (isLoading(file) ? { ...file, state: 'failed' } : file)) } : message))
       const open = current()
       if (problem && open) swap(open, { ...open, ...problem })
       else if (problem) say(problem)

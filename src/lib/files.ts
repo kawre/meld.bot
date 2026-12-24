@@ -1,18 +1,16 @@
 import { t } from '../i18n/index.ts'
 import type { Attachment } from '../types'
-import { isPdf, readPdf } from './pdf.ts'
 
 const MAX_SIDE = 1600
 const MAX_TEXT = 400_000
 
 const unsupported = (file: File) => new Error(t('"{name}": only images, PDFs and text files are supported', { name: file.name }))
 
-/** Shrinks images, loads text files whole and has the server read PDFs. The model cannot read anything else. */
+/** Shrinks images, and loads text files whole. PDFs go to the server (pdf.ts), and the model cannot read anything else. */
 export async function readAttachment(file: File): Promise<Attachment> {
   if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
     return { name: file.name, kind: 'image', data: await shrink(file) }
   }
-  if (isPdf(file)) return readPdf(file, () => encode(file))
   if (/^(video|audio)\/|zip/.test(file.type)) throw unsupported(file)
   if (file.size > MAX_TEXT) throw new Error(t('The file "{name}" is too large (limit 400 kB)', { name: file.name }))
   let data: string
@@ -25,7 +23,8 @@ export async function readAttachment(file: File): Promise<Attachment> {
   return { name: file.name, kind: 'text', data }
 }
 
-const encode = (file: File) =>
+/** The file in base64. */
+export const encode = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')

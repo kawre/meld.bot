@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type 
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
-import { readAttachment } from '../lib/files'
-import { isPdf, isUnread, unread, warnPdf } from '../lib/pdf'
+import { encode, readAttachment } from '../lib/files'
+import { addPdf, isPdf, isUnread, unread } from '../lib/pdf'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import type { Attachment, Skill } from '../types'
@@ -84,16 +84,17 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
     // A PDF shows right away, because reading it takes a moment.
     const waiting = new Map(list.filter(isPdf).map((file) => [file, unread(file.name)]))
     if (waiting.size > 0) setFiles((current) => [...current, ...waiting.values()])
+    const field = { edit: setFiles, onRefuse: ({ message }: Error) => onNotice(message), onWarn: (_: string, warning: string) => onNotice(warning) }
     for (const file of list) {
       const card = waiting.get(file)
-      const put = (ready: Attachment[]) => setFiles((current) => (card ? current.flatMap((one) => (one === card ? ready : [one])) : [...current, ...ready]))
+      if (card) {
+        await addPdf(file, () => encode(file), card, field)
+        continue
+      }
       try {
         const attachment = await readAttachment(file)
-        put([attachment])
-        const warning = warnPdf(attachment)
-        if (warning) onNotice(warning)
+        setFiles((current) => [...current, attachment])
       } catch (error) {
-        put([])
         onNotice((error as Error).message)
       }
     }

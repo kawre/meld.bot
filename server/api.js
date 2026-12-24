@@ -13,7 +13,7 @@ const MAX_BODY = 60 * 1024 * 1024
 const BEAT = 15_000
 /** This many events can wait for a slow device. After that it reconnects and gets just the result. */
 const MAX_WAITING = 500
-const STATUS = { invalid: 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
+const STATUS = { invalid: 400, locked: 400, 'wrong-password': 400, forbidden: 403, 'not-found': 404, conflict: 409, limit: 429, setup: 503, missing: 503 }
 
 const STREAM = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' }
 
@@ -73,9 +73,9 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
       return update(updates.ask())
     } }),
-    ...(papers && { 'read-pdf'({ data }) {
+    ...(papers && { 'read-pdf'({ data, password }) {
       if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
-      return papers.add(Buffer.from(data, 'base64'))
+      return papers.add(Buffer.from(data, 'base64'), password)
     } }),
     ...(files && {
       'file-add': ({ agent, name, data }) => {
@@ -91,6 +91,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted }) 
     retry: hub.retry,
     edit: hub.edit,
     branch: hub.branch,
+    picture: hub.picture,
     rename: hub.rename,
     read: hub.read,
     remove: hub.remove,

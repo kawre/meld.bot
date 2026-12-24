@@ -8,9 +8,11 @@ import { createHub } from '../core/hub.js'
 import { createPapers } from '../core/papers.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
+import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { openShelf } from './files.js'
 import { createPdfReader } from './pdf.js'
+import { createComputerShelf, createPictures } from './pictures.js'
 import { createSettings } from './settings.js'
 import { openStore } from './store.js'
 import { createTools } from './tools.js'
@@ -42,14 +44,23 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
+  const pictures = createPictures({
+    allow: createFilter(env?.MELDBOT_HOST_ADDRESSES?.split(/[\s,]+/).filter(Boolean)),
+    // An address can carry text from the chat out. With a computer of their own agents can open any address anyway; without it the user decides.
+    free: Boolean(computer),
+    shelves: [
+      ...(computer ? [createComputerShelf(computer)] : []),
+      ...(files.state() === 'on' ? [{ about: 'the name of one of your own files', open: async (agent, name) => files.call(agent, 'read_file', { name }).image?.data }] : []),
+    ],
+  })
   const vaulted = openTokens({ folder, vault, env })
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
   // Only names, and a vault that is down must not hide the other settings.
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
   const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
-  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
-  const hub = createHub({ chat, store, asks, papers, files })
+  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), control, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const hub = createHub({ chat, store, asks, papers, files, pictures })
   return {
     hub,
     ready: () => chat.status().ready,

@@ -1,5 +1,6 @@
 import { createActions } from './actions.js'
 import { createEnding } from './ending.js'
+import { forModel } from './pictures.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
 
@@ -29,7 +30,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
   const speaker = agent ?? 'meldbot'
   const timeline = createTimeline({ newId, now })
   const prompt = history.at(-1)
-  const earlier = history.slice(0, -1)
+  let earlier = history.slice(0, -1)
   let context
   function reportContext(value) {
     if (Number.isSafeInteger(value.used) && value.used >= 0 && Number.isSafeInteger(value.limit) && value.limit > 0) context = value
@@ -118,7 +119,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
-      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files, ...(note && { note }) }))
+      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
       const reply = await chat.reply({ chat: id, agent, messages, think }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
       if (signal.aborted) return null
       accepted = true
@@ -160,6 +161,12 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
       timeline.add(message)
       publish()
       if (accepted) deliver(message)
+    },
+    /** Changes one message, also one from before this reply, because the reply ends by saving the whole chat. */
+    change(message, next) {
+      earlier = earlier.map((one) => (one.id === message ? next(one) : one))
+      timeline.change(message, next)
+      publish()
     },
     /** Aborts and returns the chat with what has arrived so far. */
     stop(reason = 'Reply stopped.') {
