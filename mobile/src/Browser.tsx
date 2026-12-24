@@ -65,7 +65,7 @@ export function Browser({ chat, open }: { chat?: string; open: boolean }) {
       {notice && <Label kind="footnote">{notice}</Label>}
       {control && <Press onPress={() => void control()} style={styles.agent}><Label kind="subheadline">{t('Return control')}</Label></Press>}
       <View style={styles.steps}>
-        {screen.steps.toReversed().map((step, index) => <Step key={step.id} step={step} first={index === 0} />)}
+        {[...screen.steps].reverse().map((step, index) => <Step key={step.id} step={step} first={index === 0} />)}
       </View>
       <Modal visible={large && image !== null} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setLarge(false)}>
         <Large image={image} label={label} control={control} onClose={() => setLarge(false)} />

@@ -64,7 +64,7 @@ export function activityOf({ actions = [], tail }: Turn) {
   }
   const last = tail.findLast(({ role }) => role === 'assistant')
   return {
-    now: working.filter(({ target }) => !target || !working.some(({ agent }) => agent === target)).toSorted((a, b) => place(a) - place(b)),
+    now: working.filter(({ target }) => !target || !working.some(({ agent }) => agent === target)).sort((a, b) => place(a) - place(b)),
     past: actions.filter(({ state }) => state !== 'working'),
     /** Between actions: the reply is already being written, or the agent is thinking about the next step. */
     writing: Boolean(last?.text && !last.step && !last.team),
