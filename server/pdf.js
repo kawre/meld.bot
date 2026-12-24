@@ -18,7 +18,9 @@ const LIMITS = {
 }
 
 const refusals = {
-  password: () => new ChatError('invalid', 'This PDF is protected with a password. Save a copy without the password and attach that.'),
+  // Interfaces from before the password field show this text, so it still says what to do there.
+  locked: () => new ChatError('locked', 'This PDF is protected with a password. Save a copy without the password and attach that.'),
+  'wrong-password': () => new ChatError('wrong-password', 'Wrong password. Try again.'),
   damaged: () => new ChatError('invalid', 'This file could not be opened as a PDF. It may be damaged.'),
   broken: () => new ChatError('invalid', 'This PDF could not be read. It may be damaged or too complicated.'),
 }
@@ -29,9 +31,9 @@ export function createPdfReader(changes = {}) {
   // One at a time: a few large documents at once could take all the memory.
   let last = Promise.resolve()
 
-  async function read(bytes) {
+  async function read(bytes, password) {
     const worker = new Worker(new URL('./pdf-worker.js', import.meta.url), {
-      workerData: { bytes, limits }, env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 256 },
+      workerData: { bytes, password, limits }, env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 256 },
     })
     let timer
     try {
@@ -49,8 +51,8 @@ export function createPdfReader(changes = {}) {
   }
 
   return {
-    read(bytes) {
-      const turn = last.then(() => read(bytes))
+    read(bytes, password) {
+      const turn = last.then(() => read(bytes, password))
       last = turn.catch(() => {})
       return turn
     },

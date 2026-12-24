@@ -7,6 +7,8 @@ import { init } from '@embedpdf/pdfium'
 import jpeg from 'jpeg-js'
 
 const { bytes, limits } = workerData
+/** One form for accented letters, however the keyboard put them together. PDFium turns them into Latin-1 for older files. */
+const password = (workerData.password ?? '').normalize('NFC')
 const started = performance.now()
 
 // A tiny file can ask for gigabytes, e.g. with a huge picture inside.
@@ -39,8 +41,8 @@ async function open() {
   if (!at) throw new RangeError('Out of memory')
   // Growing the memory replaces its views, so they are always taken anew.
   pdfium.pdfium.HEAPU8.set(bytes, at)
-  const doc = pdfium.FPDF_LoadMemDocument(at, bytes.length, '')
-  if (!doc) throw new Refused(pdfium.FPDF_GetLastError() === PASSWORD ? 'password' : 'damaged')
+  const doc = pdfium.FPDF_LoadMemDocument(at, bytes.length, password)
+  if (!doc) throw new Refused(pdfium.FPDF_GetLastError() === PASSWORD ? (password ? 'wrong-password' : 'locked') : 'damaged')
   return { pdfium, doc }
 }
 

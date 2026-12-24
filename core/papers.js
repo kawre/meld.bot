@@ -7,6 +7,11 @@ export const MAX_PDF = 25_000_000
 /** A file nobody has sent yet may still wait in the message field of a device that is off. */
 const KEEP_UNSENT = 7 * 24 * 60 * 60 * 1000
 const MAX_RANGES = 4
+/** Wrong passwords within a minute, for all files and devices together. Each one costs the server a whole reading. */
+const MAX_WRONG = 10
+const MINUTE = 60_000
+/** Longer than any program lets a password be. */
+const MAX_PASSWORD = 500
 
 const gone = () => new ChatError('not-found', 'This PDF is no longer on the server. Attach it again.')
 
@@ -59,11 +64,35 @@ export function describePdf(name, reading) {
  * @param {import('./ports.js').PdfReader} ports.reader
  */
 export function createPapers({ store, reader, newId = () => crypto.randomUUID(), now = Date.now }) {
+  let wrong = []
+
+  /** An attempt counts from its start, so that many at once do not get around the limit. */
+  async function unlock(bytes, password) {
+    wrong = wrong.filter(({ at }) => at > now() - MINUTE)
+    if (wrong.length >= MAX_WRONG) throw new ChatError('limit', 'Too many wrong passwords. Try again in a minute.')
+    const attempt = { at: now() }
+    wrong.push(attempt)
+    let failed = false
+    try {
+      return await reader.read(bytes, password)
+    } catch (error) {
+      failed = error.code === 'wrong-password'
+      throw error
+    } finally {
+      if (!failed) wrong = wrong.filter((one) => one !== attempt)
+    }
+  }
+
   return {
-    /** Reads a PDF and keeps it. The answer is what a message needs to show it. */
-    async add(/** @type {Uint8Array} */ bytes) {
+    /**
+     * Reads a PDF and keeps it as it is, so a locked one stays locked. The answer is what a message needs to show it.
+     * @param {Uint8Array} bytes
+     * @param {string} [password] used only to read the file, and never kept
+     */
+    async add(bytes, password) {
+      if (password !== undefined && (typeof password !== 'string' || password.length > MAX_PASSWORD)) throw new ChatError('invalid', 'Invalid data.')
       if (bytes.length > MAX_PDF) throw new ChatError('invalid', 'This PDF is too large (limit 25 MB).')
-      const reading = await reader.read(bytes)
+      const reading = await (password ? unlock(bytes, password) : reader.read(bytes))
       const { pages, sheets } = reading
       if (!sheets.some(({ text, image }) => text || image)) {
         throw new ChatError('invalid', sheets.some(({ missed }) => missed) ? 'This PDF could not be read. It may be damaged or too complicated.' : 'This PDF is empty.')

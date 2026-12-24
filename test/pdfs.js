@@ -1,4 +1,5 @@
 // Small made-up PDFs for tests, written by hand so that no document of a real person is needed.
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { init } from '@embedpdf/pdfium'
 import jpeg from 'jpeg-js'
@@ -82,14 +83,47 @@ export async function photograph(text, { size = 20, width = 1240, height = 1754 
   return { data, width, height }
 }
 
-/** The same document, opening only with the password. */
+/** The same document, opening only with the password. An empty one leaves just the owner's, which restricts printing and copying. */
 export async function lock(bytes, password) {
   const { pdfium, doc } = await load(bytes)
-  if (!pdfium.EPDF_SetEncryption(doc, password, `${password}-owner`, 0xffff)) throw new Error('Not encrypted')
+  if (!pdfium.EPDF_SetEncryption(doc, password, `${password}-owner`, password ? 0xffff : 0)) throw new Error('Not encrypted')
   const writer = pdfium.PDFiumExt_OpenFileWriter()
   pdfium.PDFiumExt_SaveAsCopy(doc, writer)
   const size = pdfium.PDFiumExt_GetFileWriterSize(writer)
   const at = pdfium.pdfium._malloc(size)
   pdfium.PDFiumExt_GetFileWriterData(writer, at, size)
   return Buffer.from(pdfium.pdfium.HEAPU8.slice(at, at + size))
+}
+
+const md5 = (...parts) => createHash('md5').update(Buffer.concat(parts)).digest()
+/** Newer OpenSSL no longer has this cipher. */
+function rc4(key, data) {
+  const box = Uint8Array.from({ length: 256 }, (_, index) => index)
+  const swap = (a, b) => ([box[a], box[b]] = [box[b], box[a]])
+  let b = 0
+  for (let a = 0; a < 256; a++) swap(a, (b = (b + box[a] + key[a % key.length]) & 255))
+  let a = b = 0
+  return Buffer.from(data.map((byte) => {
+    a = (a + 1) & 255
+    b = (b + box[a]) & 255
+    swap(a, b)
+    return byte ^ box[(box[a] + box[b]) & 255]
+  }))
+}
+
+/** A page locked the way old programs did it; their passwords are plain bytes. */
+export function lockOld(text, /** @type {Buffer} */ password) {
+  const filler = Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex')
+  const fill = (word) => Buffer.concat([word, filler]).subarray(0, 32)
+  const id = Buffer.alloc(16, 7)
+  const owner = rc4(md5(fill(Buffer.from('owner'))).subarray(0, 5), fill(password))
+  const key = md5(fill(password), owner, Buffer.from([0xfc, 0xff, 0xff, 0xff]), id).subarray(0, 5)
+  const drawing = rc4(md5(key, Buffer.from([4, 0, 0, 0, 0])).subarray(0, 10), Buffer.from(`BT /F 14 Tf 50 700 Td (${text}) Tj ET`))
+  const file = assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>',
+    stream(drawing), `<< /Filter /Standard /V 1 /R 2 /P -4 /O <${owner.toString('hex')}> /U <${rc4(key, filler).toString('hex')}> >>`,
+  ])
+  const mark = `<${id.toString('hex')}>`
+  return Buffer.from(file.toString('latin1').replace('/Root 1 0 R', `/Root 1 0 R /Encrypt 5 0 R /ID [${mark} ${mark}]`), 'latin1')
 }

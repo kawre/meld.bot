@@ -399,7 +399,7 @@ ul { list-style: none; }
 
 .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 4px 4px 8px; }
 .files li { display: flex; align-items: center; max-width: 240px; border-radius: 12px; background: var(--pressed); font-size: var(--text-footnote); }
-.files span { padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files li > span { padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files .ui-round { margin-left: -6px; }
 .files .pdf-card { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 0 10px; min-width: 0; padding: 8px 14px 8px 12px; border-radius: inherit; text-align: left; }
 .files .pdf-card > :first-child { grid-row: span 2; }
@@ -407,6 +407,15 @@ ul { list-style: none; }
 .files .pdf-card b { font-weight: 500; }
 .files .pdf-card small { color: var(--muted); font-size: var(--text-caption1); }
 .files .pdf-card small[role='alert'] { color: var(--error); white-space: normal; }
+/* A locked one asks for its password */
+.files li:has(.pdf-lock) { align-items: flex-start; width: 300px; max-width: 100%; }
+.files .pdf-lock { flex: 1; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 10px; min-width: 0; padding: 8px 0 10px 12px; }
+.files .pdf-lock > svg { grid-row: span 2; align-self: center; }
+.files .pdf-lock b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.files .pdf-lock small { color: var(--muted); font-size: var(--text-caption1); }
+.files .pdf-lock small[role='alert'] { color: var(--error); }
+.files .pdf-lock > div { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 8px; }
+.files .pdf-lock .ui-input { padding: 0 12px; }
 .files .image { position: relative; background: none; }
 .files img { display: block; width: 72px; height: 72px; border-radius: 14px; object-fit: cover; }
 .files .image .ui-round { position: absolute; top: 4px; right: 4px; margin: 0; }
