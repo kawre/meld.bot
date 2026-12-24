@@ -122,6 +122,8 @@ export type Chat = {
   updatedAt: number
   /** The reply arrived while another chat was open. */
   unread?: boolean
+  /** What the agent thinks the user may want to write next. */
+  next?: string
   messages: Message[]
 }
 

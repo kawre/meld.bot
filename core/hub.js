@@ -109,13 +109,17 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
   }
 
   function answer(id, history, think) {
+    let next
     const run = startRun({
       chat, id, agent: get(id).agent, history, think, newId, now,
-      onTitle(title) {
+      onTitle(title, first) {
         const chat = get(id)
-        if (chat.named) return false
+        if (chat.named || (first && chat.title !== titleOf(chat.messages[0]))) return false
         save({ ...chat, title: nameFrom(title) })
         return true
+      },
+      onNext(message) {
+        next = message
       },
       onChange(turn) {
         turns.set(id, turn)
@@ -126,15 +130,15 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     void run.done.then((outcome) => {
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
-      finish(id, messages, !again)
+      finish(id, messages, !again, again ? undefined : next)
       if (again) answer(id, messages, think)
     })
   }
-  function finish(id, messages, unread = false) {
+  function finish(id, messages, unread = false, next) {
     runs.delete(id)
     turns.delete(id)
     touch('turns', id)
-    const chat = { ...get(id), messages, updatedAt: now(), ...(unread && { unread }) }
+    const chat = { ...get(id), messages, updatedAt: now(), ...(unread && { unread }), ...(next && { next }) }
     try {
       save(chat)
     } catch (error) {
@@ -190,7 +194,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       if (rows.has(id)) get(id)
       const chat = known ?? { id, agent, title: titleOf({ text, files }), messages: [] }
       const messages = [...chat.messages, next]
-      save({ ...chat, messages, updatedAt: now() })
+      save({ ...heard(chat), messages, updatedAt: now() })
       answer(id, messages, Boolean(think))
     },
     /** `after` is the last message the user sees: two devices will not retry at once. */
@@ -200,7 +204,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
       const messages = [...chat.messages.slice(0, last), ask(chat.messages[last])]
-      save({ ...chat, messages })
+      save({ ...heard(chat), messages })
       answer(id, messages, Boolean(think))
     },
     /**
@@ -221,7 +225,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
       const messages = [...chat.messages.slice(0, at), question]
       // A chat named after its first question follows the question.
       const title = at === 0 && chat.title === titleOf(old) ? titleOf(question) : chat.title
-      const { unread: _, ...rest } = chat
+      const { unread: _, ...rest } = heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       answer(copy ?? id, messages, Boolean(think))
     },
@@ -229,7 +233,7 @@ export function createHub({ chat, store, asks, newId = () => crypto.randomUUID()
     branch({ chat: id, after, copy }) {
       if (!ID.test(copy)) throw invalid()
       if (rows.has(copy)) return
-      const { unread: _, ...chat } = get(id)
+      const { unread: _, ...chat } = heard(get(id))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: chat.messages.slice(0, at + 1), updatedAt: now() })
@@ -313,6 +317,8 @@ const settle = (chat, id) => ({
     { id, role: 'assistant', text: '', error: 'Meldbot was closed during the reply. Try again.' },
   ],
 })
+/** A suggestion holds only until the user says something. */
+const heard = ({ next: _, ...chat }) => chat
 /** A question asked again has no receipt yet. */
 const ask = ({ delivery: _, ...message }) => message
 

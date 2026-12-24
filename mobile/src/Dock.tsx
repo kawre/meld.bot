@@ -18,6 +18,7 @@ type Props = {
   slot: string
   agent: string
   busy: boolean
+  suggestion?: string
   activity?: ReactNode
   inputId: string
   bottom: number

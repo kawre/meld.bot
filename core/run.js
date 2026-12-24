@@ -1,4 +1,5 @@
 import { createActions } from './actions.js'
+import { createEnding } from './ending.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
 
@@ -16,10 +17,11 @@ const TOGETHER = 1500
  * @param {string} [options.agent]
  * @param {import('../src/types.ts').Message[]} options.history the chat including the question
  * @param {boolean} options.think
- * @param {(title: string) => boolean} options.onTitle an agent names the chat; false when it may not
+ * @param {(title: string, first?: boolean) => boolean} options.onTitle an agent names the chat; false when it may not. `first` means only a chat without a title of its own
+ * @param {(message: string) => void} options.onNext an agent suggests what the user may write next
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onChange }) {
+export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onChange }) {
   const controller = new AbortController()
   const { signal } = controller
   const speaker = agent ?? 'meldbot'
@@ -56,6 +58,12 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     if (accepted) refresh()
   }
   const reportTitle = (title) => !over && !signal.aborted && onTitle(title)
+  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(text, true) : onNext(text)))
+  /** Lets the text held back through before anything that comes after it. */
+  function settle() {
+    const rest = ending.close()
+    if (rest) timeline.apply(rest)
+  }
   let accepted = false
   let lastShown = -Infinity
   let timer
@@ -113,11 +121,18 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
         const { done, value } = await Promise.race([parts.next(), stopped])
         if (signal.aborted) return null
         if (done) break
-        timeline.apply(value)
+        if (typeof value === 'string') {
+          const text = ending.take(value)
+          if (text) timeline.apply(text)
+        } else {
+          settle()
+          timeline.apply(value)
+        }
         // The next thing it says is newer than its status.
         if (typeof value === 'string' && now() - since > TOGETHER) reportStatus(speaker, '')
         refresh()
       }
+      settle()
       return complete(timeline.answered ? undefined : new ChatError('model', 'The model returned no reply. Try again.'))
     } catch (error) {
       if (signal.aborted) return null
