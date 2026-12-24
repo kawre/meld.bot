@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { t, type Text } from '../i18n/index.ts'
 import type { Update } from '../types.ts'
 import { askUpdate, type Connection, getUpdate } from './api.ts'
@@ -11,6 +11,13 @@ const texts: Partial<Record<Update['state'], Text>> = {
   later: 'Version {version} is waiting until the agents finish writing.',
   failed: 'Version {version} did not start, so the previous one is back.',
   error: 'The update did not work. Try again in a moment.',
+}
+
+const listeners = new Set<(update: Update) => void>()
+/** Hears whatever the settings learn about the server this interface comes from. */
+export function onServerUpdate(listener: (update: Update) => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
 }
 
 const isBusy = (update: Update | null) => update?.state === 'checking' || update?.state === 'updating'
@@ -37,22 +44,27 @@ export function useServerUpdate(to?: Connection) {
   const [error, setError] = useState('')
   const busy = isBusy(update)
 
+  const learn = useCallback((next: Update) => {
+    setUpdate(next)
+    if (!to) listeners.forEach((listener) => listener(next))
+  }, [to])
+
   useEffect(() => {
     let over = false
     // The server is gone for a moment while it restarts, so a failure changes nothing here.
-    const read = () => void getUpdate(to).then((next) => !over && setUpdate(next), () => !over && setMissing(true))
+    const read = () => void getUpdate(to).then((next) => !over && learn(next), () => !over && setMissing(true))
     read()
     const timer = busy ? setInterval(read, 2000) : undefined
     return () => {
       over = true
       clearInterval(timer)
     }
-  }, [busy, to])
+  }, [busy, to, learn])
 
   async function ask() {
     setError('')
     try {
-      setUpdate(await askUpdate(to))
+      learn(await askUpdate(to))
     } catch (reason) {
       setError((reason as Error).message)
     }

@@ -82,6 +82,7 @@ export const READS = {
   pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
   apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
+  'app-logo': never('Only a picture for the page of the connected apps.'),
 }
 
 /** What happens on the device alone, without a command. */

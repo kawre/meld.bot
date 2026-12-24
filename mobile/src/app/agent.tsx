@@ -44,7 +44,7 @@ export default function AgentScreen() {
       <Top title={name} />
       <View style={styles.closed}>
         {talk}
-        <Face agent={id} size={112} />
+        {id !== EDITOR && <Face agent={id} size={112} />}
         <Label muted style={styles.center}>{t('This agent cannot be changed from the phone.')}</Label>
       </View>
     </View>

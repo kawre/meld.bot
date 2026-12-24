@@ -11,6 +11,7 @@ import { describeSettings } from '../core/catalog.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
 import { createApi } from '../server/api.js'
+import { createLogos } from '../server/logos.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
 import { connectApps, openTokens } from '../server/vault.js'
@@ -448,4 +449,69 @@ test('a vault that is down does not stop a reply, and the settings only name the
   assert.equal(value({}), 'off or not responding')
   assert.equal(openTokens({ folder: os.tmpdir() }).apps, undefined)
   assert.ok(openTokens({ folder: os.tmpdir(), vault: { kind: 'system', ...createSeal(ACCESS) } }).apps)
+})
+
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h9v9z"/></svg>'
+const picture = (body = SVG, type = 'image/svg+xml', more) => new Response(body, { headers: { 'content-type': type }, ...more })
+const asData = (body, type) => `data:${type};base64,${Buffer.from(body).toString('base64')}`
+
+test('a logo comes only from the one address of Composio, without the key or a redirect', async () => {
+  const sent = []
+  const logos = createLogos({ fetch: async (url, options) => (sent.push({ url: String(url), options }), picture()) })
+  assert.equal(await logos('gmail'), asData(SVG, 'image/svg+xml'))
+  const [{ url, options }] = sent
+  assert.equal(url, 'https://logos.composio.dev/api/gmail')
+  assert.equal(options.redirect, 'error')
+  assert.deepEqual(Object.keys(options.headers).sort(), ['accept', 'user-agent'])
+  assert.ok(options.signal instanceof AbortSignal)
+  for (const id of ['../x', '..', 'a/b', 'a?b', 'a#b', 'a.b', '@evil.example', 'https://evil.example', 'GMAIL', '', undefined, 'a'.repeat(80)]) assert.equal(await logos(id), '', String(id))
+  assert.equal(sent.length, 1)
+})
+
+test('what is not a small picture is no logo', async () => {
+  const cases = {
+    page: picture('<html></html>', 'text/html'), gif: picture('GIF89a', 'image/gif'), nothing: picture(''), missing: picture(SVG, 'image/svg+xml', { status: 404 }), untyped: new Response(new Uint8Array(4)),
+    announced: picture(SVG, 'image/png', { headers: { 'content-type': 'image/png', 'content-length': String(101 * 1024) } }),
+    large: picture(new Uint8Array(101 * 1024), 'image/png'), placeholder: picture('<svg><pattern id="composio-fallback-grid"/></svg>'),
+  }
+  const logos = createLogos({ fetch: async (url) => cases[url.split('/').at(-1)] })
+  for (const id of Object.keys(cases)) assert.equal(await logos(id), '', id)
+  const png = createLogos({ fetch: async () => picture('png', 'image/PNG; charset=binary') })
+  assert.equal(await png('trello'), asData('png', 'image/png'))
+})
+
+test('a slow or failing logo gives up, and is asked for again only after a while', async () => {
+  let time = 0
+  let count = 0
+  const slow = createLogos({
+    patience: 30, now: () => time,
+    fetch: (_, { signal }) => new Promise((_, reject) => {
+      count++
+      signal.addEventListener('abort', () => reject(signal.reason))
+    }),
+  })
+  assert.deepEqual(await Promise.all([slow('gmail'), slow('gmail')]), ['', ''])
+  await slow('gmail')
+  assert.equal(count, 1)
+  time = 11 * 60 * 1000
+  await slow('gmail')
+  assert.equal(count, 2)
+
+  const stuck = createLogos({ patience: 30, fetch: async (_, { signal }) => picture(new ReadableStream({ start: (body) => signal.addEventListener('abort', () => body.error(signal.reason)) })) })
+  assert.equal(await stuck('gmail'), '')
+
+  let good = 0
+  const logos = createLogos({ now: () => time, fetch: async () => (good++, picture()) })
+  await logos('gmail')
+  time += 60 * 60 * 1000
+  assert.ok(await logos('gmail'))
+  assert.equal(good, 1)
+})
+
+test('the interface gets a logo as data, and only from a server with connected apps', async () => {
+  const ask = async (options) => (await createApi({ hub: {}, chat: {}, logos: async (id) => (id === 'gmail' ? 'data:image/png;base64,AA==' : ''), ...options })(new Request('http://localhost/api/app-logo/gmail')))
+  const response = await ask({ vaulted: { place: 'here', apps: {} } })
+  assert.match(response.headers.get('content-type'), /^application\/json/)
+  assert.deepEqual(await response.json(), { logo: 'data:image/png;base64,AA==' })
+  assert.equal((await ask({})).status, 404)
 })

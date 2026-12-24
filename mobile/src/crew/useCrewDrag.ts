@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Keyboard, type View } from 'react-native'
+import { Keyboard, useWindowDimensions, type View } from 'react-native'
 import { useCompetingGestures, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
   measure, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useFrameCallback, useSharedValue, withTiming,
@@ -11,7 +11,11 @@ import { haptics } from '../haptics'
 import { isIOS } from '../theme'
 import { useInsets } from '../ui/insets'
 import { barHeight, listTop } from '../ui/Page'
-import { drop, groupSpan, type Held, keyOf, type Line, linesOf, nearest, placeAt, restOf, type Slot, slotsOf, withHeld } from './lines'
+import { gridOf } from './grid'
+import {
+  drop, groupSpan, type Held, isPin, keyOf, landingOf, type Line, lineAt, linesOf, nearest, pinsHeight, placeAt, restOf, type Sizes, type Slot, slotsOf, type Spot, tilesIn,
+  topAt, withHeld,
+} from './lines'
 
 /** Width of the grip at the right edge. */
 export const GRIP = 60
@@ -27,16 +31,22 @@ const SPEED = 720
 const SETTLE = { duration: 180 }
 /** The same as the rows in `Crew.tsx`, which move apart in this time. */
 export const FLOW = 200
+export const NEST = 64
+
+type Point = { x: number; y: number }
+type Moved = { absoluteX: number; absoluteY: number }
+type Touch = Point & { across: number; finger: number }
 
 type Drag = {
   held: Held
   /** From where and to where: places in the list without the lifted item. */
-  from: number
-  index: number
+  from: Spot
+  spot: Spot
   /** Space above the list: groups fold around the finger, and the lifted header stays where it was. */
   pad: number
   /** Height of the list before lifting. Without it a shorter list would scroll by itself. */
   tall: number
+  kept: number
   /** The card is already gliding into place. */
   landing?: boolean
   /**
@@ -57,26 +67,33 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const root = useAnimatedRef<View>()
   const scroller = useAnimatedRef<Animated.ScrollView>()
   const [drag, setDrag] = useState<Drag | null>(null)
+  const { width, fontScale } = useWindowDimensions()
+  const scale = Math.max(1, fontScale)
   const heights = useRef(new Map<string, number>())
-  const heightOf = ({ key, kind }: Line) => heights.current.get(key) ?? (kind === 'agent' || kind === 'pinned' ? 78 : row.phone.medium)
+  const usual = useRef({ row: row.phone.large + 2, tile: 138 })
+  const heightOf = (line: Line) => heights.current.get(line.key) ?? (line.kind === 'agent' ? usual.current.row : isPin(line) ? NEST : row.phone.medium)
+  const sizesOf = (held?: Held, kept = 0): Sizes => ({
+    width, scale, tile: usual.current.tile, row: (held && heights.current.get(keyOf(held))) ?? usual.current.row, kept, heightOf,
+  })
 
   const lines = linesOf(layout, editing)
   const rest = drag && restOf(lines, drag.held)
   const held = drag && lines.find(({ key }) => key === keyOf(drag.held))
-  const target = drag && rest && placeAt(rest, drag.index, drag.held)
+  const target = drag && rest && placeAt(rest, drag.spot, drag.held)
+  const kept = drag && !drag.landing ? drag.kept : 0
   const latest = useRef({ layout, change, lines, drag, lift, release, settle })
   useLayoutEffect(() => {
     latest.current = { layout, change, lines, drag, lift, release, settle }
   })
   // Stable functions, so the gesture is not recreated while dragging.
-  const onLift = useCallback((y: number, at: number, screen: number) => latest.current.lift(y, at, screen), [])
+  const onLift = useCallback((touch: Touch, screen: Point) => latest.current.lift(touch, screen), [])
   const onRelease = useCallback((canceled: boolean) => latest.current.release(canceled), [])
-  const onSettle = useCallback((canceled: boolean, reach: number, base: number) => latest.current.settle(canceled, reach, base), [])
+  const onSettle = useCallback((canceled: boolean, reach: Point, base: Point) => latest.current.settle(canceled, reach, base), [])
 
   /** The lifted item is already where it will land. */
-  const shown = held && rest && !drag.opening ? withHeld(rest, drag.index, held) : lines
+  const shown = held && rest && !drag.opening ? withHeld(rest, drag.spot, held) : lines
   /** The group the agent will go to. */
-  const aim = drag?.held.kind === 'agent' && target ? groupSpan(shown, target.place, heightOf) : null
+  const aim = drag?.held.kind === 'agent' && target ? groupSpan(shown, target.place, sizesOf(drag.held, kept)) : null
 
   /** While moving groups, only the name of each remains. */
   const folded = drag?.held.kind === 'group' && !drag.opening
@@ -85,22 +102,24 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   /** The finger on the screen; `offset` is the distance from it to the top of the card. */
   const finger = useSharedValue(0)
   const offset = useSharedValue(0)
+  const across = useSharedValue(0)
+  const shift = useSharedValue(0)
   /** How far the top of the list is above the top of the screen; edge scrolling changes it, and sometimes the system. */
   const scrolled = useSharedValue(0)
   /** The list is scrolling by itself right now. */
   const pulled = useSharedValue(false)
   const origin = useSharedValue(0)
-  const start = useSharedValue({ y: 0, finger: 0 })
+  const start = useSharedValue<Touch>({ x: 0, y: 0, across: 0, finger: 0 })
   const slots = useSharedValue<Slot[]>([])
   const size = useSharedValue({ view: 0, list: 0 })
   /**
    * The same on the React side. The phone writes to `size` later but reads it right away, so adding
    * one measurement to `size.value` lost the other and the list thought the screen had zero height.
    */
-  const sizes = useRef({ view: 0, list: 0 })
-  const measured = (next: Partial<typeof sizes.current>) => {
-    sizes.current = { ...sizes.current, ...next }
-    size.value = sizes.current
+  const measures = useRef({ view: 0, list: 0 })
+  const measured = (next: Partial<typeof measures.current>) => {
+    measures.current = { ...measures.current, ...next }
+    size.value = measures.current
   }
   const blank = useSharedValue(0)
   /** Scroll position while groups unfold. */
@@ -109,37 +128,37 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   // On iPhone the list reaches under the bottom bar, and this inset already includes it. Android moves it away by itself.
   const under = isIOS ? safeBottom : 0
 
-  function lift(y: number, at: number, screen: number) {
+  function lift({ x, y, finger: at }: Touch, screen: Point) {
     // Whoever grabs the next row need not wait for the previous one to arrive.
     if (latest.current.drag && (!latest.current.drag.landing || latest.current.drag.opening)) return
-    let top = 0
-    const line = latest.current.lines.find((one) => {
-      const height = heightOf(one)
-      if (y < top + height) return true
-      top += height
-    })
-    if (line?.kind !== 'agent' && line?.kind !== 'group') return
-    const held: Held = line.kind === 'agent' ? { kind: 'agent', id: line.id } : { kind: 'group', id: line.group.id }
     const { lines } = latest.current
+    const line = lineAt(lines, x, y, sizesOf())
+    if (line?.kind !== 'agent' && line?.kind !== 'pinned' && line?.kind !== 'group') return
+    const held: Held = line.kind === 'group' ? { kind: 'group', id: line.group.id } : { kind: 'agent', id: line.id }
+    const pinned = line.kind === 'pinned'
+    const sizes = sizesOf(held, pinned ? pinsHeight(lines, sizesOf()) : 0)
     const without = restOf(lines, held)
-    const from = restOf(lines.slice(0, lines.indexOf(line)), held).length
-    const pad = top - heightAbove(without, from)
+    const from = { index: restOf(lines.slice(0, lines.indexOf(line)), held).length, pinned }
+    const top = topAt(lines, lines.indexOf(line), sizes)
+    const pad = line.kind === 'group' ? top - topAt(without, from.index, sizes) : 0
+    const seat = pinned ? landingOf(without, from, line, sizes) : { top, x }
     Keyboard.dismiss()
     haptics.lifted()
-    slots.value = slotsOf(without, held, heightOf, pad)
+    slots.value = slotsOf(without, held, sizes, pad)
     // The top of the list on the screen follows from where the finger is in both coordinate systems, so it does not depend on the measured scroll.
-    scrolled.value = screen + head - (at - y)
-    offset.value = top - y - screen
+    scrolled.value = screen.y + head - (at - y)
+    offset.value = seat.top - y - screen.y
+    shift.value = seat.x - x - screen.x
     blank.value = pad
     active.value = true
-    const next = { held, from, index: from, pad, tall: sizes.current.list }
+    const next = { held, from, spot: from, pad, tall: measures.current.list, kept: sizes.kept }
     latest.current.drag = next
     setDrag(next)
   }
-  function hover(index: number) {
+  function hover(index: number, pinned: boolean) {
     const { drag: now } = latest.current
     if (!now || now.landing) return
-    latest.current.drag = { ...now, index }
+    latest.current.drag = { ...now, spot: { index, pinned } }
     setDrag(latest.current.drag)
   }
   /** Asks the UI thread where the card is. That way, with a quick movement, the answer comes after the writes from `lift`. */
@@ -147,38 +166,43 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
     scheduleOnUI(() => {
       'worklet'
       active.value = false
-      scheduleOnRN(onSettle, canceled, offset.value, finger.value + scrolled.value - head)
+      scheduleOnRN(onSettle, canceled, { x: shift.value, y: offset.value }, { x: across.value, y: finger.value + scrolled.value - head })
     })
   }
   /** `base` is the finger on the list, and `reach` the distance from it to the top of the card. */
-  function settle(canceled: boolean, reach: number, base: number) {
+  function settle(canceled: boolean, reach: Point, base: Point) {
     const { drag: now, change, layout, lines } = latest.current
     if (!now || now.landing) return
     const without = restOf(lines, now.held)
     // Recalculated, because the finger's last movement may not have reached React yet.
-    const spots = slotsOf(without, now.held, heightOf, now.pad)
-    const { index, top } = nearest(spots, canceled ? now.pad + heightAbove(without, now.from) : base + reach)
-    const landed = { ...now, index, landing: true }
+    const spots = slotsOf(without, now.held, sizesOf(now.held, now.kept), now.pad)
+    const { index, pinned } = canceled ? now.from : nearest(spots, base.y + reach.y, base.x + reach.x)
+    const spot = { index, pinned }
+    const line = lines.find(({ key }) => key === keyOf(now.held))
+    if (!line) return finish()
+    const { top, x } = landingOf(without, spot, line, sizesOf(now.held))
+    const landed = { ...now, spot, landing: true }
     latest.current.drag = landed
     setDrag(landed)
     if (!canceled) {
-      const to = placeAt(without, index, now.held)
+      const to = placeAt(without, spot, now.held)
       // Dropping in the same place saves nothing.
       if (JSON.stringify(drop(layout, now.held, to)) !== JSON.stringify(layout)) change((fresh) => drop(fresh, now.held, to))
     }
     haptics.dropped()
-    offset.value = withTiming(top - base, SETTLE, (done) => {
+    if (pinned) shift.value = withTiming(x - base.x, SETTLE)
+    offset.value = withTiming(now.pad + top - base.y, SETTLE, (done) => {
       if (done) scheduleOnRN(land, now.held)
     })
   }
-  const heightAbove = (all: Line[], index: number) => all.slice(0, index).reduce((sum, line) => sum + heightOf(line), 0)
+  const heightAbove = (all: Line[], index: number) => topAt(all, index, sizesOf())
   function land(held: Held) {
     const { drag: now, lines } = latest.current
     const at = lines.findIndex(({ key }) => key === keyOf(held))
     if (held.kind !== 'group' || !now || at < 0) return finish()
-    const before = now.pad + heightAbove(restOf(lines, held), now.index)
+    const before = now.pad + heightAbove(restOf(lines, held), now.spot.index)
     const after = heightAbove(lines, at)
-    const most = Math.max(lowest, head + heightAbove(lines, lines.length) + 8 + under - sizes.current.view)
+    const most = Math.max(lowest, head + heightAbove(lines, lines.length) + 8 + under - measures.current.view)
     const from = scrolled.value
     const to = Math.max(lowest, Math.min(most, from + after - before))
     const next = { ...now, opening: { from, to, shift: after - before - (to - from) } }
@@ -212,16 +236,16 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   const known = Boolean(held)
   useLayoutEffect(() => {
     if (drag && !known) finish()
-    else if (drag && !drag.landing) slots.value = slotsOf(rest!, drag.held, heightOf, drag.pad)
+    else if (drag && !drag.landing) slots.value = slotsOf(rest!, drag.held, sizesOf(drag.held, kept), drag.pad)
   }, [layout, known])
   useEffect(() => {
     if (!editing) finish()
   }, [editing])
 
   useAnimatedReaction(
-    () => (active.value && slots.value.length > 0 ? nearest(slots.value, finger.value + offset.value + scrolled.value - head).index : -1),
+    () => (active.value && slots.value.length > 0 ? nearest(slots.value, finger.value + offset.value + scrolled.value - head, across.value + shift.value) : null),
     (now, before) => {
-      if (now >= 0 && now !== before) scheduleOnRN(hover, now)
+      if (now && (now.index !== before?.index || now.pinned !== before.pinned)) scheduleOnRN(hover, now.index, now.pinned)
     },
     [head],
   )
@@ -255,36 +279,46 @@ export function useCrewDrag(layout: Layout, change: (edit: (layout: Layout) => L
   })
 
   const { onBegin, onActivate, onUpdate, onDeactivate } = useMemo(() => ({
-    onBegin: ({ y, absoluteY }: { y: number; absoluteY: number }) => {
+    onBegin: ({ x, y, absoluteX, absoluteY }: Moved & Point) => {
       'worklet'
-      if (!active.value) start.value = { y, finger: absoluteY }
+      if (!active.value) start.value = { x, y, across: absoluteX, finger: absoluteY }
     },
-    onActivate: ({ absoluteY }: { absoluteY: number }) => {
+    onActivate: ({ absoluteX, absoluteY }: Moved) => {
       'worklet'
       if (active.value) return
       finger.value = absoluteY
-      origin.value = measure(root)?.pageY ?? 0
-      scheduleOnRN(onLift, start.value.y, start.value.finger, origin.value)
+      across.value = absoluteX
+      const seat = measure(root)
+      origin.value = seat?.pageY ?? 0
+      scheduleOnRN(onLift, start.value, { x: seat?.pageX ?? 0, y: origin.value })
     },
-    onUpdate: ({ absoluteY }: { absoluteY: number }) => {
+    onUpdate: ({ absoluteX, absoluteY }: Moved) => {
       'worklet'
       finger.value = absoluteY
+      across.value = absoluteX
     },
     onDeactivate: ({ canceled }: { canceled: boolean }) => {
       'worklet'
       scheduleOnRN(onRelease, canceled)
     },
   }), [])
-  const grip = usePanGesture({ enabled: editing, onBegin, onActivate, onUpdate, onDeactivate, minDistance: 0, hitSlop: { right: 0, width: GRIP } })
+  const grip = usePanGesture({ enabled: editing, onBegin, onActivate, onUpdate, onDeactivate, minDistance: 0, hitSlop: { right: 0, width: GRIP, top: -pinsHeight(lines, sizesOf()) } })
   const whole = usePanGesture({ enabled: editing, onBegin, onActivate, onUpdate, onDeactivate, activateAfterLongPress: HOLD })
   const gesture = useCompetingGestures(grip, whole)
 
+  const grid = gridOf(tilesIn(shown), width, scale)
+  const sizes = sizesOf(drag?.held)
   return {
-    root, scroller, onScroll, gesture, finger, offset, drag, folded, target, aim,
+    root, scroller, onScroll, gesture, finger, offset, across, shift, drag, folded, target, aim, grid, kept,
+    card: { width, cell: grid.cell, rise: (sizes.row - sizes.tile) / 2 },
     /** Rows to draw. */
     lines: shown,
     topOf: (key: string) => heightAbove(latest.current.lines, latest.current.lines.findIndex((line) => line.key === key)),
-    onLine: (key: string, height: number) => void heights.current.set(key, height),
+    onLine: ({ key, kind }: Line, height: number) => {
+      if (kind === 'pinned') usual.current.tile = height
+      else heights.current.set(key, height)
+      if (kind === 'agent') usual.current.row = height
+    },
     onView: (view: number) => measured({ view }),
     onList: (list: number) => measured({ list }),
   }

@@ -9,10 +9,11 @@ type Props = {
   nav?: ReactNode
   status: Status | null
   online: boolean
+  onSetup(): void
 }
 
 /** Connected apps through Composio, as its own top-level pane. */
-export function Connections({ narrow, nav, status, online }: Props) {
+export function Connections({ narrow, nav, status, online, onSetup }: Props) {
   return (
     <main className="main pane connections-pane">
       {narrow && nav && <header className="topbar">{nav}</header>}
@@ -23,7 +24,7 @@ export function Connections({ narrow, nav, status, online }: Props) {
         {!status && online ? (
           <div className="loading"><Spinner size="large" label={t('Loading…')} /></div>
         ) : (
-          <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open />
+          <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open onSetup={onSetup} />
         )}
       </div>
     </main>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { View } from 'react-native'
 import { LIMITS as appLimits, POPULAR } from '../../core/appCatalog'
 import { HEADER, LIMITS } from '../../core/tokens'
 import { t } from '../../src/i18n'
@@ -9,13 +10,16 @@ import { appStates, KEYS, useApps, useAppSearch } from '../../src/lib/useApps'
 import { describeAppUse, describeTokenUse, namesOf, type Used } from '../../src/lib/uses'
 import { sendToken, type TokenDraft, useVault, vaultText } from '../../src/lib/useVault'
 import type { App, Status } from '../../src/types'
+import { AppIcon } from './AppIcon'
 import { useConversations } from './chats'
 import { Action, confirm, Group, Problem, Website } from './Panel'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
+import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Row } from './ui/Row'
 import { Switch } from './ui/Switch'
+import { colors } from './theme'
 
 function Permissions({ ids, toggle }: { ids: string[]; toggle(id: string, on: boolean): void }) {
   const agents = useAgents()
@@ -114,18 +118,19 @@ export function Apps({ status }: { status: Status }) {
       </> : <Problem message={t('Use HTTPS or Tailscale to send secrets.')} />}
       {changing && <Button kind="quiet" label={t('Cancel')} onPress={() => { setKey(''); change(false) }} />}
     </> : <>
-      {apps.apps.map(app => <Group key={app.id} title={app.name}>
-        <Row icon="tool" title={app.label || t(appStates[app.state])} note={namesOf(app.agents, agents)} onPress={() => select(app.id)} />
+      {apps.apps.map(app => <View key={app.id} style={{ gap: 10 }}>
+        <Row lead={<AppIcon id={app.id} name={app.name} />} title={app.name} note={`${app.label || t(appStates[app.state])} · ${namesOf(app.agents, agents)}`} onPress={() => select(app.id)} />
         {app.state !== 'on' && (app.state === 'waiting' && pages[app.id] ?
           <Website url={pages[app.id]} label={t('Open the sign-in page')} /> :
           <Button kind="raised" label={t('Sign in again')} disabled={busy} onPress={() => void connect(app.id)} />)}
-      </Group>)}
+      </View>)}
       <Group title={t('Connect an app')}>
         <Field label={t('Search other apps')} placeholder={t('Search other apps')} value={search.query} onChangeText={search.write} maxLength={60} />
         <Button kind="raised" icon="search" label={t('Search')} busy={search.busy} disabled={!online} onPress={search.search} />
         <Problem message={search.problem} />
         {!offered.length && <Label>{t('Nothing found. Apps that need their own registration are not shown.')}</Label>}
-        {offered.map(app => <Row key={app.id} icon="add" title={t('Connect: {name}', { name: app.name })} disabled={busy} onPress={() => void connect(app.id)} />)}
+        {offered.map(app => <Row key={app.id} lead={<AppIcon id={app.id} name={app.name} />} trail={<Icon name="add" size={20} color={colors.muted} />}
+          title={t('Connect: {name}', { name: app.name })} disabled={busy} onPress={() => void connect(app.id)} />)}
       </Group>
       <Log entries={apps.log.map(use => describeAppUse(use, id => agents[id]?.name ?? id))} />
       <Button kind="raised" label={t('Change key')} disabled={busy} onPress={() => change(true)} />

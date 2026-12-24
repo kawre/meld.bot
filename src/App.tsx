@@ -13,7 +13,6 @@ import { AgentFiles } from './components/AgentFiles'
 import { Browser } from './components/Browser'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
-import { Onboarding } from './components/Onboarding'
 import { ModelInfo } from './components/ModelInfo'
 import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
@@ -32,12 +31,14 @@ import { makeLink } from '../core/link.js'
 import { getPassword, saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { elsewhereOf } from './lib/server'
+import { isNewServer, shareAccounts } from './lib/setup'
 import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
 import { useStored } from './lib/useStored'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
+import { useUpdateOffer } from './lib/useUpdateOffer'
 import type { Chat, Theme } from './types'
 import { Button } from './ui/Button'
 import { Round } from './ui/Round'
@@ -73,6 +74,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [goal, setGoal] = useState<string>()
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
+  const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } =
@@ -105,7 +107,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [flowChat, setFlowChat] = useStored('meldbot.boardChat', true)
   const [flowTalk, setFlowTalk] = useState(false)
   const known = loaded || online === false
-  const showAccounts = !welcomed || tuning || online !== false
+  const showAccounts = tuning || online !== false
   const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
   const agents = useAgents()
   const [picked, choose] = useState<AgentId>(LEAD)
@@ -148,6 +150,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   }, [status])
   useTheme(theme)
   useVisibleHeight()
+  const updateOffered = useUpdateOffer(online === true && Boolean(status?.updates))
 
   /** A server without settings in the app opens on the general page instead. */
   function openServerSettings(page: SettingsPage = 'general') {
@@ -245,6 +248,29 @@ export function App({ mirror }: { mirror: Mirror }) {
     return () => removeEventListener('keydown', listener)
   }, [])
 
+  if (!welcomed && !setup && online && status && !status.locked) {
+    if (isNewServer(status, chats)) {
+      setSetup(true)
+      setSettings('accounts')
+    } else setWelcomed(true)
+  }
+  const setupLeft = setup && !settings && !tuning && online && accounts.every(({ details, error }) => details || error)
+  const connected = accounts.some(({ details }) => details)
+  const finishSetup = useEffectEvent(async () => {
+    if (!status) return
+    try {
+      const team = shareAccounts(status.agents, accounts)
+      if (Object.keys(team).length > 0) setStatus(await saveTeam(team))
+      setWelcomed(true)
+      if (connected) setSetup(false)
+    } catch (error) {
+      setToast({ text: (error as Error).message, action: t('Try again'), run: () => void finishSetup() })
+    }
+  })
+  useEffect(() => {
+    if (setupLeft) void finishSetup()
+  }, [setupLeft, connected])
+
   const server = serverName(status?.name)
   const closeSettings = () => setSettings(null)
   const dialog = settings === 'user' ? (
@@ -280,22 +306,6 @@ export function App({ mirror }: { mirror: Mirror }) {
       <div className="app">
         {window.desktop && <div className="titlebar" />}
         <Unlock onStatus={setStatus} />
-      </div>
-    )
-  }
-
-  // Accounts are connected only where settings are in the app. Until the status arrives, we guess from the window.
-  if (!welcomed && (status ? status.editable && status.providers.some(({ login }) => login) : window.desktop)) {
-    return (
-      <div className="app">
-        {window.desktop && <div className="titlebar" />}
-        <Onboarding
-          accounts={accounts}
-          check={check}
-          status={status}
-          onStatus={setStatus}
-          onDone={() => setWelcomed(true)}
-        />
       </div>
     )
   }
@@ -375,7 +385,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onCreate={status?.editable ? () => setTuning({}) : undefined}
               onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
               onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-              foot={<ServerIsland name={server} online={online !== false} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
+              foot={<ServerIsland name={server} online={online !== false} update={updateOffered} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
             />
             {sidebar && !narrow && <PanelResize side="left" />}
           </>
@@ -386,7 +396,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           <Workflows
             mirror={mirror}
             status={status}
-            loaded={known}
+            loaded={online !== null}
             workflows={workflows}
             runs={runs}
             edits={edits}
@@ -405,7 +415,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             onAccounts={() => openServerSettings('accounts')}
           />
         ) : view === 'connections' ? (
-          <Connections narrow={narrow} nav={narrowNav} status={status} online={online !== false} />
+          <Connections narrow={narrow} nav={narrowNav} status={status} online={online !== false} onSetup={() => openServerSettings('apps')} />
         ) : (
         <>
         <main className="main" data-empty={first || undefined}>

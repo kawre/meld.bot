@@ -18,7 +18,7 @@ const { check, enter, measure } = createEntrance((url, headers) =>
 
 /**
  * @param {object} options
- * @param {(server: typeof HERE, code?: string) => void} options.onPick opens the window of the picked server
+ * @param {(server: typeof HERE, code?: string) => Electron.BrowserWindow} options.onPick opens the window of the picked server
  * @param {() => Electron.BrowserWindowConstructorOptions} options.look the look shared with the app window
  * @param {boolean} [options.fresh] there is no Meldbot data on this computer yet
  */
@@ -65,8 +65,8 @@ export function createServers({ onPick, look, fresh = false, hereUrl }) {
     show(server)
   }
   function show(server, code) {
-    onPick(server, code)
-    win?.close()
+    const mine = win
+    onPick(server, code).once('show', () => mine && !mine.isDestroyed() && mine.close())
   }
   /** Disappears from the list. The chats stay on the server. */
   function remove(id) {

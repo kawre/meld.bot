@@ -28,8 +28,8 @@ const design = (): Plugin => ({
 })
 
 export default defineConfig({
-  // The second page is the desktop app's "Servers" window.
-  build: { rolldownOptions: { input: ['index.html', 'servers.html'] } },
+  // The other pages belong to the desktop app: its "Servers" window and the screen shown while a server loads.
+  build: { rolldownOptions: { input: ['index.html', 'servers.html', 'connecting.html'] } },
   plugins: [
     react(),
     design(),
@@ -41,7 +41,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
-        globIgnores: ['**/servers*'],
+        globIgnores: ['**/servers*', '**/connecting*'],
         navigateFallbackDenylist: [/^\/api\//],
       },
       manifest: {

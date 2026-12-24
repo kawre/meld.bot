@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { LIMITS, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
-import { managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
+import { clockAt, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
 import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
 import { Face } from '../Face'
@@ -13,8 +13,10 @@ import { Action, Group, Panel, Problem } from '../Panel'
 import { ScheduleEditor } from '../Schedule'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
 import { Row } from '../ui/Row'
+import { Spinner } from '../ui/Spinner'
 
 const open = (id: string, step?: string) => router.push({ pathname: '/workflows', params: { id, ...(step && { step }) } })
 const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : states[run.state])
@@ -26,15 +28,17 @@ export default function Workflows() {
   const { id, step } = useLocalSearchParams<{ id?: string; step?: string }>()
   const flow = workflows.find(f => f.id === id)
   const [name, set] = useState('')
+  const loading = online === null && workflows.length === 0
+  if (id && loading) return <Panel title={t('Workflows')}><Spinner size="large" label={t('Loading…')} /></Panel>
   if (id && !flow) return <Panel title={t('Workflows')}><Problem message={t('This workflow no longer exists.')} /></Panel>
   if (flow && step) return <Panel title={t(step === '~' ? 'Add a step' : 'Change the step')}><StepEditor flow={flow} id={step} /></Panel>
   if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} schedule={schedules.find(one => one.id === flow.id)} /></Panel>
-  const face = (by?: string) => by && agents[by] ? { lead: <Face agent={by} size={28} /> } : { icon: 'workflow' as const }
+  const face = (by?: string) => by && agents[by] ? { lead: <Face agent={by} size={28} /> } : { icon: by === 'user' ? 'user' as const : 'workflow' as const }
   const nameOf = (id: string) => workflows.find(f => f.id === id)?.name
   const running = runs.filter(r => r.state === 'working').reverse()
   const planned = schedules.filter(one => one.on).sort((a, b) => (a.next ?? 0) - (b.next ?? 0))
   return <Panel title={t('Workflows')}>
-    {!online && <Problem message={t('No connection')} />}
+    {!online && !loading && <Problem message={t('No connection')} />}
     <Field label={t('Name of the workflow')} placeholder={t('Name of the workflow')} value={name} onChangeText={set} maxLength={LIMITS.name} />
     <Action label={t('New workflow')} disabled={!online} work={async () => {
       const id = newId()
@@ -44,13 +48,15 @@ export default function Workflows() {
     }} />
     {running.length > 0 && <Group title={t('Running now')}>
       {running.map(r => <Row key={r.id} {...face(r.by)} title={nameOf(r.workflow)}
-        note={[managed(agents, r.by), progress(r)].filter(Boolean).join(' · ')} onPress={() => open(r.workflow)} />)}
+        note={[managed(agents, r.by), progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
     </Group>}
     {planned.length > 0 && <Group title={t('Scheduled')}>
       {planned.map(one => <Row key={one.id} {...face(one.by)} title={nameOf(one.id)}
-        note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')} onPress={() => open(one.id)} />)}
+        note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')}
+        trail={one.last && one.last.state !== 'started' ? <Icon name="warning" size={16} /> : undefined} onPress={() => open(one.id)} />)}
     </Group>}
     {running.length + planned.length > 0 && <Label kind="headline" accessibilityRole="header">{t('All workflows')}</Label>}
+    {loading && <Spinner size="large" label={t('Loading…')} />}
     {[...workflows].sort((a, b) => b.updatedAt - a.updatedAt).map(f => {
       const run = runs.findLast(r => r.workflow === f.id)
       return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}

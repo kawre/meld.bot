@@ -46,6 +46,7 @@ const glyphs = {
   clock: both('clock', 'history'),
   star: both('star.fill', 'star'),
   newAgent: both('person.badge.plus', 'person_add'),
+  user: both('person', 'person'),
   group: both('person.2', 'group'),
   moveToGroup: both('folder', 'folder'),
   addGroup: both('folder.badge.plus', 'create_new_folder'),
