@@ -20,6 +20,8 @@ const looks: Record<string, Look> = {
   request_workflow_edit: { icon: 'workflow', working: 'Waiting for the workflow editor', done: 'The workflow editor replied', failed: 'The workflow editor did not finish' },
   schedule_workflow: { icon: 'workflow', working: 'Setting a schedule', done: 'Set a schedule', failed: 'The schedule was not changed' },
   create_workflow: { icon: 'workflow', working: 'Creating a workflow', done: 'Created a workflow', failed },
+  try_step: { icon: 'command', working: 'Trying a step', done: 'Tried a step', failed: 'The step did not work' },
+  test_workflow: { icon: 'workflow', working: 'Testing the workflow', done: 'Tested the workflow', failed: 'The test found a problem' },
   edit_workflow: { icon: 'workflow', working: 'Changing the workflow', done: 'Changed the workflow', failed },
   token: { icon: 'token', working: 'Using a token', done: 'Used a token', failed: 'Could not use a token' },
   app: { icon: 'tool', working: 'Using an app', done: 'Used an app', failed: 'Could not use an app' },

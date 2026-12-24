@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EDITOR, problems as problemsOf } from '../../../core/flow.js'
+import { EDITOR, ownerOf, problems as problemsOf } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
 import { saveTeam } from '../../lib/api'
 import type { Account } from '../../lib/useAccounts'
@@ -15,11 +15,18 @@ import { AsideButton } from '../Aside'
 import { Consent } from '../Consent'
 import { PanelResize } from '../PanelResize'
 import { CopyButton, Prose } from '../Thread'
+import { agentOf, useAgents } from '../../lib/agents'
+import { useDismiss } from '../../lib/useDismiss'
+import { Press } from '../../ui/Press'
+import { Row } from '../../ui/Row'
+import { Avatar, useReducedMotion } from '../Agents'
 import { Board } from './Board'
+import { Code } from './Code'
 import { Examples } from './Home'
 import { FlowChat } from './FlowChat'
 import { RunButton, RunState } from './Runs'
 import { ScheduleButton } from './Schedule'
+import { useCode } from './useCode'
 
 type Props = {
   mirror: Mirror
@@ -54,6 +61,28 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
     return all
   }, [missing])
 
+  // ── Code ──
+
+  const { play, time } = useCode(workflow, edits, useReducedMotion())
+  const [codeOpen, showCode] = useState(false)
+  const [typed, setTyped] = useState<string | null>(null)
+  if (play && !narrow && typed !== reply) {
+    setTyped(reply)
+    showCode(true)
+  }
+  const code = (
+    <Code
+      workflow={workflow}
+      play={play}
+      time={time}
+      selected={selected}
+      onSelect={select}
+      onSave={(files, before) => mirror.writeWorkflow(id, files, before)}
+      onNotice={onNotice}
+      onClose={narrow ? undefined : () => showCode(false)}
+    />
+  )
+
   // ── Runs ──
 
   const own = runs.filter((run) => run.workflow === id)
@@ -84,11 +113,19 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
           <Round kind="floating" size="large" icon="back" label={t('All workflows')} onPress={onHome} />
           {narrow && (
             <div className="flow-views" role="group" aria-label={workflow.name}>
-              <Button kind="quiet" size="tiny" label={t('Board')} pressed={!chatOpen} onPress={() => onChat(false)} />
+              <Button kind="quiet" size="tiny" label={t('Board')} pressed={!chatOpen && !codeOpen} onPress={() => {
+                showCode(false)
+                onChat(false)
+              }} />
+              <Button kind="quiet" size="tiny" label={t('Code')} pressed={!chatOpen && codeOpen} onPress={() => {
+                showCode(true)
+                onChat(false)
+              }} />
               <Button kind="quiet" size="tiny" label={t('Chat')} pressed={chatOpen} onPress={() => onChat(true)} />
             </div>
           )}
           <div className="topbar-end">
+            <Owner workflow={workflow} onChange={(agent) => mirror.editWorkflow(id, [{ op: 'own', agent }]).catch(complain)} />
             {status?.schedules && (
               <ScheduleButton
                 workflow={workflow}
@@ -120,11 +157,14 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
                 if (narrow) onChat(false)
               }}
             />
+            {!narrow && <Round kind="floating" size="large" icon="command" label={t('Code')} pressed={codeOpen} onPress={() => showCode(!codeOpen)} />}
             {!narrow && <AsideButton open={chatOpen} onPress={() => onChat(!chatOpen)} />}
           </div>
         </header>
-        {run && <RunState workflow={workflow} run={run} onAsk={select} onResult={() => setResult(true)} onClose={() => setShown(null)} />}
-        <Board
+        {run && <RunState workflow={workflow} run={run} onAsk={select} onResult={() => setResult(true)} onRetry={() => mirror.retryRun(run.id).catch(complain)} onClose={() => setShown(null)} />}
+        <div className="flow-work" data-code={codeOpen || undefined}>
+        {codeOpen && code}
+        {!(narrow && codeOpen) && <Board
           key={id}
           mirror={mirror}
           workflow={workflow}
@@ -137,6 +177,10 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
           reply={reply}
           selected={selected}
           onSelect={select}
+          onCode={(step) => {
+            select(narrow ? null : step)
+            showCode(true)
+          }}
           onNotice={onNotice}
           invitation={(
             <div className="flow-invitation">
@@ -148,7 +192,8 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
               }} />
             </div>
           )}
-        />
+        />}
+        </div>
         {!narrow && <div className="flow-asks">{consent}</div>}
       </main>
       {chatOpen && !narrow && <PanelResize side="board" />}
@@ -164,5 +209,30 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
         </Sheet>
       )}
     </>
+  )
+}
+
+function Owner({ workflow, onChange }: { workflow: Workflow; onChange(agent: string): void }) {
+  const agents = useAgents()
+  const [open, setOpen] = useState(false)
+  const area = useRef<HTMLDivElement>(null)
+  useDismiss(open, area, () => setOpen(false))
+  const owner = ownerOf(workflow, agents)
+  const label = t('Looked after by {name}', { name: agentOf(agents, owner).name })
+  return (
+    <div className="menu-area flow-owner" ref={area}>
+      <Press label={label} title={label} aria-expanded={open} aria-haspopup="menu" onPress={() => setOpen(!open)}><Avatar agent={owner} size={28} glance="off" /></Press>
+      {open && (
+        <div className="ui-menu">
+          <p>{t('Only this agent and the lead can change it. Others can run it.')}</p>
+          {Object.entries(agents).map(([id, { name }]) => (
+            <Row key={id} size="small" lead={<Avatar agent={id} size={22} glance="off" />} title={name} selected={id === owner} onPress={() => {
+              setOpen(false)
+              if (id !== owner) onChange(id)
+            }} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

@@ -1,5 +1,4 @@
-import { applyOp } from '../../../core/flow.js'
-import type { FlowLink, FlowOp, Workflow } from '../../types.ts'
+import type { FlowOp, Workflow } from '../../types.ts'
 
 /** Boards to go back to. `key` says what the newest entry belongs to: everything one agent does in one reply is undone together. */
 export type History = { past: Workflow[]; future: Workflow[]; key?: string }
@@ -30,35 +29,14 @@ export const redo = (history: History, now: Workflow): Step => {
   return null
 }
 
-const same = (a: FlowLink, b: FlowLink) => a.from === b.from && a.to === b.to && a.when === b.when
-const cut = ({ from, to, when }: FlowLink): FlowOp => ({ op: 'unlink', from, to, ...(when && { when }) })
-
-/** The operations that turn one board into another. */
+/** What turns one workflow into another. The board follows the code, so with other files its steps are left to the server. */
 export function difference(from: Workflow, to: Workflow): FlowOp[] {
-  const ops: FlowOp[] = []
-  let now = from
-  const put = (op: FlowOp) => {
-    now = applyOp(now, op)
-    ops.push(op)
+  const ops: FlowOp[] = from.name === to.name ? [] : [{ op: 'rename', name: to.name }]
+  const paths = [...new Set([...Object.keys(from.files), ...Object.keys(to.files)])].filter((path) => from.files[path] !== to.files[path])
+  if (paths.length > 0) return [...ops, ...paths.map((path): FlowOp => ({ op: 'write', path, text: to.files[path] ?? null }))]
+  for (const { id, x, y } of to.steps) {
+    const now = from.steps.find((step) => step.id === id)
+    if (now && (now.x !== x || now.y !== y)) ops.push({ op: 'move', id, x, y })
   }
-  const unlink = () => now.links.filter((link) => !to.links.some((one) => same(one, link))).forEach((link) => put(cut(link)))
-  if (from.name !== to.name) put({ op: 'rename', name: to.name })
-  // Links go first, because a step may not change its kind with too many of them.
-  unlink()
-  for (const { id } of from.steps) if (!to.steps.some((step) => step.id === id)) put({ op: 'remove', id })
-  for (const step of to.steps) {
-    const before = now.steps.find(({ id }) => id === step.id)
-    if (!before) {
-      put({ op: 'add', step })
-      continue
-    }
-    const { id, x, y, title, text, agent, kind } = step
-    if (before.title !== title || before.text !== text || before.agent !== agent || before.kind !== kind) {
-      put({ op: 'change', id, change: { ...(before.kind !== kind && { kind }), title, text, ...(agent && { agent }) } })
-    }
-    if (before.x !== x || before.y !== y) put({ op: 'move', id, x, y })
-  }
-  unlink()
-  for (const link of to.links) if (!now.links.some((one) => same(one, link))) put({ op: 'link', link })
   return ops
 }

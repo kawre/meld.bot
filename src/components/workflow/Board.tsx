@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { applyOps, GRID, place, SIZE, tidy } from '../../../core/flow.js'
+import { applyOps, GRID, SIZE, tidy } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
-import { type AgentId, agentOf, LEAD, useAgents } from '../../lib/agents'
+import { type AgentId, agentOf, useAgents } from '../../lib/agents'
 import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/flow/cursor'
-import { boundsOf, freeWay, into, linkId, middleOf, outOf, type Point, stepAt } from '../../lib/flow/geometry'
+import { boundsOf, into, linkId, middleOf, outOf, type Point } from '../../lib/flow/geometry'
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
-import { newId } from '../../lib/ids'
 import type { Mirror } from '../../lib/mirror'
-import type { FlowEdit, FlowLink, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
+import type { FlowEdit, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Round } from '../../ui/Round'
-import { Row } from '../../ui/Row'
-import { useDismiss } from '../../lib/useDismiss'
 import { useReducedMotion } from '../Agents'
 import { Cursor } from './Cursor'
-import { CutLink, Link, progressOf } from './Links'
-import { kinds, Step } from './Step'
+import { Link, progressOf } from './Links'
+import { Step } from './Step'
 import { StepPanel } from './StepPanel'
 
 const PORTS = { start: ['on'], agent: ['on'], script: ['on'], ask: ['on'], check: ['yes', 'no'], end: [] } satisfies Record<StepKind, ('yes' | 'no' | 'on')[]>
@@ -30,8 +27,6 @@ const PANEL = 312
 type Gesture =
   | { kind: 'pan' }
   | { kind: 'step'; id: string; from: Point; origin: Point }
-  | { kind: 'pull'; id: string; when?: 'yes' | 'no' }
-type Pull = { id: string; when?: 'yes' | 'no'; to: Point; target?: string }
 
 type Props = {
   mirror: Mirror
@@ -48,13 +43,14 @@ type Props = {
   reply: string
   selected: string | null
   onSelect(id: string | null): void
+  onCode(id: string): void
   onNotice(text: string): void
   /** Shows while the board has nothing but the start. */
   invitation: ReactNode
 }
 
 /** The board: steps to drag, links between them, and the agents' cursor that plays what they change. */
-export function Board({ mirror, workflow, edits, run, problems, narrow, agent, working, reply, selected, onSelect, onNotice, invitation }: Props) {
+export function Board({ mirror, workflow, edits, run, problems, narrow, agent, working, reply, selected, onSelect, onCode, onNotice, invitation }: Props) {
   const agents = useAgents()
   const still = useReducedMotion()
   const area = useRef<HTMLElement>(null)
@@ -65,9 +61,11 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
 
   const [show, setShow] = useState(() => begin(workflow, edits))
   const [history, setHistory] = useState(noHistory)
+  const [travelling, setTravelling] = useState(false)
   if (show.truth !== workflow || show.edits !== edits) {
-    const fresh = edits?.findLast(({ rev, by }) => rev > show.seen && by !== USER)
-    if (fresh) setHistory(record(history, show.truth, `${fresh.by} ${reply}`))
+    const fresh = edits?.findLast(({ rev, by, op }) => rev > show.seen && (by !== USER || op.op === 'write'))
+    if (fresh?.by === USER && travelling) setTravelling(false)
+    else if (fresh) setHistory(record(history, show.truth, fresh.by === USER ? undefined : `${fresh.by} ${reply}`))
     setShow(arrive(show, workflow, edits, still || document.hidden))
   }
   const { board } = show
@@ -106,9 +104,21 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     return true
   }
   function travel(step: ReturnType<typeof undo>) {
-    if (!step) return
+    if (!step || travelling) return
     setAct(null)
     setShow(settle)
+    const files = Object.fromEntries(step.ops.flatMap((op) => (op.op === 'write' ? [[op.path, op.text]] : [])))
+    if (Object.keys(files).length > 0) {
+      setTravelling(true)
+      setHistory(step.history)
+      const before = Object.fromEntries(Object.keys(files).map((path) => [path, workflow.files[path] ?? null]))
+      mirror.writeWorkflow(workflow.id, files, before).catch((error: Error) => {
+        setTravelling(false)
+        setHistory(history)
+        onNotice(fromServer(error.message))
+      })
+      return
+    }
     slideFrom(board.steps, applyOps(workflow, step.ops).steps)
     change(step.ops, undefined, step.history)
   }
@@ -301,8 +311,6 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   const pressed = useRef<Point>({ x: 0, y: 0 })
   const moved = useRef(false)
   const [drag, setDrag] = useState<(Point & { id: string }) | null>(null)
-  const [pull, setPull] = useState<Pull | null>(null)
-  const [cut, setCut] = useState<string | null>(null)
 
   function local({ clientX, clientY }: { clientX: number; clientY: number }): Point {
     const { left, top } = area.current!.getBoundingClientRect()
@@ -311,7 +319,6 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   function release() {
     gesture.current = null
     setDrag(null)
-    setPull(null)
   }
   function press(event: PointerEvent, next: Gesture) {
     if (event.button > 1) return
@@ -327,7 +334,6 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     pressed.current = point
     moved.current = false
     gesture.current = event.button === 1 ? { kind: 'pan' } : next
-    if (next.kind !== 'step') setCut(null)
   }
   function pointerMove(event: PointerEvent) {
     const before = pointers.current.get(event.pointerId)
@@ -356,9 +362,6 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
         if (pose?.carried?.[own.id]) setAct(null)
       }
       setDrag({ id: own.id, x: own.origin.x + at.x - own.from.x, y: own.origin.y + at.y - own.from.y })
-    } else {
-      const target = stepAt(board.steps, at, 10)
-      setPull({ ...own, to: at, target: target && canLink(own, target) ? target.id : undefined })
     }
   }
   function pointerUp(event: PointerEvent) {
@@ -373,49 +376,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
       if (moved.current && drag) change([{ op: 'move', id: own.id, x: drag.x, y: drag.y }])
       else if (!moved.current) onSelect(selected === own.id ? null : own.id)
     }
-    if (own?.kind === 'pull' && pull) {
-      if (pull.target) connect(own, pull.target)
-      else if (!stepAt(board.steps, pull.to, 10)) addStep('agent', own, { x: pull.to.x, y: pull.to.y - SIZE.height / 2 })
-    }
     release()
-  }
-
-  type From = { id: string; when?: 'yes' | 'no' }
-  function linkOps({ id, when }: From, to: string): FlowOp[] {
-    const taken = when && workflow.links.find((link) => link.from === id && link.when === when)
-    return [...(taken ? [{ op: 'unlink' as const, ...taken }] : []), { op: 'link', link: { from: id, to, ...(when && { when }) } }]
-  }
-  function canLink(from: From, { id }: FlowStep) {
-    try {
-      applyOps(workflow, linkOps(from, id))
-      return true
-    } catch {
-      return false
-    }
-  }
-  const connect = (from: From, to: string) => change(linkOps(from, to))
-
-  /** A new step after the chosen one, or where the link was dropped. */
-  function addStep(kind: StepKind, from?: From, at?: Point) {
-    const before = workflow.steps.find(({ id }) => id === (from?.id ?? selected))
-    const way = from ?? (before && freeWay(workflow, before))
-    const after = before && way ? [before.id] : undefined
-    const step: FlowStep = { id: newId(), kind, title: t(kind === 'agent' ? 'New task' : kind === 'script' ? 'New script' : kinds[kind].name), text: '', ...((kind === 'agent' || kind === 'check') && { agent: LEAD }), ...(at ?? place(workflow, { after })) }
-    const ops: FlowOp[] = [{ op: 'add', step }, ...(before && way ? linkOps({ ...way, id: before.id }, step.id) : [])]
-    if (!change(ops)) return
-    onSelect(step.id)
-    const box = { x: step.x, y: step.y, ...SIZE }
-    if (!sees(goal.current, box, size.current, room)) glide({ ...goal.current, ...moveTo(box) })
-  }
-  /** The view that has this place in the middle. */
-  const moveTo = ({ x, y }: Point) => ({
-    x: size.current.width / 2 - (x + SIZE.width / 2) * goal.current.zoom,
-    y: size.current.height / 2 - (y + SIZE.height / 2) * goal.current.zoom,
-  })
-  function removeStep(id: string) {
-    if (!change([{ op: 'remove', id }])) return
-    onSelect(null)
-    area.current!.focus({ preventScroll: true })
   }
 
   function stepKey(event: KeyboardEvent, id: string) {
@@ -425,8 +386,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     if (by && !event.ctrlKey && !event.metaKey && !event.altKey) {
       setShow((now) => grab(now, id))
       change([{ op: 'move', id, x: step.x + by[0], y: step.y + by[1] }], `nudge ${id}`)
-    } else if ((event.key === 'Delete' || event.key === 'Backspace') && step.kind !== 'start') removeStep(id)
-    else return
+    } else return
     event.preventDefault()
     event.stopPropagation()
   }
@@ -438,27 +398,20 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
       travel(key.toLowerCase() === 'y' || event.shiftKey ? redo(history, workflow) : undo(history, workflow))
       return event.preventDefault()
     }
-    if (key === 'Escape' && (selected || cut)) {
+    if (key === 'Escape' && selected) {
       onSelect(null)
-      setCut(null)
       return event.stopPropagation()
     }
     if (event.target !== area.current || event.ctrlKey || event.metaKey || event.altKey) return
     const by = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[key]
-    const link = cut && workflow.links.find((one) => linkId(one) === cut)
     if (by) {
       touched.current = true
       see(moveBy(goal.current, by[0], by[1]))
     } else if (key === '+' || key === '=') zoomBy(1.25)
     else if (key === '-') zoomBy(0.8)
     else if (key === '0') whole()
-    else if ((key === 'Delete' || key === 'Backspace') && link) cutLink(link)
     else return
     event.preventDefault()
-  }
-  function cutLink({ from, to, when }: FlowLink) {
-    setCut(null)
-    change([{ op: 'unlink', from, to, ...(when && { when }) }])
   }
   function whole() {
     touched.current = true
@@ -476,13 +429,8 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
     const step = steps.current.find((one) => one.id === id)!
     live.current.press(event, { kind: 'step', id, from: step, origin: step })
   }, [])
-  const onPort = useCallback((event: PointerEvent, id: string, when?: 'yes' | 'no') => live.current.press(event, { kind: 'pull', id, when }), [])
   const onOpen = useCallback((id: string) => live.current.onSelect(id), [])
   const onKey = useCallback((event: KeyboardEvent, id: string) => live.current.stepKey(event, id), [])
-  const onCut = useCallback((id: string) => {
-    live.current.onSelect(null)
-    setCut(id)
-  }, [])
 
   // ── The picture ──
 
@@ -490,8 +438,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   const placeOf = (step: FlowStep): Point => (drag?.id === step.id ? drag : carried?.[step.id] ?? slide?.[step.id] ?? step)
   const places = new Map(board.steps.map((step) => [step.id, placeOf(step)]))
   const titles = useMemo(() => new Map(board.steps.map(({ id, title }) => [id, title])), [board.steps])
-  const pulling = pull ? { from: outOf(places.get(pull.id) ?? pull.to, pull.when), to: pull.to } : pose?.pull
-  const chosen = cut ? board.links.find((link) => linkId(link) === cut) : undefined
+  const pulling = pose?.pull
   const open = board.steps.find(({ id }) => id === selected)
   const idle = board.steps.length === 1 && !playing && !working && !hand
 
@@ -503,7 +450,6 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
         aria-label={t('Board')}
         aria-describedby="board-keys"
         tabIndex={0}
-        data-pulling={pull ? '' : undefined}
         data-panning={gesture.current?.kind === 'pan' && moved.current ? '' : undefined}
         style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.zoom * (view.zoom < 0.6 ? 2 : 1)}px ${24 * view.zoom * (view.zoom < 0.6 ? 2 : 1)}px` }}
         onPointerDown={(event) => press(event, { kind: 'pan' })}
@@ -518,7 +464,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
               if (!a || !b) return null
               const [from, to] = [outOf(a, link.when), into(b)]
               const id = linkId(link)
-              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} progress={progressOf(link, run)} selected={cut === id} onPick={onCut} />
+              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} progress={progressOf(link, run)} />
             })}
             {pulling && <Link id="new" fromX={pulling.from.x} fromY={pulling.from.y} toX={pulling.to.x} toY={pulling.to.y} selected />}
           </svg>
@@ -538,24 +484,21 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
                 selected={selected === step.id}
                 held={drag?.id === step.id || Boolean(carried?.[step.id])}
                 leaving={leaving === step.id}
-                target={pull?.target === step.id}
                 next={board.links.filter(({ from }) => from === step.id).map(({ to }) => titles.get(to)).join(', ')}
                 ports={PORTS[step.kind]}
                 onDown={onDown}
-                onPort={onPort}
                 onOpen={onOpen}
                 onKey={onKey}
               />
             )
           })}
           {fresh && <Step step={fresh} x={fresh.x} y={fresh.y} title="" text="" held next="" ports={PORTS.end} />}
-          {chosen && <CutLink link={chosen} from={outOf(places.get(chosen.from)!, chosen.when)} to={into(places.get(chosen.to)!)} zoom={view.zoom} onCut={cutLink} />}
           {hand && <Cursor agent={hand.agent} at={pose?.at ?? hand.at} zoom={view.zoom} down={pose?.down ?? false} busy={pose !== null} gone={hand.gone} />}
         </div>
       </section>
 
       <p className="sr-only" id="board-keys">{t('Arrows move the board, plus and minus zoom, zero shows everything.')}</p>
-      <p className="sr-only" id="step-keys">{t('Enter opens the step, arrows move it, Delete removes it.')}</p>
+      <p className="sr-only" id="step-keys">{t('Enter opens the step, arrows move it.')}</p>
       <p className="sr-only" role="status">{playing && hand ? t('{name} is changing the board', { name: agentOf(agents, hand.agent).name }) : ''}</p>
 
       {idle && invitation}
@@ -568,12 +511,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
           step={workflow.steps.find(({ id }) => id === open.id) ?? open}
           run={run}
           problems={problems.get(open.id) ?? []}
-          onChange={change}
-          onConnect={(to) => {
-            const way = freeWay(workflow, open)
-            if (way) connect({ ...way, id: open.id }, to)
-          }}
-          onRemove={() => removeStep(open.id)}
+          onCode={() => onCode(open.id)}
           onNotice={onNotice}
           onClose={() => {
             onSelect(null)
@@ -596,29 +534,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
         <Round icon="fit" label={t('Show everything')} onPress={whole} />
         <i />
         <Round icon="tidy" label={t('Tidy up')} disabled={workflow.steps.length < 2} onPress={clean} />
-        <AddStep onAdd={(kind) => addStep(kind)} />
       </div>
-    </div>
-  )
-}
-
-function AddStep({ onAdd }: { onAdd(kind: StepKind): void }) {
-  const [open, setOpen] = useState(false)
-  const area = useRef<HTMLDivElement>(null)
-  useDismiss(open, area, () => setOpen(false))
-  return (
-    <div className="menu-area" ref={area}>
-      <Button kind="soft" size="tiny" icon="add" label={t('Step')} about={t('Add a step')} aria-expanded={open} onPress={() => setOpen(!open)} />
-      {open && (
-        <div className="ui-menu">
-          {(['agent', 'script', 'check', 'ask', 'end'] as const).map((kind) => (
-            <Row key={kind} size="small" icon={kinds[kind].icon} title={t(kinds[kind].name)} onPress={() => {
-              setOpen(false)
-              onAdd(kind)
-            }} />
-          ))}
-        </div>
-      )}
     </div>
   )
 }

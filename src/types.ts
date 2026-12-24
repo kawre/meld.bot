@@ -201,7 +201,9 @@ export type FlowStep = {
 /** `when` only on links that leave a check. */
 export type FlowLink = { from: string; to: string; when?: 'yes' | 'no' }
 /** A pipeline of steps on a board. `rev` grows by one with every operation; `chat` is the chat beside the board. */
-export type Workflow = { id: string; name: string; steps: FlowStep[]; links: FlowLink[]; rev: number; updatedAt: number; chat: string }
+export type Workflow = { id: string; name: string; steps: FlowStep[]; links: FlowLink[]; rev: number; updatedAt: number; chat: string; owner?: import('./lib/agents').AgentId; files: Record<string, string>; code: Record<string, StepCode>; error?: CodeError }
+export type StepCode = { line?: number; last?: number; takes?: string[]; retries?: number; minutes?: number; each?: string; returns?: unknown }
+export type CodeError = { path: string; text: string; line?: number }
 
 /** Removing a step also removes its links. */
 export type FlowOp =
@@ -212,6 +214,8 @@ export type FlowOp =
   | { op: 'link'; link: FlowLink }
   | { op: 'unlink'; from: string; to: string; when?: 'yes' | 'no' }
   | { op: 'rename'; name: string }
+  | { op: 'own'; agent: import('./lib/agents').AgentId }
+  | { op: 'write'; path: string; text: string | null; code?: Record<string, StepCode>; error?: CodeError }
 /** One change on the board, in the order it happened. `rev` is the version it made, `by` is 'user' or the agent's id. */
 export type FlowEdit = { rev: number; by: string; op: FlowOp }
 
@@ -221,6 +225,17 @@ export type StepRun = {
   text?: string
   /** Which way a check went. */
   answer?: 'yes' | 'no'
+  json?: boolean
+  /** What it printed, and where it failed. */
+  log?: string
+  startedAt?: number
+  endedAt?: number
+  /** Answers about single items of a list, by their place in it, while the step works on the others. */
+  parts?: Record<string, string>
+  /** How many items there are. */
+  all?: number
+  tries?: number
+  crashes?: number
   /** Why it failed, or was skipped because of an earlier failure. */
   error?: string
   /** What the user should know about the result, e.g. that it was shortened. Each line is a sentence of its own to translate. */
@@ -241,7 +256,7 @@ export type Schedule = {
   last?: { at: number; state: 'started' | 'missed' | 'failed'; error?: string }
 }
 
-export type FlowRun = { by?: string; id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }
+export type FlowRun = { by?: string; rev?: number; id: string; workflow: string; state: 'working' | 'done' | 'failed' | 'stopped'; input: string; steps: Record<string, StepRun>; result?: string; startedAt: number; endedAt?: number }
 
 export type Theme = 'system' | 'light' | 'dark'
 

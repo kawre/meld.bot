@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
-import { LIMITS, problems, tidy } from '../../../core/flow'
+import { LIMITS, ownerOf, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
+import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
 import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
 import { Face } from '../Face'
-import { kinds, newId, states, waiting } from '../flow'
-import { Board, StepEditor } from '../Board'
+import { inLine, newId, states, waiting } from '../flow'
+import { Board, StepDetails } from '../Board'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { ScheduleEditor } from '../Schedule'
 import { Button } from '../ui/Button'
@@ -19,7 +20,7 @@ import { Row } from '../ui/Row'
 import { Spinner } from '../ui/Spinner'
 
 const open = (id: string, step?: string) => router.push({ pathname: '/workflows', params: { id, ...(step && { step }) } })
-const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : states[run.state])
+const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : inLine(run) ? 'Waits in line' : states[run.state])
 
 export default function Workflows() {
   const { mirror, online } = useConversations()
@@ -31,7 +32,8 @@ export default function Workflows() {
   const loading = online === null && workflows.length === 0
   if (id && loading) return <Panel title={t('Workflows')}><Spinner size="large" label={t('Loading…')} /></Panel>
   if (id && !flow) return <Panel title={t('Workflows')}><Problem message={t('This workflow no longer exists.')} /></Panel>
-  if (flow && step) return <Panel title={t(step === '~' ? 'Add a step' : 'Change the step')}><StepEditor flow={flow} id={step} /></Panel>
+  if (flow && step && Object.hasOwn(flow.files, step)) return <Panel title={step}><Label kind="footnote" selectable>{flow.files[step]}</Label></Panel>
+  if (flow && step) return <Panel title={flow.steps.find(s => s.id === step)?.title ?? flow.name}><StepDetails flow={flow} id={step} /></Panel>
   if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} schedule={schedules.find(one => one.id === flow.id)} /></Panel>
   const face = (by?: string) => by && agents[by] ? { lead: <Face agent={by} size={28} /> } : { icon: by === 'user' ? 'user' as const : 'workflow' as const }
   const nameOf = (id: string) => workflows.find(f => f.id === id)?.name
@@ -48,7 +50,7 @@ export default function Workflows() {
     }} />
     {running.length > 0 && <Group title={t('Running now')}>
       {running.map(r => <Row key={r.id} {...face(r.by)} title={nameOf(r.workflow)}
-        note={[managed(agents, r.by), progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
+        note={[managed(agents, r.by), inLine(r) ? t('Waits in line') : progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
     </Group>}
     {planned.length > 0 && <Group title={t('Scheduled')}>
       {planned.map(one => <Row key={one.id} {...face(one.by)} title={nameOf(one.id)}
@@ -67,6 +69,7 @@ export default function Workflows() {
 
 function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; schedule?: Schedule }) {
   const { mirror, status, online } = useConversations()
+  const agents = useAgents()
   const [name, rename] = useState<string>()
   const [input, set] = useState('')
   const [picked, pick] = useState('')
@@ -82,7 +85,9 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
     <Button label={t('Chat beside the board')} icon="chats" onPress={() => router.push({ pathname: '/chat', params: { workflow: flow.chat } })} />
     {flow.steps.length === 1 && <Label muted>{t('Write it in the chat, and the agent will draw it here.')}</Label>}
     <Board flow={flow} run={run} edit={id => open(flow.id, id)} />
-    <Button kind="raised" icon="add" label={t('Add a step')} disabled={!online} onPress={() => open(flow.id, '~')} />
+    <Group title={t('Code')}>
+      {Object.keys(flow.files).map(path => <Row key={path} icon="file" title={path} onPress={() => open(flow.id, path)} />)}
+    </Group>
     <Action label={t('Tidy up')} disabled={!online || !tidy(flow).length} work={() => mirror.editWorkflow(flow.id, tidy(flow))} />
     {!active && (missing.length ? <Group title={t('Before it can run:')}>
       {missing.map(({ step, text }, i) => <Label key={i} muted>{step && title(step) + ' · '}{fromServer(text)}</Label>)}
@@ -98,15 +103,23 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
     {run && <Group title={t('Last runs')}>
       {runs.map(r => <Row key={r.id} title={caption(r)} note={new Date(r.startedAt).toLocaleString()}
         selected={run.id === r.id} disabled={!!active} onPress={() => pick(r.id)} />)}
+      {(run.state === 'failed' || run.state === 'stopped') && <Action label={t('Go on from the step that did not work')} disabled={!online || !!active} work={() => mirror.retryRun(run.id)} />}
       {!!run.input && <Label muted selectable>{run.input}</Label>}
       {!!run.result && <Label selectable>{run.result}</Label>}
       {Object.entries(run.steps).map(([id, s]) => <Group key={id} title={title(id) + ' · ' + t(states[s.state])}>
         {s.answer && <Label>{t(s.answer === 'yes' ? 'Yes' : 'No')}</Label>}
         {!!s.text && <Label selectable>{s.text}</Label>}
         <Problem message={s.error} />
+        {!!s.startedAt && !!s.endedAt && <Label muted>{t('Took {time}', { time: lasted(s.endedAt - s.startedAt) })}</Label>}
+        {!!s.log && flow.steps.find(one => one.id === id)?.kind === 'script' && <Label muted selectable>{t('What it printed') + '\n' + s.log}</Label>}
         {!!s.note && <Label muted>{s.note.split('\n').map(line => fromServer(line)).join('\n')}</Label>}
       </Group>)}
     </Group>}
+    <Group title={t('Looked after by {name}', { name: agents[ownerOf(flow, agents)]?.name ?? '' })}>
+      <Label muted>{t('Only this agent and the lead can change it. Others can run it.')}</Label>
+      {Object.entries(agents).map(([id, a]) => <Row key={id} title={a.name} selected={ownerOf(flow, agents) === id} disabled={!online}
+        onPress={() => void mirror.editWorkflow(flow.id, [{ op: 'own', agent: id }]).catch(() => {})} />)}
+    </Group>
     <Field above label={t('Name of the workflow')} value={name ?? flow.name} onChangeText={rename} maxLength={LIMITS.name} />
     <Action label={t('Rename')} disabled={!online || !name?.trim()} work={async () => {
       await mirror.editWorkflow(flow.id, [{ op: 'rename', name: name! }])

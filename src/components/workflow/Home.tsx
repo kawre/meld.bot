@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
-import { useAgents } from '../../lib/agents'
+import { ownerOf } from '../../../core/flow.js'
+import { agentOf, useAgents } from '../../lib/agents'
 import { managed, nextRun, progress, rhythm } from '../../lib/schedules'
 import type { Answer, Ask, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -10,7 +11,7 @@ import { Row } from '../../ui/Row'
 import { Spinner } from '../../ui/Spinner'
 import { Avatar } from '../Agents'
 import { Consent } from '../Consent'
-import { outcomes, whenOf } from './Runs'
+import { inLine, outcomes, whenOf } from './Runs'
 
 const examples: [title: Text, text: Text][] = [
   ['News in brief', 'Find three important news stories on a topic I give, check whether the sources are good, and write a short summary.'],
@@ -65,7 +66,7 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
             <ul className="flow-list" aria-label={t('Running now')}>
               {running.map((run) => (
                 <li key={run.id}>
-                  <Row lead={face(run.by)} title={nameOf(run.workflow)} note={[managed(agents, run.by), progress(run), whenOf(run.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => onOpen(run.workflow)} />
+                  <Row lead={face(run.by)} title={nameOf(run.workflow)} note={[managed(agents, run.by), inLine(run) ? t('Waits in line') : progress(run), whenOf(run.startedAt)].filter(Boolean).join(' · ')} trail={inLine(run) ? <Icon name="clock" size={15} /> : <Spinner />} onPress={() => onOpen(run.workflow)} />
                 </li>
               ))}
             </ul>
@@ -86,7 +87,8 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
         {running.length + planned.length > 0 && <h2 className="flow-all">{t('All workflows')}</h2>}
         {!loaded && sorted.length === 0 ? <div className="loading" data-now><Spinner size="large" label={t('Loading…')} /></div> : sorted.length > 0 ? (
           <ul className="flow-list" aria-label={t('Workflows')}>
-            {sorted.map(({ id, name, steps }) => {
+            {sorted.map((flow) => {
+              const { id, name, steps } = flow
               const crew = [...new Set(steps.flatMap(({ agent }) => agent ?? []))].slice(0, 4)
               const last = runs.findLast(({ workflow }) => workflow === id)
               const count = steps.filter(({ kind }) => kind !== 'start' && kind !== 'end').length
@@ -95,7 +97,7 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
                   <Row
                     lead={<span className="flow-crew-faces">{crew.length > 0 ? crew.map((agent) => <Avatar key={agent} agent={agent} size={26} />) : <Icon name="workflow" size={18} />}</span>}
                     title={name}
-                    note={[t('Steps: {count}', { count }), last && `${t(outcomes[last.state])}, ${whenOf(last.startedAt)}`].filter(Boolean).join(' · ')}
+                    note={[agentOf(agents, ownerOf(flow, agents)).name, t('Steps: {count}', { count }), last && `${t(outcomes[last.state])}, ${whenOf(last.startedAt)}`].filter(Boolean).join(' · ')}
                     onPress={() => onOpen(id)}
                   />
                   {asked === id
