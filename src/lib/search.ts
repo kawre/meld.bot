@@ -15,7 +15,7 @@ export type Found = { chat: Chat; /** Where the words are, when not only in the 
 /** Chats with all the words in the title or in one message, newest first. */
 export function findChats(chats: Chat[], query: string): Found[] {
   const words = fold(query).split(/\s+/).filter(Boolean)
-  const newest = chats.toSorted((a, b) => b.updatedAt - a.updatedAt)
+  const newest = [...chats].sort((a, b) => b.updatedAt - a.updatedAt)
   if (words.length === 0) return newest.map((chat) => ({ chat }))
   const has = (text: string) => {
     const folded = fold(text)

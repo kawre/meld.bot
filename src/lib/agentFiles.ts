@@ -12,4 +12,4 @@ export function describeFile({ size, at }: AgentFile) {
 }
 
 /** The list as people look for things: the newest on top. */
-export const newestFirst = (files: AgentFile[]) => files.toSorted((a, b) => b.at - a.at)
+export const newestFirst = (files: AgentFile[]) => [...files].sort((a, b) => b.at - a.at)

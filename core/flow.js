@@ -270,6 +270,6 @@ export const newRun = ({ id, steps }, { run, input, now, by }) =>
 
 /** The runs worth keeping: the latest ones of each workflow, oldest first. @param {FlowRun[]} runs */
 export function latestRuns(runs) {
-  const sorted = runs.toSorted((a, b) => a.startedAt - b.startedAt)
+  const sorted = [...runs].sort((a, b) => a.startedAt - b.startedAt)
   return sorted.filter((run, at) => sorted.slice(at + 1).filter(({ workflow }) => workflow === run.workflow).length < KEPT_RUNS)
 }

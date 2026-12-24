@@ -72,7 +72,7 @@ export const placeOf = (layout, agent) => sectionsOf(layout).find(({ agents }) =
 /** Inserts before the given item, or at the end without one. */
 function insert(list, item, before) {
   const at = before === undefined ? -1 : list.indexOf(before)
-  return at < 0 ? [...list, item] : list.toSpliced(at, 0, item)
+  return at < 0 ? [...list, item] : [...list.slice(0, at), item, ...list.slice(at)]
 }
 
 /**

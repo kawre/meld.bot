@@ -63,10 +63,10 @@ export type Spot = { index: number; pinned: boolean }
 /** The list with the lifted item where it will land. An agent takes the place of the empty group text. */
 export function withHeld(rest: Line[], spot: Spot, held: Line): Line[] {
   const at = Math.min(spot.index, rest.length)
-  if (held.kind !== 'agent' && held.kind !== 'pinned') return rest.toSpliced(at, 0, held)
+  if (held.kind !== 'agent' && held.kind !== 'pinned') return [...rest.slice(0, at), held, ...rest.slice(at)]
   const { key, id } = held
   const line: Line = spot.pinned ? { key, kind: 'pinned', id } : { key, kind: 'agent', id, place: placeAt(rest, spot, { kind: 'agent', id }).place }
-  return rest.toSpliced(at, rest[at]?.kind === 'hole' ? 1 : 0, line)
+  return [...rest.slice(0, at), line, ...rest.slice(rest[at]?.kind === 'hole' ? at + 1 : at)]
 }
 
 export type Sizes = {
