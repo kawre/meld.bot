@@ -493,13 +493,12 @@ function trim(before, chat) {
 }
 
 /** The smallest change: usually just a few words at the end of the last message. */
-function difference(before, { accepted, tail, actions, feelings, doing, tasks }) {
+function difference(before, { accepted, tail, actions, feelings, doing }) {
   const base = {
     accepted,
     ...(actions !== before?.actions && { actions: actions ?? [] }),
     ...(feelings !== before?.feelings && { feelings: feelings ?? {} }),
     ...(doing !== before?.doing && { doing: doing ?? {} }),
-    ...(tasks !== before?.tasks && { tasks: tasks ?? [] }),
   }
   const old = before?.tail ?? []
   let from = 0

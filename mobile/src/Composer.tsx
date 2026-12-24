@@ -41,8 +41,8 @@ type Props = {
   draft: Draft
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
-  /** What the agents are doing, shown above the card. */
-  activity?: ReactNode
+  /** What runs in the background, shown above the card. */
+  background?: ReactNode
   inputId: string
   /** Distance from the bottom edge of the screen. */
   bottom: number
@@ -50,7 +50,7 @@ type Props = {
   open: boolean
   /** The same as a transition from 0 to 1. */
   spread: SharedValue<number>
-  /** The height of the content alone goes here: the text, thumbnails and activity. */
+  /** The height of the content alone goes here: the text, thumbnails and background work. */
   content: SharedValue<number>
   onFocus(focused: boolean): void
   onText(text: string): void
@@ -64,7 +64,7 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, activity, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const own = status?.agents[agent ?? '']?.skills ?? []
@@ -119,7 +119,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
       {/* The chat text fades under the card but stays visible beneath the glass. */}
       <Shade at="bottom" />
-      {/* Always present, so it also reports when the activity is gone. */}
+      {/* Always present, so it also reports when the background work is gone. */}
       <View
         pointerEvents="box-none"
         onLayout={({ nativeEvent }) => {
@@ -129,7 +129,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           measured()
         }}
       >
-        {activity}
+        {background}
         {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>
           {choices.map(skill => <Button key={skill.id} kind="raised" size="medium" icon="skill" label={skill.name} onPress={() => onText(callOf(skill))} />)}
         </ScrollView>}

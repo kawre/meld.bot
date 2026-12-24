@@ -172,8 +172,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       const actions = change?.actions ?? turns[id]?.actions
       const feelings = change?.feelings ?? turns[id]?.feelings
       const doing = change?.doing ?? turns[id]?.doing
-      const tasks = change?.tasks ?? turns[id]?.tasks
-      const rest = { ...(actions && { actions }), ...(feelings && { feelings }), ...(doing && { doing }), ...(tasks && { tasks }) }
+      const rest = { ...(actions && { actions }), ...(feelings && { feelings }), ...(doing && { doing }) }
       if (!change) delete turns[id]
       else if ('tail' in change) turns[id] = { accepted: change.accepted, tail: [...tail.slice(0, change.from), ...change.tail], ...rest }
       else {

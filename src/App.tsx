@@ -1,5 +1,5 @@
 import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Activity } from './components/Activity'
+import { Background } from './components/Background'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
@@ -462,10 +462,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            {turn && <Activity key={active?.id} turn={turn} agent={agent} onBrowser={status?.browser ? () => {
-              setPanel('browser')
-              setAside(true)
-            } : undefined} />}
+            <Background workflows={workflows} runs={runs} onOpen={goToFlows} />
             <Composer
               busy={Boolean(turn)}
               input={input}

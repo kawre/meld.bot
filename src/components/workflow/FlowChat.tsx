@@ -6,7 +6,6 @@ import type { Account } from '../../lib/useAccounts'
 import type { useChats } from '../../lib/useChats'
 import type { Assignment } from '../../types'
 import { Spinner } from '../../ui/Spinner'
-import { Activity } from '../Activity'
 import { Composer } from '../Composer'
 import { ModelInfo } from '../ModelInfo'
 import { ModelPicker } from '../ModelPicker'
@@ -47,7 +46,6 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
           />
         ) : <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>}
         <div className="column dock">
-          {turn && <Activity turn={turn} agent={EDITOR} />}
           <Composer
             busy={Boolean(turn)}
             input={input}

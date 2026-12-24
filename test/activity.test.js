@@ -1,39 +1,13 @@
-// What the area above the message field says the agents are doing.
+// What is said beside the dots of an agent at work, and above the message field about work in the background.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createActions } from '../core/actions.js'
 import { setLanguage } from '../src/i18n/index.ts'
-import { activityOf, describeAction, elapsed, statusOf } from '../src/lib/activity.ts'
+import { describeAction, statusOf } from '../src/lib/activity.ts'
+import { backgroundOf } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
-const waiting = action('w', 'meldbot', { kind: 'agent', target: 'byte' })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
-
-const see = (turn) => activityOf({ accepted: true, tail: [], ...turn }, 'meldbot', nameOf)
-const lines = (list) => list.map(({ agent, text }) => [agent, text])
-
-test('the bar shows the task of whoever is at work instead of the one waiting for them', () => {
-  const asked = { ...waiting, detail: 'Check the tests' }
-  assert.deepEqual(lines(see({ actions: [asked] }).now), [['byte', 'Check the tests']])
-  assert.deepEqual(lines(see({ actions: [asked, action('c', 'byte', { detail: 'npm test' })] }).now), [['byte', 'Check the tests']])
-  assert.deepEqual(lines(see({ actions: [asked, action('c', 'byte')], doing: { byte: 'Running the tests' } }).now), [['byte', 'Running the tests']])
-  assert.deepEqual(lines(see({ actions: [asked, action('w2', 'byte', { kind: 'agent', target: 'luna', detail: 'Fix the text' })] }).now), [['luna', 'Fix the text']])
-  assert.deepEqual(lines(see({}).now), [['meldbot', 'Thinking']])
-})
-
-test('finished tasks stay in the bar, and technical details do not get there', () => {
-  const tasks = [{ agent: 'meldbot', text: 'Reading the report', at: 1 }, { agent: 'meldbot', text: 'Comparing prices', at: 4 }]
-  const actions = [
-    action('c', 'meldbot', { state: 'done', detail: 'rm -rf dist', at: 2 }),
-    action('x', 'meldbot', { kind: 'teleport', state: 'failed', detail: 'secret_tool', at: 2 }),
-    action('f', 'meldbot', { kind: 'files', state: 'done', detail: 'prices.pdf', at: 3 }),
-    action('n', 'meldbot', { detail: 'ls', at: 5 }),
-  ]
-  const { now, past } = see({ tasks, actions, doing: { meldbot: 'Comparing prices' } })
-  assert.deepEqual(now, [{ id: 'meldbot', agent: 'meldbot', text: 'Comparing prices', at: 4, browser: false }])
-  assert.deepEqual(past.map(({ text, detail }) => [text, detail]), [['Reading the report', undefined], ['Worked with files', 'prices.pdf']])
-  assert.deepEqual(lines(see({ tasks, doing: {} }).past), [['meldbot', 'Reading the report'], ['meldbot', 'Comparing prices']])
-})
 
 test('the reply counts as being written only when the last agent message is real reply text', () => {
   const writing = (...tail) => statusOf({ accepted: true, tail }, 'meldbot', nameOf) === 'Writing the reply'
@@ -58,27 +32,30 @@ test('there is always a status beside the dots, and the words of the agent come 
   assert.equal(status({ doing: { meldbot: 'Comparing sources' }, actions: [asking] }), 'Comparing sources')
 })
 
-test('an action is described by its kind and state, and an unknown kind looks like a tool', (t) => {
+test('an action is described by its kind, and an unknown kind looks like a tool', (t) => {
   t.after(() => setLanguage('en'))
-  const told = (more) => describeAction(action('a', 'byte', more), nameOf)
-  const asked = { kind: 'agent', target: 'luna' }
-  assert.deepEqual(told(asked), { icon: 'agent', text: 'Waiting for Luna' })
-  assert.equal(told({ ...asked, state: 'done' }).text, 'Luna replied')
-  assert.equal(told({ ...asked, state: 'failed' }).text, 'Luna did not reply')
-  assert.equal(told({ state: 'failed' }).text, 'Ran a command', 'without a text of its own for a failure')
-  assert.deepEqual(told({ kind: 'teleport' }), { icon: 'tool', text: 'Working on it' })
-  assert.equal(told({ kind: 'teleport', state: 'done' }).text, 'Used a tool')
-
+  const told = (kind, target) => describeAction({ kind, target }, nameOf)
+  assert.equal(told('agent', 'luna'), 'Waiting for Luna')
+  assert.equal(told('teleport'), 'Working on it')
   setLanguage('pl')
-  assert.equal(told(asked).text, 'Czeka na: Luna')
-  assert.equal(told({ ...asked, state: 'failed' }).text, 'Luna: brak odpowiedzi')
-  assert.equal(told({ kind: 'teleport' }).text, 'Pracuje nad tym')
+  assert.equal(told('agent', 'luna'), 'Czeka na: Luna')
+  assert.equal(told('teleport'), 'Pracuje nad tym')
 })
 
-test('the time of waiting is written as minutes and seconds', () => {
-  assert.equal(elapsed(0, 7999), '0:07')
-  assert.equal(elapsed(1000, 751_000), '12:30')
-  assert.equal(elapsed(5000, 0), '0:00', "a device's clock can be behind the server's")
+test('only workflows still running show as background work, with the step they are on', () => {
+  const steps = [{ id: 's', title: 'Start' }, { id: 'a', title: 'Collect invoices' }, { id: 'b', title: 'Pick a month' }]
+  const flows = [{ id: 'f', name: 'Monthly report', steps }]
+  const run = (id, states, more) => ({ id, workflow: 'f', state: 'working', steps: Object.fromEntries(steps.map((step, at) => [step.id, { state: states[at] }])), ...more })
+  const all = [
+    run('1', ['done', 'working', 'waiting']),
+    run('2', ['done', 'working', 'asking']),
+    run('3', ['done', 'done', 'done'], { state: 'done' }),
+    run('4', ['done', 'working', 'waiting'], { workflow: 'removed' }),
+  ]
+  assert.deepEqual(backgroundOf(flows, all), [
+    { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', asking: false },
+    { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', asking: true },
+  ])
 })
 
 function record() {
