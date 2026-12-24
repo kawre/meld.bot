@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 script=$PWD/docker/update.sh
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-export ROOT=$root MELDBOT_LOCK=$root/lock MELDBOT_STATE=$root/state MELDBOT_RELEASES=https://releases.test
+export ROOT=$root MELDBOT_LOCK=$root/lock MELDBOT_STATE=$root/state MELDBOT_RELEASES=https://releases.test MELDBOT_BACKUP=$PWD/docker/backup.sh
 folder=$root/meldbot
 mkdir -p "$root/bin" "$root/tags" "$root/images"
 
@@ -28,6 +28,9 @@ case "$1 ${2:-}" in
     if [[ $* == *busy.js* ]]; then [ ! -e "$ROOT/writing" ] || exit 75
     else [ "$(cat "$ROOT/running")" != "$(cat "$ROOT/broken" 2>/dev/null)" ]; fi ;;
   "compose logs") echo "the logs" ;;
+  "compose stop") echo stopped > "$ROOT/running" ;;
+  "compose start") cat "$(file meldbot/server)" > "$ROOT/running" ;;
+  "volume inspect") echo "$ROOT/data" ;;
   *) echo "unexpected: docker $*" >&2; exit 1 ;;
 esac
 TEXT
@@ -49,7 +52,7 @@ chmod +x "$root"/bin/*
 export PATH=$root/bin:$PATH
 
 reset() {
-  rm -rf "$folder" "$root"/{state,installs,broken,writing,log} "$root"/tags/* "$root"/images/*
+  rm -rf "$folder" "$root"/{state,installs,broken,writing,log,data} "$root"/tags/* "$root"/images/*
   mkdir -p "$folder/docker/computer"
   printf '{\n  "name": "meldbot",\n  "version": "1.9.0",\n  "type": "module"\n}\n' > "$folder/package.json"
   echo secret > "$folder/.env"
@@ -59,6 +62,7 @@ reset() {
   for tag in meldbot_server meldbot_server_base; do echo old-server > "$root/tags/$tag"; done
   for tag in meldbot_computer meldbot_computer_base; do echo old-computer > "$root/tags/$tag"; done
   echo old-server > "$root/running"
+  mkdir "$root/data"; echo chats > "$root/data/meldbot.db"
 }
 fail() { echo "FAILED: $1"; echo "${out:-}"; cat "$root/log" 2>/dev/null; exit 1; }
 # expect NAME EXIT_CODE TEXT COMMAND...
@@ -122,11 +126,12 @@ expect "the next time" 0 "1.10.0 is running" update
 reset
 expect "a version in progress" 0 "This version is running" send one
 [[ $out != *Note:* ]] || fail "a note about nothing"
+same "the copy of the chats" "$(cat "$root"/state/backups/*/meldbot.db)" chats
 first=$(cat "$root/running"); [[ $first == built-* ]] || fail "it does not run"
 expect "another one" 0 "This version is running" send two
 [ -e "$root/images/old-server" ] || fail "the base is gone"
 [ ! -e "$root/images/$first" ] || fail "the replaced image was left behind"
-expect "changes that need an install" 0 "need a full install" send three 0 "$(printf 0%.0s $(seq 64))"
+expect "changes that need an install" 0 "add --full" send three 0 "$(printf 0%.0s $(seq 64))"
 before=$(cat "$root/running")
 touch "$root/writing"
 expect "a version in progress while agents write" 1 "add --now" send four
@@ -138,6 +143,32 @@ before=$(cat "$root/running")
 echo "built-$( (cd "$root" && mkdir probe && printf five > probe/app.tgz && sed -n "/server\/Dockerfile/,/^TEXT/p" "$script" | sed '1d;$d' > probe/Dockerfile && cat probe/*) | sha256sum | cut -c1-8)" > "$root/broken"
 expect "a version in progress that does not start" 1 "the previous one is back" send five
 same "the version running after it" "$(cat "$root/running")" "$before"
+
+for day in 01 02 03 04 05 06; do mkdir -p "$root/state/backups/2020-01-$day-000000"; done
+expect "a version when there are many copies" 0 "This version is running" send six
+same "the number of copies" "$(find "$root/state/backups" -mindepth 1 -maxdepth 1 | wc -l)" 5
+before=$(cat "$root/running")
+rm -rf "$root/state/backups"; touch "$root/state/backups"
+expect "a version when the chats cannot be copied" 1 "nothing was changed" send seven
+same "the version running without a copy" "$(cat "$root/running")" "$before"
+
+mkdir "$root/sent"; cp "$root/install.sh" "$root/sent/"; touch "$root/sent/meldbot-server.tgz"
+full() { bash "$script" full "$root/sent"; }
+reset; echo v1.9.0 > "$root/latest"
+expect "a full install of a version in progress" 0 "This version is running" full
+same "where the full install came from" "$(cat "$root/installs")" "file://$root/sent 1"
+[ ! -e "$folder.old" ] || fail "the old folder was left behind by a full install"
+reset; echo new > "$root/broken"
+expect "a full install that does not start" 1 "the previous one is back" full
+same "the version running after a failed full install" "$(cat "$root/running")" old-server
+same "the settings after a failed full install" "$(cat "$folder/.env")" secret
+reset; touch "$root/writing"
+expect "a full install while agents write" 1 "add --now" full
+same "the version running while they write" "$(cat "$root/running")" old-server
+rm "$root/writing"; mkdir "$folder/src"
+expect "a full install over a copy of the project" 1 "copy of the project" full
+expect "a full install of nothing" 1 "no version to install" bash "$script" full "$root/nowhere"
+rm -r "$folder/src"
 
 cut() { printf 'meldbot-dev 100 3 %s 0\nshort' "$recipe" | bash "$script" dev; }
 expect "a broken connection" 1 "connection broke" cut

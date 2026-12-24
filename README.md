@@ -176,7 +176,17 @@ Then, from the project on your computer:
 npm run deploy -- name@server
 ```
 
-This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. Changes in `compose.yaml` and the Dockerfiles need a full install. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats, accounts and private tokens. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
+This sends only the code and puts it on top of the installed images, so nothing is built from scratch. Add `--now` to interrupt replies in progress, or set `MELDBOT_DEPLOY=name@server` to leave the address out. The next release replaces a version in progress. The user gets the right to run only this one command as root without a password, but whoever holds the key can change Meldbot's code, and so reach its chats, accounts and private tokens. To take it back, delete `/etc/sudoers.d/meldbot-dev`.
+
+When `compose.yaml` or a Dockerfile has changed too, the server says so, and this installs everything, still without a release:
+
+```bash
+npm run deploy -- name@server --full
+```
+
+It asks for the sudo password on the server, because a full install can change anything there, and takes a few minutes. The current version keeps running until the new one is built, and comes back when the new one does not start.
+
+Before every update, also one from a release, the chats, settings and agents' files are copied to `/var/lib/meldbot/backups`, which only root can read. The last 5 copies stay. The accounts of the programs and the vault are not in them.
 
 Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
 
