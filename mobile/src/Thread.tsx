@@ -6,7 +6,7 @@ import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
-import { isNotice } from '../../src/lib/background'
+import { isNotice, noticeIcon } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -199,7 +199,15 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
-          if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
+          if (isNotice(item)) {
+            const icon = noticeIcon(item.text)
+            return (
+              <View style={styles.notice}>
+                {icon && <Icon name={icon} size={12} color={colors.muted} />}
+                <Label kind="footnote" muted style={styles.noticeText}>{fromServer(item.text)}</Label>
+              </View>
+            )
+          }
           if (item.deeds) {
             return (
               <View style={joined(index) ? styles.near : styles.far}>
@@ -413,6 +421,8 @@ const styles = StyleSheet.create({
   near: { paddingTop: 6 },
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 24, marginBottom: 4 },
+  noticeText: { flexShrink: 1, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },

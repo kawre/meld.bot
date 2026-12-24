@@ -39,8 +39,11 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
   }
 
   function change(job, fields) {
+    if (Object.entries(fields).every(([key, value]) => job[key] === value)) return
     Object.assign(job, fields)
-    if (!over.signal.aborted && jobs.has(job.id)) keep()
+    if (over.signal.aborted || !jobs.has(job.id)) return
+    keep()
+    onChange()
   }
 
   async function follow(job, extra) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
+import { ASK_STATUS } from '../core/task-status.js'
 import { createReturns } from '../server/returns.js'
 import { pause, reply, space, until } from './flow-space.js'
 import { startT3 } from './t3.js'
@@ -160,6 +161,6 @@ test('the user is told in the question, and without an address nothing changes',
   assert.match(seen[0].note, /can send pictures back to this chat/)
   const other = await stage(t, async (use) => use('start_task', TASK), { address: null })
   await other.stages.server.say('Fix it', { agent: 'byte' })
-  assert.equal(toldTo(other.t3, 't1'), TASK.task)
+  assert.equal(toldTo(other.t3, 't1'), `${TASK.task}${ASK_STATUS}`)
   assert.ok(!other.stages.server.calls[0].instructions.includes('can send pictures'))
 })

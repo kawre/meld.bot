@@ -15,10 +15,10 @@ export function Background({ workflows, runs, turns, tasks, chat, onOpen }: Prop
   return (
     <section className="background" aria-label={t('Running in the background')}>
       <ul>
-        {all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, asking }) => {
+        {all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, asking, icon }) => {
           const about = (
             <>
-              <span className="background-sign">{asking ? <Icon name="question" size={16} /> : <Spinner />}</span>
+              <span className="background-sign">{icon ? <Icon name={icon} size={16} /> : asking ? <Icon name="question" size={16} /> : <Spinner />}</span>
               <strong>{name}</strong>
               <span className="background-step">{step}</span>
               <small>{progress}</small>
