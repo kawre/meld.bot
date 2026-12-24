@@ -2,7 +2,7 @@
 // `codex` signs in by itself; Meldbot does not read its tokens.
 import { createChannel } from '../core/channel.js'
 import { ChatError } from '../core/ports.js'
-import { action, describeTool } from './actions.js'
+import { action, describeTool, inputOf, isRoutine, resultOf } from './actions.js'
 import { createConsent } from './consent.js'
 import { COMPUTER, computerOf, createConnection, findCommand, localApps, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
@@ -25,8 +25,18 @@ function describeItem({ type, command, query, changes, server, tool, arguments: 
   if (type === 'commandExecution') return action('command', command)
   if (type === 'webSearch') return action('search', query)
   if (type === 'fileChange') return action('files', changes?.map(({ path }) => path).join(', '))
+  if (type === 'imageGeneration') return action('make_image', '')
   return type === 'mcpToolCall' ? describeTool(`${server}__${tool}`, input) : null
 }
+function contentOf({ type, command, query, changes, server, tool, arguments: input, aggregatedOutput, exitCode, result, error, revisedPrompt }) {
+  if (type === 'commandExecution') return { input: command, result: [aggregatedOutput, exitCode ? `exit code ${exitCode}` : ''].filter(Boolean).join('\n') }
+  if (type === 'webSearch') return { input: query }
+  if (type === 'fileChange') return { input: changes?.map(({ path, diff }) => [path, diff].filter(Boolean).join('\n')).join('\n\n') }
+  if (type === 'imageGeneration') return { input: revisedPrompt }
+  const name = `mcp__${server}__${tool}`
+  return { input: inputOf(name, input), result: resultOf(name, result?.content ?? error?.message ?? '') }
+}
+const sameCall = (item, { tool_name: tool, tool_params: input }) => item.tool === tool && JSON.stringify(item.arguments ?? {}) === JSON.stringify(input ?? {})
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -41,7 +51,9 @@ export function createChatGPT({
   const turns = new Map()
 
   /** Asks about a command or a file change. Other requests are not supported, so Codex gets a refusal. */
-  async function askUser(method, { threadId, itemId, command, cwd, reason }) {
+  async function askUser(method, params) {
+    const { threadId, itemId, command, cwd, reason } = params
+    if (method === 'mcpServer/elicitation/request') return askForTool(params)
     const kind = { 'item/commandExecution/requestApproval': 'command', 'item/fileChange/requestApproval': 'file changes' }[method]
     if (!kind) return undefined
     const turn = turns.get(threadId)
@@ -49,8 +61,21 @@ export function createChatGPT({
     if (computer) return { decision: 'decline' }
     const changes = turn.changes.get(itemId)?.map(({ path, diff }) => `${path}\n${diff}`)
     const detail = [reason, command, ...(changes ?? []), cwd && `Folder: ${cwd}`].filter(Boolean).join('\n\n')
-    const allowed = await turn.consent({ title: `ChatGPT: ${kind}`, detail }, turn.signal)
+    const allowed = await turn.consent({ title: `ChatGPT: ${kind}`, detail }, turn.signal, (state) => turn.report(itemId, state))
     return { decision: turn.signal.aborted ? 'cancel' : allowed ? 'accept' : 'decline' }
+  }
+
+  async function askForTool({ threadId, serverName, _meta: about }) {
+    const reply = (action) => ({ action, content: null, _meta: null })
+    const turn = turns.get(threadId)
+    if (!turn || turn.signal.aborted) return reply('cancel')
+    if (serverName !== COMPUTER || about?.codex_approval_kind !== 'mcp_tool_call') return reply('decline')
+    const call = [...turn.calls.values()].find((item) => !item.asked && sameCall(item, about))
+    if (call) call.asked = true
+    const input = about.tool_params ?? {}
+    const detail = typeof input.command === 'string' ? input.command : JSON.stringify(input, null, 2)
+    const allowed = await turn.consent({ title: `ChatGPT: ${about.tool_name}`, detail, routine: isRoutine(`mcp__${COMPUTER}__${about.tool_name}`) }, turn.signal, (state) => call && turn.report(call.id, state))
+    return reply(turn.signal.aborted ? 'cancel' : allowed ? 'accept' : 'decline')
   }
 
   const connection = createConnection({
@@ -72,7 +97,7 @@ export function createChatGPT({
       if (method === 'item/started') turn?.onStart(params.item)
       if (method === 'item/started') turn?.onWork(params.item, 'working')
       if (method === 'item/completed') {
-        turn?.onWork(params.item, ['failed', 'declined'].includes(params.item.status) ? 'failed' : 'done')
+        turn?.onWork(params.item, { failed: 'failed', declined: 'refused' }[params.item.status] ?? 'done')
         turn?.onItem(params.item)
       }
       if (method === 'thread/tokenUsage/updated') {
@@ -96,7 +121,7 @@ export function createChatGPT({
   }
 
   /** The reply starts right away and a queue collects the events, because a follow-up can come at any moment. */
-  function answer(link, threadId, messages, effort, signal, onContext, onAction, onPicture, quiet) {
+  function answer(link, threadId, messages, effort, signal, onContext, onAction, onPicture, quiet, guard, mark) {
     const out = createChannel()
     const { promise, resolve } = Promise.withResolvers()
     let held = null
@@ -107,15 +132,22 @@ export function createChatGPT({
     }
     turns.set(threadId, {
       signal,
-      consent: quiet ? async () => false : createConsent(ask),
+      consent: quiet ? async () => false : createConsent(ask, guard),
       changes: new Map(),
+      calls: new Map(),
+      report: (id, state) => onAction?.({ id, state }),
       done: resolve,
       onContext,
       /** What was said before a tool call is a note. It goes out before the tool does its part, e.g. shows a picture. */
-      onStart: ({ type }) => type === 'mcpToolCall' && release(true),
+      onStart: (item) => (item.type === 'mcpToolCall' || describeItem(item)) && release(true),
       onWork(item, state) {
+        const id = item.id ?? item.type
+        if (item.type === 'mcpToolCall' && state === 'working') this.calls.set(id, { ...item })
+        else this.calls.delete(id)
         const what = onAction && describeItem(item)
-        if (what) onAction({ id: item.id ?? item.type, ...what, state })
+        if (!what) return
+        onAction({ id, ...what, state, ...contentOf(item) })
+        if (mark) out.push(mark(id))
       },
       onItem({ type, text, phase, clientId, result, revisedPrompt }) {
         // Not every model marks its commentary; then we recognize it by the work going on afterwards.
@@ -175,8 +207,8 @@ export function createChatGPT({
     login,
     install: 'https://learn.chatgpt.com/codex/cli',
     note: computer
-      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
-      : "Replies use up your account's limits. The agent asks for permission before running a command or changing a file.",
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
+      : "Replies use up your account's limits. Without full access the agent asks for permission before running a command or changing a file.",
     fields: [{ name: 'model', label: 'Model', type: 'select' }],
 
     async limits() {
@@ -208,12 +240,12 @@ export function createChatGPT({
       }
     },
 
-    async reply({ place, messages, think, instructions, tools, onContext, onAction, onPicture, quiet }, { model }, signal) {
+    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, quiet }, { model }, signal) {
       const { link } = await connect()
       // MCP servers from the user's settings could act on their computer, so we turn them off.
       const { config } = await link.call('config/read', {})
       const servers = Object.keys(config.mcp_servers ?? {}).map((name) => [name, { enabled: false }])
-      if (computer && !quiet) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'approve', tool_timeout_sec: 620 }])
+      if (computer && !quiet) servers.push([COMPUTER, { url: computerOf(computer, place), default_tools_approval_mode: 'prompt', tool_timeout_sec: 620 }])
       // Another agent can work on its reply for long.
       if (tools) servers.push([TEAM, { url: tools.url, default_tools_approval_mode: 'approve', tool_timeout_sec: 1800 }])
       const { thread } = await link.call('thread/start', {
@@ -224,9 +256,9 @@ export function createChatGPT({
         sandbox: 'read-only',
         ephemeral: true,
         baseInstructions: instructions,
-        config: { project_doc_max_bytes: 0, web_search: quiet ? 'disabled' : 'live', mcp_servers: Object.fromEntries(servers) },
+        config: { project_doc_max_bytes: 0, web_search: quiet || guard?.strict ? 'disabled' : 'live', mcp_servers: Object.fromEntries(servers) },
       })
-      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture, quiet)
+      return answer(link, thread.id, messages, think ? 'high' : 'low', signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
     stop: () => connection.stop(),

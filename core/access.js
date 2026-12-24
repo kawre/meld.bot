@@ -41,6 +41,7 @@ export const COMMANDS = {
   react: never("The user's own reaction. An agent has its own tool, `react`, for the message it answers."),
   picture: never('Lets a picture from a stranger\'s site load, which only the user decides. An agent has its own tool, `show_image`.'),
   answer: never("Gives the user's permission."),
+  access: never('Decides how freely agents work in a chat, so an agent could give itself more.'),
   'browser-control': never("The user's own hand in the agents' browser."),
   adopt: never('Moves chats saved on a device by an old version.'),
   update: never('A setting: the version of the server.'),

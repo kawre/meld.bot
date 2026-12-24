@@ -327,11 +327,21 @@ ul { list-style: none; }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
+.dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }
+.dock-foot .model-info { flex: 1; min-width: 0; }
+.access-mode { position: relative; flex: none; }
+.access-mode > .ui-button { gap: 5px; min-height: 24px; margin-left: -8px; padding: 0 8px; border-radius: 12px; font-size: var(--text-caption1); }
+.access-mode[data-mode='full'] > .ui-button { color: var(--error); }
+@media (pointer: coarse) { .access-mode > .ui-button { position: relative; } .access-mode > .ui-button::after { content: ''; position: absolute; inset: -10px 0; } }
+.access-mode .ui-menu { bottom: calc(100% + 6px); left: -8px; width: min(330px, 100vw - 24px); }
+.access-mode .ui-row { align-items: flex-start; padding-block: 8px; }
+.access-mode .ui-row > svg { margin-top: 1px; }
+.access-mode .ui-row small { white-space: normal; }
+.access-mode .ui-menu p { padding: 4px 10px 6px; color: var(--muted); font-size: var(--text-footnote); }
 .model-info {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin: 5px var(--bubble-inset) 0;
   color: var(--muted);
   font-size: var(--text-caption2);
   line-height: 15px;
@@ -587,6 +597,29 @@ ul { list-style: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .from-user p { transition: background-color .24s, box-shadow .24s; }
 .from-user[data-pending='true'] p { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
+.deeds { display: grid; gap: 1px; width: min(560px, 100%); max-width: min(100% - 76px, 640px); padding: 5px 0; border: 1px solid var(--line); border-radius: 19px; background: var(--raised); font-size: var(--text-subheadline); }
+.deeds ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.deeds .deeds-more { min-height: 32px; margin-inline: 5px; padding-inline: 9px; justify-content: flex-start; color: var(--muted); }
+.deeds-more svg { transition: transform 0.18s var(--ease); }
+.deeds-more[aria-expanded='true'] svg { transform: rotate(90deg); }
+.deed summary { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 8px; min-height: 32px; margin-inline: 5px; padding-inline: 9px; border-radius: 13px; list-style: none; cursor: pointer; }
+.deed summary::-webkit-details-marker { display: none; }
+.deed summary > svg { color: var(--muted); }
+.deed summary > svg:last-child { transition: transform 0.18s var(--ease); }
+.deed details[open] > summary > svg:last-child { transform: rotate(90deg); }
+.deed strong { font-weight: 500; white-space: nowrap; }
+.deed-detail { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; }
+.deed-state { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--text-footnote); white-space: nowrap; }
+.deed[data-state='waiting'] .deed-state { color: var(--ink); font-weight: 500; }
+.deed:is([data-state='failed'], [data-state='refused']) .deed-state { color: var(--error); }
+.deed-face { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.deed-work { display: grid; gap: 8px; margin: 2px 14px 10px; }
+.deed-work :is(p, dl, dd) { margin: 0; }
+.deed-work dl { display: grid; gap: 8px; }
+.deed-work :is(dt, p) { color: var(--muted); font-size: var(--text-footnote); }
+.deed-work pre { max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+@media (hover: hover) { .deed summary:hover { background: var(--soft); } }
+
 .receipt {
   display: inline-flex;
   align-self: flex-start;
@@ -1212,6 +1245,10 @@ ul { list-style: none; }
   .themes svg { display: none; }
   .row { flex-wrap: wrap; }
   .from-bot, .pictures { max-width: 92%; }
+  .deeds { max-width: 100%; }
+  .deed summary { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 5px; }
+  .deed-detail { grid-area: 2 / 2 / auto / -1; }
+  .deed-detail:empty { display: none; }
   .row.assistant .actions { padding-top: 0; }
   /* On a line of its own, this button would leave a gap while it is hidden. */
   .row.assistant:has(> .actions > .react:only-child) { flex-wrap: nowrap; }

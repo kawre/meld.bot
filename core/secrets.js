@@ -57,3 +57,17 @@ export function createMask(tokens = []) {
   }
   return { add, hide }
 }
+
+const READY = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
+  [/\b(authorization\\*["']?\s*[:=]\s*\\*["']?)(?:(?:bearer|basic|token|digest)\s+)?[^\s"'\\,;]+/gi, `$1${HIDDEN}`],
+  [/\b(bearer\s+)[\w.~+/=-]{12,}/gi, `$1${HIDDEN}`],
+  [/\b((?:set-)?cookie\\*["']?\s*[:=]\s*\\*["']?)[^\r\n"'\\]+/gi, `$1${HIDDEN}`],
+  [/((?:api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|secret|token|passw(?:or)?d|passphrase|pwd|credentials?)\\*["']?\s*[:=]\s*)(?:\\+"[^"]*(?:"|$)|"(?:[^"\\]|\\.)*(?:"|$)|'[^']*(?:'|$)|[^\s"',;&}]+)/gi, `$1${HIDDEN}`],
+  [/((?:^|\s)--?(?:password|passwd|passphrase|token|api-?key|access-?key|secret|auth)\s+)(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s-]\S*)/gi, `$1${HIDDEN}`],
+  [/((?:^|\s)(?:-u|--user)[\s=]+["']?[^\s:"']+:)[^\s"']+/g, `$1${HIDDEN}`],
+  [/(\b[a-z][a-z\d+.-]{0,20}:\/\/[^\s/:@"']{0,200}:)[^\s/@"']+(?=@)/gi, `$1${HIDDEN}`],
+  [/\b(?:[sr]k[-_](?=[\w-]*\d)[\w-]{10,}|gh[pousr]_\w{10,}|github_pat_\w{10,}|glpat-[\w-]{10,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[\dA-Z]{12,}|AIza[\w-]{20,}|npm_\w{20,}|hf_\w{20,}|hv[sbr]\.[\w-]{10,}|tskey-[\w-]{10,}|SG\.[\w-]{10,}\.[\w-]{10,}|eyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?)/g, HIDDEN],
+]
+
+export const redact = (text) => READY.reduce((clean, [pattern, next]) => clean.replace(pattern, next), text)

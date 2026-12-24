@@ -180,8 +180,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
      * @param {(action: object) => void} reply.onAction
      * @param {(text: string) => string} [reply.hide] takes tokens agents have read out of a text
      */
-    open({ chat, nameOf, onAction, hide = (text) => text }) {
+    open({ chat, nameOf, onAction, hide = (text) => text, guard }) {
       if (!chat) return
+      const permit = guard?.through(ask) ?? ask
       let count = 0
       let starts = 0
       let refusals = 0
@@ -233,11 +234,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, newId
 
       async function allow(held, title, changes, stop) {
         if (stop.aborted) throw refuse('The reply has ended.')
-        if (!held.asks) return
+        if (!held.asks && !guard?.strict) return
         if (refusals >= MAX_REFUSALS) throw refuse('The user keeps refusing, so ask no more in this reply.')
         const unclear = changes.find(({ value }) => !isPlain(value))
         if (unclear) throw refuse(`"${unclear.label}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
-        const answer = await ask({
+        const answer = await permit({
           title, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes,
           note: 'It will be done outside Meldbot, so Meldbot cannot undo it.',
         }, stop)

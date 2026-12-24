@@ -55,6 +55,10 @@ export function createLead({ team, plan, summarize, ask, messages, signal, onMem
     let answer = ''
     let shown = 0
     for await (const part of follow(first)) {
+      if (part.action) {
+        yield part
+        continue
+      }
       if (typeof part !== 'string') {
         // A new message from the lead; the previous one, even if it resembled a plan, is no longer one.
         if (answer.length > shown && !part.steered) yield answer.slice(shown)
@@ -144,6 +148,7 @@ export function createLead({ team, plan, summarize, ask, messages, signal, onMem
 export async function run(member, talk, update) {
   let text = ''
   for await (const part of talk) {
+    if (part.action) continue
     if (typeof part === 'string') {
       text += part
       continue

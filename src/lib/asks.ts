@@ -1,4 +1,4 @@
-import { fromServer, t } from '../i18n/index.ts'
+import { fromServer, locale, t } from '../i18n/index.ts'
 import type { Ask, Change } from '../types.ts'
 
 const say = (value: string | boolean) => (typeof value === 'boolean' ? t(value ? 'On' : 'Off') : value || t('(empty)'))
@@ -17,14 +17,17 @@ export const changesOf = ({ changes = [] }: Ask): Shown[] =>
     return { label: fromServer(label), ...texts, long: Object.values(texts).some((text) => text.length > 60 || text.includes('\n')) }
   })
 
+export const deadlineOf = ({ until }: Pick<Ask, 'until'>) =>
+  until ? t('Nobody may be watching this work, so without an answer by {hour} it counts as a no.', { hour: new Date(until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }) : undefined
+
 /** The whole request as plain text, for a system dialog. */
 export function writeAsk(ask: Ask) {
-  if (!ask.changes) return ask.detail
+  if (!ask.changes) return [ask.detail, deadlineOf(ask)].filter(Boolean).join('\n\n')
   const lines = changesOf(ask).map(({ label, value, before, after }) =>
     [
       value === undefined ? label : `${label}: ${value}`,
       before !== undefined && `${t('Before')}: ${before}`,
       after !== undefined && `${t('After')}: ${after}`,
     ].filter(Boolean).join('\n'))
-  return [...lines, ask.note && fromServer(ask.note), t('Agree only if you asked for this.')].filter(Boolean).join('\n\n')
+  return [...lines, ask.note && fromServer(ask.note), deadlineOf(ask), t('Agree only if you asked for this.')].filter(Boolean).join('\n\n')
 }

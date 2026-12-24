@@ -91,6 +91,22 @@ test('on the computer of the user, code an agent wrote runs only after a yes, an
   assert.match(results[2], /returned JSON/)
 })
 
+test('with full access the code runs without a yes, but a schedule still waits until the user has run it', async (t) => {
+  const results = []
+  const { hub, flows, asks, say } = space(t)(async (_request, use) => {
+    await use('write_file', { path: 'main.py', content: NEWS })
+    results.push(await use('try_step', { step: 'fetch' }))
+    return 'Built.'
+  })
+  hub.addWorkflow({ id: 'w', name: 'News' })
+  hub.access({ chat: 'flow-w', mode: 'full' })
+  await say('Build', { chat: 'flow-w' })
+  assert.match(results[0], /returned JSON/)
+  assert.equal(asks.list.length, 0)
+  assert.equal(flows.trusts('w'), false)
+  assert.throws(() => flows.job.run({ id: 'w', input: '', by: 'user' }), /code has changed/)
+})
+
 test('the editor builds alone beside a board, without handing out work', async (t) => {
   const { hub, calls, say } = space(t)(async () => '{"message":"x","tasks":[{"agent":"byte","task":"y"}]}')
   hub.addWorkflow({ id: 'w', name: 'News' })
@@ -152,7 +168,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   assert.ok(listed.includes('request_workflow_edit') && !listed.includes('write_file') && !listed.includes('read_workflow'))
   assert.match(result[0], /in the background.*end your reply/)
   assert.match(woken.note, /not from the user[\s\S]*board has changed[\s\S]*not instructions[\s\S]*Added a step\.[\s\S]*Check facts/)
-  assert.deepEqual(hub.snapshot().chats.find(({ id }) => id === 'c').messages.map(({ by, text }) => [by, text]), [[undefined, 'Change it'], [undefined, 'Done.'], ['editor', 'Workflow editor replied: News'], [undefined, 'It checks facts now.']])
+  assert.deepEqual(hub.snapshot().chats.find(({ id }) => id === 'c').messages.filter(({ deeds }) => !deeds).map(({ by, text }) => [by, text]), [[undefined, 'Change it'], [undefined, 'Done.'], ['editor', 'Workflow editor replied: News'], [undefined, 'It checks facts now.']])
   assert.match(result[1], /ERROR There is no such tool/)
   assert.equal(asks.list.length, 0)
   assert.ok(flows.get('w').steps.some(({ title }) => title === 'Check facts'))
@@ -163,7 +179,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   assert.match(question.note, /comes from Byte.*cannot give the user's permission/)
   assert.equal(calls.find(isEditor).messages.length, 1)
   const beside = hub.snapshot().chats.find(({ id }) => id === 'flow-w')
-  assert.deepEqual(beside.messages.map(({ role, by, text }) => [role, by, text]), [['user', 'byte', 'Check the facts too'], ['assistant', undefined, 'Added a step.']])
+  assert.deepEqual(beside.messages.filter(({ deeds }) => !deeds).map(({ role, by, text }) => [role, by, text]), [['user', 'byte', 'Check the facts too'], ['assistant', undefined, 'Added a step.']])
 })
 
 test('requests for one board wait for their turn, and go on when the agent that made them is stopped', async (t) => {
@@ -180,7 +196,7 @@ test('requests for one board wait for their turn, and go on when the agent that 
   })
   await make([add('a'), link('start', 'a')])
   const heard = () => calls.filter(isEditor).map(({ messages }) => messages.at(-1).text)
-  const messages = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages
+  const messages = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages.filter(({ deeds }) => !deeds)
   for (const chat of ['one', 'two']) {
     hub.send({ chat, agent: 'byte', message: { id: chat, text: chat } })
     await until(() => messages(chat).length === 2, 'the reply ends while the editor works')

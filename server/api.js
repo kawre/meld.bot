@@ -43,7 +43,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -128,9 +128,9 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       },
       'schedule-remove': (body) => schedules.remove(body),
     }),
-    send(body) {
+    send(body, { safe = true }) {
       schedules?.locate(body.zone)
-      return hub.send(body)
+      return hub.send({ ...body, safe })
     },
     choose: hub.choose,
     stop: hub.stop,
@@ -140,6 +140,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
     branch: hub.branch,
     picture: hub.picture,
     rename: hub.rename,
+    access: (body, { safe = true }) => hub.access(body, safe),
     read: hub.read,
     remove: hub.remove,
     restore: hub.restore,

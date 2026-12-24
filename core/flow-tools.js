@@ -260,9 +260,10 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
   return {
     /**
      * The tools for one reply. Only the agent the user talks to gets them.
-     * @param {{chat: string, agent: string, by?: string, onAction: (action: object) => void}} reply
+     * @param {{chat: string, agent: string, by?: string, onAction: (action: object) => void, guard?: import('./guard.js').Guard}} reply
      */
-    open({ chat, agent, by, onAction }) {
+    open({ chat, agent, by, onAction, guard }) {
+      const permit = guard?.through(ask) ?? ask
       const beside = agent === EDITOR ? flows().list.find((workflow) => workflow.chat === chat)?.id : undefined
       const names = flows().list.map(({ name }) => name)
       let count = 0
@@ -290,8 +291,9 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         }
       }
 
-      async function allow(title, workflow, stop) {
-        if (flows().trusts(workflow.id)) return
+      async function allow(title, workflow, stop, asked = false) {
+        if (flows().trusts(workflow.id) && (asked || !guard?.strict)) return
+        if (guard?.full) return
         if (refusals >= MAX_REFUSALS) throw refuse('The user keeps refusing, so ask no more in this reply.')
         const changes = [
           { label: 'Workflow', value: workflow.name },
@@ -300,7 +302,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         ]
         const unclear = hiddenIn(changes)
         if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
-        const answer = await ask({ title, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
+        const answer = await permit({ title, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
         if (stop.aborted) throw refuse('The reply has ended.')
         if (!answer) {
           refusals++
@@ -342,7 +344,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
           if (trials >= MAX_TRIALS) throw refuse('No more tries in this reply.')
           const workflow = flows().get(beside)
           if (workflow.error) throw refuse(`The code is wrong: ${problems(workflow)[0].text}`)
-          if (workflow.steps.find(({ id }) => id === step)?.kind === 'script') await allow('The workflow editor wants to run this code', workflow, stop)
+          if (workflow.steps.find(({ id }) => id === step)?.kind === 'script') await allow('The workflow editor wants to run this code', workflow, stop, true)
           trials++
           return during('try_step', String(step), async () => {
             const { text: result, json, log } = await flows().attempt({ id: beside, step, given: { ...tried, ...Object(given), input: String(input) } }, stop).catch((error) => {
@@ -363,7 +365,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
           if (from && !workflow.steps.some(({ id }) => id === from)) throw refuse(`There is no step ${JSON.stringify(from)}.`)
           if (from && !before) throw refuse('There is no test to go on with. Start one without `from`.')
           if (before?.state === 'working') throw refuse('Your last test is still running or waits for the user. Look at it with read_run.')
-          await allow('The workflow editor wants to run this code', workflow, stop)
+          await allow('The workflow editor wants to run this code', workflow, stop, true)
           return during('test_workflow', workflow.name, async () => {
             if (stop.aborted) throw refuse('The reply has ended.')
             tests++
@@ -455,7 +457,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         const unclear = hiddenIn(changes)
         if (unclear) throw refuse(`"${unclear}" has invisible characters or long empty gaps, which the user could not see. Remove them and try again.`)
         if (wish) checkWakes()
-        const answer = await ask({ title: `${nameOf(agent)} wants to create a workflow`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
+        const answer = await permit({ title: `${nameOf(agent)} wants to create a workflow`, detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
         if (stop.aborted) throw refuse('The reply has ended.')
         if (!answer) {
           refusals++
@@ -518,7 +520,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
           const days = given.days === undefined ? undefined : [given.days].flat().map((day) => DAY_NAMES.indexOf(String(day).toLowerCase().slice(0, 3)) + 1)
           if (days && (days.length === 0 || days.includes(0))) throw refuse(`\`days\` must be a list with some of: ${DAY_NAMES.join(', ')}.`)
           const { on = true, every = 'day', time, days: before = ALL_DAYS, zone = schedules.zone, input = '' } = known ?? {}
-          if (given.on ?? on) await allow(`${nameOf(agent)} wants to schedule a workflow`, flows().get(id), stop)
+          if (given.on ?? on) await allow(`${nameOf(agent)} wants to schedule a workflow`, flows().get(id), stop, true)
           schedules.save({ on, every, time, zone, input, ...given, ...(given.time && { time: given.time.padStart(5, '0') }), days: days ?? before, ...job }, agent)
           planned++
           return `Done. The user sees it on the board of the workflow. ${tell(name, schedules.find(job), flows().get(id))}`

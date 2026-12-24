@@ -12,6 +12,7 @@ import { saveTeam } from '../../../src/lib/api'
 import { useAgentDraft } from '../../../src/lib/useAgentDraft'
 import { shapes } from '../../../src/skin/bloub/values'
 import type { Assignment, Status } from '../../../src/types'
+import { AccessMode } from '../AccessMode'
 import { chatsOf, useConversations } from '../chats'
 import { Skills } from '../Skills'
 import { Face } from '../Face'
@@ -36,8 +37,8 @@ export default function AgentScreen() {
   const { id, chat } = useLocalSearchParams<{ id?: string; /** The chat it was opened from. */ chat?: string }>()
   const { status } = useConversations()
   const { name } = useAgent(id)
-  if (id === EDITOR && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} />
-  const talk = id && id !== EDITOR && <Talk agent={id} chat={chat} />
+  if (id === EDITOR && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} chat={chat} />
+  const talk = id && id !== EDITOR && <><Talk agent={id} chat={chat} /><AccessMode chat={chat} /></>
   if (status?.editable && (!id || status.agents[id])) return <Editor id={id} status={status}>{talk}</Editor>
   return (
     <View style={styles.root}>
@@ -51,7 +52,7 @@ export default function AgentScreen() {
   )
 }
 
-function EditorModel({ status, editor }: { status: Status; editor: Assignment }) {
+function EditorModel({ status, editor, chat }: { status: Status; editor: Assignment; chat?: string }) {
   const { connection, setStatus } = useConversations()
   const { accounts } = useAccounts(status, connection)
   const [job, setJob] = useState<Assignment>({ provider: editor.provider, model: editor.model })
@@ -78,6 +79,7 @@ function EditorModel({ status, editor }: { status: Status; editor: Assignment })
           <Label kind="subheadline" muted>{t('Model')}</Label>
           <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
         </View>
+        {chat && <AccessMode chat={chat} />}
       </KeyboardAwareScrollView>
     </View>
   )

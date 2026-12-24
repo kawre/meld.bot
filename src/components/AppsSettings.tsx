@@ -183,7 +183,7 @@ function AppSheet({ app, error, busy, run, onClose }: SheetProps) {
             <Switch key={id} label={name} checked={app.agents.includes(id)} disabled={busy} onChange={({ target }) => void run(app.id, () => allowApp(app.id, { agent: id, on: target.checked }))} />
           ))}
         </div>
-        <p>{t('They read without asking. Sending, changing and deleting always needs your yes, each time, with the whole content shown.')}</p>
+        <p>{t('They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.')}</p>
       </SaveForm>
     </Sheet>
   )

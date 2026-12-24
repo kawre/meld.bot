@@ -68,17 +68,17 @@ test('Claude reports its tools, their failures, and nothing about the tools of M
   assert.deepEqual(seen.slice(0, 2), ['1 command working', '1 command done'])
 })
 
-test("Claude gets Meldbot's tools and may use them without asking, also next to a separate computer", async (t) => {
+test("Claude may use Meldbot's tools without asking the program, and asks about everything else", async (t) => {
   const flags = async (options) => {
     const args = JSON.parse((await play(t, createClaude, CLAUDE, {}, options)).out)
     return (name) => args[args.indexOf(name) + 1]
   }
   const own = await flags()
-  assert.equal(own('--allowedTools'), 'WebSearch,mcp__meldbot_team')
+  assert.equal(own('--allowedTools'), 'mcp__meldbot_team')
   assert.deepEqual(JSON.parse(own('--mcp-config')), { mcpServers: { meldbot_team: { type: 'http', url: '${TEAM_TOOLS}' } } })
   assert.equal(own('--address'), TOOLS, 'whoever knows the address can act as this agent, and anyone can read arguments')
   const separate = await flags({ computer: 'http://gateway:8931/mcp' })
-  assert.equal(separate('--allowedTools'), 'WebSearch,mcp__meldbot_computer,mcp__meldbot_team')
+  assert.equal(separate('--allowedTools'), 'mcp__meldbot_team')
   assert.deepEqual(Object.keys(JSON.parse(separate('--mcp-config')).mcpServers), ['meldbot_computer', 'meldbot_team'])
 })
 
@@ -111,7 +111,7 @@ test("Codex reports its work with how it ended, and gets Meldbot's tools approve
   const { actions, seen, out } = await play(t, createChatGPT, CODEX)
   assert.deepEqual(actions, [
     ['1', 'command', 'ls', 'done'],
-    ['2', 'command', 'rm x', 'failed'],
+    ['2', 'command', 'rm x', 'refused'],
     ['3', 'search', 'weather', 'done'],
     ['4', 'browser', 'Password field', 'failed'],
     ['6', 'files', 'a.txt, b.txt', 'done'],

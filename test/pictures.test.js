@@ -374,6 +374,7 @@ function serve(t, act, { free = false, load = async () => png(), tokens } = {}) 
   return { hub, events, requests, chat, idle, say, turn: () => hub.snapshot().turns.c }
 }
 const address = 'https://example.com/a.png'
+const words = ({ messages }) => messages.filter(({ deeds }) => !deeds)
 
 test('a picture waits for a tap, loads once for everybody and stays with the chat and its copy', async (t) => {
   let loads = 0
@@ -383,7 +384,8 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
     yield await call({ address, caption: 'A cat' })
   }, { load: async () => (loads++, await pause(), png()) })
   await say('Show')
-  const [, note, picture, reply] = chat().messages
+  const [, note, picture, reply] = words(chat())
+  assert.deepEqual(chat().messages.flatMap(({ deeds }) => deeds ?? []).map(({ kind, detail, state }) => [kind, detail, state]), [['show_image', address, 'done']])
   assert.deepEqual([note.text, reply.text.slice(0, 17)], ['Looking', 'The user can load'])
   assert.deepEqual(picture.files, [{ name: 'A cat', kind: 'image', data: '', url: address, state: 'waiting' }])
   assert.equal(loads, 0)
@@ -392,10 +394,10 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
   await hub.picture({ chat: 'c', message: picture.id, index: 0 })
   await hub.picture({ chat: 'c', message: picture.id, index: 0 })
   assert.equal(loads, 1)
-  const [loaded] = chat().messages[2].files
+  const [loaded] = words(chat())[2].files
   assert.deepEqual([loaded.width, loaded.height, loaded.url, loaded.state], [3, 2, undefined, undefined])
   assert.match(loaded.data, /^data:image\/png;base64,/)
-  assert.equal(chat('copy').messages[2].files[0].state, 'waiting')
+  assert.equal(words(chat('copy'))[2].files[0].state, 'waiting')
   for (const wrong of [{ message: 'none', index: 0 }, { message: picture.id, index: 5 }, { message: note.id, index: 0 }]) {
     await assert.rejects(hub.picture({ chat: 'c', ...wrong }), { code: 'conflict' })
   }
@@ -408,22 +410,23 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
 test('a tap that fails changes nothing, and one during a reply survives its end', async (t) => {
   let fail = true
   let go
+  const pictured = () => turn().tail.find(({ files }) => files)
   const { hub, chat, idle, say, turn } = serve(t, async function* (call, { messages }) {
     await call({ address, caption: 'A cat' })
     if (messages.length > 1) await new Promise((resolve) => (go = resolve))
     yield 'Done'
   }, { load: async () => { if (fail) throw new Error('no'); return png() } })
   await say('One')
-  const [, first] = chat().messages
+  const [, first] = words(chat())
   await assert.rejects(hub.picture({ chat: 'c', message: first.id, index: 0 }), /no/)
-  assert.equal(chat().messages[1].files[0].state, 'waiting')
+  assert.equal(words(chat())[1].files[0].state, 'waiting')
   fail = false
   hub.send({ chat: 'c', message: { id: 'two', text: 'Two' } })
-  await until(() => go && turn().tail.length > 0)
-  const [second] = turn().tail
+  await until(() => go && pictured())
+  const second = pictured()
   await hub.picture({ chat: 'c', message: first.id, index: 0 })
   await hub.picture({ chat: 'c', message: second.id, index: 0 })
-  assert.equal(turn().tail[0].files[0].width, 3)
+  assert.equal(pictured().files[0].width, 3)
   go()
   await idle()
   assert.deepEqual(chat().messages.flatMap(({ files }) => files ?? []).map(({ width }) => width), [3, 3])
@@ -441,7 +444,7 @@ test('a picture that loads at once is shown to everybody while it is on its way'
   assert.equal(answer, 'Shown.')
   const states = events.flatMap(({ turns }) => turns?.c?.tail ?? []).flatMap(({ files }) => files ?? []).map(({ state }) => state ?? 'here')
   assert.deepEqual([...new Set(states)], ['loading', 'here'])
-  assert.deepEqual(chat().messages.map(({ text, files }) => files?.length ?? text), ['Show', 1, 'Here.'])
+  assert.deepEqual(words(chat()).map(({ text, files }) => files?.length ?? text), ['Show', 1, 'Here.'])
 })
 
 test('a chat from a device keeps its pictures, without fields nobody knows', async (t) => {

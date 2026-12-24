@@ -150,7 +150,7 @@ function AppEditor({ app, state, close }: { app: App; state: ReturnType<typeof u
     <Button label={t('Save')} disabled={busy} onPress={async () => {
       if (await state.run(app.id, () => allowApp(app.id, { label }, connection))) close()
     }} />
-    <Label muted>{t('They read without asking. Sending, changing and deleting always needs your yes, each time, with the whole content shown.')}</Label>
+    <Label muted>{t('They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.')}</Label>
     <Permissions ids={app.agents} toggle={(agent, on) => {
       if (!busy) void state.run(app.id, () => allowApp(app.id, { agent, on }, connection))
     }} />

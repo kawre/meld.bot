@@ -1,6 +1,6 @@
 import { t, type Text } from '../i18n/index.ts'
 import type { AgentId } from './agents.ts'
-import type { Action, Turn } from '../types.ts'
+import type { Action, Deed, Turn } from '../types.ts'
 
 /** What each kind of action is called. A kind this version does not know, e.g. from a newer server, looks like a tool. */
 const texts: Record<string, Text> = {
@@ -25,6 +25,18 @@ const texts: Record<string, Text> = {
   message_task: 'Writing to a coding agent',
   stop_task: 'Stopping a task',
   title: 'Renaming the chat',
+  message_agent: 'Writing to another agent',
+  list_files: 'Looking through its files',
+  read_file: 'Reading a file',
+  write_file: 'Saving a file',
+  delete_file: 'Deleting a file',
+  show_image: 'Showing a picture',
+  make_image: 'Making a picture',
+  reveal_token: 'Reading a token',
+  find_app_action: 'Looking for what an app can do',
+  read_workflow: 'Reading the workflow',
+  read_run: 'Looking at a run',
+  clear_memory: 'Clearing what the workflow remembers',
   // Changes in the app itself, named like the actions in core/control.js.
   read_app: 'Looking around Meldbot',
   create_agent: 'Creating an agent',
@@ -49,11 +61,20 @@ const texts: Record<string, Text> = {
 export const describeAction = ({ kind, target }: Pick<Action, 'kind' | 'target'>, nameOf: (id?: string) => string) =>
   t(texts[kind] ?? texts.tool, { name: nameOf(target) })
 
+const short: Record<string, Text> = {
+  search: 'Web search',
+  browser: 'Browser',
+  command: 'Command',
+  files: 'File changes',
+  tool: 'Tool',
+}
+export const nameDeed = ({ kind }: Pick<Deed, 'kind'>) => t(short[kind] ?? texts[kind] ?? short.tool)
+
 export function statusOf({ doing, actions, tail }: Turn, agent: AgentId, nameOf: (id?: string) => string) {
   const told = doing?.[agent]
   if (told) return told
   const current = actions?.findLast((action) => action.agent === agent && action.state === 'working')
   if (current) return describeAction(current, nameOf)
-  const last = tail.findLast(({ role }) => role === 'assistant')
+  const last = tail.findLast(({ role, deeds }) => role === 'assistant' && !deeds)
   return last?.text && !last.step && !last.team ? t('Writing the reply') : t('Thinking')
 }

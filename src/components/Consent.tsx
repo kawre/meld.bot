@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { fromServer, t } from '../i18n'
-import { changesOf, type Shown } from '../lib/asks'
+import { changesOf, deadlineOf, type Shown } from '../lib/asks'
 import type { Answer, Ask } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -37,6 +37,7 @@ export function Consent({ asks, safe, onAnswer }: Props) {
       ) : (
         <pre id="consent-detail" tabIndex={0}>{detail}</pre>
       )}
+      {deadlineOf(ask) && <p>{deadlineOf(ask)}</p>}
       {!safe && <p>{t('This network is not encrypted, so allow it in the app on your computer.')}</p>}
       <div className="consent-actions">
         <Button kind="soft" size="small" label={t('Refuse')} onPress={() => onAnswer(id, false)} />

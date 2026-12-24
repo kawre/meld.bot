@@ -33,7 +33,7 @@ export function createTalk(ask, messages, signal) {
         if (!reply) await connect()
         for await (const part of reply) {
           if (typeof part === 'string') text += part
-          else settle()
+          else if (!part.action) settle()
           yield part
         }
       } catch (error) {

@@ -80,7 +80,8 @@ export function createApps({ apps, ask }) {
      * @param {(id: string) => string} reply.nameOf
      * @param {(action: object) => void} reply.onAction
      */
-    open({ nameOf, onAction }) {
+    open({ nameOf, onAction, guard }) {
+      const permit = guard?.through(ask) ?? ask
       let count = 0
       let refusals = 0
 
@@ -100,7 +101,7 @@ export function createApps({ apps, ask }) {
         const plan = await apps.prepare({ ...who, app, action, input: given }, stop)
         const { ticket, changes } = plan
         const drop = () => Promise.resolve(apps.drop({ ticket, agent: who.agent })).catch(() => {})
-        if (changes) {
+        if (changes || guard?.strict) {
           if (refusals >= MAX_REFUSALS) {
             await drop()
             throw refuse('The user keeps refusing, so ask no more in this reply.')
@@ -113,7 +114,7 @@ export function createApps({ apps, ask }) {
             await drop()
             throw error
           }
-          const answer = await ask({
+          const answer = await permit({
             title: `${nameOf(who.agent)} wants to do something in a connected app`,
             detail: shown.map(({ label, value }) => `${label.replace(/:$/, '')}: ${value}`).join('\n\n'), once: true, changes: shown,
             note: 'It will be done outside Meldbot, so Meldbot cannot undo it.',

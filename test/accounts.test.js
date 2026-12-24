@@ -192,7 +192,7 @@ test("Claude: search and commands, without the user's settings", async (t) => {
   const { args, content } = JSON.parse(await read(claude(t), [user('one', [image]), bot('two'), user('three')], { model: 'opus' }))
   const value = (flag) => args[args.indexOf(flag) + 1]
   assert.deepEqual([value('--tools'), value('--setting-sources'), value('--model'), value('--effort')], [`WebSearch,${process.platform === 'win32' ? 'PowerShell' : 'Bash'}`, '', 'opus', 'low'])
-  assert.equal(value('--allowedTools'), 'WebSearch')
+  assert.ok(!args.includes('--allowedTools'), 'every tool asks, and Meldbot answers by the mode of the chat')
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
   assert.equal(value('--system-prompt'), 'Be "nice".')
   assert.deepEqual(content.map(({ type }) => type), ['text', 'image', 'text'])

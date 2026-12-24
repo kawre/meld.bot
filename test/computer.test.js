@@ -97,7 +97,7 @@ test('Claude with a separate computer has no commands on the server and no passw
     })`))
   const after = (name) => result.args[result.args.indexOf(name) + 1]
   assert.equal(after('--tools'), 'WebSearch')
-  assert.equal(after('--allowedTools'), 'WebSearch,mcp__meldbot_computer')
+  assert.ok(!result.args.includes('--allowedTools'))
   assert.deepEqual(JSON.parse(after('--mcp-config')), { mcpServers: { meldbot_computer: { type: 'http', url: LABELLED } } })
   assert.deepEqual(result.env, [])
 })
@@ -124,7 +124,7 @@ test('ChatGPT with a separate computer has no commands on the server and refuses
   assert.ok(off.includes('shell_tool') && off.includes('unified_exec'))
   assert.deepEqual(servers.foreign, { enabled: false })
   assert.equal(servers.meldbot_computer.url, LABELLED)
-  assert.equal(servers.meldbot_computer.default_tools_approval_mode, 'approve')
+  assert.equal(servers.meldbot_computer.default_tools_approval_mode, 'prompt')
 })
 
 test('An ACP agent does everything on its separate computer and nothing on the server', async (t) => {

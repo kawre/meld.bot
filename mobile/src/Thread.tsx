@@ -15,6 +15,7 @@ import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
 import { Choice } from './Choice'
 import { Companion } from './Companion'
+import { Deeds } from './Deeds'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
@@ -198,6 +199,13 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
           if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
+          if (item.deeds) {
+            return (
+              <View style={joined(index) ? styles.near : styles.far}>
+                <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
+              </View>
+            )
+          }
           const mine = item.role === 'user'
           const delivered = mine ? deliveryOf(item) : undefined
           // Until a message arrives and its reply ends, the server has nothing to change.
