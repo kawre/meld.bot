@@ -329,6 +329,8 @@ export function App({ mirror }: { mirror: Mirror }) {
               onChat={narrow ? setFlowTalk : setFlowChat}
               onOpen={goToFlows}
               onRemove={removeFlow}
+              asks={asks}
+              onAnswer={answer}
               onSidebar={() => setSidebar(true)}
               onNotice={onProblem}
               onAccounts={() => openServerSettings('accounts')}

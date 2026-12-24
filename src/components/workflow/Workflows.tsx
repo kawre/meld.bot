@@ -4,7 +4,7 @@ import { fromServer, t } from '../../i18n'
 import { LEAD } from '../../lib/agents'
 import type { Mirror } from '../../lib/mirror'
 import type { Account } from '../../lib/useAccounts'
-import type { Attachment, FlowEdit, FlowRun, Status, Workflow } from '../../types'
+import type { Answer, Ask, Attachment, FlowEdit, FlowRun, Status, Workflow } from '../../types'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import './workflow.css'
@@ -25,13 +25,16 @@ type Props = {
   onChat(open: boolean): void
   onOpen(id: string): void
   onRemove(id: string): void
+  /** Requests of agents that wait for an answer. */
+  asks: Ask[]
+  onAnswer(id: string, answer: Answer): void
   onSidebar(): void
   onNotice(text: string): void
   onAccounts(): void
 }
 
 /** Everything about workflows, loaded only when the user goes there. */
-export default function Workflows({ mirror, status, workflows, runs, edits, open, accounts, narrow, chatOpen, onChat, onOpen, onRemove, onSidebar, onNotice, onAccounts }: Props) {
+export default function Workflows({ mirror, status, workflows, runs, edits, open, accounts, narrow, chatOpen, onChat, onOpen, onRemove, asks, onAnswer, onSidebar, onNotice, onAccounts }: Props) {
   if (open) {
     return (
       <Editor
@@ -70,6 +73,8 @@ export default function Workflows({ mirror, status, workflows, runs, edits, open
       workflows={workflows}
       runs={runs}
       status={status}
+      asks={asks}
+      onAnswer={onAnswer}
       onSidebar={onSidebar}
       onOpen={onOpen}
       onIdea={(text, files, think) => {
