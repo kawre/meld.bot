@@ -1,3 +1,4 @@
+import type { Feeling } from '../../src/types'
 import { memo, useCallback, useEffect, useId, useRef } from 'react'
 import { PixelRatio, Platform } from 'react-native'
 import Animated, {
@@ -58,10 +59,10 @@ function Drop({ index, color, phase, spread, amplitude, leap }: Wave & { index: 
   return <Bead fill="currentColor" animatedProps={props} />
 }
 
-type Props = { color: string; working?: boolean; feeling?: string; width?: number }
+type Props = { color: string; working?: boolean; feeling?: Feeling; width?: number }
 
 /** The shared clock of the three drops stops at the moment they return to the character. */
-export const Drops = memo(function Drops({ color, working = true, feeling = '', width = 48 }: Props) {
+export const Drops = memo(function Drops({ color, working = true, feeling: event, width = 48 }: Props) {
   const id = useId()
   const still = useReducedMotion()
   const phase = useSharedValue(0)
@@ -69,6 +70,7 @@ export const Drops = memo(function Drops({ color, working = true, feeling = '', 
   const amplitude = useSharedValue(working ? 1 : 0)
   const size = useSharedValue(working ? 1 : 0)
   const previous = useRef(working)
+  const feeling = event?.kind ?? ''
   const { reach: apart, leap: high } = moods[feeling] ?? calm
   const leap = useSharedValue(high)
   const mood = useSharedValue(feeling)
@@ -85,7 +87,7 @@ export const Drops = memo(function Drops({ color, working = true, feeling = '', 
     }
     strength.value = withTiming(moods[feeling] ? 1 : 0, { duration: 300, easing: easeOut })
     // Starting and stopping work has its own movement below.
-  }, [feeling])
+  }, [feeling, event?.at])
 
   const tick = useCallback(({ timeSincePreviousFrame }: FrameInfo) => {
     'worklet'

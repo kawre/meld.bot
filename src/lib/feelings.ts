@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import type { Turn } from '../types'
+import type { Feeling, Turn } from '../types'
 
 /** How long a feeling shows in the dots before they go back to usual work, in milliseconds. */
 const LASTS = 8000
@@ -12,16 +12,17 @@ export const Feelings = createContext<Turn['feelings']>(undefined)
 /** What the agent feels at the moment. */
 export function useFeeling(agent = 'meldbot') {
   const feeling = useContext(Feelings)?.[agent]
-  const [shown, setShown] = useState<string>()
+  const [shown, setShown] = useState<Feeling>()
   const since = useRef(-LEAST)
   const { kind, at } = feeling ?? {}
   useEffect(() => {
-    if (!kind) return setShown(undefined)
+    const wait = Math.max(0, since.current + LEAST - performance.now())
     let timer = setTimeout(() => {
+      if (!kind || at === undefined) return setShown(undefined)
       since.current = performance.now()
-      setShown(kind)
+      setShown({ kind, at })
       timer = setTimeout(() => setShown(undefined), LASTS)
-    }, Math.max(0, since.current + LEAST - performance.now()))
+    }, wait)
     return () => clearTimeout(timer)
   }, [kind, at])
   return shown

@@ -350,6 +350,18 @@ test('composer stacks input above actions when text or placeholder overflows inl
   assert.match(css, /\.composer\[data-stacked='true'\]\s+\.ui-input\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
 })
 
+test('repeating a feeling restarts the gesture while the dots keep working', async () => {
+  const { from } = await load()
+  const { Drops } = await from('skin/bloub/Drops.tsx')
+  const dots = (at) => Drops({ color: look.color, feeling: { kind: 'surprised', at } })
+  const first = dots(1)
+  const repeat = dots(2)
+  assert.equal(repeat.props['data-working'], true)
+  assert.equal(repeat.props['data-feeling'], 'surprised')
+  assert.equal(first.props.children.key, dots(1).props.children.key)
+  assert.notEqual(first.props.children.key, repeat.props.children.key)
+})
+
 test('saved agents keep their look, and an unknown shape does not break the character', async () => {
   const { from } = await load()
   const { Face } = await from('components/Agents.tsx')
