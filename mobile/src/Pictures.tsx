@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
-import { ApiError, getImage } from '../../src/lib/api'
-import { bufferToDataUrl, cardRatio, fit, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../../src/lib/pictures'
+import { getImage } from '../../src/lib/api'
+import { bufferToDataUrl, cardRatio, fit, isViewableImage, siteOf, stepIndex } from '../../src/lib/pictures'
+import { createImageStore, usePicture } from '../../src/lib/storedImages'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
 import { colors } from './theme'
@@ -17,75 +18,14 @@ import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 import { Spinner } from './ui/Spinner'
 
-type CachedImage = { status: 'ready'; src: string } | { status: 'removed' }
-type ImageState = CachedImage | { status: 'loading' } | { status: 'error'; error: string }
-
-const cachedImages = new Map<string, CachedImage>()
-const inflightImages = new Map<string, Promise<ImageState>>()
-
-function fetchStoredImage(id: string): Promise<ImageState> {
-  const cached = cachedImages.get(id)
-  if (cached) return Promise.resolve(cached)
-  const pending = inflightImages.get(id)
-  if (pending) return pending
-  const work = getImage(id, undefined, session.read()?.connection)
-    .then(({ data, type }): ImageState => {
-      const result: CachedImage = { status: 'ready', src: bufferToDataUrl(data, type) }
-      cachedImages.set(id, result)
-      return result
-    })
-    .catch((error: unknown): ImageState => {
-      if (error instanceof ApiError && error.code === 'not-found') {
-        const removed: CachedImage = { status: 'removed' }
-        cachedImages.set(id, removed)
-        return removed
-      }
-      return { status: 'error', error: error instanceof Error ? error.message : t('Could not load the image.') }
-    })
-    .finally(() => {
-      inflightImages.delete(id)
-    })
-  inflightImages.set(id, work)
-  return work
-}
-
-function usePicture(file: Attachment) {
-  const [attempt, setAttempt] = useState(0)
-  const initial = (): ImageState => {
-    if (isRemovedImage(file)) return { status: 'removed' }
-    if (file.data.startsWith('data:image/')) return { status: 'ready', src: file.data }
-    if (file.image) return cachedImages.get(file.image) ?? { status: 'loading' }
-    return { status: 'loading' }
-  }
-  const [state, setState] = useState<ImageState>(initial)
-
-  useEffect(() => {
-    if (isRemovedImage(file)) {
-      setState({ status: 'removed' })
-      return
-    }
-    if (file.data.startsWith('data:image/')) {
-      setState({ status: 'ready', src: file.data })
-      return
-    }
-    if (!file.image) return
-    const known = cachedImages.get(file.image)
-    if (known) {
-      setState(known)
-      return
-    }
-    let active = true
-    setState({ status: 'loading' })
-    void fetchStoredImage(file.image).then((next) => {
-      if (active) setState(next)
-    })
-    return () => {
-      active = false
-    }
-  }, [file.data, file.image, file.state, attempt])
-
-  return { state, retry: () => setAttempt((count) => count + 1) }
-}
+const images = createImageStore({
+  limit: 32 * 1024 * 1024,
+  async load(id) {
+    const { data, type } = await getImage(id, undefined, session.read()?.connection)
+    const src = bufferToDataUrl(data, type)
+    return { src, size: src.length }
+  },
+})
 
 type Props = {
   files: Attachment[]
@@ -153,7 +93,7 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
 }
 
 function SinglePicture({ file, actions, onOpen }: { file: Attachment; actions: HeldAction[]; onOpen(): void }) {
-  const { state, retry } = usePicture(file)
+  const { state, retry } = usePicture(file, images)
   const window = useWindowDimensions()
   const room = (window.width - 2 * side) * 0.84
   const size = fit(file, { width: room, height: Math.min(360, window.height * 0.5) })
@@ -183,7 +123,7 @@ function SinglePicture({ file, actions, onOpen }: { file: Attachment; actions: H
 }
 
 function CardBody({ file, compact }: { file: Attachment; compact?: boolean }) {
-  const { state } = usePicture(file)
+  const { state } = usePicture(file, images)
   if (state.status === 'removed') return <RemovedCard name={file.name} compact={compact} />
   if (state.status === 'loading') return <View style={styles.cardState}><Spinner size="large" label={t('Loading the picture')} /></View>
   if (state.status === 'error') return <View style={styles.cardState}><Label kind="footnote" muted>{state.error}</Label></View>
@@ -211,7 +151,7 @@ function PictureModal({ files, index, caption, onChange, onClose }: {
   const window = useWindowDimensions()
   const total = files.length
   const current = files[index] ?? files[0]
-  const { state, retry } = usePicture(current)
+  const { state, retry } = usePicture(current, images)
   const whole = fit(current, { width: window.width - 2 * side, height: window.height * 0.64 })
   const title = current.name && current.name !== 'Image' ? current.name : ''
   const showCaption = Boolean(caption && caption !== title)

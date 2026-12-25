@@ -6,6 +6,12 @@ const SERVER = 'http://127.0.0.1:5173/api'
 const headers = { authorization: `Bearer ${encodeURIComponent(process.env.MELDBOT_PASSWORD ?? '')}`, 'content-type': 'application/json' }
 const CHAT = 'install-check'
 const QUESTION = 'Does this chat survive the update?'
+const WORKFLOW = `from meldbot import *
+
+@step(title="Where", after=start)
+def where(input):
+    return sh("cat; echo; whoami; hostname; ls -d /home/agents /data 2>/dev/null; true", input)
+`
 
 async function get(name) {
   const response = await fetch(`${SERVER}/${name}`, { headers })
@@ -43,11 +49,8 @@ async function reads() {
 }
 /** A script step works on the agents' computer, and not next to the accounts and the chats. */
 async function scripts(id) {
-  const { workflow } = await post('workflow-create', { id, name: 'Install check' })
-  await post('workflow-edit', { id, rev: workflow.rev, ops: [
-    { op: 'add', step: { id: 'where', kind: 'script', title: 'Where', text: 'cat; echo; whoami; hostname; ls -d /home/agents /data 2>/dev/null; true', x: 300, y: 0 } },
-    { op: 'link', link: { from: workflow.steps[0].id, to: 'where' } },
-  ] })
+  await post('workflow-create', { id, name: 'Install check' })
+  await post('workflow-write', { id, files: { 'main.py': WORKFLOW } })
   const run = `${id}-run`
   await post('workflow-run', { id, run, input: 'hello' })
   for (let left = 60; ; left--) {

@@ -150,9 +150,9 @@ const describe = ({ free, shelves }) => ({
       batch: { type: 'string', description: 'Optional batch name to stage multiple pictures in order before showing them together.' },
       order: { type: 'integer', description: 'Optional non-negative position in the batch to preserve exact order.' },
       stage: { type: 'boolean', description: 'When true, stages this picture into the batch without showing it yet; call again with commit=true to display the whole batch together.' },
-      commit: { type: 'boolean', description: 'When true, commits and displays all staged pictures in the batch together, with caption shown below them.' },
+      commit: { type: 'boolean', description: 'When true, commits and displays all staged pictures in the batch together, with caption shown below them. When all of them are already staged, give no picture with it: one given here is added to the batch.' },
     },
-    required: shelves.length > 0 ? ['caption'] : ['address', 'caption'],
+    required: ['caption'],
   },
 })
 
@@ -231,6 +231,20 @@ export function createAlbum(pictures, show) {
     }
     return await take(async () => ({ name, kind: 'image', data: '', url: url.href, state: 'waiting' }))
   }
+  function enter(group, position, work) {
+    const list = staged.get(group) ?? []
+    staged.set(group, list)
+    const entry = { order: position, seq: ++seq, state: 'coming' }
+    list.push(entry)
+    entry.ready = work().then((picture) => {
+      Object.assign(entry, { picture, state: 'here' })
+      return list.filter(({ state }) => state !== 'failed').indexOf(entry) + 1
+    }, (error) => {
+      entry.state = 'failed'
+      throw error
+    })
+    return entry.ready
+  }
   const readBatch = (raw) => {
     const value = raw === undefined || raw === '' ? 'default' : typeof raw === 'string' ? raw.trim() : ''
     if (!BATCH.test(value)) throw refuse('Invalid batch name.')
@@ -254,18 +268,22 @@ export function createAlbum(pictures, show) {
         const group = readBatch(batch)
         const position = readOrder(order)
         const hasInput = (typeof file === 'string' && file && pictures.shelves.length > 0) || (typeof address === 'string' && address.trim() !== '')
-        if (stage || hasInput) {
-          const picture = await resolveStaged(agent, { address, file }, name, stop)
-          const list = staged.get(group) ?? []
-          list.push({ picture, order: position, seq: ++seq })
-          staged.set(group, list)
-          if (!commit) return `Staged picture ${list.length} in batch "${group}".`
-        }
-        const list = staged.get(group)
-        if (!list || list.length === 0) throw refuse('No staged pictures in this batch.')
+        const own = stage || hasInput ? enter(group, position, () => resolveStaged(agent, { address, file }, name, stop)) : undefined
+        if (!commit) return `Staged picture ${await own} in batch "${group}".`
+        const list = staged.get(group) ?? []
         staged.delete(group)
-        list.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.seq - b.seq)
-        const files = list.map(({ picture }) => picture)
+        try {
+          await own
+        } catch (error) {
+          staged.set(group, [...list, ...(staged.get(group) ?? [])])
+          throw error
+        }
+        await Promise.allSettled(list.map(({ ready }) => ready))
+        const files = list
+          .filter(({ state }) => state === 'here')
+          .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.seq - b.seq)
+          .map(({ picture }) => picture)
+        if (files.length === 0) throw refuse('No staged pictures in this batch.')
         show({ pictures: files, caption: description })
         return files.some(({ state }) => state === 'waiting')
           ? 'The user can load the pictures with a tap. You will not know whether they did, so the reply must make sense without them.'

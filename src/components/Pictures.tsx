@@ -1,7 +1,8 @@
 import { useEffect, useState, type ComponentProps, type CSSProperties } from 'react'
 import { t } from '../i18n'
-import { ApiError, getImage } from '../lib/api'
-import { cardRatio, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../lib/pictures'
+import { getImage } from '../lib/api'
+import { cardRatio, isViewableImage, siteOf, stepIndex } from '../lib/pictures'
+import { createImageStore, usePicture } from '../lib/storedImages'
 import type { Attachment } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -10,75 +11,14 @@ import { Round } from '../ui/Round'
 import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 
-type CachedImage = { status: 'ready'; src: string } | { status: 'removed' }
-type ImageState = CachedImage | { status: 'loading' } | { status: 'error'; error: string }
-
-const cachedImages = new Map<string, CachedImage>()
-const inflightImages = new Map<string, Promise<ImageState>>()
-
-function fetchStoredImage(id: string): Promise<ImageState> {
-  const cached = cachedImages.get(id)
-  if (cached) return Promise.resolve(cached)
-  const pending = inflightImages.get(id)
-  if (pending) return pending
-  const work = getImage(id)
-    .then(({ data, type }): ImageState => {
-      const result: CachedImage = { status: 'ready', src: URL.createObjectURL(new Blob([data], { type })) }
-      cachedImages.set(id, result)
-      return result
-    })
-    .catch((error: unknown): ImageState => {
-      if (error instanceof ApiError && error.code === 'not-found') {
-        const removed: CachedImage = { status: 'removed' }
-        cachedImages.set(id, removed)
-        return removed
-      }
-      return { status: 'error', error: error instanceof Error ? error.message : t('Could not load the image.') }
-    })
-    .finally(() => {
-      inflightImages.delete(id)
-    })
-  inflightImages.set(id, work)
-  return work
-}
-
-function usePicture(file: Attachment) {
-  const [attempt, setAttempt] = useState(0)
-  const initial = (): ImageState => {
-    if (isRemovedImage(file)) return { status: 'removed' }
-    if (file.data) return { status: 'ready', src: file.data }
-    if (file.image) return cachedImages.get(file.image) ?? { status: 'loading' }
-    return { status: 'loading' }
-  }
-  const [state, setState] = useState<ImageState>(initial)
-
-  useEffect(() => {
-    if (isRemovedImage(file)) {
-      setState({ status: 'removed' })
-      return
-    }
-    if (file.data) {
-      setState({ status: 'ready', src: file.data })
-      return
-    }
-    if (!file.image) return
-    const known = cachedImages.get(file.image)
-    if (known) {
-      setState(known)
-      return
-    }
-    let active = true
-    setState({ status: 'loading' })
-    void fetchStoredImage(file.image).then((next) => {
-      if (active) setState(next)
-    })
-    return () => {
-      active = false
-    }
-  }, [file.data, file.image, file.state, attempt])
-
-  return { state, retry: () => setAttempt((count) => count + 1) }
-}
+const images = createImageStore({
+  limit: 64 * 1024 * 1024,
+  async load(id) {
+    const { data, type } = await getImage(id)
+    const src = URL.createObjectURL(new Blob([data], { type }))
+    return { src, size: data.byteLength, free: () => URL.revokeObjectURL(src) }
+  },
+})
 
 type Props = Omit<ComponentProps<'div'>, 'onLoad'> & {
   files: Attachment[]
@@ -137,7 +77,7 @@ export function Pictures({ files, caption, onLoad, children, ...rest }: Props) {
 }
 
 function SinglePicture({ file, onOpen }: { file: Attachment; onOpen(): void }) {
-  const { state, retry } = usePicture(file)
+  const { state, retry } = usePicture(file, images)
   if (state.status === 'removed') {
     return (
       <Press className="picture-removed-press" title={t('Image removed')} onPress={onOpen}>
@@ -165,7 +105,7 @@ function SinglePicture({ file, onOpen }: { file: Attachment; onOpen(): void }) {
 }
 
 function PictureFace({ file, stacked, large }: { file: Attachment; stacked?: boolean; large?: boolean }) {
-  const { state, retry } = usePicture(file)
+  const { state, retry } = usePicture(file, images)
   if (state.status === 'removed') return <RemovedCard name={large ? undefined : file.name} compact={stacked} />
   if (state.status === 'loading') {
     return <div className={large ? 'picture-large-state' : 'picture-card-state'}><Spinner size="large" label={t('Loading the picture')} /></div>
@@ -183,9 +123,9 @@ function PictureFace({ file, stacked, large }: { file: Attachment; stacked?: boo
 }
 
 function PictureThumb({ file }: { file: Attachment }) {
-  const { state } = usePicture(file)
+  const { state } = usePicture(file, images)
   if (state.status === 'ready') return <img src={state.src} alt={file.name} />
-  if (state.status === 'removed') return <Icon name="info" size={16} />
+  if (state.status === 'removed' || state.status === 'error') return <Icon name="info" size={16} />
   return <Spinner />
 }
 
