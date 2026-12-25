@@ -168,7 +168,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
         if (!usedIds.has(name)) removeFile(stagingDir, name)
       }
     },
-    commitStaged(items, at = now()) {
+    commitStaged(items, { chat, at = now() } = {}) {
       prepare(imagesDir)
       for (const item of items) {
         if (!ID.test(item.id) || !existsSync(path.join(stagingDir, item.id))) {
@@ -180,20 +180,20 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
           const [from, to] = [path.join(stagingDir, item.id), path.join(imagesDir, item.id)]
           moveFile(from, to)
           undo.push(() => moveFile(to, from))
-          entries.push({ id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at })
+          entries.push({ id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at, chat })
           totalBytes += item.size
         }
         save()
         return items.map((item) => item.id)
       })
     },
-    put({ data, type, width, height, at = now() }) {
+    put({ data, type, width, height, chat, at = now() }) {
       prepare(imagesDir)
       return together(() => {
         const id = randomBytes(16).toString('hex')
         writeWhole(path.join(imagesDir, id), data)
         undo.push(() => removeFile(imagesDir, id))
-        entries.push({ id, type, width, height, size: data.length, at })
+        entries.push({ id, type, width, height, size: data.length, at, chat })
         totalBytes += data.length
         save()
         return { id }
@@ -210,11 +210,11 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
         return null
       }
     },
-    sweep(used, dropped) {
+    sweep(used, dropped, chats = new Set()) {
       const next = []
       let changed = false
       for (const entry of entries) {
-        if (!used.has(entry.id) && dropped.has(entry.id)) {
+        if (!used.has(entry.id) && (dropped.has(entry.id) || chats.has(entry.chat))) {
           totalBytes -= entry.size
           removeFile(imagesDir, entry.id)
           changed = true

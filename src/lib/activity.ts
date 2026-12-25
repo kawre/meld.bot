@@ -25,6 +25,7 @@ const texts: Record<string, Text> = {
   message_task: 'Writing to a coding agent',
   stop_task: 'Stopping a task',
   archive_task: 'Archiving a task',
+  show_task_pictures: 'Showing a picture',
   title: 'Renaming the chat',
   message_agent: 'Writing to another agent',
   search_chat: 'Looking back in the chat',

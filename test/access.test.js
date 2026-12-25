@@ -411,7 +411,7 @@ test('the chat shows actions under readable names, long runs folded, and never a
 
 test('everything an agent can do has a name, an icon and a text in both languages', (t) => {
   t.after(() => setLanguage('en'))
-  const own = ['read_skill', 'message_agent', 'rename_chat', 'list_files', 'read_file', 'write_file', 'delete_file', 'show_image', 'use_token', 'reveal_token', 'request_token', 'find_app_action', 'use_app', 'list_tasks', 'start_task', 'read_task', 'message_task', 'stop_task', 'archive_task', 'read_app', 'create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit', 'read_workflow', 'edit_file', 'remove_file', 'try_step', 'test_workflow', 'clear_memory', 'read_run']
+  const own = ['read_skill', 'message_agent', 'rename_chat', 'list_files', 'read_file', 'write_file', 'delete_file', 'show_image', 'use_token', 'reveal_token', 'request_token', 'find_app_action', 'use_app', 'list_tasks', 'start_task', 'read_task', 'message_task', 'stop_task', 'archive_task', 'show_task_pictures', 'read_app', 'create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit', 'read_workflow', 'edit_file', 'remove_file', 'try_step', 'test_workflow', 'clear_memory', 'read_run']
   const kinds = own.map((tool) => describeOwn(tool, {}).kind)
   setLanguage('pl')
   for (const kind of [...kinds, 'command', 'browser', 'search', 'files', 'make_image']) {
