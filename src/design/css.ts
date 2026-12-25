@@ -1,4 +1,4 @@
-import { bezier, control, dot, motion, palette, radius, round, row, scrim, shadow, signal, spinnerDelay, titlebar, touch, type, veil } from './tokens.ts'
+import { bezier, control, darkShadow, dot, motion, palette, radius, round, row, scrim, shadow, signal, spinnerDelay, titlebar, touch, type, veil } from './tokens.ts'
 
 type Values = Record<string, string | number>
 
@@ -13,7 +13,7 @@ export const toCss = () => `:root {
 ${write(palette.light)}${write(signal)}${write(veils)}${write({ scrim, titlebar, dot, ease: bezier(motion.ease), spinnerDelay: `${spinnerDelay}ms` })}${write(shadow, 'shadow-')}${write(boxes, 'round-')}${write(control, 'control-')}${write(row.desktop, 'row-')}${write(radius, 'radius-')}${write(type.desktop, 'text-')}  color-scheme: light;
 }
 :root[data-theme='dark'] {
-${write(palette.dark)}  color-scheme: dark;
+${write(palette.dark)}${write(darkShadow, 'shadow-')}  color-scheme: dark;
 }
 @media (pointer: coarse) {
   :root {

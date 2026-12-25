@@ -54,7 +54,12 @@ export const signal = {
 export const veil = { hover: 0.045, soft: 0.08, firm: 0.12 }
 /** Dimming of the screen under a window or menu. */
 export const scrim = 'rgba(0, 0, 0, 0.5)'
-export const shadow = { low: '0 8px 28px rgb(0 0 0 / 0.2)', high: '0 14px 40px rgb(0 0 0 / 0.26)' }
+export const shadow = {
+  subtle: '0 2px 8px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04)',
+  low: '0 8px 28px rgb(0 0 0 / 0.2)',
+  high: '0 14px 40px rgb(0 0 0 / 0.26)',
+}
+export const darkShadow = { subtle: '0 2px 10px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.25)' }
 
 /** A #rrggbb color with transparency. */
 export function fade(color: string, alpha: number) {

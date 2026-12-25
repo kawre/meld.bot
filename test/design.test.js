@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import test from 'node:test'
+import { toCss } from '../src/design/css.ts'
 import { icons } from '../src/design/icons.ts'
-import { palette, titlebar } from '../src/design/tokens.ts'
+import { darkShadow, palette, shadow, titlebar } from '../src/design/tokens.ts'
 
 // Makes sure screens take values from src/design, and buttons and fields from src/ui and mobile/src/ui.
 
@@ -72,4 +73,20 @@ test('files that cannot import the values have the same colors', () => {
   assert.match(main, new RegExp(`height: ${titlebar}\\b`))
   assert.ok(read('index.html').includes(palette.dark.rail), 'index.html: theme-color')
   assert.ok(read('mobile/app.json').includes(palette.dark.paper), 'mobile/app.json: backgroundColor')
+})
+
+test('only the chat agent island gets the subtle resting shadow in light and dark themes', () => {
+  const tokensCss = toCss()
+  const [lightBlock, darkBlock = ''] = tokensCss.split(":root[data-theme='dark']")
+  assert.ok(lightBlock.includes(`--shadow-subtle: ${shadow.subtle};`))
+  assert.ok(darkBlock.includes(`--shadow-subtle: ${darkShadow.subtle};`))
+
+  const styles = bare(read('src/styles.css'))
+  assert.match(styles, /\.island::before\s*\{[^}]*box-shadow:\s*var\(--shadow-subtle\)/)
+  assert.doesNotMatch(styles, /\.(?:server-island|subscriptions)::before\s*\{[^}]*box-shadow:/)
+
+  const ui = bare(read('src/ui/ui.css'))
+  const closedIsland = ui.match(/\.dynamic-island::before\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.doesNotMatch(closedIsland, /box-shadow:/)
+  assert.match(ui, /\.dynamic-island\[data-open='true'\]::before\s*\{[^}]*box-shadow:\s*var\(--shadow-high\)/)
 })
