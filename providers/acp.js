@@ -101,7 +101,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   const optionOf = (options, category) => options?.find((option) => option.category === category)
 
   /** Sets the model and thinking depth, if the agent offers them. */
-  async function configure(link, session, model, think) {
+  async function configure(link, session, model, effort) {
     const set = async (category, value) => {
       const option = optionOf(session.options, category)
       if (!value || !option || option.currentValue === value) return
@@ -112,7 +112,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     // A mode that asks for permission, whatever is set in the agent itself.
     await set('mode', 'default')
     await set('model', model)
-    await set('thought_level', think ? 'high' : 'low')
+    await set('thought_level', effort)
   }
 
   /**
@@ -236,7 +236,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     login,
     install,
     note,
-    fields: [{ name: 'model', label: 'Model', type: 'select' }],
+    fields: [{ name: 'model', label: 'Model', type: 'select' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async describe() {
       const link = await connection.get()
@@ -247,7 +247,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -273,7 +273,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
           sessions.set(chat, session)
         }
       }
-      await configure(link, session, model, think)
+      await configure(link, session, model, think ? 'high' : effort)
       return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
