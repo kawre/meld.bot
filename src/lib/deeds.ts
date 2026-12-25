@@ -25,16 +25,28 @@ const icons = {
 export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
   Object.hasOwn(icons, kind) ? icons[kind as keyof typeof icons] : kind.includes('workflow') || ['try_step', 'read_run', 'clear_memory'].includes(kind) ? 'workflow' : 'tool'
 
-const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title'])
+const CHANGES = ['create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
+const NEWS = new Set([
+  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'app', 'reveal_token', 'delete_file',
+  'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
+])
+export const isNews = ({ kind }: Pick<Deed, 'kind'>) => NEWS.has(kind)
+
+const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
+const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
 const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
 const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
 
-export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>) {
+export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>, nameOf = (id: string): string | undefined => id) {
   if (PLAIN.has(kind)) return detail
   if (kind === 'browser') return hostOf(detail)
   if (kind === 'show_image') return hostOf(detail) || fileOf(detail)
   if (kind === 'files') return detail.split(', ').map(fileOf).join(', ')
+  if (ABOUT_AGENT.has(kind)) return nameOf(detail) ?? ''
   const [name, ...rest] = detail.split(': ')
+  if (kind === 'message_agent') return [nameOf(name) ?? name, rest.join(': ')].filter(Boolean).join(': ')
+  if (kind === 'start_task') return rest.join(': ')
+  if (kind === 'request_workflow_edit') return name
   if (kind === 'token' || kind === 'find_app_action') return name
   if (kind === 'app') return [name, rest.length > 0 && plainAction(name, rest.join(': '))].filter(Boolean).join(': ')
   return ''
@@ -43,7 +55,7 @@ export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>) {
 export function foldAt(deeds: Deed[]) {
   const going = deeds.findIndex(({ state }) => state === 'waiting' || state === 'working')
   const over = going < 0 ? deeds.length : going
-  return over > 1 ? over : 0
+  return over > (deeds.every(isNews) ? 4 : 1) ? over : 0
 }
 
 export function foldText(deeds: Deed[]) {
@@ -55,9 +67,11 @@ export function foldText(deeds: Deed[]) {
   ].filter(Boolean).join(' · ')
 }
 
-export function gather(messages: Message[]) {
+export function gather(messages: Message[], all = true) {
   const rows: Message[] = []
-  for (const message of messages) {
+  for (const one of messages) {
+    const message = one.deeds && !all ? { ...one, deeds: one.deeds.filter(isNews) } : one
+    if (message.deeds?.length === 0) continue
     const last = rows.at(-1)
     if (message.deeds && last?.deeds) rows[rows.length - 1] = { ...last, deeds: [...last.deeds, ...message.deeds] }
     else rows.push(message)

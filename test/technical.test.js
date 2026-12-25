@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { setLanguage } from '../src/i18n/index.ts'
 import { server } from '../src/i18n/pl.ts'
-import { foldText, plainDetail } from '../src/lib/deeds.ts'
+import { foldAt, foldText, gather, isNews, plainDetail } from '../src/lib/deeds.ts'
 import { plainAction, plainProblem } from '../src/lib/technical.ts'
+import { replyView } from '../src/lib/useReplyView.ts'
+import { createControl } from '../core/control.js'
 
 afterEach(() => setLanguage('en'))
 
@@ -55,4 +57,35 @@ test('finished actions fold into one line that says when something was not done'
   const deed = (state) => ({ id: state, agent: 'byte', kind: 'command', detail: '', state, at: 1 })
   assert.equal(foldText([deed('done'), deed('failed'), deed('refused')]), 'Actions: 3 · not done: 2')
   assert.equal(foldText([deed('done'), deed('done'), deed('working')]), 'Earlier actions: 2')
+})
+
+test('the chat shows messages to agents and changes, and the technical steps only when asked to', () => {
+  const deed = (kind) => ({ id: kind, agent: 'byte', kind, detail: '', state: 'done', at: 1 })
+  const chat = { messages: [
+    { id: 'q', role: 'user', text: 'Hi', delivery: 'received' },
+    { id: 'd1', role: 'assistant', text: '', deeds: [deed('command'), deed('message_agent'), deed('from_a_newer_server')] },
+    { id: 'd2', role: 'assistant', text: '', deeds: [deed('search')] },
+    { id: 'd3', role: 'assistant', text: '', deeds: [deed('edit_agent')] },
+    { id: 'a', role: 'assistant', text: 'Done' },
+  ] }
+  const kinds = (view) => view.rows.map(({ id, deeds }) => deeds?.map(({ kind }) => kind) ?? id)
+  assert.deepEqual(kinds(replyView(chat)), ['q', ['message_agent', 'edit_agent'], 'a'])
+  assert.deepEqual(kinds(replyView(chat, undefined, null, true)), ['q', ['command', 'message_agent', 'from_a_newer_server', 'search', 'edit_agent'], 'a'])
+  assert.deepEqual(gather([chat.messages[2]], false), [])
+  assert.deepEqual([foldAt([deed('edit_agent'), deed('message_agent')]), foldAt([deed('command'), deed('message_agent')])], [0, 2])
+})
+
+test('every change an agent can make in the app shows in the chat, with the names of agents', () => {
+  const { tools } = createControl({ app: () => ({}), ask: async () => false }).open({ chat: 'c', agent: 'meldbot' })
+  const { enum: actions } = tools.find(({ name }) => name === 'change_app').inputSchema.properties.action
+  assert.ok(actions.length > 10)
+  assert.deepEqual(actions.filter((kind) => !isNews({ kind })), [])
+  const nameOf = (id) => ({ luna: 'Luna' })[id]
+  const shown = (kind, detail) => plainDetail({ kind, detail }, nameOf)
+  assert.equal(shown('message_agent', 'luna: Check this: now'), 'Luna: Check this: now')
+  assert.equal(shown('message_agent', 'Luna: Hi'), 'Luna: Hi')
+  assert.equal(shown('edit_agent', 'luna'), 'Luna')
+  assert.equal(shown('remove_agent', 'agent-abc123'), '')
+  assert.equal(shown('start_task', 'shop: Dark mode'), 'Dark mode')
+  assert.equal(shown('request_workflow_edit', 'News: shorter'), 'News')
 })

@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
@@ -48,6 +48,8 @@ function Receipt({ status }: { status: Delivery }) {
     </span>
   )
 }
+
+export const ShowTechnical = createContext(false)
 
 type ThreadProps = {
   chat: Chat
@@ -108,7 +110,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical))
 
   const agents = useAgents()
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)

@@ -1099,6 +1099,8 @@ export const ui = {
   Unpin: 'Odepnij',
   Unread: 'Nieprzeczytane',
   'Unread only': 'Tylko nieprzeczytane',
+  'Show technical actions': 'Pokazuj działania techniczne',
+  'Commands, searches, files and other steps of the work.': 'Polecenia, wyszukiwania, pliki i inne kroki pracy.',
   'User settings': 'Ustawienia użytkownika',
   Waits: 'Czeka',
   Week: 'Tydzień',

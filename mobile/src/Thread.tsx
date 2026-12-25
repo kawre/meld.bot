@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
 import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
@@ -28,6 +28,7 @@ import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
+import { technicalShown } from './look'
 import { Markdown } from './Markdown'
 import { Notice } from './Notice'
 import { Pictures } from './Pictures'
@@ -116,7 +117,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read))
   const agents = useAgents()
   const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id

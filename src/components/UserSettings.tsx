@@ -4,10 +4,13 @@ import { chooseLanguage, readChoice } from '../i18n/web'
 import type { Theme } from '../types'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
+import { Switch } from '../ui/Switch'
 
 type Props = {
   theme: Theme
   onTheme(theme: Theme): void
+  technical: boolean
+  onTechnical(on: boolean): void
   /** Missing when the server needs no code. */
   onLock?(): void
   onClose(): void
@@ -22,7 +25,7 @@ const themes = [
 const choices = [{ value: 'system', name: '' }, ...languages] as const
 
 /** Things that concern only the person at this device. The rest is changed in the server settings. */
-export function UserSettings({ theme, onTheme, onLock, onClose }: Props) {
+export function UserSettings({ theme, onTheme, technical, onTechnical, onLock, onClose }: Props) {
   const [language, setLanguage] = useState(readChoice)
   return (
     <Sheet title={t('User settings')} onClose={onClose}>
@@ -48,6 +51,7 @@ export function UserSettings({ theme, onTheme, onLock, onClose }: Props) {
             />
           ))}
         </div>
+        <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} checked={technical} onChange={({ target }) => onTechnical(target.checked)} />
       </div>
       {onLock && (
         <div className="ui-sheet-actions">

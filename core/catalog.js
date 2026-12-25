@@ -12,6 +12,7 @@ const isSet = (value) => (value ? 'set' : 'not set')
 const FIXED = [
   { name: 'Theme', does: 'A light or dark look, or the same as the system.', where: ['User settings', 'Theme'], value: () => ON_DEVICE },
   { name: 'Language', does: 'The language of the interface: English, Polish or the same as the system.', where: ['User settings', 'Language'], value: () => ON_DEVICE },
+  { name: 'Technical actions', does: 'Whether chats on this device also show commands, searches, files and other steps of the work. Off by default; messages to agents and changes always show.', where: ['User settings', 'Show technical actions'], value: () => ON_DEVICE },
   { name: 'Lock', does: 'Forgets the access code on this device, so it has to be typed again.', where: ['User settings', 'Lock on this device'], value: () => ON_DEVICE },
   { name: 'Servers', does: 'The servers this app connects to: adding one, switching and removing. Only in the desktop app and on the phone.', where: ['Servers'], value: () => ON_DEVICE },
   {

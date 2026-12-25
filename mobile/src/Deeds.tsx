@@ -36,7 +36,7 @@ export function Deeds({ deeds, talker }: { deeds: Deed[]; talker: string }) {
         const expanded = open === key
         const who = agentOf(agents, deed.agent).name
         const name = nameDeed(deed)
-        const plain = plainDetail(deed)
+        const plain = plainDetail(deed, (id) => agents[id]?.name)
         const helper = deed.agent !== talker
         const bad = state === 'failed' || state === 'refused'
         return (
