@@ -64,7 +64,9 @@ reset() {
   for tag in meldbot_server meldbot_server_base; do echo old-server > "$root/tags/$tag"; done
   for tag in meldbot_computer meldbot_computer_base; do echo old-computer > "$root/tags/$tag"; done
   echo old-server > "$root/running"
-  mkdir "$root/data"; echo chats > "$root/data/meldbot.db"
+  mkdir -p "$root"/data/{images,staging,files/images}; chmod 700 "$root/data"
+  echo chats > "$root/data/meldbot.db"; echo latest > "$root/data/meldbot.db-wal"; echo hidden > "$root/data/.key"
+  echo picture > "$root/data/images/one"; echo staged > "$root/data/staging/two"; echo note > "$root/data/files/images/three"
 }
 fail() { echo "FAILED: $1"; echo "${out:-}"; cat "$root/log" 2>/dev/null; exit 1; }
 # expect NAME EXIT_CODE TEXT COMMAND...
@@ -156,6 +158,9 @@ reset
 expect "a version in progress" 0 "This version is running" send one
 [[ $out != *Note:* ]] || fail "a note about nothing"
 same "the copy of the chats" "$(cat "$root"/state/backups/*/meldbot.db)" chats
+same "everything in the copy" "$(cd "$root"/state/backups/* && find . -type f | LC_ALL=C sort | xargs)" "./.key ./files/images/three ./meldbot.db ./meldbot.db-wal"
+same "who can open the copy" "$(stat -c %a "$root"/state/backups/*)" 700
+same "the pictures on the server" "$(cat "$root/data/images/one" "$root/data/staging/two" | xargs)" "picture staged"
 first=$(cat "$root/running"); [[ $first == built-* ]] || fail "it does not run"
 expect "another one" 0 "This version is running" send two
 [ -e "$root/images/old-server" ] || fail "the base is gone"
