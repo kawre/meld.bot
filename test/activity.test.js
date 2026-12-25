@@ -5,7 +5,7 @@ import { createActions } from '../core/actions.js'
 import { NEWS } from '../core/background.js'
 import { setLanguage } from '../src/i18n/index.ts'
 import { describeAction, statusOf } from '../src/lib/activity.ts'
-import { backgroundOf, isNotice, noticeIcon } from '../src/lib/background.ts'
+import { backgroundOf, isNotice, noticeIcon, summaryOf } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
@@ -46,7 +46,7 @@ test('an action is described by its kind, and an unknown kind looks like a tool'
 test('a workflow the editor is working on shows as background work, and its news as a notice', () => {
   const flows = [{ id: 'f', name: 'Report', chat: 'flow-f', steps: [] }, { id: 'g', name: 'Other', chat: 'flow-g', steps: [] }]
   const turns = { 'flow-f': { accepted: true, tail: [], doing: { editor: 'Looking for sources' } }, c: { accepted: true, tail: [] } }
-  assert.deepEqual(backgroundOf(flows, [], turns, [], 'c', [{ chat: 'c', workflow: 'f' }]), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
+  assert.deepEqual(backgroundOf(flows, [], turns, [], 'c', [{ chat: 'c', workflow: 'f' }]), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', state: 'working' }])
   assert.deepEqual(backgroundOf(flows, [], turns, [], 'd', [{ chat: 'c', workflow: 'f' }]), [])
   assert.deepEqual(backgroundOf(flows, [], turns, [], 'c'), [])
   assert.deepEqual([{ role: 'user', by: 'editor' }, { role: 'user', by: 'byte' }, { role: 'user' }].map(isNotice), [true, false, false])
@@ -61,10 +61,24 @@ test('news about tasks in other programs is a notice too, and not a message of t
 test('a task in another program shows only in the chat that started it', () => {
   const tasks = [{ id: '1', chat: 'c', number: 3, title: 'Fix login', program: 'T3 Code', waiting: false }, { id: '2', chat: 'c', title: 'Add tests', program: 'T3 Code', waiting: true }, { id: '3', chat: 'd', title: 'Other', program: 'T3 Code', waiting: false }]
   assert.deepEqual(backgroundOf([], [], {}, tasks, 'c'), [
-    { id: '1', name: '#3 Fix login', step: 'T3 Code', progress: 'Working', asking: false },
-    { id: '2', name: 'Add tests', step: 'T3 Code', progress: 'Waits for you', asking: true, icon: 'question' },
+    { id: '1', name: '#3 Fix login', step: 'T3 Code', progress: 'Working', state: 'working' },
+    { id: '2', name: 'Add tests', step: 'T3 Code', progress: 'Waits for you', state: 'asking', icon: 'question' },
   ])
   assert.deepEqual(backgroundOf([], [], {}, tasks), [])
+})
+
+test('folded background work says how many tasks are in each state, with what needs the user first', (t) => {
+  t.after(() => setLanguage('en'))
+  const statuses = ['testing', 'done', 'waiting_ci', 'failed', undefined, 'investigating', 'waiting_user']
+  const tasks = statuses.map((status, at) => ({ id: `${at}`, chat: 'c', title: 'x', program: 'T3 Code', waiting: false, status }))
+  const flows = [{ id: 'f', name: 'Report', steps: [{ id: 's', title: 'Start' }] }]
+  const queued = [{ id: 'r', workflow: 'f', state: 'working', steps: { s: { state: 'waiting' } } }]
+  const all = backgroundOf(flows, queued, {}, tasks, 'c', [{ chat: 'c', workflow: 'f', run: 'r' }])
+  const said = () => summaryOf(all).map(({ text }) => text)
+  assert.deepEqual(said(), ['Waits for you: 1', 'In progress: 3', 'Waiting: 2', 'Done: 1', 'Did not work: 1'])
+  setLanguage('pl')
+  assert.deepEqual(said(), ['Czeka na Ciebie: 1', 'W toku: 3', 'Czeka: 2', 'Gotowe: 1', 'Nie udało się: 1'])
+  assert.deepEqual(summaryOf([]), [])
 })
 
 test('only workflows still running show as background work, with the step they are on', () => {
@@ -81,8 +95,8 @@ test('only workflows still running show as background work, with the step they a
   all.push(run('5', ['working', 'waiting', 'waiting']), run('6', ['working', 'waiting', 'waiting'], { by: 'user' }))
   const shown = (chat) => backgroundOf(flows, all, {}, [], chat, jobs)
   assert.deepEqual(shown('c'), [
-    { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', asking: false },
-    { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', asking: true },
+    { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', state: 'working' },
+    { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', state: 'asking' },
   ])
   assert.deepEqual(['d', 'e', undefined].map((chat) => shown(chat).map(({ id }) => id)), [['5'], [], []])
 })

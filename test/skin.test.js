@@ -93,6 +93,30 @@ test('the pinned ones are a section like any other, and the lead can be unpinned
   assert.match(loose, /data-place="pinned".*Drop here to pin.*data-head="main".*No group.*data-head="g1".*Drag an agent here/)
 })
 
+test('background work folds into a summary, and the device remembers it', async (t) => {
+  const { from } = await load()
+  const { Background } = await from('components/Background.tsx')
+  const task = (id, more) => ({ id, chat: 'c', title: `Task ${id}`, program: 'T3 Code', waiting: false, ...more })
+  const list = (tasks) => draw(Background, { workflows: [], runs: [], jobs: [], turns: {}, tasks, chat: 'c', onOpen() {} })
+  const tasks = [task('1'), task('2', { waiting: true }), ...['3', '4', '5', '6'].map((id) => task(id))]
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const saved = {}
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => saved[key] ?? null, setItem() {} } })
+  t.after(() => (storage ? Object.defineProperty(globalThis, 'localStorage', storage) : delete globalThis.localStorage))
+
+  assert.equal(list([]), '')
+  const open = list(tasks)
+  assert.match(open, /aria-expanded="true"/)
+  assert.doesNotMatch(open, /<ul[^>]*hidden|In progress/)
+  assert.match(open, /Task 1.*2 more/)
+
+  saved['meldbot.backgroundFolded'] = 'true'
+  const folded = list(tasks)
+  const id = folded.match(/aria-expanded="false" aria-controls="([^"]+)"/)?.[1]
+  assert.ok(id && folded.includes(`<ul id="${id}" hidden=""`))
+  assert.match(folded, /Waits for you: 1.*In progress: 5/)
+})
+
 test('the open chat is marked in the sidebar, and the light runs only for whoever is working', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
