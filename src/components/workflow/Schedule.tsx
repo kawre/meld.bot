@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { LIMITS } from '../../../core/flow.js'
+import { HOURS } from '../../../core/schedule.js'
 import { fromServer, t } from '../../i18n'
 import { dayName, DAYS, newTiming, nextRun, type Timing, timingOf, toggleDay, trouble } from '../../lib/schedules'
 import { useDismiss } from '../../lib/useDismiss'
@@ -41,7 +42,7 @@ function Form({ workflow, schedule, ready, server, onSave, onRemove, onClose }: 
   const [timing, set] = useState<Timing>(() => (schedule ? timingOf(schedule) : newTiming()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { on, every, time, days, zone, input } = timing
+  const { on, every, hours = 1, time, days, zone, input } = timing
   const change = (more: Partial<Timing>) => set({ ...timing, ...more })
   const [hour, minute] = time.split(':')
   const problem = trouble(schedule)
@@ -69,8 +70,15 @@ function Form({ workflow, schedule, ready, server, onSave, onRemove, onClose }: 
         <Button kind="quiet" size="tiny" label={t('Once a day')} pressed={every === 'day'} onPress={() => change({ every: 'day' })} />
         <Button kind="quiet" size="tiny" label={t('Every hour')} pressed={every === 'hour'} onPress={() => change({ every: 'hour' })} />
       </div>
-      {every === 'day'
-        ? <Field above required type="time" label={t('Time')} value={time} onChange={({ target }) => target.value && change({ time: target.value })} />
+      {every === 'hour' && (
+        <div className="flow-days" role="group" aria-label={t('How many hours apart')}>
+          {HOURS.map((count) => (
+            <Press key={count} label={t('{hours} h', { hours: count })} pressed={hours === count} onPress={() => change({ hours: count })}>{t('{hours} h', { hours: count })}</Press>
+          ))}
+        </div>
+      )}
+      {every === 'day' || hours > 1
+        ? <Field above required type="time" label={every === 'day' ? t('Time') : t('Time of one of the runs')} value={time} onChange={({ target }) => target.value && change({ time: target.value })} />
         : (
           <Field above required type="number" min={0} max={59} label={t('Minutes past the hour')} value={String(Number(minute))}
             onChange={({ target }) => change({ time: `${hour}:${String(Math.min(59, Math.max(0, Math.trunc(Number(target.value) || 0)))).padStart(2, '0')}` })} />

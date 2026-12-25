@@ -520,9 +520,14 @@ test('an agent sets, reads, changes and removes a schedule without a question, i
   assert.match(await ask({ on: false }), /turned off/)
   assert.match(await ask({ time: '10:00' }), /turned off/)
   assert.match(await ask({ on: true, every: 'hour', time: '00:15', days: ['thu'], zone: 'Europe/Warsaw' }), /07:15 \(Europe\/Warsaw\)/)
+  assert.match(await ask({ hours: 4, time: '08:00' }), /"hours":4.*08:00 \(Europe\/Warsaw\)/)
+  await ask({ time: '09:15' })
+  assert.deepEqual([schedules.list[0].hours, schedules.list[0].time], [4, '09:15'])
+  await ask({ every: 'day' })
+  assert.equal(schedules.list[0].hours, undefined)
   const before = schedules.list[0]
   assert.match(await ask({}), /^The schedule of "News"/)
-  for (const [wrong, why] of [[{ time: 'noon' }, /HH:MM/], [{ time: '25:00' }, /hours and minutes/], [{ days: [] }, /must be a list/], [{ days: ['someday'] }, /must be a list/], [{ zone: 'Mars' }, /time zone/], [{ every: 'year' }, /Invalid data/], [{ cron: '* * * * *' }, /no field "cron"/], [{ workflow: 'Zoo', time: '08:00' }, /no such workflow/]]) {
+  for (const [wrong, why] of [[{ time: 'noon' }, /HH:MM/], [{ time: '25:00' }, /hours and minutes/], [{ days: [] }, /must be a list/], [{ days: ['someday'] }, /must be a list/], [{ zone: 'Mars' }, /time zone/], [{ every: 'year' }, /Invalid data/], [{ every: 'hour', hours: 5 }, /must be one of/], [{ hours: 4 }, /only with every hour/], [{ cron: '* * * * *' }, /no field "cron"/], [{ workflow: 'Zoo', time: '08:00' }, /no such workflow/]]) {
     const said = await ask(wrong)
     assert.ok(said.startsWith('ERROR') && why.test(said), said)
   }
