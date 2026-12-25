@@ -17,15 +17,15 @@ const LARGE_TEXT = 1.4
 const RING = 2
 const MARGIN = 8
 
-type State = { id: string; chat?: Chat; unread: boolean; working: boolean }
+type State = { id: string; chat?: Chat; unread: boolean; asking: boolean; working: boolean }
 type Open = State & { actionsOf(id: string, any: boolean): HeldAction[] }
 type Movable = State & { place?: string; actions: HeldAction[]; lifted?: boolean }
 
 const topicOf = (chat?: Chat) => chat?.title || t('New chat')
 
-function useAbout({ id, chat, unread, working }: State, place?: string) {
+function useAbout({ id, chat, unread, asking, working }: State, place?: string) {
   const { name, role } = useAgent(id)
-  return [name, role, place, topicOf(chat), working && t('Working'), unread && t('New reply')].filter(Boolean).join(', ')
+  return [name, role, place, topicOf(chat), asking && t('Waits for you'), working && t('Working'), unread && t('New reply')].filter(Boolean).join(', ')
 }
 
 const hrefOf = (id: string, chat?: Chat) => ({ pathname: '/chat', params: chat ? { id: chat.id } : { agent: id } }) as const
@@ -45,19 +45,19 @@ const Tag = ({ text, style }: { text: string; style?: object }) => (
   <View style={[styles.tag, style]}><Label kind="footnote" numberOfLines={1} style={styles.tagText}>{text}</Label></View>
 )
 
-function TileLook({ id, chat, unread, working, lifted }: State & { lifted?: boolean }) {
+function TileLook({ id, chat, unread, asking, working, lifted }: State & { lifted?: boolean }) {
   const { name, role, color } = useAgent(id)
   return (
     <>
       {working && <WorkMark color={color} />}
       <AgentFace id={id} size={68} unread={unread} lifted={lifted} />
       <Label kind="subheadline" numberOfLines={1} style={styles.tileName}>{name}</Label>
-      <Tag text={role || topicOf(chat)} style={styles.whole} />
+      <Tag text={asking ? t('Waits for you') : role || topicOf(chat)} style={styles.whole} />
     </>
   )
 }
 
-function RowLook({ id, chat, unread, working, lifted, inset, trail }: State & { lifted?: boolean; inset?: number; trail?: ReactNode }) {
+function RowLook({ id, chat, unread, asking, working, lifted, inset, trail }: State & { lifted?: boolean; inset?: number; trail?: ReactNode }) {
   const { name, role, color } = useAgent(id)
   const large = useWindowDimensions().fontScale > LARGE_TEXT
   return (
@@ -69,7 +69,7 @@ function RowLook({ id, chat, unread, working, lifted, inset, trail }: State & { 
           <Label numberOfLines={1} style={styles.name}>{name}</Label>
           {Boolean(role) && <Tag text={role} style={large ? styles.whole : undefined} />}
         </View>
-        <Label kind="subheadline" muted numberOfLines={1}>{topicOf(chat)}</Label>
+        <Label kind="subheadline" muted numberOfLines={1}>{asking ? t('Waits for you') : topicOf(chat)}</Label>
       </View>
       {trail}
     </>

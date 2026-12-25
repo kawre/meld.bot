@@ -282,7 +282,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
         return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
       })
-      const guard = createGuard({ mode: task ? undefined : access, unattended: Boolean(by || task) })
+      const guard = createGuard({ mode: task ? undefined : access, unattended: Boolean(by || task), from: task ? { chat: task.chat, run: task.run } : { chat: thread } })
       let count = 0
       /** `chain` is who asked whom, ending with `who`. */
       const talk = (who, messages, { chat = '', profile = who, extra = '', chain = [who], stop = signal } = {}) => {

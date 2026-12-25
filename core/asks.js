@@ -2,7 +2,7 @@
  * Agents' permission requests. They wait until someone answers on any device or the work ends.
  * @typedef {'once' | 'all' | false} Answer
  * `once` is a request that has to be answered by itself. `changes` says what will be different, for a clearer screen than `detail`.
- * @typedef {{title: string, detail: string, once?: boolean, changes?: import('../src/types.ts').Change[], note?: string, until?: number}} Request
+ * @typedef {{title: string, detail: string, once?: boolean, changes?: import('../src/types.ts').Change[], note?: string, until?: number, chat?: string, run?: string}} Request
  * With `until` it closes by itself at that time, with null as the answer.
  */
 export function createAsks({ newId = () => crypto.randomUUID(), onChange = () => {} } = {}) {
@@ -17,7 +17,7 @@ export function createAsks({ newId = () => crypto.randomUUID(), onChange = () =>
       onChange = listener
     },
     /** The permission port for providers. @type {(request: Request, signal: AbortSignal) => Promise<Answer | null>} */
-    ask({ title, detail, once, changes, note, until }, signal) {
+    ask({ title, detail, once, changes, note, until, chat, run }, signal) {
       if (signal.aborted) return Promise.resolve(false)
       const id = newId()
       return new Promise((resolve) => {
@@ -32,7 +32,7 @@ export function createAsks({ newId = () => crypto.randomUUID(), onChange = () =>
         const timer = until && setTimeout(() => close(null), until - Date.now())
         if (timer) timer.unref?.()
         signal.addEventListener('abort', cancel, { once: true })
-        open.set(id, { id, title, detail, ...(once && { once }), ...(changes && { changes }), ...(note && { note }), ...(until && { until }), close })
+        open.set(id, { id, title, detail, ...(once && { once }), ...(changes && { changes }), ...(note && { note }), ...(until && { until }), ...(chat && { chat }), ...(run && { run }), close })
         onChange()
       })
     },

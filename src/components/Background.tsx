@@ -1,16 +1,16 @@
 import { t } from '../i18n'
 import { backgroundOf } from '../lib/background'
-import type { AdapterTask, FlowRun, Turn, Workflow } from '../types'
+import type { AdapterTask, FlowJob, FlowRun, Turn, Workflow } from '../types'
 import { Icon } from '../ui/Icon'
 import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
 
 const MAX_SHOWN = 4
 
-type Props = { workflows: Workflow[]; runs: FlowRun[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void }
+type Props = { workflows: Workflow[]; runs: FlowRun[]; jobs: FlowJob[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void }
 
-export function Background({ workflows, runs, turns, tasks, chat, onOpen }: Props) {
-  const all = backgroundOf(workflows, runs, turns, tasks, chat)
+export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }: Props) {
+  const all = backgroundOf(workflows, runs, turns, tasks, chat, jobs)
   if (all.length === 0) return null
   return (
     <section className="background" aria-label={t('Running in the background')}>

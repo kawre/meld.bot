@@ -46,7 +46,9 @@ test('an action is described by its kind, and an unknown kind looks like a tool'
 test('a workflow the editor is working on shows as background work, and its news as a notice', () => {
   const flows = [{ id: 'f', name: 'Report', chat: 'flow-f', steps: [] }, { id: 'g', name: 'Other', chat: 'flow-g', steps: [] }]
   const turns = { 'flow-f': { accepted: true, tail: [], doing: { editor: 'Looking for sources' } }, c: { accepted: true, tail: [] } }
-  assert.deepEqual(backgroundOf(flows, [], turns), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
+  assert.deepEqual(backgroundOf(flows, [], turns, [], 'c', [{ chat: 'c', workflow: 'f' }]), [{ id: 'flow-f', workflow: 'f', name: 'Report', step: 'Looking for sources', progress: 'Being built', asking: false }])
+  assert.deepEqual(backgroundOf(flows, [], turns, [], 'd', [{ chat: 'c', workflow: 'f' }]), [])
+  assert.deepEqual(backgroundOf(flows, [], turns, [], 'c'), [])
   assert.deepEqual([{ role: 'user', by: 'editor' }, { role: 'user', by: 'byte' }, { role: 'user' }].map(isNotice), [true, false, false])
 })
 
@@ -75,10 +77,14 @@ test('only workflows still running show as background work, with the step they a
     run('3', ['done', 'done', 'done'], { state: 'done' }),
     run('4', ['done', 'working', 'waiting'], { workflow: 'removed' }),
   ]
-  assert.deepEqual(backgroundOf(flows, all, {}), [
+  const jobs = [...all.map(({ id, workflow }) => ({ chat: 'c', workflow, run: id })), { chat: 'd', workflow: 'f', run: '5' }]
+  all.push(run('5', ['working', 'waiting', 'waiting']), run('6', ['working', 'waiting', 'waiting'], { by: 'user' }))
+  const shown = (chat) => backgroundOf(flows, all, {}, [], chat, jobs)
+  assert.deepEqual(shown('c'), [
     { id: '1', workflow: 'f', name: 'Monthly report', step: 'Collect invoices', progress: '1 of 3', asking: false },
     { id: '2', workflow: 'f', name: 'Monthly report', step: 'Pick a month', progress: 'Waits for you', asking: true },
   ])
+  assert.deepEqual(['d', 'e', undefined].map((chat) => shown(chat).map(({ id }) => id)), [['5'], [], []])
 })
 
 function record() {

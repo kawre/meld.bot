@@ -12,7 +12,7 @@ import { t } from '../../../src/i18n'
 import { nameOfMode } from '../../../src/lib/access'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
-import type { Message } from '../../../src/types'
+import type { Ask, Message } from '../../../src/types'
 import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
@@ -30,6 +30,7 @@ import { Label } from '../ui/Label'
 import { Shade } from '../ui/Shade'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, isIOS } from '../theme'
+import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
 
@@ -37,6 +38,7 @@ import { Welcome } from '../Welcome'
 const INPUT = 'composer'
 /** A shared draft for new chats on the server, so switching agents does not lose the text. */
 const NEW = 'new'
+const NONE: Ask[] = []
 
 function pickAgent() {
   Keyboard.dismiss()
@@ -60,8 +62,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const main = useConversations()
   const { server, picked, start } = main
-  const { workflows, runs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess } = board ?? main
+  const { workflows, runs, jobs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
+  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
@@ -70,6 +72,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const current = chat === active ? turn : undefined
   const agent = board ? (status?.editor && EDITOR) || builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
+  useConsent(!isPreview && chat === active ? asks : NONE, status?.safe ?? false, answer)
 
   useFocusEffect(useCallback(() => {
     if (board || isPreview || !(id || fresh)) return
@@ -158,7 +161,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           suggestion={chat?.next}
           background={
             <>
-              {!board && <Background workflows={workflows} runs={runs} turns={turns} tasks={tasks} chat={active?.id} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
+              {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
               {canSetAccess && access !== 'normal' && (
                 <Button kind="raised" size="small" icon="consent" label={t(nameOfMode(access))} about={t('Permissions in this chat: {mode}', { mode: t(nameOfMode(access)) })} style={styles.mode} onPress={settle} />
               )}

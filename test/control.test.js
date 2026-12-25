@@ -228,7 +228,7 @@ test('changed instructions show the old and the new text, and wait for a yes', a
   assert.match(await change({ action: 'set_instructions', agent: 'Luna', instructions: 'Be\u202E informal.\u200B\n\n\n\n\nAlways.' }, { answers: ['once'] }), /^Changed/)
   const [{ id: _, detail, ...ask }] = seen
   assert.deepEqual(ask, {
-    title: 'Byte wants to change instructions', once: true,
+    title: 'Byte wants to change instructions', once: true, chat: 'c',
     changes: [{ label: 'Agent', value: 'Luna' }, { label: 'Instructions', before: 'Be formal.', after: 'Be informal.\n\nAlways.' }],
   })
   assert.equal(detail, 'Agent: Luna\n\nInstructions\n- Be formal.\n+ Be informal.\n\nAlways.', 'for an app that does not know changes')

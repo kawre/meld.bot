@@ -3,11 +3,13 @@ import { useState, useSyncExternalStore } from 'react'
 import { LIMITS, ownerOf, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
+import { flowAsks } from '../../../src/lib/asks'
 import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, inLine, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
 import { plainProblem } from '../../../src/lib/technical'
 import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
+import { useConsent } from '../useConsent'
 import { Face } from '../Face'
 import { newId, states, waiting } from '../flow'
 import { Board, StepDetails } from '../Board'
@@ -25,11 +27,12 @@ const open = (id: string, step?: string) => router.push({ pathname: '/workflows'
 const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : inLine(run) ? 'Waits in line' : states[run.state])
 
 export default function Workflows() {
-  const { mirror, online } = useConversations()
+  const { mirror, online, status, answer } = useConversations()
   const agents = useAgents()
-  const { workflows, runs, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  const { workflows, runs, schedules, asks } = useSyncExternalStore(mirror.subscribe, mirror.read)
   const { id, step } = useLocalSearchParams<{ id?: string; step?: string }>()
   const flow = workflows.find(f => f.id === id)
+  useConsent(flowAsks(asks, workflows), status?.safe ?? false, answer)
   const [name, set] = useState('')
   const loading = online === null && workflows.length === 0
   if (id && loading) return <Panel title={t('Workflows')}><Spinner size="large" label={t('Loading…')} /></Panel>

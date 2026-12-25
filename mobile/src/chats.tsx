@@ -9,7 +9,6 @@ import type { Chat } from '../../src/types'
 import { ask } from './ask'
 import type { Command } from './ui/held-types'
 import type { Server } from './servers'
-import { useConsent } from './useConsent'
 
 /** What the "Chats" tab shows. */
 export type Filter = { /** Only with this agent. */ agent?: string; unread: boolean }
@@ -55,13 +54,8 @@ const isPresent = () => AppState.currentState === 'active'
 export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
   // A missing account or a limit is described by the reply itself, so we do not interrupt the chat with another screen.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
-  const { chats, inFlight, helping, asks, status, open, rename, remove, answer } = state
+  const { chats, inFlight, helping, open, rename, remove } = state
   const arranged = useLayout(mirror, onProblem)
-  const reply = useRef(answer)
-  useEffect(() => {
-    reply.current = answer
-  })
-  useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []))
   const [choice, setPicked] = useState(LEAD)
   const [filter, setFilter] = useState<Filter>({ unread: false })
   const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
