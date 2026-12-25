@@ -405,6 +405,8 @@ A new icon is a name in `src/design/icons.ts` and its drawing in the `Icon.tsx` 
 
 ### Another look of agents
 
+The Jelly and flat renderers share the same saved shapes, expressions and motion. Set `style` in `src/skin/style.ts` to `jelly` or `flat` for both desktop and mobile.
+
 Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to it in `src/skin/index.ts`; the rest of the app does not change. The smallest example is `test/letters.tsx`, which `test/skin.test.js` uses to check that the swap works.
 
 ### Problematic sessions

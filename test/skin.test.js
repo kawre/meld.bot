@@ -398,3 +398,19 @@ test('saved agents keep their look, and an unknown shape does not break the char
   assert.equal(shape('unknown'), shape('circle'))
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
 })
+
+test('Jelly and flat skins share saved shapes and keep their own rendering', async () => {
+  const { from } = await load()
+  const { bloub } = await from('skin/bloub/index.tsx')
+  const { jelly } = await from('skin/bloub/jelly.tsx')
+  assert.deepEqual(jelly.shapes, bloub.shapes)
+  for (const variant of ['flat', 'companion']) {
+    const props = { look, variant, activity: 'idle', size: 48 }
+    assert.doesNotMatch(draw(bloub.Figure, props), /tint-|rim-|light-|cut-/)
+    const pair = renderToStaticMarkup(h('div', null, h(jelly.Figure, props), h(jelly.Figure, props)))
+    assert.doesNotMatch(pair, /radialGradient/)
+    const ids = [...pair.matchAll(/id="((?:tint|rim|light|cut)-[^"]+)"/g)].map((match) => match[1])
+    assert.equal(new Set(ids).size, 8)
+    for (const id of ids) assert.ok(pair.includes(`url(#${id})`))
+  }
+})

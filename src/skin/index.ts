@@ -1,2 +1,6 @@
+import { bloub } from './bloub'
+import { jelly } from './bloub/jelly'
+import { style } from './style'
+
 // The only place where the agents' look is chosen.
-export { bloub as skin } from './bloub'
+export const skin = { flat: bloub, jelly }[style]
