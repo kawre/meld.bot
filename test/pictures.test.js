@@ -639,6 +639,51 @@ test('show_image supports staging into an ordered batch and committing together 
   await assert.rejects(show('a', { order: -1, stage: true }), /Order must be/)
 })
 
+function slowAlbum() {
+  const parts = []
+  const going = new Map()
+  const load = ({ pathname }) => new Promise((resolve, reject) => going.set(pathname.slice(1), { resolve, reject }))
+  const { show, tool } = createAlbum({ free: true, shelves: [], load }, (part) => parts.push(part))
+  const { signal } = new AbortController()
+  const give = (name, width) => going.get(name).resolve(png(width, 10))
+  const fail = (name) => going.get(name).reject(new Error('no'))
+  const stage = (name, more) => show('byte', { address: `https://example.com/${name}`, caption: name, stage: true, ...more }, signal)
+  const commit = (more) => show('byte', { caption: 'All', commit: true, ...more }, signal)
+  return { parts, tool, give, fail, stage, commit }
+}
+
+test('pictures staged at the same time keep the order they were asked for in, and a commit waits for them', async () => {
+  const { parts, tool, give, fail, stage, commit } = slowAlbum()
+  assert.deepEqual(tool.inputSchema.required, ['caption'])
+  const staging = ['a', 'b', 'c'].map((name) => stage(name))
+  const lost = assert.rejects(stage('d'), /no/)
+  const shown = commit()
+  const again = assert.rejects(commit(), /No staged pictures/)
+  give('c', 30)
+  give('b', 20)
+  fail('d')
+  await Promise.all([lost, again, staging[1], staging[2]])
+  assert.equal(parts.length, 0)
+  give('a', 10)
+  assert.equal(await shown, 'Shown.')
+  assert.equal(parts.length, 1)
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 20, 30])
+})
+
+test('a commit whose own picture fails keeps the others staged', async () => {
+  const { parts, give, fail, stage, commit } = slowAlbum()
+  const first = stage('a')
+  const failing = assert.rejects(commit({ address: 'https://example.com/b' }), /no/)
+  const later = stage('c')
+  fail('b')
+  await failing
+  give('a', 10)
+  give('c', 30)
+  await Promise.all([first, later])
+  assert.equal(await commit(), 'Shown.')
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 30])
+})
+
 test('media store persists, evicts oldest past limit, sweeps orphans and dropped chats', async (t) => {
   let store
   const folder = temp(t, () => store?.close())
