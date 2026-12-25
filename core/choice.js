@@ -18,6 +18,7 @@ export const SHOW_CHOICE = {
       kind: { type: 'string', enum: KINDS, description: 'one (default): a tap on one answer sends it. many: the user marks any number of answers and confirms. confirm: a yes or no question with exactly two answers, the "yes" first, without descriptions and `other`.' },
       options: {
         type: 'array',
+        description: `From ${LIMITS.least} to ${LIMITS.most} answers that clearly differ, the best one first.`,
         minItems: LIMITS.least,
         maxItems: LIMITS.most,
         items: {

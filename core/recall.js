@@ -36,11 +36,11 @@ const INSTRUCTIONS = [
 export const SEARCH_CHAT = {
   name: 'search_chat',
   description:
-    'Looks into the older part of this chat, which you no longer see word for word. Give `words` to find messages, or `message` to read from that message on. Use it whenever the user refers to something you do not know or your notes are not exact enough, before you say that you do not remember.',
+    `Looks into the older part of this chat, which you no longer see word for word. \`words\` returns up to ${FOUND} messages, each with its number, day and a short piece; \`message\` returns the full text from that message on. Use it whenever the user refers to something you do not know or your notes are not exact enough, before you say that you do not remember. Other chats are not searched.`,
   inputSchema: {
     type: 'object',
     properties: {
-      words: { type: 'string', description: 'A few key words, in the language of the chat. Endings and accents do not matter.' },
+      words: { type: 'string', description: 'A few key words in the language of the chat. Endings and accents do not matter.' },
       message: { type: 'integer', description: 'The number of a message, from the results of a search.' },
       from: { type: 'integer', description: 'With `message`: the character to go on from, when a message was too long.' },
       picture: { type: 'integer', description: 'With `message`: which picture attached to it to see, counted from 1.' },

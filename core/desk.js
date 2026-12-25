@@ -22,18 +22,18 @@ const MAX_TOKEN_USES = 100
 
 const READ_SKILL = {
   name: 'read_skill',
-  description: 'Returns the full instructions of one of your skills. Read the skill before starting a task it fits.',
+  description: 'Returns the full instructions of one of your skills. Your list says only when each one is useful, so read the skill before you start a task it fits.',
   inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The name of the skill, from your list.' } }, required: ['name'] },
 }
 const MESSAGE_AGENT = {
   name: 'message_agent',
   description:
-    'Sends a message to another agent and waits for the reply. That agent sees the chat with the user but not your work, so include everything it needs. It remembers your earlier messages from this reply.',
+    `Sends a message to another agent, waits until it has done its part and returns its whole answer. That agent sees the chat with the user but not your work, so include everything it needs. It remembers your earlier messages from this reply, which can have at most ${MAX_MESSAGES}.`,
   inputSchema: {
     type: 'object',
     properties: {
       agent: { type: 'string', description: 'The id of the agent, from your list.' },
-      message: { type: 'string', description: 'What you want to ask, tell or hand over, in the language of the user.' },
+      message: { type: 'string', description: 'What you want to ask, tell or hand over, in the language of the user, who sees it in the chat. Start with what it is about, in everyday words; add details only as far as the other agent needs them.' },
     },
     required: ['agent', 'message'],
   },
@@ -45,15 +45,15 @@ const EXPRESS = {
   name: 'express',
   description:
     'Shows the user how you feel about what just happened, through your moving dots. Call it together with another tool, never on its own.',
-  inputSchema: { type: 'object', properties: { feeling: { type: 'string', enum: FEELINGS } }, required: ['feeling'] },
+  inputSchema: { type: 'object', properties: { feeling: { type: 'string', enum: FEELINGS, description: 'The one closest to what you feel.' } }, required: ['feeling'] },
 }
 const SHOW_STATUS = {
   name: 'show_status',
   description:
-    'Shows a few words beside your moving dots: the step you are on. Call it together with the first tool of a step, never on its own.',
+    'Shows the user a few words beside your moving dots: what you are doing right now. Each one replaces the last. Call it together with the first tool of a step, never on its own; an answer without other tools needs none.',
   inputSchema: {
     type: 'object',
-    properties: { status: { type: 'string', description: 'Two to six everyday words in the language of the user, e.g. "Comparing three sources", without a full stop.' } },
+    properties: { status: { type: 'string', description: 'Two to six everyday words in the language of the user, without a full stop and without names of tools, files or commands. E.g. "Comparing three sources".' } },
     required: ['status'],
   },
 }
@@ -66,7 +66,7 @@ const REACT = {
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
-    'Gives this chat a short title. A new chat gets one by itself, so use it only when the chat has moved on to another topic or the user asks, not for a passing question.',
+    'Gives this chat a short title. A new chat gets one by itself, so use it only when the chat has moved on to another topic or the user asks, not for a passing question. It works once in a reply, and not when the user has named the chat.',
   inputSchema: {
     type: 'object',
     properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Trip to Oslo", "Login bug".` } },

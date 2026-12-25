@@ -24,12 +24,12 @@ const MAX_TABS = 12
 const SHELL = {
   name: 'shell',
   description:
-    'Runs a bash command on your own computer (Debian, no root). Files in the home folder stay between answers. Internet works over HTTP and HTTPS. To keep a program running after the call: setsid nohup ... >log 2>&1 &',
+    'Runs a bash command on your own computer (Debian, no root), which is not the computer of the user, and returns its output with the errors and the exit code. Each call starts anew in the home folder: files there stay between answers, but `cd` and variables do not. Nobody can type into a command, so use options that ask nothing. Of an output over 20,000 characters you get only the start and the end, so filter it or save it to a file. Internet works over HTTP and HTTPS. To keep a program running after the call: setsid nohup ... >log 2>&1 &',
   inputSchema: {
     type: 'object',
     properties: {
-      command: { type: 'string' },
-      timeout: { type: 'number', description: 'Seconds before the command is stopped. Default 60, at most 600.' },
+      command: { type: 'string', description: 'What bash runs; it can have several lines.' },
+      timeout: { type: 'number', description: 'Seconds before the command is stopped. Default 60, at most 600. Give more for downloads and builds.' },
     },
     required: ['command'],
   },

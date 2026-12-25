@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 export const takeover = {
   name: 'browser_request_takeover',
-  description: 'After asking the user to open the Browser panel, pause for up to 45 seconds for manual verification by clicking. No secrets. Read a fresh snapshot after control returns.',
+  description: 'Hands your browser over to the user for up to 45 seconds, so that they can pass a check that a person has to pass, such as "I am not a robot". Use it only for that, and first ask the user to open the Browser panel. They can only click, not type, so it does not work for passwords or codes. The answer says whether they gave the browser back; if they did, read a fresh snapshot, and if not, stop and ask them.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 }
 

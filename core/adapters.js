@@ -36,7 +36,7 @@ const attachments = {
 export const TOOLS = [
   {
     name: 'list_tasks',
-    description: 'Shows the projects, the latest tasks with their state and number, and the files from this chat you can send along. Call it before start_task.',
+    description: 'Shows the projects, the latest tasks with their state and number, and the files from this chat you can send along. Call it before start_task, and when the user asks what is going on.',
     inputSchema: { type: 'object', properties: { adapter, project: { type: 'string', description: 'Only the tasks of this project: its id or name.' }, models: { type: 'boolean', description: 'Also lists the models. Only when the user asks about them or wants a certain one.' } } },
   },
   {
@@ -64,11 +64,11 @@ export const TOOLS = [
   {
     name: 'message_task',
     description: 'Writes to the coding agent of a task: a correction, an answer or the next step. It remembers what was before, also when it has finished. You are woken with its answer.',
-    inputSchema: { type: 'object', properties: { adapter, task, message: { type: 'string', description: 'What you want to say, complete.' }, attachments }, required: ['task', 'message'] },
+    inputSchema: { type: 'object', properties: { adapter, task, message: { type: 'string', description: 'All you want to say in one message, with what the user said about it, because the agent does not see this chat.' }, attachments }, required: ['task', 'message'] },
   },
   {
     name: 'stop_task',
-    description: 'Stops the coding agent of a task. What it has already changed stays.',
+    description: 'Stops the coding agent of a task. What it has already changed stays, and message_task can start it again. Use it only when the user wants it stopped; to change its course, use message_task.',
     inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
   },
 ]
