@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { BackHandler, Keyboard } from 'react-native'
 import { t } from '../../../../src/i18n'
 import { useAgents } from '../../../../src/lib/agents'
+import { asksOf } from '../../../../src/lib/asks'
 import { addGroup, cleanName, editGroup, type Group, LOOSE, move, placeOf, removeGroup, togglePin } from '../../../../src/lib/layout'
 import { ask } from '../../ask'
 import { chatsOf, useConversations } from '../../chats'
@@ -16,12 +17,14 @@ import { Round } from '../../ui/Round'
 /** One row per agent: pinned ones and groups. All chats are in the second tab. */
 export default function List() {
   const agents = useAgents()
-  const { chats, working, status, arranged: [layout, change] } = useConversations()
+  const { chats, mirror, working, status, arranged: [layout, change] } = useConversations()
+  const { asks, jobs } = useSyncExternalStore(mirror.subscribe, mirror.read)
   const [editing, setEditing] = useState(false)
 
   const stateOf = (id: string) => {
     const own = chatsOf(chats, agents, id)
-    return { chat: own[0], unread: own.some(({ unread }) => unread) }
+    const waiting = own.find((chat) => asksOf(asks, jobs, chat.id).some((ask) => ask.chat))
+    return { chat: waiting ?? own[0], asking: Boolean(waiting), unread: own.some(({ unread }) => unread) }
   }
   function toggle(next: boolean) {
     haptics.chosen()

@@ -34,7 +34,7 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory, recall, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -104,6 +104,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
     if (rest.flows) Object.assign(event, flows.changes())
+    if (rest.jobs) event.jobs = flowTools.jobs
     if (rest.schedules) event.schedules = schedules.list
     if (rest.tasks) event.tasks = adapters.tasks
     if (rest.references) event.references = adapters.references
@@ -113,6 +114,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   asks.onChange = () => touch('asks')
   if (files) files.onChange = (agent) => touch('files', agent)
   if (flows) flows.onChange = () => touch('flows')
+  if (flowTools) flowTools.onChange = () => touch('jobs')
   if (schedules) schedules.onChange = () => touch('schedules')
   if (adapters) {
     adapters.onChange = () => touch('tasks')
@@ -297,6 +299,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         asks: asks.list,
         ...(files && { files: files.lists() }),
         ...(flows && { workflows: flows.list, runs: flows.runs }),
+        ...(flowTools && { jobs: flowTools.jobs }),
         ...(schedules && { schedules: schedules.list }),
         ...(adapters && { tasks: adapters.tasks, references: adapters.references }),
         status: true,

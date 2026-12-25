@@ -139,7 +139,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
     // Otherwise the lead would quietly take over its work.
     if (!chat().agents().includes(agent)) throw new ChatError('not-found', 'This agent no longer exists. Choose another one.')
     const did = []
-    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}-${++asked}`, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
+    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
     let text = ''
     let pictures = false
     for await (const part of reply) {

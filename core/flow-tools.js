@@ -280,6 +280,13 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
   const begin = (job, answering) => background.begin(job, answering?.catch(({ message }) => ({ text: '', error: message })))
 
   return {
+    get jobs() {
+      return background.running.map(({ chat, workflow, run }) => ({ chat, workflow, ...(run && { run }) }))
+    },
+    /** @param {() => void} listener */
+    set onChange(listener) {
+      background.onChange = listener
+    },
     /**
      * The tools for one reply. Only the agent the user talks to gets them.
      * @param {{chat: string, agent: string, by?: string, onAction: (action: object) => void, guard?: import('./guard.js').Guard}} reply

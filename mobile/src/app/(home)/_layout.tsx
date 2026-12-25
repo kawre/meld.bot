@@ -1,16 +1,20 @@
 import { useFocusEffect } from 'expo-router'
 import { NativeTabs } from 'expo-router/native-tabs'
-import { useCallback } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { t } from '../../../../src/i18n'
+import { unledAsks } from '../../../../src/lib/asks'
 import { useConversations } from '../../chats'
 import { colors } from '../../theme'
 import { SteadyTop } from '../../ui/insets'
+import { useConsent } from '../../useConsent'
 
 const { Trigger } = NativeTabs
 
 /** The system bar at the bottom, made of glass since iOS 26. A chat opens above it, so it is not there. */
 export default function Home() {
-  const { open } = useConversations()
+  const { open, mirror, status, answer } = useConversations()
+  const { asks, jobs, workflows } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  useConsent(unledAsks(asks, jobs, workflows), status?.safe ?? false, answer)
   // No chat is open here, so a reply arriving now will be unread.
   useFocusEffect(useCallback(() => open(null), []))
   return (

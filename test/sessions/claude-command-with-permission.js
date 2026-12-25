@@ -27,7 +27,7 @@ export default {
   async play(app) {
     app.ask('How many files do I have?')
     await app.finished()
-    assert.deepEqual(asked, [{ title: 'Claude: PowerShell', detail: 'Get-ChildItem | Measure-Object' }])
+    assert.deepEqual(asked, [{ title: 'Claude: PowerShell', detail: 'Get-ChildItem | Measure-Object', chat: 'chat' }])
     assert.deepEqual(app.screen, ['> How many files do I have?', '~ Checking the files.', 'Ran: Get-ChildItem | Measure-Object'])
   },
 }

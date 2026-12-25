@@ -162,7 +162,8 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; secret?: boolean }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
+export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 
@@ -187,6 +188,7 @@ export type HubEvent = {
   workflows?: Workflow[]
   removedWorkflows?: string[]
   runs?: FlowRun[]
+  jobs?: FlowJob[]
   schedules?: Schedule[]
   /** All tasks going on in other programs. Older servers do not send them. */
   tasks?: AdapterTask[]

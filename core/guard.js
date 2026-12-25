@@ -4,7 +4,7 @@ export const PATIENCE = 15 * 60_000
 export const modeOf = (chat) => (MODES.includes(chat?.access) ? chat.access : 'normal')
 export const isWider = (next, before) => MODES.indexOf(next) > MODES.indexOf(before)
 
-export function createGuard({ mode = () => 'normal', unattended = false, patience = PATIENCE, now = Date.now } = {}) {
+export function createGuard({ mode = () => 'normal', unattended = false, from = {}, patience = PATIENCE, now = Date.now } = {}) {
   const watchers = new WeakMap()
   let missed = false
 
@@ -30,7 +30,7 @@ export function createGuard({ mode = () => 'normal', unattended = false, patienc
         return false
       }
       report?.('waiting')
-      const answer = await ask({ ...request, ...(mode() === 'ask' && { once: true }), ...(unattended && { until: now() + patience }) }, signal)
+      const answer = await ask({ ...request, ...from, ...(mode() === 'ask' && { once: true }), ...(unattended && { until: now() + patience }) }, signal)
       if (signal.aborted) return false
       missed = answer === null
       report?.(answer ? 'working' : 'refused')

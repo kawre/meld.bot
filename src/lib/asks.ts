@@ -1,10 +1,32 @@
+import { chatOf } from '../../core/flow.js'
 import { fromServer, locale, t } from '../i18n/index.ts'
-import type { Ask, Change } from '../types.ts'
+import type { Ask, Change, Chat, FlowJob, Workflow } from '../types.ts'
 
 const say = (value: string | boolean) => (typeof value === 'boolean' ? t(value ? 'On' : 'Off') : value || t('(empty)'))
 
 /** One changed thing, ready to be shown. `long` ones need a place of their own for the old and the new text. */
 export type Shown = { label: string; value?: string; before?: string; after?: string; long: boolean }
+
+const covers = ({ run, workflow }: FlowJob, ask: Ask) => (run ? run === ask.run : !ask.run && ask.chat === chatOf(workflow))
+
+export const asksOf = (asks: Ask[], jobs: FlowJob[], chat?: string | null) =>
+  asks.filter((ask) => !ask.chat || ask.chat === chat || jobs.some((job) => job.chat === chat && covers(job, ask)))
+
+export const flowAsks = (asks: Ask[], workflows: Workflow[]) =>
+  asks.filter((ask) => !ask.chat || workflows.some(({ chat }) => chat === ask.chat))
+
+export const unledAsks = (asks: Ask[], jobs: FlowJob[], workflows: Workflow[]) =>
+  flowAsks(asks, workflows).filter((ask) => !jobs.some((job) => covers(job, ask)))
+
+export function waitingElsewhere(asks: Ask[], here: Ask[], chats: Chat[], workflows: Workflow[]): { chat?: Chat; workflow?: Workflow } | undefined {
+  for (const ask of asks) {
+    if (here.includes(ask)) continue
+    const chat = chats.find(({ id }) => id === ask.chat)
+    if (chat) return { chat }
+    const workflow = workflows.find((one) => one.chat === ask.chat)
+    if (workflow) return { workflow }
+  }
+}
 
 /** The request picked by the user, or the one that took its place after an answer. */
 export function shownAsk(asks: Ask[], picked?: { id: string; index: number }) {

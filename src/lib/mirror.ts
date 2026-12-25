@@ -1,7 +1,7 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, HubEvent, Message, Status, TaskReference, Turn, Versioned } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, TaskReference, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
@@ -28,6 +28,7 @@ type State = {
   turns: Record<string, Turn>
   layout: Versioned<unknown>
   asks: Ask[]
+  jobs: FlowJob[]
   /** Tasks going on in other programs with coding agents. */
   tasks: AdapterTask[]
   references: TaskReference[]
@@ -68,6 +69,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     turns: {},
     layout: { rev: 0, data: cached.layout },
     asks: [],
+    jobs: [],
     tasks: [],
     references: [],
     unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
@@ -96,9 +98,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const listener of listeners) listener()
   }
   function view() {
-    const { asks, tasks, references, files, status, online, loaded } = state
+    const { asks, jobs, tasks, references, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, tasks, references, files, status, online, loaded, ...boards.read() }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -202,6 +204,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       ...(event.turns && { turns }),
       ...(layout && edits.length === 0 && { layout }),
       ...(event.asks && { asks: event.asks }),
+      ...((event.jobs || event.store) && { jobs: event.jobs ?? [] }),
       ...((event.tasks || event.store) && { tasks: event.tasks ?? [] }),
       ...((event.references || event.store) && { references: event.references ?? [] }),
       ...(event.files && { files: event.store ? event.files : { ...state.files, ...event.files } }),
