@@ -3,7 +3,7 @@ import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { ApiError, getImage } from '../../src/lib/api'
-import { bufferToDataUrl, cardOffset, fit, isRemovedImage, isViewableImage, siteOf, stackSize, stepIndex } from '../../src/lib/pictures'
+import { bufferToDataUrl, cardRatio, fit, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../../src/lib/pictures'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
 import { colors } from './theme'
@@ -99,6 +99,7 @@ type Props = {
 /** Pictures an agent shows. They come from the server together with the message, never from the web. */
 export function Pictures({ files, caption, actions, onLoad }: Props) {
   const [open, setOpen] = useState<number | null>(null)
+  const window = useWindowDimensions()
   const viewable = files.filter((file) => file.data.startsWith('data:image/') || isViewableImage(file))
   const seats = files.map((file, index) => ({ file, index })).filter(({ file }) => !viewable.includes(file))
   const stacked = viewable.length > 1
@@ -107,43 +108,25 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
   return (
     <View style={styles.all}>
       {stacked ? (
-        <View style={[styles.stack, stackSize(viewable[0], { width: 252, height: 220 })]}>
-          {[...preview].reverse().map((file, revIndex) => {
-            const position = preview.length - 1 - revIndex
-            const { rotate, x, y, scale, zIndex } = cardOffset(position, preview.length)
+        <View style={[styles.group, { width: Math.min(420, (window.width - 2 * side) * 0.84) }]}>
+          {preview.map((file, position) => {
+            const label = t('Open images ({count})', { count: viewable.length })
+            const open = () => setOpen(position)
             const card = (
               <View style={styles.cardInner}>
                 <CardBody file={file} compact />
-                {position === 0 && (
+                {position === preview.length - 1 && viewable.length > preview.length && (
                   <View style={styles.badge}>
-                    <Label kind="caption1">1 / {viewable.length}</Label>
+                    <Label kind="caption1">+{viewable.length - preview.length}</Label>
                   </View>
                 )}
               </View>
             )
-            const style = [
-              styles.card,
-              {
-                zIndex,
-                transform: [
-                  { translateX: x },
-                  { translateY: y },
-                  { rotate: `${rotate}deg` },
-                  { scale },
-                ],
-              },
-            ]
             return (
-              <View key={position} style={style}>
-                {actions.length > 0 && position === 0 ? (
-                  <Held style={styles.cardPress} label={t('Open images ({count})', { count: viewable.length })} actions={actions} onPress={() => setOpen(position)}>
-                    {card}
-                  </Held>
-                ) : (
-                  <Press style={styles.cardPress} label={t('Open images ({count})', { count: viewable.length })} onPress={() => setOpen(position)}>
-                    {card}
-                  </Press>
-                )}
+              <View key={position} style={[styles.card, { flexGrow: cardRatio(file), flexBasis: CARD * cardRatio(file) * 0.8, maxWidth: CARD * cardRatio(file) * 1.3 }]}>
+                {actions.length > 0
+                  ? <Held style={styles.cardPress} label={label} actions={actions} onPress={open}>{card}</Held>
+                  : <Press style={styles.cardPress} label={label} onPress={open}>{card}</Press>}
               </View>
             )
           })}
@@ -305,13 +288,14 @@ function Seat({ file: { name, url, state }, onLoad }: { file: Attachment; onLoad
 }
 
 const GAP = 6
+const CARD = 100
 /** The same as the bubbles. */
 const ROUND = 21
 
 const styles = StyleSheet.create({
   all: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, maxWidth: '84%' },
-  stack: { marginTop: 4, marginRight: 16, marginBottom: 12 },
-  card: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.edge, overflow: 'hidden', backgroundColor: colors.raised },
+  group: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  card: { height: CARD, borderRadius: 16, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.edge, overflow: 'hidden', backgroundColor: colors.raised },
   cardPress: { flex: 1 },
   cardInner: { flex: 1 },
   cardImage: { width: '100%', height: '100%', backgroundColor: colors.white },

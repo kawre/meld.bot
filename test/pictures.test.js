@@ -25,7 +25,7 @@ import { createComputerShelf, createPictures } from '../server/pictures.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
 import { ApiError, getImage } from '../src/lib/api.ts'
-import { bufferToDataUrl, captionOf, cardOffset, fit, isRemovedImage, isStoredImage, isViewableImage, siteOf, stackSize, stepIndex } from '../src/lib/pictures.ts'
+import { bufferToDataUrl, captionOf, cardRatio, fit, isRemovedImage, isStoredImage, isViewableImage, siteOf, stepIndex } from '../src/lib/pictures.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(ready) {
@@ -691,12 +691,9 @@ test('picture UI helpers compute captions, navigation wrapping, card stack offse
   assert.equal(stepIndex(2, 1, 3), 0)
   assert.equal(stepIndex(0, 1, 0), 0)
 
-  assert.equal(cardOffset(0, 3).zIndex, 3)
-  assert.equal(cardOffset(0, 3).rotate, 0)
-  assert.ok(cardOffset(1, 3).zIndex < cardOffset(0, 3).zIndex)
-  assert.deepEqual(stackSize({ width: 1280, height: 800 }, { width: 320, height: 250 }), { width: 320, height: 200 })
-  assert.deepEqual(stackSize({ width: 390, height: 844 }, { width: 320, height: 250 }), { width: 155, height: 250 })
-  assert.deepEqual(stackSize({ width: 4000, height: 100 }, { width: 320, height: 250 }), { width: 320, height: 188 })
+  assert.equal(cardRatio({ width: 1280, height: 800 }), 1.6)
+  assert.equal(cardRatio({ width: 390, height: 844 }), 0.7)
+  assert.equal(cardRatio({}), 4 / 3)
 
   const buf = new Uint8Array([1, 2, 3]).buffer
   assert.equal(bufferToDataUrl(buf, 'image/png'), 'data:image/png;base64,AQID')
