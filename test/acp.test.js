@@ -15,7 +15,7 @@ const options = [
   { id: 'm', category: 'model', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
   { id: 't', category: 'thought_level', currentValue: 'high', options: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }] },
 ]
-let count = 0, turn
+let count = 0, turn, servers
 const rules = {}
 const say = (sessionId, text, messageId = '1') =>
   send({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } } } })
@@ -25,6 +25,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   else if (method === 'session/new') {
     if (process.argv.includes('signed-out')) send({ id, error: { code: -32000, message: 'Authentication required' } })
     else send({ id, result: { sessionId: 's' + ++count, configOptions: options, plan: 'Pro' } })
+    servers = params.mcpServers
     rules['s' + count] = params._meta?.antigravity.systemPrompt.append
   } else if (method === 'session/set_config_option') {
     options.find((o) => o.id === params.configId).currentValue = params.value
@@ -32,17 +33,25 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   } else if (method === 'session/prompt') {
     const text = params.prompt.at(-1).text
     turn = { id, sessionId: params.sessionId }
+    if (text.includes('ended without a word')) {
+      if (!process.argv.includes('mute')) say(params.sessionId, text, '3')
+      return send({ id, result: { stopReason: 'end_turn' } })
+    }
     if (text === 'crash') process.exit(1)
     if (text === 'wait') return say(params.sessionId, 'holding')
-    if (text.startsWith('tool')) { turn.quiet = text.endsWith(\'quietly\'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } }) }
+    if (text.startsWith('tool')) { turn.quiet = text.endsWith(\'quietly\'); turn.choice = text.includes('choice'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } }) }
     say(params.sessionId, JSON.stringify({ session: params.sessionId, blocks: params.prompt.map((b) => b.type), set: options.map((o) => o.currentValue), rules: rules[params.sessionId] }))
     send({ id, result: { stopReason: 'end_turn' } })
   } else if (method === 'session/cancel') send({ id: turn.id, result: { stopReason: 'cancelled' } })
+  else if (id === 'p' && turn.choice) {
+    send({ id: 'p', method: 'session/request_permission', params: { sessionId: turn.sessionId, toolCall: { name: 'call_mcp_tool', rawInput: { ServerName: servers.at(-1).name, ToolName: 'show_choice' } }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } })
+    turn.choice = false
+  }
   else if (id === 'p') { if (!turn.quiet) { say(turn.sessionId, 'step'); say(turn.sessionId, result.outcome.optionId, '2') } send({ id: turn.id, result: { stopReason: 'end_turn' } }) }
   else if (id !== undefined) send({ id, result: {} })
 })`
 
-function start(t, { ask = () => assert.fail(), extra = [], command = () => process.execPath } = {}) {
+function start(t, { ask = () => assert.fail(), extra = [], computer, command = () => process.execPath } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-'))
   const provider = createAcpProvider({
     id: 'x',
@@ -51,6 +60,7 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
     args: ['-e', AGENT, '--', ...extra],
     folder,
     ask,
+    computer,
     via: 'agent',
     login: 'agent login',
     install: 'https://example.com',
@@ -64,7 +74,7 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
   const signal = new AbortController().signal
   const ask1 = async (messages, options = {}) => {
     let text = ''
-    const request = { chat: 'c', messages, think: options.think ?? false, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
+    const request = { chat: 'c', messages, think: options.think ?? false, tools: options.tools, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
     for await (const part of await provider.reply(request, { model: 'b', effort: options.effort }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
@@ -105,8 +115,28 @@ test('ACP: asks for permission and passes on a refusal', async (t) => {
   const asked = []
   const { reply } = start(t, { ask: async ({ title }) => void asked.push(title) })
   assert.equal(await reply([user('tool')]), 'step|no')
-  assert.match(await reply([user('tool quietly')]), /was not given permission/)
+  const told = await reply([user('tool quietly')])
+  assert.match(told, /did not allow it.*in the language of the user's last message/)
+  assert.doesNotMatch(told, /blocked/)
   assert.deepEqual(asked, ['Agent: rm', 'Agent: rm'])
+})
+
+test('ACP: after a refusal an agent that stays silent ends with an error the app can translate', async (t) => {
+  const { reply } = start(t, { ask: async () => false, extra: ['mute'] })
+  await assert.rejects(reply([user('tool quietly')]), { code: 'model', message: 'I did not do it, because I was not given permission.' })
+})
+
+test('ACP: a tool blocked by Meldbot is not taken for a refusal by the user', async (t) => {
+  const computer = 'http://127.0.0.1:1/mcp'
+  const told = await start(t, { computer }).reply([user('tool quietly')])
+  assert.match(told, /The user was not asked.*in the language of the user's last message/)
+  assert.doesNotMatch(told, /did not allow it/)
+  assert.equal(await start(t, { computer, extra: ['mute'] }).reply([user('tool quietly')]), '')
+})
+
+test('ACP: an agent that shows a choice after a refusal is not told to say more', async (t) => {
+  const { reply } = start(t, { ask: async () => false })
+  assert.equal(await reply([user('tool choice quietly')], { tools: { url: 'http://127.0.0.1:1/team' } }), '')
 })
 
 test('ACP: an abort stops the agent', { timeout: 10_000 }, async (t) => {
