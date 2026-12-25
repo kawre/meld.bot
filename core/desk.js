@@ -108,7 +108,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
+export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -185,6 +185,11 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     const { file, text, image } = files.call(agent, tool, input)
     if (file) onAction({ id: `file-${++saves}`, agent, kind: 'files', detail: file.name, state: 'done' })
     return image ? { image } : text
+  }
+
+  function lookBack(input) {
+    const found = recall.call(input)
+    return typeof found === 'string' ? hide(found) : found
   }
 
   /** The vault decides. It hears from us who asks: always the agent this address belongs to, also when another one asked it. */
@@ -274,7 +279,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     async open(chain, held = [], linked = []) {
       const own = chain.length === 1 && app ? app.tools : []
       const apart = outside?.tools(linked) ?? []
-      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own]
+      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own]
       async function answer(name, input, stop) {
         if (name === READ_SKILL.name) return readSkill(chain, input)
         if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
@@ -283,6 +288,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
         if (name === REACT.name) return react(chain, input)
         if (name === RENAME_CHAT.name) return renameChat(chain, input)
         if (name === SHOW_CHOICE.name) return showChoice(chain, hide(Object(input)))
+        if (recall && name === recall.tool.name) return lookBack(input)
         // An address can carry a token out.
         if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), stop)
         if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)

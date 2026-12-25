@@ -77,7 +77,7 @@ const skills = {
  * @param {ReturnType<import('./flow-tools.js').createFlowTools>} [ports.flows] tools for workflows
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, setting = DESKTOP }) {
+export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, recall, setting = DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -270,7 +270,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
      * questions, and `chat` is where the user can watch the agent's browser. Such a question always has the usual permissions.
      * `access` says how freely agents work in the chat right now; whoever calls this must take it from the user's choice alone.
      */
-    async reply({ chat, messages, think, agent, by, task, access }, signal, { context: reportContext, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
+    async reply({ chat, messages, older, think, agent, by, task, access }, signal, { context: reportContext, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
       const editing = agent === EDITOR && Boolean(flows) && typeof chat === 'string' && chat !== ''
       const id = editing || agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
@@ -341,7 +341,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const gallery = pictures && { ...pictures, get free() { return pictures.free || guard.full } }
       const permit = guard.through(askUser ?? (async () => false))
       const desk = tools && createDesk({
-        files: cabinet, pictures: gallery, onRecord: record, permit: (request, signal) => permit({ ...request, title: `${titleOf(request.agent)} ${request.title}`, agent: undefined }, signal), guard, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, recall: older && thread ? recall?.open(thread) : undefined, pictures: gallery, onRecord: record, permit: (request, signal) => permit({ ...request, title: `${titleOf(request.agent)} ${request.title}`, agent: undefined }, signal), guard, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
         lead: editing ? EDITOR : LEAD,
         nameOf,
         messages: history,

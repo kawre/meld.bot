@@ -941,6 +941,7 @@ export const ui = {
   '{name} ran into a problem.': '{name}: wystąpił problem.',
   'This step returned data.': 'Ten krok zwrócił dane.',
   'Writing to another agent': 'Pisze do innego agenta',
+  'Looking back in the chat': 'Wraca do starszych wiadomości',
   'Looking through its files': 'Przegląda swoje pliki',
   'Reading a file': 'Czyta plik',
   'Saving a file': 'Zapisuje plik',

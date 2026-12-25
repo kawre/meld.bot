@@ -10,6 +10,7 @@ import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { createMemory } from '../core/memory.js'
 import { createPapers } from '../core/papers.js'
+import { createRecall } from '../core/recall.js'
 import { createScheduler } from '../core/scheduler.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
@@ -77,9 +78,10 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
   const links = openAdapters({ store, vault })
   const dictation = openDictation({ store, vault, env })
   const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
-  const chat = createChat({ ask, providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), papers })
+  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
-  const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory })
+  const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory, recall })
   const devices = createDevices(store)
   return {
     hub,
