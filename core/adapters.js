@@ -2,7 +2,7 @@
 // What such a program must be able to do is `Worker` in ports.js; server/adapters.js keeps the connections and server/t3code.js is the first of them.
 import { LIMITS } from './adapterLimits.js'
 import { writeAnswer } from './apps.js'
-import { createBackground, handed, NEWS } from './background.js'
+import { createBackground, handed, NEWS, rest } from './background.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
 import { createReturn, findReturn, takeReturn, withoutGuide } from './returns.js'
@@ -17,7 +17,6 @@ const MAX_ANSWER = 30_000
 const MAX_RESULT = 12_000
 const MAX_MODELS = 60
 const MAX_LISTED = 30
-/** After this long nobody waits for the end any more. */
 const PATIENCE = 24 * 60 * 60_000
 const FIRST_PAUSE = 5000
 const LAST_PAUSE = 5 * 60_000
@@ -97,7 +96,9 @@ const key = (text) => String(text ?? '').trim().toLowerCase()
  * @param {(ms: number, signal: AbortSignal) => Promise<void>} [options.pause]
  */
 export function createAdapters({ adapters, ask, hub, store, files, papers, address, newId = () => crypto.randomUUID(), pause = rest, now = Date.now }) {
-  const background = createBackground({ store, doc: 'adapter-tasks', by: NEWS, hub, newId, outcome })
+  const background = createBackground({ store, doc: 'adapter-tasks', by: NEWS, hub, newId, outcome, pause })
+  const stopping = new Set()
+  const keyOf = (adapter, task) => JSON.stringify([adapter, task])
 
   const log = createTaskLog({ store, now })
   // Tasks from before there were numbers.
@@ -114,68 +115,84 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
     const about = `The task ${JSON.stringify(label)}`
     // A newer message to the same task has a state of its own.
     const replaced = () => background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)
+    const nextOf = (run, { latest, later = latest && latest !== run ? [latest] : [] }) => {
+      const next = run && later[0]
+      return background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.run === next) ? undefined : next
+    }
     const settle = (state, model) => {
       if (!signal.aborted && !replaced()) log.mark(adapter, task, state, model)
     }
     let delay = FIRST_PAUSE
-    let told = false
+    let trouble
+    const connected = () => {
+      delay = FIRST_PAUSE
+      trouble = undefined
+      if (job.lost) change({ lost: undefined })
+    }
     while (!signal.aborted) {
       const held = adapters.find(adapter)
       if (!held) return
       try {
         const { run } = job
         if (job.goesOn) {
-          if (replaced() || !background.list.some(({ id }) => id === job.id)) return
-          const { goesOn, latest, status } = await adapters.worker(adapter).read({ task }, signal)
+          if (job.ended) return
+          const { goesOn, latest, later, status } = await adapters.worker(adapter).read({ task, after: run }, signal)
           if (signal.aborted) return
-          delay = FIRST_PAUSE
+          connected()
+          const next = nextOf(run, { latest, later })
+          if (next) {
+            change({ run: next, goesOn: false, status: undefined })
+            continue
+          }
+          if (replaced()) return
           if (status) change({ status })
-          if (latest && latest !== run) change({ run: latest, goesOn: false, status: undefined })
-          else if (!goesOn) return settle('done')
-          else if (now() - at > PATIENCE) return settle('unknown')
-          else await pause(ASKING_PAUSE, signal)
+          if (!goesOn) return settle('done')
+          await pause(now() - at > PATIENCE ? LAST_PAUSE : ASKING_PAUSE, signal)
           continue
         }
         const { state, status } = await adapters.worker(adapter).wait({ task, run }, signal)
-        delay = FIRST_PAUSE
+        connected()
         if (status) change({ status })
         if (state === 'waiting') {
           mark('waiting')
           settle('waiting')
-          if (!told) void tell({ waits: true, text: `Task waits for you: ${label}`, note: `${about} waits for the user in ${held.name}: for an answer or a permission, which only the user can give there.` })
-          told = true
+          if (!job.told) tell({ waits: true, text: `Task waits for you: ${label}`, note: `${about} waits for the user in ${held.name}: for an answer or a permission, which only the user can give there.` }, { told: true })
           await pause(ASKING_PAUSE, signal)
           continue
         }
         if (state === 'working') {
           mark('working')
+          change({ told: undefined })
           settle('working')
           await pause(1000, signal)
           continue
         }
-        if (state === 'stopped') return settle('stopped')
-        const { messages, branch, goesOn, status: last, model } = await adapters.worker(adapter).read({ task, run }, signal)
+        if (state === 'stopped' && (stopping.has(keyOf(adapter, task)) || replaced())) return settle('stopped')
+        const { messages, branch, goesOn, latest, later, status: last, model } = await adapters.worker(adapter).read({ task, run, after: run }, signal)
         if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done' && last !== 'failed'
         const shown = job.pictures?.length > 0 ? `\n\n[Pictures it has already shown to the user in this chat: ${job.pictures.map((name) => JSON.stringify(name)).join(', ')}]` : ''
-        const more = ended && run && goesOn && !replaced()
+        const more = Boolean(nextOf(run, { latest, later }) || (ended && run && goesOn && !replaced()))
         const asks = ended && !more && last === 'waiting_user'
-        settle(more ? 'working' : asks ? 'waiting' : ended ? 'done' : 'failed', model)
+        settle(more ? 'working' : state === 'stopped' ? 'stopped' : asks ? 'waiting' : ended ? 'done' : 'failed', model)
         const news = {
-          text: `${more ? 'News from the task' : asks ? 'Task has a question' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
-          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said || shown ? material(held.name, said.slice(0, MAX_RESULT - shown.length) + shown, MAX_RESULT) : 'It gave no answer.'}`,
+          text: `${more ? 'News from the task' : asks ? 'Task has a question' : ended ? 'Task finished' : state === 'stopped' ? 'Task was stopped' : 'Task did not finish'}: ${label}`,
+          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : state === 'stopped' ? 'was stopped there before it finished; do not start it again unless the user asks' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said || shown ? material(held.name, said.slice(0, MAX_RESULT - shown.length) + shown, MAX_RESULT) : 'It gave no answer.'}`,
         }
         if (!more) return news
-        change({ goesOn: true, pictures: [], ...(last && { status: last }) })
-        await tell(news)
+        tell(news, { goesOn: true, pictures: [], ...(last && { status: last }) })
       } catch (error) {
         if (signal.aborted) return
-        const lost = error?.code !== 'network' ? (error instanceof ChatError ? error.message : 'It cannot be checked.') : now() - at > PATIENCE ? 'There was no connection for too long.' : ''
-        if (lost) {
+        trouble ??= now()
+        if (error?.code === 'not-found') {
+          settle('unknown')
+          return { text: `Task can no longer be followed: ${label}`, note: `${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}` }
+        }
+        if (!job.lost && (['setup', 'forbidden'].includes(error?.code) || now() - trouble > PATIENCE)) {
           if (!(error instanceof ChatError)) console.error(error)
           settle('unknown')
-          return { text: `Task can no longer be followed: ${label}`, note: `${about} in ${held.name} may still be going on, but Meldbot no longer follows it. ${lost}` }
+          tell({ text: `Task cannot be checked for now: ${label}`, note: `${about} in ${held.name} may still be going on. Meldbot keeps trying, and you are woken with its answer once the connection works again. ${error instanceof ChatError ? error.message : 'It cannot be checked.'}` }, { lost: true })
         }
         await pause(delay, signal)
         delay = Math.min(delay * 2, LAST_PAUSE)
@@ -191,9 +208,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
     /** @param {import('./ports.js').HeldAdapter[]} held */
     recall: (held, chat) => log.describe(held, chat),
     close: background.close,
-    expects: (key) => Boolean(adapters.find(findReturn(background.list, key)?.adapter)),
+    expects: (key) => Boolean(adapters.find(findReturn(background.running, key)?.adapter)),
     receive(key, sent) {
-      const job = findReturn(background.list, key)
+      const job = findReturn(background.running, key) && findReturn(background.list, key)
       if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
       const { picture, change } = takeReturn(job, key, sent)
       hub().show({ chat: job.chat, picture })
@@ -300,7 +317,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
         if (background.full(chat)) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
       }
       function follow(held, { task, run }, title, about, kept) {
-        const known = background.list.find((job) => job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
+        const known = background.list.find((job) => !job.ended && job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
         const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
         if (!known) background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }) })
         else if (kept) background.change(known, { returns: [...(known.returns ?? []), kept] })
@@ -378,8 +395,14 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
           const id = readTask(input.task)
           const { title } = await worker.read({ task: id }, stop)
           await allow(held, `${nameOf(who)} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
-          for (const job of background.list) if (job.adapter === held.id && job.task === id) background.forget(job.id)
-          await worker.stop({ task: id }, stop)
+          const mark = keyOf(held.id, id)
+          stopping.add(mark)
+          try {
+            await worker.stop({ task: id }, stop)
+            for (const job of background.list) if (job.adapter === held.id && job.task === id) background.forget(job.id)
+          } finally {
+            stopping.delete(mark)
+          }
           log.mark(held.id, id, 'stopped')
           return 'The task was told to stop. What it has already changed stays.'
         },
@@ -410,15 +433,3 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
 }
 
 const material = (name, text, limit = MAX_ANSWER) => writeAnswer(name, { ok: true, text: text.slice(0, limit), ...(text.length > limit && { cut: text.length }) })
-
-const rest = (ms, signal) => new Promise((resolve) => {
-  if (signal.aborted) return resolve()
-  const done = () => {
-    clearTimeout(timer)
-    signal.removeEventListener('abort', done)
-    resolve()
-  }
-  const timer = setTimeout(done, ms)
-  timer.unref?.()
-  signal.addEventListener('abort', done, { once: true })
-})

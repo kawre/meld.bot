@@ -6,6 +6,8 @@ export const server = {
   'Task finished: {name}': 'Zadanie skończone: {name}',
   'News from the task: {name}': 'Wieści z zadania: {name}',
   'Task did not finish: {name}': 'Zadanie nie zostało skończone: {name}',
+  'Task was stopped: {name}': 'Zadanie zostało zatrzymane: {name}',
+  'Task cannot be checked for now: {name}': 'Na razie nie da się sprawdzić zadania: {name}',
   'Task has a question: {name}': 'Zadanie ma pytanie: {name}',
   'Task waits for you: {name}': 'Zadanie czeka na Ciebie: {name}',
   'Task can no longer be followed: {name}': 'Nie da się już śledzić zadania: {name}',

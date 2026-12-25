@@ -483,7 +483,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
         const { id, name, steps } = found
         const missing = problems(found, status().agents)
         if (missing.length > 0) throw refuse(`This workflow cannot run yet: ${missing.map(({ text }) => text).join(' ')} The user can fix it on its board.`)
-        if (background.list.some((job) => job.workflow === id && !job.run)) throw refuse('The workflow editor is still working on this workflow, so nothing was run. End your reply; when you are woken, run it if the user asked for that.')
+        if (background.list.some((job) => job.workflow === id && !job.run && !job.ended)) throw refuse('The workflow editor is still working on this workflow, so nothing was run. End your reply; when you are woken, run it if the user asked for that.')
         checkWakes()
         await allow(`${nameOf(agent)} wants to run a workflow`, found, stop)
         return during('workflow', name, async () => {

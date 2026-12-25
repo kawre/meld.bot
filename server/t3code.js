@@ -1,10 +1,15 @@
 // T3 Code (https://github.com/pingdotgg/t3code) as a program with coding agents: it runs Claude Code, Codex and others, and lets outside agents in through MCP.
+import { setTimeout } from 'node:timers/promises'
+import { ChatError } from '../core/ports.js'
 import { ASK_STATUS, readStatus } from '../core/task-status.js'
 import { createClient, createSignIn } from './mcp.js'
 
 const NAME = 'T3 Code'
 const PATH = '/mcp'
 const PAGES = 5
+const RUNS = 50
+const OLDER_PAGES = 20
+const SENDS = 3
 const TASKS = 30
 const MESSAGES = 12
 const MAX_TEXT = 20_000
@@ -47,7 +52,37 @@ export function createT3Code() {
     files: true,
     ...createSignIn({ name: NAME, path: PATH }),
     open(address, { token }) {
-      const client = createClient({ name: NAME, url: new URL(PATH, address).href, token })
+      const { call: request, upload: put } = createClient({ name: NAME, url: new URL(PATH, address).href, token })
+      const client = {
+        upload: put,
+        call: (...given) => request(...given).catch((error) => {
+          throw error?.reason === 'thread_not_found' ? new ChatError('not-found', error.message) : error
+        }),
+      }
+      async function submit(tool, input, signal) {
+        signal?.throwIfAborted()
+        for (let left = SENDS - 1; ; left--) {
+          try {
+            return await client.call(tool, input, { patience: 60_000 })
+          } catch (error) {
+            if (error?.code !== 'network' || left === 0 || signal?.aborted) throw error
+            await setTimeout(1000)
+          }
+        }
+      }
+      async function readThread(task, run, signal) {
+        const read = (more) => client.call('t3_thread_read', { threadId: task, view: 'messages', limit: MESSAGES, maxCharsPerItem: MAX_TEXT, runLimit: RUNS, ...more }, { signal })
+        const page = await read()
+        const items = page.items ?? []
+        const found = () => items.some(({ type, text, runId }) => type === 'assistant_message' && text && runId === run)
+        let before = page.earlierPosition
+        for (let left = OLDER_PAGES; run && left > 0 && before != null && !found(); left--) {
+          const older = await read({ beforePosition: before })
+          items.unshift(...(older.items ?? []))
+          before = older.earlierPosition
+        }
+        return { ...page, items }
+      }
 
       async function projects(signal) {
         const found = []
@@ -84,16 +119,17 @@ export function createT3Code() {
         async start({ place, title, text, model, base, files = [], request }, signal) {
           const attachments = await upload(files, signal)
           const at = model?.indexOf('/')
-          const { threadId, runId } = await client.call('t3_thread_launch', {
+          const { threadId, runId } = await submit('t3_thread_launch', {
             projectId: place, title, message: text + ASK_STATUS, clientRequestId: request,
             ...(attachments.length > 0 && { attachments }),
             ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1) } }),
             ...(base && { workspaceStrategy: { type: 'worktree', baseRef: base, startFromOrigin: base.startsWith('origin/') } }),
-          }, { signal, patience: 60_000 })
+          }, signal)
           return { task: threadId, run: runId ?? undefined }
         },
-        async read({ task, run }, signal) {
-          const { thread, items = [] } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: MESSAGES, maxCharsPerItem: MAX_TEXT }, { signal })
+        async read({ task, run, after }, signal) {
+          const { thread, items, recentRuns = [] } = await readThread(task, run, signal)
+          const past = recentRuns.find(({ runId }) => runId === after)
           return {
             title: thread.title,
             state: thread.pendingRequestCount > 0 ? 'waiting' : stateOf(thread.status),
@@ -101,6 +137,7 @@ export function createT3Code() {
             ...(thread.branch && { branch: thread.branch }),
             ...((thread.activeRunId || thread.pendingBackgroundTasks?.some(({ awaited }) => awaited)) && { goesOn: true }),
             ...(thread.latestRunId && { latest: thread.latestRunId }),
+            ...(past && { later: recentRuns.filter(({ ordinal }) => ordinal > past.ordinal).sort((a, b) => a.ordinal - b.ordinal).map(({ runId }) => runId) }),
             ...readItems(items, run),
           }
         },
@@ -108,8 +145,8 @@ export function createT3Code() {
           const attachments = await upload(files, signal)
           const message = text + ASK_STATUS
           const { runId } = attachments.length > 0
-            ? await client.call('t3_thread_send_attachments', { threadId: task, message, attachments, clientRequestId: request }, { signal })
-            : await client.call('t3_thread_send', { threadId: task, message, mode: 'auto', clientRequestId: request }, { signal })
+            ? await submit('t3_thread_send_attachments', { threadId: task, message, attachments, clientRequestId: request }, signal)
+            : await submit('t3_thread_send', { threadId: task, message, mode: 'auto', clientRequestId: request }, signal)
           return { task, run: runId ?? undefined }
         },
         async wait({ task, run }, signal) {

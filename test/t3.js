@@ -28,26 +28,33 @@ export async function startT3() {
     },
     t3_thread_send_attachments: ({ threadId, message }) => tools.t3_thread_send({ threadId, message }),
     t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status }) => ({ threadId, title, projectId: 'p1', status, providerInstanceId: 'codex', model: 'gpt-x' })) }),
-    t3_thread_launch({ title, message }) {
-      const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
+    t3_thread_launch({ title, message, clientRequestId }) {
+      const same = [...state.threads.values()].find(({ request }) => request === clientRequestId)
+      if (same) return { threadId: same.threadId, runId: same.run, status: 'starting' }
+      const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, runs: [`r${count}`], request: clientRequestId, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
       state.threads.set(thread.threadId, thread)
       return { threadId: thread.threadId, runId: thread.run, status: 'starting' }
     },
-    t3_thread_read: ({ threadId }) => {
-      const { title, status, items } = find(threadId)
-      return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', latestRunId: find(threadId).run, activeRunId: status === 'running' ? find(threadId).run : null, pendingBackgroundTasks: find(threadId).watching ? [{ kind: 'monitor', awaited: true }] : [], pendingRequestCount: find(threadId).permission ? 1 : 0 }, items }
+    t3_thread_read: ({ threadId, limit, beforePosition }) => {
+      const { title, status, items: all, runs } = find(threadId)
+      const end = beforePosition ?? all.length
+      const from = Math.max(0, end - limit)
+      const items = all.slice(from, end)
+      return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', latestRunId: find(threadId).run, activeRunId: status === 'running' ? find(threadId).run : null, pendingBackgroundTasks: find(threadId).watching ? [{ kind: 'monitor', awaited: true }] : [], pendingRequestCount: find(threadId).permission ? 1 : 0 }, recentRuns: runs.map((runId, ordinal) => ({ runId, ordinal })).toReversed(), ...(from > 0 && { earlierPosition: from }), items }
     },
     t3_thread_send({ threadId, message }) {
       const thread = find(threadId)
       Object.assign(thread, { status: 'running', run: `r${++count}` })
+      thread.runs.push(thread.run)
       thread.items.push({ type: 'user_message', text: message, runId: thread.run })
       return { threadId, runId: thread.run, status: 'starting', delivery: 'started' }
     },
     async t3_thread_wait({ threadId, runId }) {
       const thread = find(threadId)
       if (thread.asking) return { threadId, runId, status: 'running', timedOut: false, pendingQuestionRequestIds: ['q'] }
-      if (thread.status === 'running') await Promise.race([new Promise((resolve) => thread.waiting.push(resolve)), new Promise((resolve) => setTimeout(resolve, 30))])
-      return { threadId, runId, status: thread.status, timedOut: thread.status === 'running' }
+      if (thread.status === 'running' && (!runId || runId === thread.run)) await Promise.race([new Promise((resolve) => thread.waiting.push(resolve)), new Promise((resolve) => setTimeout(resolve, 30))])
+      const status = runId && runId !== thread.run ? 'completed' : thread.status
+      return { threadId, runId, status, timedOut: status === 'running' }
     },
     t3_thread_interrupt({ threadId }) {
       state.end(threadId, undefined, 'interrupted')
@@ -66,7 +73,10 @@ export async function startT3() {
     for (const go of thread.waiting.splice(0)) go()
   }
   /** Something the coding agent waited for has happened, so it goes on by itself. */
-  state.resume = (id) => Object.assign(state.threads.get(id), { status: 'running', run: `r${++count}` })
+  state.resume = (id) => {
+    const thread = Object.assign(state.threads.get(id), { status: 'running', run: `r${++count}` })
+    thread.runs.push(thread.run)
+  }
   /** What the user does in the browser: agrees, and copies the address it ended at. */
   state.agree = (page) => {
     const query = new URL(page).searchParams
@@ -94,6 +104,7 @@ export async function startT3() {
     } catch ({ code, message }) {
       result = { isError: true, content: [{ type: 'text', text: JSON.stringify({ _tag: 'OrchestratorMcpFailure', code, message }) }] }
     }
+    if (state.cut?.(params.name)) return res.destroy()
     const answer = JSON.stringify({ jsonrpc: '2.0', id, result })
     if (!state.stream) return res.writeHead(200, { 'content-type': 'application/json' }).end(answer)
     res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\nevent: message\ndata: ${answer}\n\n`)
