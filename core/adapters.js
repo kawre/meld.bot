@@ -1,5 +1,6 @@
 // Other programs that run coding agents, as Meldbot's agents get them: one small set of tools, whatever program is on the other side.
 // What such a program must be able to do is `Worker` in ports.js; server/adapters.js keeps the connections and server/t3code.js is the first of them.
+import { LIMITS } from './adapterLimits.js'
 import { writeAnswer } from './apps.js'
 import { createBackground, handed, NEWS } from './background.js'
 import { isPlain } from './plain.js'
@@ -7,7 +8,7 @@ import { ChatError } from './ports.js'
 import { createReturn, findReturn, takeReturn, withoutGuide } from './returns.js'
 import { createTaskLog, isNumber, labelOf } from './task-log.js'
 
-export const LIMITS = { name: 40, address: 300, title: 80, task: 20_000, answer: 4000, files: 8 }
+export { LIMITS } from './adapterLimits.js'
 /** Enough to lead a few tasks, too few for a loop to start work without end. */
 const MAX_USES = 60
 const MAX_STARTS = 8
