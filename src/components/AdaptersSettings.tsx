@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { LIMITS } from '../../core/adapters.js'
+import { LIMITS } from '../../core/adapterLimits.js'
 import { fromServer, t, type Text } from '../i18n'
 import { useAgents } from '../lib/agents'
 import { finishAdapter, getAdapters, removeAdapter, saveAdapter, signInAdapter } from '../lib/api'
