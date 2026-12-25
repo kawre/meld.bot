@@ -1,12 +1,13 @@
 import { locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
-import type { Assignment, Message } from '../types'
+import type { Assignment, Message, Status } from '../types'
 import { Icon } from '../ui/Icon'
+import { EffortPicker } from './EffortPicker'
 import { ModelIcon } from './ModelIcon'
 
-type Props = { job?: Assignment; accounts: Account[]; messages?: Message[] }
+type Props = { job?: Assignment; accounts: Account[]; messages?: Message[]; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
 
-export function ModelInfo({ job, accounts, messages }: Props) {
+export function ModelInfo({ job, accounts, messages, status, think = false, onStatus }: Props) {
   if (!job?.provider) return null
   const account = accounts.find(({ provider }) => provider.id === job.provider)
   const models = account?.details?.fields.model
@@ -23,6 +24,9 @@ export function ModelInfo({ job, accounts, messages }: Props) {
     <div className="model-info">
       <ModelIcon provider={job.provider} model={model} size={13} />
       <span title={name}>{name}</span>
+      {status && onStatus && (
+        <EffortPicker key={job.provider} provider={status.providers.find(({ id }) => id === job.provider)} status={status} think={think || Boolean(job.think)} onStatus={onStatus} />
+      )}
       <div
         className="context-info"
         title={hint}

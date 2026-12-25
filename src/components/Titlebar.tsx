@@ -1,8 +1,8 @@
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { fromServer, locale, t } from '../i18n'
-import { saveSettings } from '../lib/api'
 import type { Account } from '../lib/useAccounts'
 import { remainingQuota, untilReset } from '../lib/quota'
+import { nameOfEffort, useEffort } from '../lib/useEffort'
 import { useMinute } from '../lib/useMinute'
 import { useIsland } from '../lib/useIsland'
 import { type LimitState, useLimits } from '../lib/useLimits'
@@ -140,25 +140,9 @@ function Subscriptions({ accounts, rev, onStatus }: Pick<Props, 'accounts' | 're
   )
 }
 
-const EFFORTS: Record<string, () => string> = { low: () => t('Low'), medium: () => t('Medium'), high: () => t('High') }
-
 function Effort({ provider, rev, onStatus }: { provider: Provider } & Pick<Props, 'rev' | 'onStatus'>) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  const field = provider.fields?.find(({ name }) => name === 'effort')
+  const { field, busy, problem, pick } = useEffort(provider, rev, onStatus)
   if (!field?.options || rev === undefined) return null
-
-  const pick = async (effort: string) => {
-    if (busy || effort === field.value) return
-    setBusy(true)
-    setProblem('')
-    try {
-      onStatus(await saveSettings(provider.id, { effort }, rev))
-    } catch (error) {
-      setProblem(fromServer((error as Error).message))
-    }
-    setBusy(false)
-  }
 
   return (
     <>
@@ -166,7 +150,7 @@ function Effort({ provider, rev, onStatus }: { provider: Provider } & Pick<Props
         {t('Effort')}
         <div>
           {field.options.map((effort) => (
-            <Button key={effort} kind="quiet" size="tiny" label={EFFORTS[effort]?.() ?? effort} pressed={field.value === effort} aria-busy={busy} aria-disabled={busy} onPress={() => void pick(effort)} />
+            <Button key={effort} kind="quiet" size="tiny" label={nameOfEffort(effort)} pressed={field.value === effort} aria-busy={busy} aria-disabled={busy} onPress={() => void pick(effort)} />
           ))}
         </div>
       </div>
