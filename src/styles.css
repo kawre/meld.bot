@@ -250,6 +250,9 @@ ul { list-style: none; }
 /* Something on its way, in the middle of the place it will take. */
 .loading { flex: 1; display: grid; place-items: center; padding: 24px; }
 .loading[data-now] { --spinner-delay: 0ms; }
+.splash { position: fixed; z-index: 10; inset: 0; align-content: center; justify-items: center; gap: 16px; overflow: auto; color: var(--muted); background: var(--rail); }
+.splash .ui-spinner { margin: 0; }
+.splash .titlebar { position: absolute; inset: 0 0 auto; }
 .agent-face { display: grid; flex: none; place-items: center; pointer-events: none; }
 .agent-face > * { display: block; width: 100%; height: 100%; }
 /* Access code screen, and the list of accounts */
