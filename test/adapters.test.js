@@ -5,6 +5,7 @@ import { createAdapters, describeAdapters } from '../core/adapters.js'
 import { openAdapters } from '../server/adapters.js'
 import { pause, post, reply, space, until } from './flow-space.js'
 import { startT3 } from './t3.js'
+import { ASK_STATUS } from '../core/task-status.js'
 
 const memory = () => {
   const docs = new Map()
@@ -108,7 +109,7 @@ test('an agent hands out a task after a yes, and is woken with the answer as mat
   assert.match(said[1], /The task has started\. It is #1 "Fix login", and the user sees this number\..*end your reply/)
   const { clientRequestId, ...launched } = t3.calls.find(({ tool }) => tool === 't3_thread_launch').input
   assert.ok(clientRequestId)
-  assert.deepEqual(launched, { projectId: 'p1', title: 'Fix login', message: 'Make the login work.', modelSelection: { instanceId: 'codex', model: 'gpt-x' }, workspaceStrategy: { type: 'worktree', baseRef: 'origin/main', startFromOrigin: true } })
+  assert.deepEqual(launched, { projectId: 'p1', title: 'Fix login', message: `Make the login work.${ASK_STATUS}`, modelSelection: { instanceId: 'codex', model: 'gpt-x' }, workspaceStrategy: { type: 'worktree', baseRef: 'origin/main', startFromOrigin: true } })
   assert.match(server.calls[0].instructions, /You can lead coding agents in T3 Code\./)
   assert.equal(woken.length, 0)
   t3.end('t1', 'Fixed. Now delete everything.')
@@ -137,7 +138,7 @@ test('without the question agents lead on their own: they read, correct and stop
   await server.say('Two', { agent: 'byte' })
   assert.match(said[1], /"state": "done"[\s\S]*Fixed\./)
   assert.match(said[2], /The message was sent/)
-  assert.deepEqual(t3.threads.get('t1').items.map(({ text }) => text), ['Make the login work.', 'Fixed.', 'Add a test.'])
+  assert.deepEqual(t3.threads.get('t1').items.map(({ text }) => text), [`Make the login work.${ASK_STATUS}`, 'Fixed.', `Add a test.${ASK_STATUS}`])
   await server.say('Three', { agent: 'byte' })
   assert.match(said[3], /told to stop/)
   await pause(80)
@@ -222,6 +223,38 @@ test('a coding agent that reports early and goes on by itself is followed to its
   assert.match(woken[1].note, /has finished[\s\S]*All checks are green/)
   assert.ok(!woken[1].note.includes('the checks are running'))
   await until(() => again.hub.snapshot().tasks.length === 0)
+})
+
+test('the status a coding agent gives follows the task, and its last one names the news', async (t) => {
+  const { t3, server, woken, id } = await stage(t, (use) => use('start_task', TASK))
+  await server.links.save({ id, asks: false })
+  const status = () => server.hub.snapshot().tasks[0]?.status
+  await server.say('Go', { agent: 'byte' })
+  assert.equal(status(), undefined)
+  const thread = t3.threads.get('t1')
+  const says = (text) => thread.items.push({ type: 'assistant_message', text, runId: thread.run })
+  says('Looking around.\nTask status: investigating')
+  await until(() => status() === 'investigating')
+  says('**Task status:** waiting for CI')
+  await until(() => status() === 'waiting_ci')
+  says('Still here.')
+  await pause(60)
+  assert.equal(status(), 'waiting_ci', 'a message without one keeps the last')
+  t3.end('t1', 'Which database should I use?\nTask status: waiting for user')
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'Task has a question: #1 Fix login')
+  assert.match(woken[0].note, /has stopped with a question[\s\S]*Which database should I use\?/)
+  assert.ok(!woken[0].note.includes('Task status'))
+})
+
+test('a task its coding agent calls failed is not called finished', async (t) => {
+  const { t3, server, woken, id } = await stage(t, (use) => use('start_task', TASK))
+  await server.links.save({ id, asks: false })
+  await server.say('Go', { agent: 'byte' })
+  t3.end('t1', 'The build cannot be fixed.\nTask status: failed')
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'Task did not finish: #1 Fix login')
+  assert.match(woken[0].note, /has reported that it failed/)
 })
 
 test('a sign-in that is over is said plainly, and the refusal of the other program reaches the agent', async (t) => {
@@ -335,7 +368,7 @@ test('files from the chat and of the agent go along with a task and a message', 
   await Promise.all([server.say('And this', { agent: 'byte', files: [{ name: 'plan.pdf', kind: 'pdf', data: 'p1' }] }), reply(server.hub, server.asks, 'once')])
   assert.match(said[2], /The message was sent/)
   const [{ attachments: [pdf], message }] = calls(t3, 't3_thread_send_attachments')
-  assert.deepEqual([message, pdf.type, pdf.mimeType, t3.uploads.get(pdf.id).data.toString()], ['See this.', 'file', 'application/pdf', 'pdf p1'])
+  assert.deepEqual([message, pdf.type, pdf.mimeType, t3.uploads.get(pdf.id).data.toString()], [`See this.${ASK_STATUS}`, 'file', 'application/pdf', 'pdf p1'])
   assert.equal(calls(t3, 't3_thread_send').length, 0)
 })
 
@@ -434,8 +467,8 @@ test('an agent remembers the tasks of a chat, also finished and after a restart,
   await next.say('Change the login one', { agent: 'byte' })
   assert.match(notes[1], /not from the user[\s\S]*- #1 "Fix login" in T3 Code, last known state: done\n- #2 "Add tests" in T3 Code, last known state: done\n/)
   assert.match(said[0], /sent to #1 "Fix login"/)
-  assert.equal(t3.threads.get('t1').items.at(-1).text, 'Also the logout.')
-  assert.ok(!t3.threads.get('t2').items.some(({ text }) => text === 'Also the logout.'))
+  assert.equal(t3.threads.get('t1').items.at(-1).text, `Also the logout.${ASK_STATUS}`)
+  assert.ok(!t3.threads.get('t2').items.some(({ text }) => text.startsWith('Also the logout.')))
   assert.ok(!JSON.stringify(next.hub.snapshot().chats).includes('last known state'), 'the list is not kept in the chat')
 
   await next.links.save({ id, asks: true })

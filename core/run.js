@@ -192,6 +192,10 @@ export function startRun({ chat, id, agent, history, think, access, newId, now, 
       timeline.change(next)
       publish()
     },
+    show(picture) {
+      timeline.apply({ picture })
+      publish()
+    },
     /** Aborts and returns the chat with what has arrived so far. */
     stop(reason = 'Reply stopped.') {
       clearTimeout(timer)

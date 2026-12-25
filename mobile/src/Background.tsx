@@ -19,11 +19,11 @@ export function Background({ workflows, runs, turns, tasks, chat, onOpen }: Prop
   return (
     <View style={styles.seat} accessibilityLabel={t('Running in the background')}>
       <Glass style={styles.box}>
-        {all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, asking }) => {
+        {all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, asking, icon }) => {
           const label = [name, step, progress].filter(Boolean).join('. ')
           const about = (
             <>
-              {asking ? <Icon name="question" size={16} color={colors.ink} /> : <ActivityIndicator size="small" color={colors.muted} />}
+              {icon || asking ? <Icon name={icon ?? 'question'} size={16} color={asking ? colors.ink : colors.muted} /> : <ActivityIndicator size="small" color={colors.muted} />}
               <View style={styles.text}>
                 <Label kind="subheadline" numberOfLines={1} style={styles.name}>{name}</Label>
                 {step ? <Label kind="footnote" muted numberOfLines={1}>{step}</Label> : null}

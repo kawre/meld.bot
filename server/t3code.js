@@ -1,4 +1,5 @@
 // T3 Code (https://github.com/pingdotgg/t3code) as a program with coding agents: it runs Claude Code, Codex and others, and lets outside agents in through MCP.
+import { ASK_STATUS, readStatus } from '../core/task-status.js'
 import { createClient, createSignIn } from './mcp.js'
 
 const NAME = 'T3 Code'
@@ -17,6 +18,24 @@ const STATES = {
 const stateOf = (status) => STATES[status] ?? 'working'
 /** A provider and its model in one word, e.g. "codex/gpt-6-luna". */
 const modelOf = ({ providerInstanceId, model }) => (providerInstanceId && model ? `${providerInstanceId}/${model}` : undefined)
+
+/** The messages of one run, or of the whole thread, with the latest status the agent gave since it was last written to. */
+function readItems(items, run) {
+  const messages = []
+  let status
+  for (const { type, text, runId } of items) {
+    if (!text || (run && runId !== run)) continue
+    if (type === 'user_message') {
+      status = undefined
+      messages.push({ from: 'user', text: text.replace(ASK_STATUS, '') })
+    } else if (type === 'assistant_message') {
+      const said = readStatus(text)
+      status = said.status ?? status
+      if (said.text) messages.push({ from: 'agent', text: said.text })
+    }
+  }
+  return { messages, ...(status && { status }) }
+}
 
 /** @returns {import('../core/ports.js').AdapterKind} */
 export function createT3Code() {
@@ -66,7 +85,7 @@ export function createT3Code() {
           const attachments = await upload(files, signal)
           const at = model?.indexOf('/')
           const { threadId, runId } = await client.call('t3_thread_launch', {
-            projectId: place, title, message: text, clientRequestId: request,
+            projectId: place, title, message: text + ASK_STATUS, clientRequestId: request,
             ...(attachments.length > 0 && { attachments }),
             ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1) } }),
             ...(base && { workspaceStrategy: { type: 'worktree', baseRef: base, startFromOrigin: base.startsWith('origin/') } }),
@@ -82,15 +101,15 @@ export function createT3Code() {
             ...(thread.branch && { branch: thread.branch }),
             ...((thread.activeRunId || thread.pendingBackgroundTasks?.some(({ awaited }) => awaited)) && { goesOn: true }),
             ...(thread.latestRunId && { latest: thread.latestRunId }),
-            messages: items.filter(({ text, runId }) => text && (!run || runId === run)).flatMap(({ type, text }) =>
-              (type === 'assistant_message' ? [{ from: 'agent', text }] : type === 'user_message' ? [{ from: 'user', text }] : [])),
+            ...readItems(items, run),
           }
         },
         async send({ task, text, files = [], request }, signal) {
           const attachments = await upload(files, signal)
+          const message = text + ASK_STATUS
           const { runId } = attachments.length > 0
-            ? await client.call('t3_thread_send_attachments', { threadId: task, message: text, attachments, clientRequestId: request }, { signal })
-            : await client.call('t3_thread_send', { threadId: task, message: text, mode: 'auto', clientRequestId: request }, { signal })
+            ? await client.call('t3_thread_send_attachments', { threadId: task, message, attachments, clientRequestId: request }, { signal })
+            : await client.call('t3_thread_send', { threadId: task, message, mode: 'auto', clientRequestId: request }, { signal })
           return { task, run: runId ?? undefined }
         },
         async wait({ task, run }, signal) {
@@ -99,8 +118,9 @@ export function createT3Code() {
           const state = stateOf(status)
           if (!timedOut && state !== 'working') return { state: state === 'idle' ? 'done' : state }
           // A request for a permission does not end the wait.
-          const { thread } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: 1, maxCharsPerItem: 1 }, { signal })
-          return { state: thread.pendingRequestCount > 0 ? 'waiting' : 'working' }
+          const { thread, items = [] } = await client.call('t3_thread_read', { threadId: task, view: 'messages', limit: MESSAGES, maxCharsPerItem: MAX_TEXT }, { signal })
+          const { status: said } = readItems(items, run)
+          return { state: thread.pendingRequestCount > 0 ? 'waiting' : 'working', ...(said && { status: said }) }
         },
         async stop({ task }, signal) {
           await client.call('t3_thread_interrupt', { threadId: task }, { signal })
