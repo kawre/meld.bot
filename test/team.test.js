@@ -128,7 +128,7 @@ test('Only the agent the user talks to speaks plainly and decides small things; 
   const ask = async (more) => {
     for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'Hi' }], ...more }, new AbortController().signal)) continue
   }
-  const plain = /everyday words[\s\S]*unless the user asks for them[\s\S]*Always say what failed[\s\S]*done beyond the request/
+  const plain = /everyday words[\s\S]*behind the scenes[\s\S]*unless the user asks for them[\s\S]*is no exception[\s\S]*Always say what failed[\s\S]*done beyond the request/
   const decides = /Decide small things yourself[\s\S]*opening a pull request[\s\S]*Ask, one question at a time[\s\S]*merging[\s\S]*deleting data[\s\S]*Only the user can allow these[\s\S]*refusal by the user always stands/
   await ask({ agent: 'meldbot' })
   const [lead, helper, summary] = requests
