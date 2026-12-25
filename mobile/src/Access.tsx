@@ -141,7 +141,7 @@ export function Apps({ status }: { status: Status }) {
 }
 
 function AppEditor({ app, state, close }: { app: App; state: ReturnType<typeof useApps>; close(): void }) {
-  const { connection, online } = useConversations()
+  const { connection, online, status } = useConversations()
   const [label, set] = useState(app.label)
   const busy = !!state.busy || !online
   return <Group title={app.name}>
@@ -150,7 +150,7 @@ function AppEditor({ app, state, close }: { app: App; state: ReturnType<typeof u
     <Button label={t('Save')} disabled={busy} onPress={async () => {
       if (await state.run(app.id, () => allowApp(app.id, { label }, connection))) close()
     }} />
-    <Label muted>{t('They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.')}</Label>
+    <Label muted>{t(status?.modes ? 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</Label>
     <Permissions ids={app.agents} toggle={(agent, on) => {
       if (!busy) void state.run(app.id, () => allowApp(app.id, { agent, on }, connection))
     }} />

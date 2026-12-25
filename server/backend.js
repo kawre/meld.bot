@@ -2,7 +2,7 @@
 import { createAdapters } from '../core/adapters.js'
 import { createApps } from '../core/apps.js'
 import { createAsks } from '../core/asks.js'
-import { createChat, OWN_COMPUTER } from '../core/chat.js'
+import { createChat } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
 import { createFiles } from '../core/files.js'
 import { createFlows } from '../core/flows.js'
@@ -79,7 +79,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
   const dictation = openDictation({ store, vault, env })
   const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
   const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), papers })
-  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall })
   const devices = createDevices(store)
@@ -92,6 +92,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
       hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
+      modes: !computer,
     }),
     close() {
       adapters.close()
