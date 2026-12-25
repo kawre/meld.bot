@@ -92,6 +92,7 @@ export const READS = {
   devices: never('Only the user sees connected devices.'),
   files: never("One agent must not read another's files."),
   pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
+  image: never('Pictures stored on the server for messages in chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
   apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
   adapters: never('An agent hears only of the programs it may use.'),

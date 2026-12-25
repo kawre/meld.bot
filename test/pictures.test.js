@@ -20,10 +20,12 @@ import { createGallery } from '../providers/gallery.js'
 import { toParts } from '../providers/transcript.js'
 import { createFilter } from '../server/addresses.js'
 import { createBackend } from '../server/backend.js'
+import { openMedia, parseMaxBytes } from '../server/media.js'
 import { createComputerShelf, createPictures } from '../server/pictures.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
-import { fit, siteOf } from '../src/lib/pictures.ts'
+import { ApiError, getImage } from '../src/lib/api.ts'
+import { bufferToDataUrl, captionOf, cardOffset, fit, isRemovedImage, isStoredImage, isViewableImage, siteOf, stepIndex } from '../src/lib/pictures.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(ready) {
@@ -621,4 +623,93 @@ test('an agent shows a picture from its own files, and never from those of anoth
   assert.deepEqual(pictures('byte').map(({ name, width }) => [name, width]), [['A map', 3]])
   assert.match(said.luna[0], /no such file/)
   assert.deepEqual(pictures('luna'), [])
+})
+
+test('show_image supports staging into an ordered batch and committing together with a caption', async () => {
+  const { show, parts } = album({ web: { '/a': png(10, 10), '/b': png(20, 10), '/c': png(30, 10) } })
+  assert.equal(await show('c', { caption: 'Third', batch: 'demo', order: 3, stage: true }), 'Staged picture 1 in batch "demo".')
+  assert.equal(await show('a', { caption: 'First', batch: 'demo', order: 1, stage: true }), 'Staged picture 2 in batch "demo".')
+  assert.equal(parts.length, 0, 'nothing shown before commit')
+  assert.equal(await show('b', { caption: 'Combined summary', batch: 'demo', order: 2, commit: true }), 'Shown.')
+  assert.equal(parts.length, 1)
+  assert.equal(parts[0].caption, 'Combined summary')
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 20, 30])
+  await assert.rejects(show('x', { address: '', caption: 'Empty', batch: 'demo', commit: true }), /No staged pictures/)
+  await assert.rejects(show('a', { batch: '../bad', stage: true }), /Invalid batch name/)
+  await assert.rejects(show('a', { order: -1, stage: true }), /Order must be/)
+})
+
+test('media store persists, evicts oldest past limit, sweeps orphans and dropped chats', async (t) => {
+  let store
+  const folder = temp(t, () => store?.close())
+  store = openStore(folder)
+  assert.equal(parseMaxBytes(undefined, 99), 99)
+  assert.equal(parseMaxBytes('invalid', 99), 99)
+  assert.equal(parseMaxBytes('512', 99), 512)
+
+  let media = openMedia({ folder, store, maxBytes: 250 })
+  const a = media.put({ data: png(1, 1, 100), type: 'image/png', width: 1, height: 1, at: 1 })
+  const b = media.put({ data: png(2, 1, 100), type: 'image/png', width: 2, height: 1, at: 2 })
+  const c = media.put({ data: png(3, 1, 100), type: 'image/png', width: 3, height: 1, at: 3 })
+  assert.equal(media.read(a.id), null)
+  assert.equal(media.has(a.id), false)
+  assert.equal(media.has(b.id), true)
+  assert.equal(media.read(b.id).width, 2)
+  assert.equal(media.read(c.id).width, 3)
+
+  const orphan = media.stage(png(4, 1, 80))
+  assert.ok(media.readStaged(orphan.id))
+  media.sweepStaged(new Set())
+  assert.equal(media.readStaged(orphan.id), null)
+
+  media.sweep(new Set([c.id]), new Set([b.id, c.id]))
+  assert.equal(media.read(b.id), null)
+  assert.ok(media.read(c.id))
+
+  media = openMedia({ folder, store, maxBytes: 250 })
+  assert.equal(media.stats().count, 1)
+  assert.ok(media.read(c.id))
+})
+
+test('picture UI helpers compute captions, navigation wrapping, card stack offsets and data URLs', () => {
+  const ready = { name: 'Login', kind: 'image', data: 'data:image/png;base64,AA' }
+  const stored = { name: 'Dashboard', kind: 'image', data: '', image: '0123456789abcdef0123456789abcdef' }
+  const removed = { name: 'Old', kind: 'image', data: '', state: 'removed' }
+  const seat = { name: 'Remote', kind: 'image', data: '', url: 'https://example.com/a.png', state: 'waiting' }
+
+  assert.equal(isStoredImage(stored), true)
+  assert.equal(isStoredImage(ready), false)
+  assert.equal(isRemovedImage(removed), true)
+  assert.equal(isViewableImage(seat), false)
+  assert.equal(isViewableImage(stored), true)
+
+  assert.equal(captionOf([ready, stored], 'Batch description'), 'Batch description')
+  assert.equal(captionOf([ready, stored]), 'Login · Dashboard')
+  assert.equal(captionOf([seat]), '')
+
+  assert.equal(stepIndex(0, -1, 3), 2)
+  assert.equal(stepIndex(2, 1, 3), 0)
+  assert.equal(stepIndex(0, 1, 0), 0)
+
+  assert.equal(cardOffset(0, 3).zIndex, 3)
+  assert.equal(cardOffset(0, 3).rotate, 0)
+  assert.ok(cardOffset(1, 3).zIndex < cardOffset(0, 3).zIndex)
+
+  const buf = new Uint8Array([1, 2, 3]).buffer
+  assert.equal(bufferToDataUrl(buf, 'image/png'), 'data:image/png;base64,AQID')
+})
+
+test('getImage fetches stored images and surfaces not-found for removed ones', async () => {
+  const bytes = png(4, 3)
+  const conn = {
+    origin: 'http://meldbot.test',
+    password: '',
+    fetch: async (url) => (String(url).endsWith('/ok')
+      ? new Response(bytes, { headers: { 'content-type': 'image/png' } })
+      : Response.json({ code: 'not-found', error: 'This image was removed from the server.' }, { status: 404 })),
+  }
+  const got = await getImage('ok', undefined, conn)
+  assert.equal(got.type, 'image/png')
+  assert.deepEqual(Buffer.from(got.data), bytes)
+  await assert.rejects(getImage('gone', undefined, conn), (error) => error instanceof ApiError && error.code === 'not-found')
 })

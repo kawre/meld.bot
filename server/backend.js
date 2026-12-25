@@ -18,6 +18,7 @@ import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { createDevices } from './devices.js'
 import { openShelf } from './files.js'
+import { openMedia, parseMaxBytes } from './media.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
 import { createReturns } from './returns.js'
@@ -50,6 +51,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
       }) : []
   const tools = createTools()
   const papers = createPapers({ store, reader: createPdfReader() })
+  const media = openMedia({ folder, store, maxBytes: parseMaxBytes(env?.MELDBOT_IMAGES_MAX_BYTES) })
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
@@ -72,10 +74,10 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
   const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
   const links = openAdapters({ store, vault })
-  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, address })
+  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
   const chat = createChat({ ask, providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
-  const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, adapters, memory })
+  const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory })
   const devices = createDevices(store)
   return {
     hub,
@@ -83,7 +85,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
     returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, files, vaulted, flows, schedules, devices, adapters: vault && links,
+      hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
     }),

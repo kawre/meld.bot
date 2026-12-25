@@ -17,6 +17,7 @@ import { ChatError } from '../core/ports.js'
 import { createScheduler } from '../core/scheduler.js'
 import { openAdapters } from '../server/adapters.js'
 import { createApi } from '../server/api.js'
+import { openMedia } from '../server/media.js'
 import { createPipeline } from '../server/pipeline.js'
 import { createSettings, plainVault } from '../server/settings.js'
 import { openStore } from '../server/store.js'
@@ -47,6 +48,7 @@ export function space(t) {
   })
   return function serve(answer = async (request) => `result of ${taskOf(request)}`, options = {}) {
     const store = openStore(folder)
+    const media = openMedia({ folder, store, ...(options.maxBytes && { maxBytes: options.maxBytes }), ...(options.clock && { now: options.clock }) })
     const asks = createAsks()
     const tools = createTools()
     const calls = []
@@ -72,11 +74,11 @@ export function space(t) {
     const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
     const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask: asks.ask, ...options })
     const links = openAdapters({ store, vault: plainVault, ...options })
-    const adapters = createAdapters({ adapters: links, ask: asks.ask, hub: () => hub, store, ...options })
+    const adapters = createAdapters({ adapters: links, ask: asks.ask, hub: () => hub, store, media, ...options })
     const chat = createChat({ ask: asks.ask, providers: [provider, locked], tools, adapters, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
-    const hub = createHub({ chat, store, asks, flows, schedules, adapters })
-    const api = createApi({ hub, chat, flows, schedules, adapters: links })
-    const server = { adapters, links, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
+    const hub = createHub({ chat, store, asks, media, flows, schedules, adapters })
+    const api = createApi({ hub, chat, media, flows, schedules, adapters: links })
+    const server = { adapters, links, media, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
     open.push(server)
     const make = (ops, id = 'w', name = 'News') => {
       const { workflow } = hub.addWorkflow({ id, name, owner: 'byte' })

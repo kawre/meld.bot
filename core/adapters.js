@@ -5,7 +5,7 @@ import { writeAnswer } from './apps.js'
 import { createBackground, handed, NEWS, rest } from './background.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
-import { createReturn, findReturn, takeReturn, withoutGuide } from './returns.js'
+import { commitReturn, createReturn, discardReturn, findReturn, stagedIdsOf, stageReturn, takeReturn, withoutGuide } from './returns.js'
 import { createTaskLog, isNumber, labelOf } from './task-log.js'
 
 export { LIMITS } from './adapterLimits.js'
@@ -95,10 +95,15 @@ const key = (text) => String(text ?? '').trim().toLowerCase()
  * @param {ReturnType<import('./papers.js').createPapers>} [options.papers]
  * @param {(ms: number, signal: AbortSignal) => Promise<void>} [options.pause]
  */
-export function createAdapters({ adapters, ask, hub, store, files, papers, address, newId = () => crypto.randomUUID(), pause = rest, now = Date.now }) {
+export function createAdapters({ adapters, ask, hub, store, files, papers, media, address, newId = () => crypto.randomUUID(), pause = rest, now = Date.now }) {
   const background = createBackground({ store, doc: 'adapter-tasks', by: NEWS, hub, newId, outcome, pause })
   const stopping = new Set()
   const keyOf = (adapter, task) => JSON.stringify([adapter, task])
+  media?.sweepStaged(new Set(stagedIdsOf(background.list)))
+  const dropStagedOf = (job) => {
+    const ids = stagedIdsOf([job])
+    if (ids.length > 0) media?.dropStaged(ids)
+  }
 
   const log = createTaskLog({ store, now })
   // Tasks from before there were numbers.
@@ -129,6 +134,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
       trouble = undefined
       if (job.lost) change({ lost: undefined })
     }
+    try {
     while (!signal.aborted) {
       const held = adapters.find(adapter)
       if (!held) return
@@ -198,6 +204,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
         delay = Math.min(delay * 2, LAST_PAUSE)
       }
     }
+    } finally {
+      if (!signal.aborted) dropStagedOf(job)
+    }
   }
 
   return {
@@ -209,12 +218,47 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
     recall: (held, chat) => log.describe(held, chat),
     close: background.close,
     expects: (key) => Boolean(adapters.find(findReturn(background.running, key)?.adapter)),
+    stage(key, sent) {
+      const job = findReturn(background.running, key) && findReturn(background.list, key)
+      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const staged = stageReturn(job, key, {
+        ...sent,
+        at: now(),
+        ...(media ? { stageData: (bytes) => media.stage(bytes) } : { id: newId() }),
+      })
+      background.change(job, staged.change)
+      return { item: staged.item, countInBatch: staged.countInBatch }
+    },
+    commit(key, options) {
+      const job = findReturn(background.running, key) && findReturn(background.list, key)
+      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const at = now()
+      const committed = commitReturn(job, key, { ...options, at })
+      if (media) media.commitStaged(committed.items, at)
+      hub().show({ chat: job.chat, pictures: committed.pictures, caption: committed.caption, at })
+      background.change(job, committed.change)
+      return { pictures: committed.pictures, caption: committed.caption }
+    },
+    discard(key, options) {
+      const job = findReturn(background.running, key) && findReturn(background.list, key)
+      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const { dropped, change } = discardReturn(job, key, options)
+      if (dropped.length > 0) media?.dropStaged(dropped)
+      background.change(job, change)
+      return { dropped }
+    },
     receive(key, sent) {
       const job = findReturn(background.running, key) && findReturn(background.list, key)
       if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
-      const { picture, change } = takeReturn(job, key, sent)
-      hub().show({ chat: job.chat, picture })
+      const at = now()
+      const { pictures, caption, change } = takeReturn(job, key, {
+        ...sent,
+        at,
+        ...(media && { storePicture: (entry) => media.put(entry) }),
+      })
+      hub().show({ chat: job.chat, pictures, caption, at })
       background.change(job, change)
+      return { pictures, caption }
     },
     /** What is still going on, for the user's devices. A task written to twice is one task. @returns {import('../src/types.ts').AdapterTask[]} */
     get tasks() {
@@ -260,11 +304,16 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
       const inChat = () => hub().filesOf(chat).map((file, index) => ({ id: `chat-${index + 1}`, ...file }))
       const inFolder = (agent) => (files?.lists(new Set([agent]))[agent] ?? []).map(({ id, name, kind, type }) => ({ id, name, kind, type, open: () => files.open(agent, id).data }))
       const show = (list) => list.slice(-MAX_LISTED).map(({ id, name, kind }) => `${JSON.stringify(name)} (${id}, ${kind})`).join(', ') || 'none'
-      function contentOf({ name, kind, type, data, open }) {
+      function contentOf({ name, kind, type, data, image, open }) {
         const bytes = open?.()
         if (kind === 'pdf') return { name, type: 'application/pdf', data: papers.file(data) }
         if (kind === 'text') return { name, type: 'text/plain', data: new TextEncoder().encode(hide(bytes ? new TextDecoder().decode(bytes) : data)) }
         if (bytes) return { name, type, data: bytes }
+        if (image) {
+          const stored = media?.read(image)
+          if (!stored) throw refuse(`The picture ${JSON.stringify(name)} was removed from the server.`)
+          return { name, type: stored.type, data: new Uint8Array(stored.data) }
+        }
         const [, mime, body] = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(data) ?? []
         if (!body) throw refuse(`The picture ${JSON.stringify(name)} cannot be read.`)
         return { name, type: mime, data: Uint8Array.from(atob(body), (char) => char.charCodeAt(0)) }
@@ -399,7 +448,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
           stopping.add(mark)
           try {
             await worker.stop({ task: id }, stop)
-            for (const job of background.list) if (job.adapter === held.id && job.task === id) background.forget(job.id)
+            for (const job of background.list) {
+              if (job.adapter === held.id && job.task === id) {
+                dropStagedOf(job)
+                background.forget(job.id)
+              }
+            }
           } finally {
             stopping.delete(mark)
           }

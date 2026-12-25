@@ -7,10 +7,17 @@ import { createReturns } from '../server/returns.js'
 import { pause, reply, space, until } from './flow-space.js'
 import { startT3 } from './t3.js'
 
+function png(width = 1, height = 1, length = 67) {
+  const data = Buffer.alloc(length)
+  data.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1')
+  data.writeUInt32BE(width, 16)
+  data.writeUInt32BE(height, 20)
+  return data
+}
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const TASK = { project: 'meldbot', title: 'Fix login', task: 'Make the login work.' }
 
-async function stage(t, act, { address = 'http://meldbot.test' } = {}) {
+async function stage(t, act, { address = 'http://meldbot.test', maxBytes } = {}) {
   const t3 = await startT3()
   t.after(t3.close)
   const start = space(t)
@@ -22,7 +29,7 @@ async function stage(t, act, { address = 'http://meldbot.test' } = {}) {
       return 'Told.'
     }
     return act(use, request)
-  }, { pause: () => pause(5), address })
+  }, { pause: () => pause(5), address, ...(maxBytes && { maxBytes }) })
   const stages = { server: serve() }
   const { links } = stages.server
   const { adapters: [{ id }] } = await links.save({ kind: 't3code', address: t3.url })
@@ -35,23 +42,73 @@ async function stage(t, act, { address = 'http://meldbot.test' } = {}) {
     door.closeAllConnections()
     door.close()
   })
-  const local = (url) => `http://127.0.0.1:${door.address().port}${new URL(url).pathname}`
-  const send = async (url, { data = PNG, caption = 'The new login', ...options } = {}) => {
+  const local = (url) => {
+    const parsed = new URL(url)
+    return `http://127.0.0.1:${door.address().port}${parsed.pathname}${parsed.search}`
+  }
+  const send = async (url, { data = PNG, files, caption = 'The new login', ...options } = {}) => {
     const body = new FormData()
-    if (data) body.set('picture', new Blob([data]), 'shot.png')
+    if (files) {
+      for (const [i, item] of files.entries()) body.append('picture', new Blob([item]), `shot-${i}.png`)
+    } else if (data) {
+      body.set('picture', new Blob([data]), 'shot.png')
+    }
     if (caption) body.set('caption', caption)
     const response = await fetch(local(url), { method: 'POST', body, ...options })
     return [response.status, (await response.text()).trim()]
   }
+  const stageFile = async (url, { data = PNG, caption, batch, order, ...options } = {}) => {
+    const body = new FormData()
+    if (data) body.set('picture', new Blob([data]), 'shot.png')
+    if (caption !== undefined) body.set('caption', caption)
+    if (batch !== undefined) body.set('batch', batch)
+    if (order !== undefined) body.set('order', String(order))
+    const response = await fetch(local(`${url}/stage`), { method: 'POST', body, ...options })
+    return [response.status, (await response.text()).trim()]
+  }
+  const commitBatch = async (url, { caption, description, batch, order, format = 'form', ...options } = {}) => {
+    let body
+    const headers = { ...options.headers }
+    if (format === 'json') {
+      headers['content-type'] = 'application/json'
+      body = JSON.stringify({ ...(caption !== undefined && { caption }), ...(description !== undefined && { description }), ...(batch !== undefined && { batch }), ...(order !== undefined && { order }) })
+    } else if (format === 'urlencoded') {
+      headers['content-type'] = 'application/x-www-form-urlencoded'
+      const params = new URLSearchParams()
+      if (caption !== undefined) params.set('caption', caption)
+      if (batch !== undefined) params.set('batch', batch)
+      if (order !== undefined) params.set('order', Array.isArray(order) ? order.join(',') : String(order))
+      body = params.toString()
+    } else if (format === 'empty') {
+      body = undefined
+    } else {
+      const form = new FormData()
+      if (caption !== undefined) form.set('caption', caption)
+      if (description !== undefined) form.set('description', description)
+      if (batch !== undefined) form.set('batch', batch)
+      if (order !== undefined) form.set('order', Array.isArray(order) ? order.join(',') : String(order))
+      body = form
+    }
+    const response = await fetch(local(`${url}/commit`), { method: 'POST', ...options, headers, body })
+    return [response.status, (await response.text()).trim()]
+  }
+  const discardBatch = async (url, batch) => {
+    const target = batch ? `${url}/stage?batch=${encodeURIComponent(batch)}` : `${url}/stage`
+    const response = await fetch(local(target), { method: 'DELETE' })
+    return [response.status, (await response.text()).trim()]
+  }
+  const getStored = (imageId) => stages.server.api(new Request(`http://localhost/api/image/${imageId}`))
   const messages = (chat = 'c') => stages.server.hub.snapshot().chats.find((one) => one.id === chat).messages
-  const pictures = (chat) => messages(chat).flatMap(({ role, files = [] }) => files.map(({ name, kind, data }) => ({ role, name, kind, data })))
-  return { t3, id, woken, stages, serve, send, local, messages, pictures }
+  const pictureMessages = (chat = 'c') => messages(chat).filter(({ files }) => files?.length)
+  const pictures = (chat) => messages(chat).flatMap(({ role, files = [] }) => files.map(({ name, kind, data, image, width, height }) => ({ role, name, kind, data, image, width, height })))
+  return { t3, id, woken, stages, serve, send, stageFile, commitBatch, discardBatch, getStored, local, messages, pictureMessages, pictures }
 }
-const addressIn = (text) => /'(https?:\/\/[^']+\/api\/task-picture\/[\w-]{43})'/.exec(text)?.[1]
+
+const addressIn = (text) => /'(https?:\/\/[^']+\/api\/task-picture\/[\w-]{43})\/stage'/.exec(text)?.[1]
 const toldTo = (t3, task) => t3.threads.get(task).items.findLast(({ type }) => type === 'user_message').text
 
-test('a coding agent sends a picture to the chat, and the leading agent hears its caption', async (t) => {
-  const { t3, stages, send, woken, pictures, messages } = await stage(t, async (use) => use('start_task', TASK))
+test('staging multiple pictures in order and committing shows them together with one caption bubble and shared timestamp', async (t) => {
+  const { t3, stages, stageFile, commitBatch, getStored, woken, pictureMessages, messages } = await stage(t, async (use) => use('start_task', TASK))
   await stages.server.say('Fix it', { agent: 'byte' })
   const text = toldTo(t3, 't1')
   assert.ok(text.startsWith('Make the login work.\n\n[From Meldbot'))
@@ -60,24 +117,130 @@ test('a coding agent sends a picture to the chat, and the leading agent hears it
   assert.match(stages.server.calls[0].instructions, /can send pictures, such as screenshots, straight to this chat/)
   assert.ok(!JSON.stringify(stages.server.store.readDoc('adapter-tasks')).includes(new URL(url).pathname.split('/').at(-1)), 'the address is not kept')
 
-  assert.deepEqual(await send(url, { caption: ' Nowe   logowanie ' }), [200, 'The user can see it in the chat.'])
-  assert.deepEqual(pictures(), [{ role: 'assistant', name: 'Nowe logowanie', kind: 'image', data: `data:image/png;base64,${PNG.toString('base64')}` }])
+  const [s3Status, s3Body] = await stageFile(url, { data: png(30, 10), caption: 'Third screen', order: 3, headers: { accept: 'application/json' } })
+  assert.equal(s3Status, 200)
+  const staged3 = JSON.parse(s3Body)
+  assert.equal(staged3.order, 3)
+
+  const [s1Status] = await stageFile(url, { data: png(10, 10), caption: 'First screen', order: 1 })
+  assert.equal(s1Status, 200)
+
+  const [s2Status] = await stageFile(url, { data: png(20, 10), caption: 'Second screen', order: 2 })
+  assert.equal(s2Status, 200)
+
+  assert.equal(pictureMessages().length, 0, 'staged pictures do not appear in the chat before commit')
+
+  const [cStatus, cBody] = await commitBatch(url, { caption: 'Updated login flow screens' })
+  assert.equal(cStatus, 200)
+  assert.equal(cBody, 'The user can see 3 pictures in the chat.')
+
+  const groups = pictureMessages()
+  assert.equal(groups.length, 1, 'all committed pictures appear in one grouped message')
+  assert.equal(groups[0].text, 'Updated login flow screens')
+  assert.ok(Number.isFinite(groups[0].at))
+  assert.deepEqual(groups[0].files.map(({ name, width }) => [name, width]), [
+    ['First screen', 10],
+    ['Second screen', 20],
+    ['Third screen', 30],
+  ])
+  assert.ok(groups[0].files.every(({ data, image }) => data === '' && /^[0-9a-f]{32}$/.test(image)))
+
+  const fetched = await getStored(groups[0].files[0].image)
+  assert.equal(fetched.status, 200)
+  assert.equal(fetched.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), png(10, 10))
   assert.equal(stages.server.hub.snapshot().chats[0].unread, true)
-  assert.deepEqual(stages.server.hub.filesOf('c').map(({ name, from }) => [name, from]), [['Nowe logowanie', 'agent']])
+  assert.deepEqual(stages.server.hub.filesOf('c').map(({ name, from }) => [name, from]), [
+    ['First screen', 'agent'],
+    ['Second screen', 'agent'],
+    ['Third screen', 'agent'],
+  ])
 
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1)
-  assert.match(woken[0].note, /Fixed\.[\s\S]*Pictures it has already shown to the user in this chat: \\?"Nowe logowanie/)
+  assert.match(woken[0].note, /Fixed\.[\s\S]*Updated login flow screens/)
   await until(() => stages.server.store.readDoc('adapter-tasks').length === 0)
-  assert.equal((await send(url))[0], 404, 'the address ends with the task')
-  assert.equal(pictures().length, 1)
+  assert.equal((await stageFile(url))[0], 404, 'the address ends with the task')
   assert.equal(messages().at(-1).text, 'Told.')
 })
 
-test('a picture that comes during a reply stays in the chat after it', async (t) => {
+test('batches are isolated, explicit commit order works, and discarding frees quota', async (t) => {
+  const { t3, stages, stageFile, commitBatch, discardBatch, pictureMessages } = await stage(t, async (use) => use('start_task', TASK))
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+
+  const a1 = JSON.parse((await stageFile(url, { data: png(11, 10), caption: 'One', batch: 'alpha', headers: { accept: 'application/json' } }))[1])
+  const a2 = JSON.parse((await stageFile(url, { data: png(22, 10), caption: 'Two', batch: 'alpha', headers: { accept: 'application/json' } }))[1])
+  assert.equal((await stageFile(url, { data: png(33, 10), caption: 'Discard me', batch: 'beta' }))[0], 200)
+  assert.equal((await stageFile(url, { data: png(44, 10), caption: 'Also discard', batch: 'beta' }))[0], 200)
+  assert.match((await stageFile(url, { data: png(55, 10), batch: 'alpha' })).join(), /^400,At most 4 pictures/)
+
+  assert.deepEqual(await discardBatch(url, 'beta'), [200, 'Discarded 2 staged picture(s).'])
+  assert.equal((await stageFile(url, { data: png(55, 10), caption: 'Three', batch: 'alpha' }))[0], 200)
+
+  assert.match((await commitBatch(url, { batch: 'alpha', order: ['missing'], format: 'json' })).join(), /^400,Unknown staged picture id/)
+  const [status] = await commitBatch(url, { batch: 'alpha', description: 'Reordered batch', order: [a2.id, a1.id], format: 'json' })
+  assert.equal(status, 200)
+
+  const [group] = pictureMessages()
+  assert.equal(group.text, 'Reordered batch')
+  assert.deepEqual(group.files.map(({ name, width }) => [name, width]), [
+    ['Two', 22],
+    ['One', 11],
+    ['Three', 55],
+  ])
+  assert.match((await commitBatch(url, { batch: 'alpha', caption: 'Again' })).join(), /^400,No staged pictures/)
+})
+
+test('storage limit automatically removes the oldest images and returns 404 for evicted ones', async (t) => {
+  const { t3, stages, stageFile, commitBatch, getStored, pictureMessages } = await stage(
+    t,
+    async (use) => use('start_task', TASK),
+    { maxBytes: 250 },
+  )
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+
+  assert.equal((await stageFile(url, { data: png(1, 1, 100), caption: 'Oldest' }))[0], 200)
+  assert.equal((await commitBatch(url, { caption: 'First' }))[0], 200)
+
+  assert.equal((await stageFile(url, { data: png(2, 1, 100), caption: 'Middle' }))[0], 200)
+  assert.equal((await commitBatch(url, { caption: 'Second' }))[0], 200)
+
+  assert.equal((await stageFile(url, { data: png(3, 1, 100), caption: 'Newest' }))[0], 200)
+  assert.equal((await commitBatch(url, { caption: 'Third' }))[0], 200)
+
+  const [first, second, third] = pictureMessages().map((msg) => msg.files[0].image)
+  assert.equal(stages.server.media.stats().count, 2)
+  assert.equal(stages.server.media.stats().bytes, 200)
+
+  const evicted = await getStored(first)
+  assert.equal(evicted.status, 404)
+  assert.deepEqual(await evicted.json(), { code: 'not-found', error: 'This image was removed from the server.' })
+  assert.equal((await getStored(second)).status, 200)
+  assert.equal((await getStored(third)).status, 200)
+})
+
+test('direct POST still works with one or more pictures and preserves backwards compatibility', async (t) => {
+  const { t3, stages, send, getStored, pictureMessages } = await stage(t, async (use) => use('start_task', TASK))
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+
+  assert.deepEqual(await send(url, { caption: ' Nowe   logowanie ' }), [200, 'The user can see it in the chat.'])
+  assert.deepEqual(await send(url, { files: [png(12, 10), png(24, 10)], caption: 'Two at once' }), [200, 'The user can see 2 pictures in the chat.'])
+
+  const [one, two] = pictureMessages()
+  assert.equal(one.text, 'Nowe   logowanie')
+  assert.equal(one.files[0].name, 'Nowe logowanie')
+  assert.equal((await getStored(one.files[0].image)).status, 200)
+  assert.equal(two.text, 'Two at once')
+  assert.deepEqual(two.files.map(({ width }) => width), [12, 24])
+})
+
+test('a committed batch during a reply stays in the chat after it', async (t) => {
   let go
   let step = 0
-  const { t3, stages, send, pictures, messages } = await stage(t, async (use) => {
+  const { t3, stages, stageFile, commitBatch, pictureMessages, messages } = await stage(t, async (use) => {
     if (++step === 1) return use('start_task', TASK)
     await new Promise((resolve) => (go = resolve))
     return 'Paris.'
@@ -85,36 +248,83 @@ test('a picture that comes during a reply stays in the chat after it', async (t)
   await stages.server.say('Fix it', { agent: 'byte' })
   const talk = stages.server.say('Capital of France?', { agent: 'byte' })
   await until(() => go)
-  assert.equal((await send(addressIn(toldTo(t3, 't1'))))[0], 200)
-  await until(() => stages.server.hub.snapshot().turns.c?.tail.some(({ files }) => files))
+  const url = addressIn(toldTo(t3, 't1'))
+  assert.equal((await stageFile(url, { caption: 'Shot 1', order: 1 }))[0], 200)
+  assert.equal((await stageFile(url, { caption: 'Shot 2', order: 2 }))[0], 200)
+  assert.equal((await commitBatch(url, { caption: 'Live shots' }))[0], 200)
+  await until(() => stages.server.hub.snapshot().turns.c?.tail.some(({ files }) => files?.length === 2))
   go()
   await talk
-  assert.equal(pictures().length, 1)
+  assert.equal(pictureMessages().length, 1)
+  assert.equal(pictureMessages()[0].files.length, 2)
+  assert.equal(pictureMessages()[0].text, 'Live shots')
   assert.equal(messages().at(-1).text, 'Paris.')
 })
 
-test('a wrong picture, address or page is refused, and there is a limit', async (t) => {
-  const { t3, stages, send, local, pictures } = await stage(t, async (use) => use('start_task', TASK))
+test('wrong pictures, addresses, methods, batches and limits are refused', async (t) => {
+  const { t3, stages, send, stageFile, commitBatch, local, pictures } = await stage(t, async (use) => use('start_task', TASK))
   await stages.server.say('Fix it', { agent: 'byte' })
   const url = addressIn(toldTo(t3, 't1'))
   assert.equal((await send(`${url.slice(0, -4)}AAAA`))[0], 404)
+  assert.equal((await fetch(local(`${url}/unknown`), { method: 'POST' })).status, 404)
   assert.equal((await send(url, { headers: { origin: 'https://evil.example' } }))[0], 403)
   assert.equal((await fetch(local(url))).status, 405)
+  assert.equal((await fetch(local(`${url}/stage`))).status, 405)
   assert.equal((await fetch(local('http://x/api/info'))).status, 418, 'everything else goes on')
-  assert.match((await send(url, { data: Buffer.from('<svg/>') })).join(), /^400,This is not a PNG/)
+  assert.match((await stageFile(url, { data: Buffer.from('<svg/>') })).join(), /^400,This is not a PNG/)
+  assert.match((await stageFile(url, { data: null })).join(), /^400,Send a form/)
+  assert.match((await stageFile(url, { batch: '../bad' })).join(), /^400,Invalid batch name/)
+  assert.match((await stageFile(url, { order: -1 })).join(), /^400,Order must be/)
   assert.match((await send(url, { data: null })).join(), /^400,Send a form/)
   assert.match((await send(url, { caption: '' })).join(), /^400,The caption is missing/)
-  assert.equal((await send(url, { data: Buffer.alloc(5 * 1024 * 1024) }).catch(() => [413]))[0], 413)
+  assert.equal((await stageFile(url, { data: Buffer.alloc(5 * 1024 * 1024) }).catch(() => [413]))[0], 413)
+  assert.match((await commitBatch(url, { format: 'empty' })).join(), /^400,No staged pictures/)
   assert.equal(pictures().length, 0)
-  for (let left = 4; left > 0; left--) assert.equal((await send(url))[0], 200)
-  assert.match((await send(url)).join(), /^400,At most 4 pictures/)
+
+  assert.equal((await stageFile(url))[0], 200)
+  assert.match((await commitBatch(url, { format: 'empty' })).join(), /^400,The caption is missing/)
+  const badJson = await fetch(local(`${url}/commit`), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{bad' })
+  assert.equal(badJson.status, 400)
+  assert.equal((await commitBatch(url, { caption: 'From urlencoded', format: 'urlencoded' }))[0], 200)
+  for (let left = 3; left > 0; left--) assert.equal((await send(url))[0], 200)
+  assert.match((await stageFile(url)).join(), /^400,At most 4 pictures/)
   assert.equal(pictures().length, 4)
 })
 
-test('an address works after a restart, a new message brings a new one, and stopping ends them', async (t) => {
+test('a stored chat picture can be forwarded to another task, and an evicted one is refused cleanly', async (t) => {
+  let step = 0
+  const results = []
+  const { t3, stages, stageFile, commitBatch } = await stage(
+    t,
+    async (use) => {
+      step++
+      if (step === 1) return use('start_task', TASK)
+      const out = await use('message_task', { task: '#1', message: 'Check this shot', attachments: ['chat-1'] })
+      results.push(out)
+      return out
+    },
+    { maxBytes: 150 },
+  )
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+  assert.equal((await stageFile(url, { data: png(10, 10, 100), caption: 'First shot' }))[0], 200)
+  assert.equal((await commitBatch(url, { caption: 'First shot' }))[0], 200)
+
+  await stages.server.say('Forward first', { agent: 'byte' })
+  assert.equal(t3.uploads.size, 1)
+
+  const secondUrl = addressIn(toldTo(t3, 't1'))
+  assert.equal((await stageFile(secondUrl, { data: png(20, 10, 100), caption: 'Second shot' }))[0], 200)
+  assert.equal((await commitBatch(secondUrl, { caption: 'Second shot' }))[0], 200)
+
+  await stages.server.say('Forward evicted', { agent: 'byte' })
+  assert.match(results.at(-1), /was removed from the server/)
+})
+
+test('staged batches survive a restart, a new message brings a new address, and stopping cleans up staged files', async (t) => {
   let step = 0
   const said = []
-  const { t3, stages, serve, send, pictures } = await stage(t, async (use) => {
+  const { t3, stages, serve, stageFile, commitBatch, getStored, pictures } = await stage(t, async (use) => {
     step++
     if (step === 1) return use('start_task', TASK)
     if (step === 2) {
@@ -125,18 +335,23 @@ test('an address works after a restart, a new message brings a new one, and stop
   })
   await stages.server.say('Fix it', { agent: 'byte' })
   const first = addressIn(toldTo(t3, 't1'))
+  const staged = JSON.parse((await stageFile(first, { caption: 'Before restart', headers: { accept: 'application/json' } }))[1])
   stages.server.close()
   stages.server = serve()
-  assert.equal((await send(first))[0], 200)
+  assert.equal((await commitBatch(first, { caption: 'After restart' }))[0], 200)
+  assert.equal((await getStored(staged.id)).status, 200)
+
   await stages.server.say('Show me', { agent: 'byte' })
   const second = addressIn(toldTo(t3, 't1'))
   assert.notEqual(second, first)
   assert.match(said[1], /Send a screenshot\./)
   assert.ok(!said[1].includes('task-picture') && !said[1].includes('[From Meldbot'), 'the leading agent does not get the address')
-  assert.equal((await send(second))[0], 200)
+  const abandoned = JSON.parse((await stageFile(second, { caption: 'Will be stopped', headers: { accept: 'application/json' } }))[1])
+  assert.ok(stages.server.media.readStaged(abandoned.id))
   await stages.server.say('Stop it', { agent: 'byte' })
-  assert.equal((await send(second))[0], 404)
-  assert.equal(pictures().length, 2)
+  assert.equal((await commitBatch(second, { caption: 'Late' }))[0], 404)
+  assert.equal(stages.server.media.readStaged(abandoned.id), null, 'uncommitted staged files are cleaned up on stop')
+  assert.equal(pictures().length, 1)
 })
 
 test('a message taken into the same answer adds an address to it', async (t) => {

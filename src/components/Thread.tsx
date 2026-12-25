@@ -19,6 +19,7 @@ import { isNotice, noticeIcon } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { captionOf } from '../lib/pictures'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Trouble } from './Technical'
@@ -375,7 +376,22 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
     )
   }
   if (message.choice) return <Choice choice={message.choice} target={target} onChoose={(answer, reply) => onChoose(message, answer, reply)} />
-  if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
+  if (message.files) {
+    const caption = captionOf(message.files, message.text)
+    return (
+      <div className="pictures-block" ref={target} {...held}>
+        <Pictures files={message.files} caption={caption} onLoad={(index) => onPicture(message, index)}>
+          {!caption && pills}
+        </Pictures>
+        {caption && (
+          <div className="from-bot picture-caption">
+            <Prose text={caption} />
+            {pills}
+          </div>
+        )}
+      </div>
+    )
+  }
   const failure = message.error && <Trouble problem={message.error} />
   if (failure && !message.text && !message.team) return <div className="failed" ref={target}>{failure}</div>
   const bubble = (

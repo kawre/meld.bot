@@ -6,6 +6,7 @@ export type Attachment = {
   kind: 'image' | 'text' | 'pdf'
   /** An image as a data URL, the content of a text file, or the id of a PDF kept on the server; empty while it is being read. */
   data: string
+  image?: string
   /** Size of a picture from an agent, so that its place is kept before it is drawn. */
   width?: number
   height?: number
@@ -13,7 +14,7 @@ export type Attachment = {
    * A picture from an agent that is not here yet; `data` is empty then. It is on its way, waits for the user's tap or did not load.
    * Only the server may use the address: a device loading it would show itself to a stranger's server.
    */
-  state?: 'loading' | 'waiting' | 'failed'
+  state?: 'loading' | 'waiting' | 'failed' | 'removed'
   url?: string
   /** How many pages a PDF has. */
   pages?: number

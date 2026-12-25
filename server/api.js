@@ -41,7 +41,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
     ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
@@ -175,6 +175,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
+        if (name === 'image' && media) return storedImage(media.read(id ?? ''))
         if (name === 'events') {
           if (current) devices?.touch(current, client)
           const open = (signal) => watch(hub, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
@@ -213,6 +214,19 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
 const pdf = (data) => new Response(data, {
   headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
 })
+
+function storedImage(entry) {
+  if (!entry) throw new ChatError('not-found', 'This image was removed from the server.')
+  return new Response(entry.data, {
+    headers: {
+      'content-type': entry.type,
+      'content-length': String(entry.data.length),
+      'content-security-policy': "default-src 'none'; sandbox",
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, max-age=31536000, immutable',
+    },
+  })
+}
 
 /** Always as a download: a file may hold a page or a script, and it must never run at the app's address. */
 function download({ file, data }) {
