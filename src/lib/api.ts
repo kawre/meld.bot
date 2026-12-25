@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BrowserEvent, Dictation, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -177,6 +177,11 @@ export const removeAdapter = (id: string, to?: Connection) => command<Adapters>(
 /** Returns the page where the user agrees. */
 export const signInAdapter = (id: string, to?: Connection) => command<{ url: string }>('adapter-sign-in', { id }, to)
 export const finishAdapter = (id: string, answer: string, to?: Connection) => command<Adapters>('adapter-finish', { id, answer }, to)
+
+export const getDictation = async (to?: Connection): Promise<Dictation> => (await call('/api/dictation', undefined, AbortSignal.timeout(PATIENCE), to)).json()
+export const saveDictation = (settings: { url: string; key: string; model: string; language: string }, to?: Connection) => command<Dictation>('dictation-save', settings, to)
+export const removeDictation = (to?: Connection) => command<Dictation>('dictation-remove', {}, to)
+export const transcribe = async (data: string, to?: Connection) => (await command<{ text: string }>('transcribe', { data }, to, 180_000)).text
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {

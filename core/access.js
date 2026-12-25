@@ -78,6 +78,9 @@ export const COMMANDS = {
   'adapter-remove': never('A setting: other programs with coding agents.'),
   'adapter-sign-in': never('A setting: other programs with coding agents.'),
   'adapter-finish': never('A setting: other programs with coding agents.'),
+  'dictation-save': never('A setting: where the voice of the user is sent, and the key to it.'),
+  'dictation-remove': never('A setting: where the voice of the user is sent, and the key to it.'),
+  transcribe: never('Only the user speaks to the message field.'),
 }
 
 /** What the interface reads from the server. */
@@ -96,6 +99,7 @@ export const READS = {
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
   apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
   adapters: never('An agent hears only of the programs it may use.'),
+  dictation: never('The address of the service. Whether it is set is among the settings.'),
   'app-logo': never('Only a picture for the page of the connected apps.'),
 }
 

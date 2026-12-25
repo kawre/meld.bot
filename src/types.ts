@@ -142,6 +142,7 @@ export type TaskReference = {
   number: number; title: string; program: string; project?: string; model?: string; chats: string[]
   state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'unknown'
 }
+export type Dictation = { url: string; model: string; language: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
 
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
@@ -335,6 +336,7 @@ export type Status = {
   apps?: 'apart' | 'here' | 'off'
   /** Other programs with coding agents can be connected. Older servers do not send it. */
   adapters?: boolean
+  dictation?: boolean
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */

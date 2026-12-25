@@ -2,6 +2,7 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useSt
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { withStarter } from '../../src/lib/skills'
+import { addSpoken } from '../../src/lib/wav'
 import type { Attachment } from '../../src/types'
 import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
@@ -54,6 +55,11 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     const left = drafts.get(slot)
     if (left) drafts.set(slot, { ...left, files: change(left.files) })
   }
+  function speak(heard: string) {
+    const add = (now: Draft) => ({ ...now, text: addSpoken(now.text, heard) })
+    if (place.current === slot) setDraft(add)
+    else drafts.set(slot, add(drafts.get(slot) ?? EMPTY))
+  }
   const write = (text: string) => setDraft((now) => ({ ...now, text }))
   const starter = useRef('')
   useEffect(() => { starter.current = '' }, [slot])
@@ -77,6 +83,7 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
         content={rise.content}
         onFocus={onFocus}
         onText={write}
+        onSpeech={speak}
         onFiles={edit}
         onSend={() => {
           onSend(draft)

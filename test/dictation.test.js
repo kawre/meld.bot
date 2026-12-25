@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { describeSettings } from '../core/catalog.js'
+import { LIMITS } from '../core/dictation.js'
+import { createBackend } from '../server/backend.js'
+import { createApi } from '../server/api.js'
+import { openDictation, readEndpoint } from '../server/dictation.js'
+import { plainVault } from '../server/settings.js'
+import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
+
+const docs = () => {
+  const saved = new Map()
+  return { saved, readDoc: (name) => saved.get(name) && JSON.parse(saved.get(name)), writeDoc: (name, data) => void saved.set(name, JSON.stringify(data)) }
+}
+const sealed = { kind: 'system', seal: (text) => Buffer.from(text).toString('base64'), open: (text) => Buffer.from(text, 'base64').toString() }
+const wav = Buffer.from(toWav(new Float32Array(1600).fill(0.25), RATE))
+const speech = { data: wav.toString('base64') }
+
+async function service(t, answer = (res) => res.writeHead(200, { 'content-type': 'application/json' }).end('{"text":" Dzień dobry. "}')) {
+  const seen = []
+  const server = createServer(async (req, res) => {
+    const pieces = []
+    for await (const piece of req) pieces.push(piece)
+    const form = await new Response(Buffer.concat(pieces), { headers: { 'content-type': req.headers['content-type'] } }).formData()
+    const file = form.get('file')
+    seen.push({ method: req.method, url: req.url, headers: req.headers, fields: [...form.keys()], model: form.get('model'), language: form.get('language'), name: file.name, type: file.type, audio: Buffer.from(await file.arrayBuffer()) })
+    answer(res)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return { seen, url: `http://127.0.0.1:${server.address().port}/v1` }
+}
+
+test('an address leads to the transcription endpoint, and a full one stays as it is', () => {
+  for (const [given, expected] of [
+    ['https://api.openai.com/v1', 'https://api.openai.com/v1/audio/transcriptions'],
+    ['https://api.cohere.com/v2/', 'https://api.cohere.com/v2/audio/transcriptions'],
+    ['https://api.groq.com/openai/v1', 'https://api.groq.com/openai/v1/audio/transcriptions'],
+    [' http://100.81.1.2:8178 ', 'http://100.81.1.2:8178/v1/audio/transcriptions'],
+    ['https://voice.example.com/listen?mode=fast#x', 'https://voice.example.com/listen?mode=fast'],
+    ['http://localhost:9000/v1/audio/transcriptions', 'http://localhost:9000/v1/audio/transcriptions'],
+    ['http://[fd7a:115c:a1e0::1]:80/v1', 'http://[fd7a:115c:a1e0::1]/v1/audio/transcriptions'],
+    ['http://whisper:8000/v1', 'http://whisper:8000/v1/audio/transcriptions'],
+    ['http://home.tail1234.ts.net/v1', 'http://home.tail1234.ts.net/v1/audio/transcriptions'],
+  ]) assert.equal(readEndpoint(given), expected)
+  for (const wrong of ['', undefined, 'api.example.com', 'ftp://example.com', 'https://me:secret@example.com/v1', `https://example.com/${'a'.repeat(LIMITS.url)}`]) {
+    assert.throws(() => readEndpoint(wrong), /whole address/)
+  }
+  for (const open of ['http://example.com/v1', 'http://8.8.8.8/v1', 'http://169.254.169.254/v1']) assert.throws(() => readEndpoint(open), /Without HTTPS/)
+})
+
+test('a recording goes to the service as a WAV file, with the key, the model and the language', async (t) => {
+  const { seen, url } = await service(t)
+  const dictation = openDictation({ store: docs(), vault: sealed })
+  dictation.save({ url, key: ' sk-voice ', model: 'cohere-transcribe-2.0', language: 'pl' })
+  assert.deepEqual(await dictation.transcribe(speech), { text: 'Dzień dobry.' })
+  const [{ headers, audio, ...rest }] = seen
+  assert.deepEqual(rest, { method: 'POST', url: '/v1/audio/transcriptions', fields: ['file', 'model', 'language'], model: 'cohere-transcribe-2.0', language: 'pl', name: 'dictation.wav', type: 'audio/wav' })
+  assert.equal(headers.authorization, 'Bearer sk-voice')
+  assert.equal(headers.origin, undefined)
+  assert.deepEqual(audio, wav)
+})
+
+test('a service without a key gets only what was set', async (t) => {
+  const { seen, url } = await service(t, (res) => res.writeHead(200, { 'content-type': 'text/plain' }).end('Hello\u0007\n'))
+  const dictation = openDictation({ store: docs() })
+  dictation.save({ url })
+  assert.deepEqual(await dictation.transcribe(speech), { text: 'Hello' })
+  assert.deepEqual(seen[0].fields, ['file'])
+  assert.equal(seen[0].headers.authorization, undefined)
+})
+
+test('the key stays on the server and does not follow to another address', () => {
+  const store = docs()
+  const dictation = openDictation({ store, vault: sealed })
+  assert.deepEqual(dictation.show(), { url: '', model: '', language: '', key: false })
+  assert.equal(dictation.save({ url: 'https://a.example/v1', key: 'sk-voice' }).key, true)
+  assert.doesNotMatch(JSON.stringify(dictation.show()) + store.saved.get('dictation'), /sk-voice/)
+  assert.equal(dictation.save({ url: 'https://a.example/v2', key: '', model: 'm' }).key, true)
+  assert.equal(openDictation({ store, vault: sealed }).show().model, 'm')
+  assert.equal(dictation.save({ url: 'https://b.example/v1', key: '' }).key, false)
+  assert.equal(dictation.remove().url, '')
+  assert.equal(dictation.ready(), false)
+  assert.equal(openDictation({ store, vault: sealed }).ready(), false)
+})
+
+test('wrong settings and recordings are refused', async () => {
+  const dictation = openDictation({ store: docs(), vault: sealed })
+  const url = 'https://a.example/v1'
+  await assert.rejects(dictation.transcribe(speech), { code: 'setup' })
+  assert.throws(() => dictation.save({ url, language: 'Polish please' }), /language as a code/)
+  assert.throws(() => dictation.save({ url, key: 'klucz ą' }), /API key/)
+  assert.throws(() => dictation.save({ url, model: 'a\nb' }), { code: 'invalid' })
+  assert.throws(() => openDictation({ store: docs() }).save({ url, key: 'k' }), /no safe place/)
+  dictation.save({ url, language: 'pt-BR' })
+  for (const data of [undefined, '', Buffer.from('OggS and more of it').toString('base64')]) await assert.rejects(dictation.transcribe({ data }), { code: 'invalid' })
+  await assert.rejects(dictation.transcribe({ data: Buffer.alloc(LIMITS.audio + 1).toString('base64') }), /too long/)
+})
+
+test('a key sealed elsewhere is asked for again', async () => {
+  const store = docs()
+  openDictation({ store, vault: sealed }).save({ url: 'https://a.example/v1', key: 'k' })
+  await assert.rejects(openDictation({ store, vault: plainVault }).transcribe(speech), /Enter it again/)
+  await assert.rejects(openDictation({ store, vault: { ...sealed, open: () => { throw new Error() } } }).transcribe(speech), /Enter it again/)
+})
+
+test('every refusal of the service says what to do, without its own words', async () => {
+  const against = (request) => {
+    const dictation = openDictation({ store: docs(), request })
+    dictation.save({ url: 'https://a.example/v1' })
+    return dictation.transcribe(speech)
+  }
+  for (const [status, expected] of [[401, /refused access \(401\)/], [403, /lets this server in/], [404, /no speech recognition/], [413, /too long/], [429, /busy/], [503, /busy/], [400, /error 400/], [500, /error 500/]]) {
+    await assert.rejects(against(async () => new Response('sk-secret', { status })), (error) => expected.test(error.message) && !/sk-secret/.test(error.message))
+  }
+  await assert.rejects(against(async () => { throw new TypeError('fetch failed') }), /not responding/)
+  for (const body of ['<html>', '{"result":1}', 'null']) await assert.rejects(against(async () => new Response(body, { headers: { 'content-type': 'text/html' } })), /does not understand/)
+})
+
+test('a silent service does not hold the message field forever', async () => {
+  const request = (_url, { signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  const dictation = openDictation({ store: docs(), request, patience: 20 })
+  dictation.save({ url: 'https://a.example/v1' })
+  const alive = setTimeout(() => {}, 5000)
+  await assert.rejects(dictation.transcribe(speech), /not responding/)
+  clearTimeout(alive)
+})
+
+test('devices set dictation up, use it and hear about the change', async (t) => {
+  const { url } = await service(t)
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-dictation-'))
+  const backend = createBackend({ folder, vault: plainVault, env: {} })
+  t.after(() => {
+    backend.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const post = async (name, body, door) => (await backend.api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)).json()
+  const get = async (name) => (await backend.api(new Request(`http://localhost/api/${name}`))).json()
+  const changes = []
+  backend.hub.subscribe((event) => changes.push(event?.status))
+  assert.equal((await get('status')).dictation, false)
+  assert.equal((await post('dictation-save', { url, key: 'k' }, { safe: false })).code, 'forbidden')
+  assert.deepEqual(await post('dictation-save', { url, model: 'm' }), { url: `${url}/audio/transcriptions`, model: 'm', language: '', key: false })
+  assert.equal((await get('status')).dictation, true)
+  assert.equal((await get('dictation')).model, 'm')
+  assert.deepEqual(await post('transcribe', speech), { text: 'Dzień dobry.' })
+  await post('dictation-remove', {})
+  assert.equal((await get('status')).dictation, false)
+  await new Promise(setImmediate)
+  assert.ok(changes.includes(true))
+  const without = createApi({ hub: backend.hub, chat: { status: () => ({}) } })
+  assert.equal((await without(new Request('http://localhost/api/dictation'))).status, 404)
+})
+
+test('agents hear only whether dictation is set', () => {
+  const [found] = describeSettings({ status: { agents: {}, providers: [], shared: { skills: [] } }, facts: { dictation: true }, accounts: {} }).filter(({ name }) => name === 'Dictation')
+  assert.equal(found.value, 'service: set')
+})
+
+test('sound becomes a WAV file, and words join the draft', () => {
+  const file = new DataView(toWav(new Float32Array([0, 1, -1, 2]), RATE))
+  assert.equal(file.byteLength, 52)
+  assert.equal(file.getUint32(4, true), 44)
+  assert.equal(file.getUint32(24, true), 16_000)
+  assert.equal(file.getUint32(40, true), 8)
+  assert.deepEqual([0, 1, 2, 3].map((index) => file.getInt16(44 + index * 2, true)), [0, 32767, -32768, 32767])
+  assert.deepEqual([addSpoken('', 'a'), addSpoken('a', 'b'), addSpoken('a\n', 'b')], ['a', 'a b', 'a\nb'])
+})

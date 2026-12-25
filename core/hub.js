@@ -543,6 +543,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       chat.share(change)
       touch('status')
     },
+    refresh: () => touch('status'),
 
     /** Aborts the work and saves what has been produced so far. */
     close() {

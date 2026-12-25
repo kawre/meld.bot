@@ -12,6 +12,7 @@ import { useConversations } from './chats'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { EDITOR } from '../../core/flow'
+import { useDictation } from './useDictation'
 import { Face } from './Face'
 import { Files } from './Files'
 import { LOCKED } from './PdfCard'
@@ -54,6 +55,7 @@ type Props = {
   content: SharedValue<number>
   onFocus(focused: boolean): void
   onText(text: string): void
+  onSpeech(text: string): void
   onFiles(change: (files: Attachment[]) => Attachment[]): void
   onAgent(): void
   onSend(): void
@@ -64,13 +66,15 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onFiles, onAgent, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const own = status?.agents[agent ?? '']?.skills ?? []
   const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
-  const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
-  const hint = !busy && !text && files.length === 0 ? suggestion : undefined
+  const dictation = useDictation(onSpeech)
+  const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
+  const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
+  const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
   const leave = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -157,7 +161,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
               typed.current = height
               measured()
             }}
-            placeholder={busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
+            placeholder={dictation.listening ? t('Listening…') : dictation.working ? t('One moment…') : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
@@ -182,9 +186,17 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
             />
           </Animated.View>
           {open && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
+          {canDictate && <Round
+            kind={dictation.listening ? 'strong' : 'soft'}
+            icon="mic"
+            busy={dictation.working}
+            selected={dictation.listening}
+            label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
+            onPress={dictation.toggle}
+          />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
           {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
-          {(!busy || ready) && !hint && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
+          {(!busy || ready) && !hint && (open || !canDictate) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
     </View>
