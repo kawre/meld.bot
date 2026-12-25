@@ -14,15 +14,15 @@ export const MAX_ANSWER = 30_000
 const app = { type: 'string', description: 'The id of the app, from your list.' }
 export const FIND_ACTION = {
   name: 'find_app_action',
-  description: "Finds what can be done in one of the user's connected apps. Returns a few actions with their input. Call it before use_app, unless you already know the action.",
-  inputSchema: { type: 'object', properties: { app, query: { type: 'string', description: 'What you want to do, in a few English words, e.g. "send email".' } }, required: ['app', 'query'] },
+  description: "Finds what can be done in one of the user's connected apps. Returns a few actions, each with its id, its input and whether it only reads or asks the user first. It does nothing in the app itself. Call it before use_app, unless you have already seen the action in this chat.",
+  inputSchema: { type: 'object', properties: { app, query: { type: 'string', description: 'One thing you want to do, in a few English words, e.g. "send email". Without names, dates or other details from the user.' } }, required: ['app', 'query'] },
 }
 export const USE_APP = {
   name: 'use_app',
-  description: "Runs one action in the user's connected app. Reading runs at once. For anything else Meldbot itself shows the user the whole input and waits for a yes, so do not ask first, and after a refusal do not try again.",
+  description: "Runs one action in the user's connected app and returns its answer. Reading runs at once. For anything else Meldbot itself shows the user the whole input and waits for a yes, so do not ask first, and after a refusal do not try again. A long answer is cut, so ask for few items at a time. When an action fails and may still have worked, look before you repeat it, so that nothing is sent twice.",
   inputSchema: {
     type: 'object',
-    properties: { app, action: { type: 'string', description: 'The id of the action, from find_app_action.' }, input: { type: 'object', description: 'The input of the action, exactly as find_app_action describes it.' } },
+    properties: { app, action: { type: 'string', description: 'The id of the action, exactly as find_app_action gives it. Never guess it.' }, input: { type: 'object', description: 'The input of the action, exactly as find_app_action describes it.' } },
     required: ['app', 'action', 'input'],
   },
 }

@@ -8,13 +8,13 @@ export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
 export const USE_TOKEN = {
   name: 'use_token',
   description:
-    'Sends one HTTPS request with one of your tokens and returns the answer. The vault adds the token by itself, so do not look for its text or put it anywhere. It works only with the addresses listed next to the token. Redirects are not followed.',
+    'Sends one HTTPS request with one of your tokens and returns the status, the main headers and the text of the answer. The vault adds the token by itself, so do not look for its text or put it anywhere. It works only with the addresses listed next to the token. Redirects are not followed, and an answer over 30,000 characters is cut, so ask for few items at a time.',
   inputSchema: {
     type: 'object',
     properties: {
       token: { type: 'string', description: 'The name of the token, from your list.' },
-      url: { type: 'string', description: 'The full address, starting with https://.' },
-      method: { type: 'string', enum: METHODS, description: 'Default GET.' },
+      url: { type: 'string', description: 'The full address with its query, starting with https://.' },
+      method: { type: 'string', enum: METHODS, description: 'Default GET, which only reads.' },
       headers: { type: 'object', additionalProperties: { type: 'string' }, description: 'Other headers, e.g. accept. Not the one with the token.' },
       body: { type: 'string', description: 'The body of the request. Unless you set content-type, it is JSON.' },
     },
@@ -24,7 +24,7 @@ export const USE_TOKEN = {
 export const REVEAL_TOKEN = {
   name: 'reveal_token',
   description:
-    'Returns the text of a token, for a command-line program that cannot work through use_token. Only for tokens marked as readable. Pass it to that program alone: never save it in a file, repeat it in a reply or send it to another agent.',
+    'Returns the text of a token, for a command-line program that cannot work through use_token. Try use_token first. This works only for tokens marked as readable. Pass it to that program alone: never save it in a file, repeat it in a reply or send it to another agent.',
   inputSchema: { type: 'object', properties: { token: { type: 'string', description: 'The name of the token, from your list.' } }, required: ['token'] },
 }
 
