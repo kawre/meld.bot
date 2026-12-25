@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/kawre/meld.bot/compare/v1.8.0...v1.9.0) (2026-12-25)
+
+
+### Features
+
+* choose the effort level next to the model name under the chat input ([#74](https://github.com/kawre/meld.bot/issues/74)) ([ca77d2d](https://github.com/kawre/meld.bot/commit/ca77d2d5ad67acdc2bd3fc6c1a290a26fa96a28b))
+
+
+### Bug Fixes
+
+* keep messages until they are delivered and retry them after a failure ([#75](https://github.com/kawre/meld.bot/issues/75)) ([2509ea8](https://github.com/kawre/meld.bot/commit/2509ea8738effe1ac8bf65e56761339802e73aa6))
+
 ## [1.8.0](https://github.com/kawre/meld.bot/compare/v1.7.0...v1.8.0) (2026-12-25)
 
 
