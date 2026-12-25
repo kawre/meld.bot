@@ -113,8 +113,8 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
     const about = `The task ${JSON.stringify(label)}`
     // A newer message to the same task has a state of its own.
     const replaced = () => background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.at >= at)
-    const settle = (state) => {
-      if (!signal.aborted && !replaced()) log.mark(adapter, task, state)
+    const settle = (state, model) => {
+      if (!signal.aborted && !replaced()) log.mark(adapter, task, state, model)
     }
     let delay = FIRST_PAUSE
     let told = false
@@ -153,14 +153,14 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
           continue
         }
         if (state === 'stopped') return settle('stopped')
-        const { messages, branch, goesOn, status: last } = await adapters.worker(adapter).read({ task, run }, signal)
+        const { messages, branch, goesOn, status: last, model } = await adapters.worker(adapter).read({ task, run }, signal)
         if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done' && last !== 'failed'
         const shown = job.pictures?.length > 0 ? `\n\n[Pictures it has already shown to the user in this chat: ${job.pictures.map((name) => JSON.stringify(name)).join(', ')}]` : ''
         const more = ended && run && goesOn && !replaced()
         const asks = ended && !more && last === 'waiting_user'
-        settle(more ? 'working' : asks ? 'waiting' : ended ? 'done' : 'failed')
+        settle(more ? 'working' : asks ? 'waiting' : ended ? 'done' : 'failed', model)
         const news = {
           text: `${more ? 'News from the task' : asks ? 'Task has a question' : ended ? 'Task finished' : 'Task did not finish'}: ${label}`,
           note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said || shown ? material(held.name, said.slice(0, MAX_RESULT - shown.length) + shown, MAX_RESULT) : 'It gave no answer.'}`,
@@ -206,9 +206,18 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
         return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting, ...(status && { status }) }] : []
       })
     },
+    get references() {
+      return log.list.flatMap(({ adapter, number, title, state, project, model, chats }) => {
+        const held = adapters.find(adapter)
+        return held ? [{ number, title, state, program: held.name, chats, ...(project && { project }), ...(model && { model }) }] : []
+      })
+    },
     /** @param {() => void} listener */
     set onChange(listener) {
       background.onChange = listener
+    },
+    set onReferences(listener) {
+      log.onChange = listener
     },
     /**
      * For one reply, with all the agents working on it. Outside a chat there is nobody to wake later.
@@ -289,9 +298,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
         if (starts >= MAX_STARTS) throw refuse('No more work can be started in this reply.')
         if (background.full(chat)) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
       }
-      function follow(held, { task, run }, title, kept) {
+      function follow(held, { task, run }, title, about, kept) {
         const known = background.list.find((job) => job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
-        const { number } = log.add({ adapter: held.id, task, title, chat })
+        const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
         if (!known) background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }) })
         else if (kept) background.change(known, { returns: [...(known.returns ?? []), kept] })
         return number
@@ -343,7 +352,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
           starts++
           const back = address && createReturn(address)
           const made = await worker.start({ place: place.id, title, text: back ? text + back.guide : text, model: model?.id, base, ...(sent.length > 0 && { files: sent }), request: newId() }, stop)
-          const number = follow(held, made, title, back?.kept)
+          const number = follow(held, made, title, { project: place.name, model: model?.id }, back?.kept)
           return `The task has started. It is #${number} ${JSON.stringify(title)}, and the user sees this number. ${HANDED(held)}`
         },
         async read_task({ held, worker, input, stop }) {
@@ -356,12 +365,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, addre
           const id = readTask(input.task)
           const text = readText(input.message, 'message', LIMITS.task)
           const sent = readFiles(held, who, input.attachments)
-          const { title } = await worker.read({ task: id }, stop)
+          const { title, model } = await worker.read({ task: id }, stop)
           await allow(held, `${nameOf(who)} wants to give work to another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }, { label: 'Message', value: text }, ...describeFiles(sent)], stop, Boolean(address))
           checkStarts()
           starts++
           const back = address && createReturn(address)
-          const number = follow(held, await worker.send({ task: id, text: back ? text + back.guide : text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title, back?.kept)
+          const number = follow(held, await worker.send({ task: id, text: back ? text + back.guide : text, ...(sent.length > 0 && { files: sent }), request: newId() }, stop), title, { model }, back?.kept)
           return `The message was sent to #${number} ${JSON.stringify(title)}. ${HANDED(held)}`
         },
         async stop_task({ held, worker, who, input, stop }) {

@@ -137,6 +137,10 @@ export type AdapterKind = { id: string; name: string; about: string; example: st
 export type Adapter = { id: string; kind: string; name: string; address: string; agents: string[]; asks: boolean; state: 'new' | 'on' | 'expired'; until?: number }
 /** A task going on in such a program, started in `chat`. `number` is what the user and agents call it by. `waiting` is for the user, in that program. */
 export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean; status?: TaskStatus }
+export type TaskReference = {
+  number: number; title: string; program: string; project?: string; model?: string; chats: string[]
+  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'unknown'
+}
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
 
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
@@ -184,6 +188,7 @@ export type HubEvent = {
   schedules?: Schedule[]
   /** All tasks going on in other programs. Older servers do not send them. */
   tasks?: AdapterTask[]
+  references?: TaskReference[]
   /** Every single change of a board since the last event, by workflow. Only for showing them one by one. */
   edits?: Record<string, FlowEdit[]>
   /** Files of the agents for whom something has changed; null when they cannot be read. */

@@ -1,4 +1,4 @@
-import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AccessMode } from './components/AccessMode'
 import { Background } from './components/Background'
@@ -29,6 +29,7 @@ import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
+import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
 import { saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
@@ -100,7 +101,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, turns, tasks, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
@@ -123,6 +124,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
   }
   const agent = active ? owner(active) : selected
+  const mentionable = useMemo(() => ({ chat: active?.id ?? '', references }), [active?.id, references])
   /** The start screen is for an agent the user has not talked to yet. */
   const first = known && !active && !latest.has(agent)
 
@@ -460,8 +462,10 @@ export function App({ mirror }: { mirror: Mirror }) {
           {first ? (
             <Welcome agent={agent} />
           ) : known || active ? (
-            <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
-              changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+            <TaskReferences value={mentionable}>
+              <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
+                changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+            </TaskReferences>
           ) : (
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           )}

@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
@@ -23,6 +23,8 @@ import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
+import { markMentions, TaskReferences } from '../lib/taskReferences'
+import { TaskMention } from './TaskMention'
 
 const HOUR = 3600e3
 
@@ -388,10 +390,13 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
 
 /** Text from a model. */
 export function Prose({ text }: { text: string }) {
+  const mentionable = useContext(TaskReferences)
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
+      rehypePlugins={[[markMentions, mentionable]]}
       components={{
+        mark: ({ node, children }) => <TaskMention number={Number(node?.properties.dataTask)}>{children}</TaskMention>,
         // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
         a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
         // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.

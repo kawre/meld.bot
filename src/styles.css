@@ -569,6 +569,19 @@ ul { list-style: none; }
 .ui-press.reaction { border: 1px solid var(--edge); background: var(--raised); padding: 0 6px; font-size: var(--text-subheadline); }
 .row[data-step='true']:has(.reactions) + .row.assistant { margin-top: 0; }
 .row:has(.reactions) + .reply-seat { margin-top: 0; }
+.task-mention { padding: 1px 5px; border-radius: 6px; color: color-mix(in srgb, var(--meter) 65%, var(--ink)); background: color-mix(in srgb, var(--meter) 15%, transparent); font-weight: 500; white-space: nowrap; cursor: default; }
+@media (hover: hover) { .task-mention:hover { background: color-mix(in srgb, var(--meter) 25%, transparent); } }
+.task-card { position: fixed; z-index: 6; inset: 0 auto auto 0; display: grid; gap: 4px; width: max-content; max-width: min(300px, 100vw - 16px); padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius-medium); color: var(--ink); background: var(--raised); box-shadow: var(--shadow-low); font-size: var(--text-footnote); line-height: 1.4; overflow-wrap: anywhere; }
+.task-card strong { margin-bottom: 2px; font-size: var(--text-subheadline); font-weight: 600; }
+.task-card-head { display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.task-card-state { display: flex; align-items: center; gap: 6px; }
+.task-card-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.task-card-state[data-state='working']::before { background: var(--meter); }
+.task-card-state[data-state='waiting']::before { background: var(--accent); }
+.task-card-state[data-state='done']::before { background: var(--good); }
+.task-card-state[data-state='failed']::before { background: var(--error); }
+.task-card-detail { display: flex; gap: 8px; }
+.task-card-detail > :first-child { flex: none; min-width: 56px; color: var(--muted); }
 .picker-row { position: fixed; z-index: 6; inset: 0 auto auto 0; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--edge); border-radius: 22px; background: var(--raised); box-shadow: var(--shadow-low); }
 .ui-press.emoji { display: grid; place-items: center; width: var(--round-medium); height: var(--round-medium); border-radius: 50%; font-size: var(--text-title3); line-height: 1; }
 .ui-press.emoji[aria-pressed='true'] { background: var(--firm); }

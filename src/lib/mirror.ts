@@ -1,7 +1,7 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, HubEvent, Message, Status, TaskReference, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
@@ -30,6 +30,7 @@ type State = {
   asks: Ask[]
   /** Tasks going on in other programs with coding agents. */
   tasks: AdapterTask[]
+  references: TaskReference[]
   /** The agents' files; missing until the server sends them, and not kept on the device. */
   files?: Record<string, AgentFile[] | null>
   unsent: Unsent[]
@@ -68,6 +69,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     layout: { rev: 0, data: cached.layout },
     asks: [],
     tasks: [],
+    references: [],
     unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
     status: cached.status ?? null,
     online: null,
@@ -94,9 +96,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const listener of listeners) listener()
   }
   function view() {
-    const { asks, tasks, files, status, online, loaded } = state
+    const { asks, tasks, references, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, tasks, files, status, online, loaded, ...boards.read() }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, tasks, references, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -201,6 +203,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       ...(layout && edits.length === 0 && { layout }),
       ...(event.asks && { asks: event.asks }),
       ...((event.tasks || event.store) && { tasks: event.tasks ?? [] }),
+      ...((event.references || event.store) && { references: event.references ?? [] }),
       ...(event.files && { files: event.store ? event.files : { ...state.files, ...event.files } }),
       ...(unsent.length < state.unsent.length && { unsent }),
       online: true,

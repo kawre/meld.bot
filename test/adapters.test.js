@@ -437,6 +437,25 @@ test('a task going on reaches the devices with its state, and is gone once it en
   assert.deepEqual(next.hub.snapshot().tasks, [])
 })
 
+test('a task stays known to the devices after it ends, with what a mention of it shows', async (t) => {
+  const { t3, server, serve, woken, id } = await stage(t, async (use) => use('start_task', { ...TASK, model: 'codex/gpt-x' }))
+  await server.links.save({ id, asks: false })
+  const events = []
+  server.hub.subscribe((event) => event?.references && events.push(event.references))
+  await server.say('One', { agent: 'byte' })
+  const known = { number: 1, title: 'Fix login', state: 'working', program: 'T3 Code', chats: ['c'], project: 'Meldbot', model: 'codex/gpt-x' }
+  assert.deepEqual(server.hub.snapshot().references, [known])
+  t3.end('t1', 'Fixed.')
+  await until(() => woken.length === 1 && server.hub.snapshot().tasks.length === 0 && !server.hub.snapshot().turns.c)
+  assert.deepEqual(events.at(-1), [{ ...known, state: 'done' }])
+  server.close()
+  server.store.close()
+  const next = serve()
+  assert.deepEqual(next.hub.snapshot().references, [{ ...known, state: 'done' }])
+  await next.links.remove({ id })
+  assert.deepEqual(next.hub.snapshot().references, [])
+})
+
 test('an agent remembers the tasks of a chat, also finished and after a restart, and a number leads to the right one', async (t) => {
   const said = []
   const notes = []
