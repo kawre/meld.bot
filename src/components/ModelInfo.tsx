@@ -7,15 +7,21 @@ import { ModelIcon } from './ModelIcon'
 
 type Props = { job?: Assignment; accounts: Account[]; messages?: Message[]; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
 
+function withVersion(name: string, exact = '') {
+  const [, major, minor] = /^claude-[a-z]+-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(exact) ?? []
+  return major && !/\d/.test(name) ? `${name} ${minor ? `${major}.${minor}` : major}` : name
+}
+
 export function ModelInfo({ job, accounts, messages, status, think = false, onStatus }: Props) {
   if (!job?.provider) return null
   const account = accounts.find(({ provider }) => provider.id === job.provider)
   const models = account?.details?.fields.model
   const model = job.model || models?.value || ''
-  const name = models?.options.find(({ value }) => value === model)?.name || model || account?.provider.label || job.provider
+  const label = models?.options.find(({ value }) => value === model)?.name || model || account?.provider.label || job.provider
   const last = messages?.findLast((message) => message.role === 'assistant' && !message.error && !message.step && !message.team && !message.deeds)
   const context = last?.context
   const usage = context?.provider === job.provider && context.model === job.model ? context : null
+  const name = withVersion(label, usage?.exact)
   const hint = usage
     ? t('Context window after the last reply: {used} of {limit} tokens', { used: usage.used.toLocaleString(locale()), limit: usage.limit.toLocaleString(locale()) })
     : t('No context window data for this model in this chat')

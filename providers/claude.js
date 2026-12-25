@@ -231,7 +231,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
     const limit = result.modelUsage?.[lastMessage?.model]?.contextWindow
     if (usage && limit) {
       const used = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens
-      onContext?.(used, limit)
+      onContext?.(used, limit, lastMessage.model)
     }
     yield text || result.result
   }

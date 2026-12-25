@@ -36,7 +36,7 @@ export type Message = {
   /** Who worked on the lead's reply. Does not go to the model. */
   team?: Member[]
   deeds?: Deed[]
-  context?: { provider: string; model: string; used: number; limit: number }
+  context?: { provider: string; model: string; used: number; limit: number; exact?: string }
   /** Notice of a failed reply; does not go to the model. */
   error?: string
   /** A key or sign-in was missing, so only changing the settings will help. */

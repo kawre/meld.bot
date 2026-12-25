@@ -257,6 +257,19 @@ test('below the message field the model and context show only for the current ch
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
 })
 
+test('the model name gets the version that wrote the last reply', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const job = { provider: 'claude', model: 'sonnet' }
+  const accounts = [{ provider: { id: 'claude' }, details: { fields: { model: { value: 'sonnet', options: [{ value: 'sonnet', name: 'Claude Sonnet' }] } } } }]
+  const shown = (exact, now = job) => draw(ModelInfo, { job: now, accounts, messages: [{ role: 'assistant', context: { ...job, used: 1, limit: 10, exact } }] })
+  assert.match(shown('claude-sonnet-5-6'), />Claude Sonnet 5\.6</)
+  assert.match(shown('claude-sonnet-4-5-20250929'), />Claude Sonnet 4\.5</)
+  assert.match(shown('claude-sonnet-4-20250514'), />Claude Sonnet 4</)
+  assert.match(shown(undefined), />Claude Sonnet</)
+  assert.match(shown('claude-sonnet-5-6', { ...job, model: 'opus' }), />opus</)
+})
+
 test('the effort level shows between the model name and the context', async () => {
   const { from } = await load()
   const { ModelInfo } = await from('components/ModelInfo.tsx')
