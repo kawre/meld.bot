@@ -56,8 +56,13 @@ const FIXED = [
   },
   {
     name: 'Permissions in a chat', does: 'The user picks a mode for each chat below its message field. Ask about everything: each action that changes something or reaches outside waits for a yes. Usual permissions, the default: only risky steps wait. Full access: nothing waits. The request shows above the message field. No agent can change the mode or answer a request, and work in the background that gets no answer in 15 minutes takes it as a no. Steps of workflows always have the usual permissions.',
-    where: ['Permissions in this chat'],
-    value: ({ facts }) => (facts.computer ? 'set for each chat; usually agents have a computer of their own and work on it without asking' : 'set for each chat; usually agents ask before each command and file change, except what the rules of their programs allow'),
+    where: ['Permissions in this chat'], when: ({ computer }) => !computer,
+    value: () => 'set for each chat; usually agents ask before each command and file change, except what the rules of their programs allow',
+  },
+  {
+    name: 'Permissions', does: 'On this server agents have a computer of their own and never ask before what they do on it or in Meldbot. Only what reaches the user\'s accounts and computers elsewhere waits for a yes: changes in connected apps, and tasks for other programs unless the user turned the question off there. Private tokens go only to the addresses the user set.',
+    where: ['Connections'], when: ({ computer }) => Boolean(computer),
+    value: () => 'the same for all chats',
   },
 ]
 
@@ -76,7 +81,7 @@ const show = ({ type, filled, value }) => (['text', 'select'].includes(type) ? v
 export function describeSettings({ status, facts, accounts }) {
   const users = (id) => Object.entries({ ...status.agents, ...(status.editor && { 'workflow editor': status.editor }) }).filter(([, { provider }]) => provider === id).map(([agent, { custom }]) => custom?.name ?? agent)
   return [
-    ...FIXED.map(({ value, ...rest }) => ({ ...rest, value: value({ status, facts }) })),
+    ...FIXED.filter(({ when }) => !when || when(facts)).map(({ value, when: _, ...rest }) => ({ ...rest, value: value({ status, facts }) })),
     {
       name: 'Default account', does: 'Answers for agents without an account of their own. The first one that works.',
       where: ['Server settings', 'Accounts'], value: status.providers.find(({ id }) => id === status.provider)?.label ?? 'none',

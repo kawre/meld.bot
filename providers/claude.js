@@ -87,7 +87,7 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     login,
     install: 'https://code.claude.com/docs/en/setup',
     note: computer
-      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
       : "Replies use up your account's limits. Without full access the agent asks for permission before every command on the computer.",
     fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
