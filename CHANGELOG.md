@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.13.0](https://github.com/kawre/meld.bot/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+
+### Features
+
+* agents stay quiet while a task in another program goes on by itself ([#94](https://github.com/kawre/meld.bot/issues/94)) ([e9c5fbf](https://github.com/kawre/meld.bot/commit/e9c5fbf1ac7a141f10ce75ba93a04017fbdac69d))
+* agents talk in everyday words and keep technical work behind the scenes ([#93](https://github.com/kawre/meld.bot/issues/93)) ([f0a0729](https://github.com/kawre/meld.bot/commit/f0a072931302db7c452a363070ac0552974d643c))
+* turn on HTTPS in Tailscale when installing a server ([#91](https://github.com/kawre/meld.bot/issues/91)) ([af9c124](https://github.com/kawre/meld.bot/commit/af9c1248abe36453671833d1808a66bc6adbfd22))
+
+
+### Bug Fixes
+
+* agents tell the answer to a follow-up only once ([#95](https://github.com/kawre/meld.bot/issues/95)) ([6ce53d1](https://github.com/kawre/meld.bot/commit/6ce53d11d5de80a82038792f9956def755b0b259))
+
 ## [1.12.0](https://github.com/kawre/meld.bot/compare/v1.11.0...v1.12.0) (2026-12-25)
 
 
