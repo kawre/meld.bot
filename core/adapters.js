@@ -105,6 +105,18 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     if (ids.length > 0) media?.dropStaged(ids)
   }
 
+  function jobOf(key) {
+    const job = findReturn(background.running, key) && findReturn(background.list, key)
+    if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+    return job
+  }
+  function jobFor(key) {
+    const job = jobOf(key)
+    if (!hub().has(job.chat)) throw refuse('This chat no longer exists, so it cannot show pictures.')
+    return job
+  }
+  const together = (work) => (media ? media.together(work) : work())
+
   const log = createTaskLog({ store, now })
   // Tasks from before there were numbers.
   for (const { adapter, task, title, chat } of background.list) if (!log.get(adapter, task)) log.add({ adapter, task, title, chat })
@@ -219,8 +231,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     close: background.close,
     expects: (key) => Boolean(adapters.find(findReturn(background.running, key)?.adapter)),
     stage(key, sent) {
-      const job = findReturn(background.running, key) && findReturn(background.list, key)
-      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const job = jobFor(key)
       const staged = stageReturn(job, key, {
         ...sent,
         at: now(),
@@ -230,33 +241,35 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       return { item: staged.item, countInBatch: staged.countInBatch }
     },
     commit(key, options) {
-      const job = findReturn(background.running, key) && findReturn(background.list, key)
-      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const job = jobFor(key)
       const at = now()
       const committed = commitReturn(job, key, { ...options, at })
-      if (media) media.commitStaged(committed.items, at)
-      hub().show({ chat: job.chat, pictures: committed.pictures, caption: committed.caption, at })
+      together(() => {
+        media?.commitStaged(committed.items, at)
+        hub().show({ chat: job.chat, pictures: committed.pictures, caption: committed.caption, at })
+      })
       background.change(job, committed.change)
       return { pictures: committed.pictures, caption: committed.caption }
     },
     discard(key, options) {
-      const job = findReturn(background.running, key) && findReturn(background.list, key)
-      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const job = jobOf(key)
       const { dropped, change } = discardReturn(job, key, options)
       if (dropped.length > 0) media?.dropStaged(dropped)
       background.change(job, change)
       return { dropped }
     },
     receive(key, sent) {
-      const job = findReturn(background.running, key) && findReturn(background.list, key)
-      if (!job || !adapters.find(job.adapter)) throw refuse('This address no longer works.')
+      const job = jobFor(key)
       const at = now()
-      const { pictures, caption, change } = takeReturn(job, key, {
-        ...sent,
-        at,
-        ...(media && { storePicture: (entry) => media.put(entry) }),
+      const { pictures, caption, change } = together(() => {
+        const taken = takeReturn(job, key, {
+          ...sent,
+          at,
+          ...(media && { storePicture: (entry) => media.put(entry) }),
+        })
+        hub().show({ chat: job.chat, pictures: taken.pictures, caption: taken.caption, at })
+        return taken
       })
-      hub().show({ chat: job.chat, pictures, caption, at })
       background.change(job, change)
       return { pictures, caption }
     },

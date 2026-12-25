@@ -112,7 +112,7 @@ export const createReturns = (adapters) => async (req, res, next) => {
     answer(200, text, { count: pictures.length })
   } catch (error) {
     if (res.headersSent || res.destroyed) return res.destroy()
-    if (error instanceof ChatError || error?.constructor === Error) return answer(400, error.message)
+    if (error instanceof ChatError || (error?.constructor === Error && error.code === undefined)) return answer(400, error.message)
     console.error(error)
     answer(500, 'This could not be done.')
   }

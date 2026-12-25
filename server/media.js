@@ -14,19 +14,24 @@ export function parseMaxBytes(raw, fallback = DEFAULT_MAX_BYTES) {
 
 function prepare(dir) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  if (!lstatSync(dir).isDirectory()) throw new Error(`Not a folder: ${dir}`)
+  if (!lstatSync(dir).isDirectory()) throw Object.assign(new Error(`Not a folder: ${dir}`), { code: 'ENOTDIR' })
 }
 
 function writeWhole(file, data) {
   const tmp = `${file}.tmp`
   const handle = openSync(tmp, 'w', 0o600)
   try {
-    for (let at = 0; at < data.length;) at += writeSync(handle, data, at)
-    fsyncSync(handle)
-  } finally {
-    closeSync(handle)
+    try {
+      for (let at = 0; at < data.length;) at += writeSync(handle, data, at)
+      fsyncSync(handle)
+    } finally {
+      closeSync(handle)
+    }
+    renameSync(tmp, file)
+  } catch (error) {
+    rmSync(tmp, { force: true })
+    throw error
   }
-  renameSync(tmp, file)
 }
 
 function moveFile(from, to) {
@@ -55,6 +60,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
 
   let entries = []
   let totalBytes = 0
+  let undo
 
   function save() {
     store?.writeDoc(DOC, entries)
@@ -100,9 +106,41 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
     if (dirty) save()
   }
 
+  function together(work) {
+    if (undo) return work()
+    const before = { entries, totalBytes }
+    const steps = []
+    entries = [...entries]
+    undo = steps
+    let result
+    try {
+      result = work()
+    } catch (error) {
+      entries = before.entries
+      totalBytes = before.totalBytes
+      for (const step of [...steps.reverse(), save]) {
+        try {
+          step()
+        } catch (problem) {
+          console.error(problem)
+        }
+      }
+      throw error
+    } finally {
+      undo = undefined
+    }
+    try {
+      if (evict()) save()
+    } catch (error) {
+      console.error(error)
+    }
+    return result
+  }
+
   load()
 
   return {
+    together,
     maxBytes: limit,
     stats: () => ({ count: entries.length, bytes: totalBytes, maxBytes: limit }),
     has: (id) => ID.test(id) && entries.some((entry) => entry.id === id),
@@ -137,24 +175,29 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
           throw new Error('A staged picture is missing. Stage the batch again.')
         }
       }
-      for (const item of items) {
-        moveFile(path.join(stagingDir, item.id), path.join(imagesDir, item.id))
-        entries.push({ id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at })
-        totalBytes += item.size
-      }
-      evict()
-      save()
-      return items.map((item) => item.id)
+      return together(() => {
+        for (const item of items) {
+          const [from, to] = [path.join(stagingDir, item.id), path.join(imagesDir, item.id)]
+          moveFile(from, to)
+          undo.push(() => moveFile(to, from))
+          entries.push({ id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at })
+          totalBytes += item.size
+        }
+        save()
+        return items.map((item) => item.id)
+      })
     },
     put({ data, type, width, height, at = now() }) {
       prepare(imagesDir)
-      const id = randomBytes(16).toString('hex')
-      writeWhole(path.join(imagesDir, id), data)
-      entries.push({ id, type, width, height, size: data.length, at })
-      totalBytes += data.length
-      evict()
-      save()
-      return { id }
+      return together(() => {
+        const id = randomBytes(16).toString('hex')
+        writeWhole(path.join(imagesDir, id), data)
+        undo.push(() => removeFile(imagesDir, id))
+        entries.push({ id, type, width, height, size: data.length, at })
+        totalBytes += data.length
+        save()
+        return { id }
+      })
     },
     read(id) {
       if (!ID.test(id)) return null

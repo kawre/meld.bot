@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { ApiError, getImage } from '../lib/api'
-import { cardOffset, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../lib/pictures'
+import { cardRatio, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../lib/pictures'
 import type { Attachment } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -98,31 +98,21 @@ export function Pictures({ files, caption, onLoad, children, ...rest }: Props) {
   return (
     <div className="pictures" {...rest} data-many={files.length > 1}>
       {stacked ? (
-        <div className="picture-stack" data-count={preview.length}>
-          {preview.map((file, position) => {
-            const { rotate, x, y, scale, zIndex } = cardOffset(position, preview.length)
-            return (
-              <Press
-                key={position}
-                className="picture-card"
-                data-top={position === 0 || undefined}
-                title={t('Open images ({count})', { count: viewable.length })}
-                style={{
-                  '--card-rotate': `${rotate}deg`,
-                  '--card-x': `${x}px`,
-                  '--card-y': `${y}px`,
-                  '--card-scale': `${scale}`,
-                  zIndex,
-                } as CSSProperties}
-                onPress={() => setOpen(position)}
-              >
-                <PictureFace file={file} stacked />
-                {position === 0 && (
-                  <span className="picture-count" aria-hidden="true">1 / {viewable.length}</span>
-                )}
-              </Press>
-            )
-          })}
+        <div className="picture-group">
+          {preview.map((file, position) => (
+            <Press
+              key={position}
+              className="picture-card"
+              title={t('Open images ({count})', { count: viewable.length })}
+              style={{ '--card-ratio': cardRatio(file) } as CSSProperties}
+              onPress={() => setOpen(position)}
+            >
+              <PictureFace file={file} stacked />
+              {position === preview.length - 1 && viewable.length > preview.length && (
+                <span className="picture-count" aria-hidden="true">+{viewable.length - preview.length}</span>
+              )}
+            </Press>
+          ))}
         </div>
       ) : (
         viewable.map((file, index) => (
@@ -176,7 +166,7 @@ function SinglePicture({ file, onOpen }: { file: Attachment; onOpen(): void }) {
 
 function PictureFace({ file, stacked, large }: { file: Attachment; stacked?: boolean; large?: boolean }) {
   const { state, retry } = usePicture(file)
-  if (state.status === 'removed') return <RemovedCard name={file.name} compact={stacked} />
+  if (state.status === 'removed') return <RemovedCard name={large ? undefined : file.name} compact={stacked} />
   if (state.status === 'loading') {
     return <div className={large ? 'picture-large-state' : 'picture-card-state'}><Spinner size="large" label={t('Loading the picture')} /></div>
   }
@@ -240,54 +230,48 @@ export function PictureLightbox({ files, index, caption, onChange, onClose }: {
   if (!current) return null
   return (
     <Sheet wide title={title} onClose={onClose}>
-      <div className="picture-lightbox">
-        <div className="picture-stage">
-          {total > 1 && (
+      <div className="picture-lightbox" data-many={total > 1} onClick={(event) => event.target === event.currentTarget && onClose()}>
+        <div className="picture-large" onClick={(event) => event.target === event.currentTarget && onClose()}>
+          <PictureFace key={index} file={current} large />
+        </div>
+        {showCaption && <p className="picture-lightbox-caption">{caption}</p>}
+        {total > 1 && (
+          <>
             <Round
+              className="picture-previous"
               kind="floating"
               size="large"
               icon="chevronLeft"
               label={t('Previous image')}
               onPress={() => onChange(stepIndex(index, -1, total))}
             />
-          )}
-          <div className="picture-large">
-            <PictureFace file={current} large />
-          </div>
-          {total > 1 && (
+            <div className="picture-lightbox-foot">
+              <span className="picture-lightbox-count" aria-live="polite">
+                {t('Image {current} of {total}', { current: index + 1, total })}
+              </span>
+              <div className="picture-thumbs">
+                {files.map((file, at) => (
+                  <Press
+                    key={at}
+                    className="picture-thumb"
+                    data-active={at === index || undefined}
+                    title={file.name || t('Image')}
+                    onPress={() => onChange(at)}
+                  >
+                    <PictureThumb file={file} />
+                  </Press>
+                ))}
+              </div>
+            </div>
             <Round
+              className="picture-next"
               kind="floating"
               size="large"
               icon="chevronRight"
               label={t('Next image')}
               onPress={() => onChange(stepIndex(index, 1, total))}
             />
-          )}
-        </div>
-        {(total > 1 || showCaption) && (
-          <div className="picture-lightbox-foot">
-            {showCaption && <p className="picture-lightbox-caption">{caption}</p>}
-            {total > 1 && (
-              <>
-                <span className="picture-lightbox-count" aria-live="polite">
-                  {t('Image {current} of {total}', { current: index + 1, total })}
-                </span>
-                <div className="picture-thumbs">
-                  {files.map((file, at) => (
-                    <Press
-                      key={at}
-                      className="picture-thumb"
-                      data-active={at === index || undefined}
-                      title={file.name || t('Image')}
-                      onPress={() => onChange(at)}
-                    >
-                      <PictureThumb file={file} />
-                    </Press>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          </>
         )}
       </div>
     </Sheet>

@@ -309,6 +309,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
     filesOf: (id) => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].flatMap(({ role, files = [] }) =>
       files.filter(({ data, image }) => data || image).map(({ name, kind, data, image }) => ({ name, kind, data, ...(image && { image }), from: role === 'user' ? 'user' : 'agent' }))),
+    has: (id) => Boolean(find(id)),
     get layout() {
       return layout
     },

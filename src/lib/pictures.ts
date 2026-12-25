@@ -27,18 +27,8 @@ export function stepIndex(current: number, delta: number, total: number) {
   return (((current + delta) % total) + total) % total
 }
 
-const DECK = [
-  { rotate: 0, x: 0, y: 0, scale: 1 },
-  { rotate: 4, x: 10, y: 4, scale: 0.97 },
-  { rotate: -4.5, x: -9, y: 7, scale: 0.94 },
-  { rotate: 6.5, x: 15, y: 10, scale: 0.91 },
-] as const
-
-export function cardOffset(position: number, total: number) {
-  const capped = Math.min(Math.max(position, 0), DECK.length - 1)
-  const base = DECK[capped]
-  return { ...base, zIndex: Math.max(1, Math.min(total, DECK.length) - capped) }
-}
+export const cardRatio = ({ width = 4, height = 3 }: { width?: number; height?: number }) =>
+  Math.min(1.6, Math.max(0.7, width / height))
 
 export function bufferToDataUrl(data: ArrayBuffer, type: string) {
   const bytes = new Uint8Array(data)
