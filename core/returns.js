@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { inspectPicture, LIMITS, toAttachment } from './pictures.js'
+import { inspectPicture, LIMITS } from './pictures.js'
 
 export const PATH = '/api/task-picture/'
 const MAX_CAPTION = 200
@@ -11,8 +11,8 @@ const OPENING = '\n\n[From Meldbot, the app where the user reads your answer:'
 const refuse = (text) => new Error(text)
 const hash = (key) => createHash('sha256').update(key).digest('hex')
 
-const cleanCaption = (raw) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_CAPTION) : '')
-const cleanDescription = (raw) => (typeof raw === 'string' ? raw.replace(/\r\n/g, '\n').trim().slice(0, MAX_DESCRIPTION) : '')
+export const cleanCaption = (raw) => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_CAPTION) : '')
+export const cleanDescription = (raw) => (typeof raw === 'string' ? raw.replace(/\r\n/g, '\n').trim().slice(0, MAX_DESCRIPTION) : '')
 
 export function normalizeBatch(raw) {
   if (raw === undefined || raw === null || raw === '') return DEFAULT_BATCH
@@ -42,11 +42,11 @@ export function parseTarget(rawUrl) {
 export function createReturn(origin) {
   const key = randomBytes(32).toString('base64url')
   const base = new URL(PATH + key, origin).href
-  const guide = `${OPENING} files on your computer and pictures inside your answer do not show there. When you are asked for a picture, or a screenshot shows the result better than words, stage each picture in order and then commit the batch so they appear together with one description bubble:
+  const guide = `${OPENING} files on your computer and pictures inside your answer do not show there. When you are asked for a picture, or a screenshot shows the result better than words, stage each picture in order and then commit the batch so they stay together:
 1) Stage each image (optional: -F 'order=1' -F 'batch=name' --form-string 'caption=Short label for this image'):
 curl -sS -F 'picture=@/path/to/picture.png' -F 'order=1' --form-string 'caption=What it shows' '${base}/stage'
-2) Confirm and commit the batch so the user sees them together (with the caption bubble shown below the images):
-curl -sS --form-string 'caption=Description of what the images show, in the language of the user' '${base}/commit'
+2) Commit the batch. Its picture ids go with your captions to the agent that gave you this work. It shows the pictures to the user and puts your words into the language of their chat:
+curl -sS --form-string 'caption=What the pictures show and what the user should know about them' '${base}/commit'
 It takes PNG, JPEG, GIF and WebP, up to 4 MB each and ${LIMITS.count} in all. Commit before you finish: the address stops working then and uncommitted pictures are discarded. Keep it out of files, commits and pull requests.]`
   return { guide, kept: { hash: hash(key), count: 0, size: 0, seq: 0, staged: [] } }
 }
@@ -92,7 +92,7 @@ export function stageReturn(job, key, { data, caption, batch, order, id, stageDa
   }
 }
 
-export function commitReturn(job, key, { batch, caption, order, at = Date.now(), toPicture } = {}) {
+export function commitReturn(job, key, { batch, caption, order } = {}) {
   const wanted = hash(key)
   const entry = job.returns.find((one) => one.hash === wanted)
   const group = normalizeBatch(batch)
@@ -120,21 +120,17 @@ export function commitReturn(job, key, { batch, caption, order, at = Date.now(),
   const description = cleanDescription(caption)
   if (!description && !items.some(({ name }) => name)) throw refuse('The caption is missing.')
   const fallbackName = cleanCaption(description)
-  const build = toPicture ?? ((item, name) => ({ name, kind: 'image', data: '', image: item.id, width: item.width, height: item.height }))
-  const pictures = items.map((item) => build(item, item.name || fallbackName))
-  const text = description || (items.length === 1 ? items[0].name : '')
+  const pictures = items.map(({ id, name }) => ({ id, caption: name || fallbackName }))
   const batchSize = items.reduce((sum, item) => sum + item.size, 0)
   const remaining = staged.filter((one) => one.batch !== group)
-  const noted = [...new Set([description, ...items.map(({ name }) => name)].filter(Boolean))]
 
   return {
     items,
     pictures,
-    caption: text,
-    at,
+    caption: description,
     change: {
       returns: replaceReturn(job, wanted, { ...entry, count: entry.count + items.length, size: entry.size + batchSize, staged: remaining }),
-      pictures: [...(job.pictures ?? []), ...noted],
+      pictures: [...(job.pictures ?? []), { caption: description, pictures }],
     },
   }
 }
@@ -154,39 +150,29 @@ export function discardReturn(job, key, { batch } = {}) {
   }
 }
 
-export function takeReturn(job, key, { data, files, caption, at = Date.now(), storePicture }) {
+export function takeReturn(job, key, { files, caption, at = Date.now(), storePicture }) {
   const description = cleanDescription(caption)
   const name = cleanCaption(caption)
   if (!name) throw refuse('The caption is missing.')
-  const rawList = files ?? (data ? [data] : [])
-  if (rawList.length === 0) throw refuse('The picture is missing.')
+  if (files.length === 0) throw refuse('The picture is missing.')
   const wanted = hash(key)
   const entry = job.returns.find((one) => one.hash === wanted)
   const staged = entry.staged ?? []
   const stagedSize = staged.reduce((sum, one) => sum + one.size, 0)
-  if (entry.count + staged.length + rawList.length > LIMITS.count) throw refuse(`At most ${LIMITS.count} pictures can be sent here.`)
+  if (entry.count + staged.length + files.length > LIMITS.count) throw refuse(`At most ${LIMITS.count} pictures can be sent here.`)
   let addedSize = 0
-  const inspected = rawList.map((bytes) => {
+  const inspected = files.map((bytes) => {
     const info = inspectPicture(bytes)
     addedSize += bytes.length
     if (entry.size + stagedSize + addedSize > LIMITS.all) throw refuse('The pictures are too large together.')
     return { bytes, ...info }
   })
-  const pictures = inspected.map(({ bytes, type, width, height }) => {
-    if (storePicture) {
-      const { id } = storePicture({ data: bytes, type, width, height, at })
-      return { name, kind: 'image', data: '', image: id, width, height }
-    }
-    return toAttachment(bytes, name)
-  })
+  const pictures = inspected.map(({ bytes, type, width, height }) => ({ id: storePicture({ data: bytes, type, width, height, at }).id, caption: name }))
   return {
-    picture: pictures[0],
     pictures,
-    caption: description,
-    at,
     change: {
       returns: replaceReturn(job, wanted, { ...entry, count: entry.count + pictures.length, size: entry.size + addedSize }),
-      pictures: [...(job.pictures ?? []), description],
+      pictures: [...(job.pictures ?? []), { caption: description, pictures }],
     },
   }
 }

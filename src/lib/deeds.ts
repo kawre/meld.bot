@@ -14,7 +14,7 @@ export const deedStates: Record<Deed['state'], Text> = {
 const icons = {
   search: 'search', find_app_action: 'search', search_chat: 'search',
   browser: 'browser', command: 'command',
-  files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', make_image: 'file',
+  files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', show_task_pictures: 'file', make_image: 'file',
   skill: 'skill', save_skill: 'skill', remove_skill: 'skill',
   agent: 'agent', message_agent: 'agent', message_task: 'agent',
   token: 'token', reveal_token: 'token',

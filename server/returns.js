@@ -45,6 +45,8 @@ async function readCommitInput(chunks, contentType, searchParams) {
   return { batch: queryBatch, caption: raw.toString('utf8') }
 }
 
+const handedOver = (pictures) => `Handed over with your captions (${pictures.map(({ id }) => id).join(', ')}). The agent that gave you this work shows ${pictures.length === 1 ? 'it' : 'them'} to the user.`
+
 export const createReturns = (adapters) => async (req, res, next) => {
   if (!req.url.startsWith(PATH)) return next()
   const wantsJson = Boolean(req.headers.accept?.includes('application/json'))
@@ -82,8 +84,7 @@ export const createReturns = (adapters) => async (req, res, next) => {
     if (target.action === 'commit') {
       const input = await readCommitInput(chunks, req.headers['content-type'], target.searchParams)
       const { pictures, caption } = adapters.commit(target.key, input)
-      const text = pictures.length === 1 ? 'The user can see it in the chat.' : `The user can see ${pictures.length} pictures in the chat.`
-      return answer(200, text, { count: pictures.length, caption })
+      return answer(200, handedOver(pictures), { count: pictures.length, ids: pictures.map(({ id }) => id), caption })
     }
 
     const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': req.headers['content-type'] ?? '' } }).formData().catch(() => undefined)
@@ -100,7 +101,7 @@ export const createReturns = (adapters) => async (req, res, next) => {
       })
       return answer(
         200,
-        `Staged picture #${countInBatch} in batch "${item.batch}" (id: ${item.id}). Commit the batch to show it in the chat.`,
+        `Staged picture #${countInBatch} in batch "${item.batch}" (id: ${item.id}). Commit the batch to hand it over.`,
         { id: item.id, batch: item.batch, count: countInBatch, ...(item.order !== undefined && { order: item.order }) },
       )
     }
@@ -108,8 +109,7 @@ export const createReturns = (adapters) => async (req, res, next) => {
     if (entries.length === 0) return answer(400, "Send a form with the file in `picture` and a text in `caption`: curl -F 'picture=@/path/to/picture.png' --form-string 'caption=What it shows'.")
     const files = await Promise.all(entries.map(async (entry) => new Uint8Array(await entry.arrayBuffer())))
     const { pictures } = adapters.receive(target.key, { files, caption: form.get('caption') })
-    const text = pictures.length === 1 ? 'The user can see it in the chat.' : `The user can see ${pictures.length} pictures in the chat.`
-    answer(200, text, { count: pictures.length })
+    answer(200, handedOver(pictures), { count: pictures.length, ids: pictures.map(({ id }) => id) })
   } catch (error) {
     if (res.headersSent || res.destroyed) return res.destroy()
     if (error instanceof ChatError || (error?.constructor === Error && error.code === undefined)) return answer(400, error.message)

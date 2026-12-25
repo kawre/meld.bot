@@ -139,10 +139,12 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   function purge() {
     const dropped = new Set()
     const droppedImages = new Set()
+    const droppedChats = new Set()
     for (const row of rows.values()) {
       if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
       for (const id of papersIn(row.chat.messages)) dropped.add(id)
       for (const id of imagesIn(row.chat.messages)) droppedImages.add(id)
+      droppedChats.add(row.id)
       recall?.forget(row.id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
@@ -151,7 +153,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const kept = [...rows.values()].flatMap(({ chat }) => chat?.messages ?? [])
     const coming = [...turns.values()].flatMap(({ tail }) => tail)
     papers?.sweep(new Set(papersIn([...kept, ...coming])), dropped)
-    media?.sweep(new Set(imagesIn([...kept, ...coming])), droppedImages)
+    media?.sweep(new Set(imagesIn([...kept, ...coming])), droppedImages, droppedChats)
   }
 
   const find = (id) => {

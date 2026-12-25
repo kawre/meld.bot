@@ -3,9 +3,10 @@
 import { LIMITS } from './adapterLimits.js'
 import { writeAnswer } from './apps.js'
 import { createBackground, handed, NEWS, rest } from './background.js'
+import { LIMITS as PICTURE_LIMITS } from './pictures.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
-import { commitReturn, createReturn, discardReturn, findReturn, stagedIdsOf, stageReturn, takeReturn, withoutGuide } from './returns.js'
+import { cleanCaption, cleanDescription, commitReturn, createReturn, discardReturn, findReturn, stagedIdsOf, stageReturn, takeReturn, withoutGuide } from './returns.js'
 import { createTaskLog, isNumber, labelOf } from './task-log.js'
 
 export { LIMITS } from './adapterLimits.js'
@@ -73,12 +74,35 @@ export const TOOLS = [
   },
 ]
 
+const SHOW_PICTURES = {
+  name: 'show_task_pictures',
+  description: `Shows the user pictures a coding agent has sent, as one group in this chat. You get their ids with its answer; until you show them, the user sees nothing. At most ${PICTURE_LIMITS.count} in one group.`,
+  inputSchema: {
+    type: 'object',
+    properties: {
+      pictures: {
+        type: 'array', minItems: 1, maxItems: PICTURE_LIMITS.count, description: 'In the order the user should see them.',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'The id you got with the picture.' },
+            caption: { type: 'string', description: 'What this picture shows, in a few words in the language of the chat.' },
+          },
+          required: ['id', 'caption'],
+        },
+      },
+      caption: { type: 'string', description: 'The text below the group, in the language of the chat: what the coding agent says about the pictures, put in your own words so that it fits what you talk about with the user.' },
+    },
+    required: ['pictures', 'caption'],
+  },
+}
+
 const TOOLS_OF_ONE = TOOLS.map((tool) => {
   const { adapter: _, ...properties } = tool.inputSchema.properties
   return { ...tool, inputSchema: { ...tool.inputSchema, properties } }
 })
 
-const PICTURES = ' Coding agents there can send pictures, such as screenshots, straight to this chat, and are told how. When the user should see how something looks, ask for a picture in the task. You get only its caption.'
+const PICTURES = ' Coding agents there can send you pictures, such as screenshots, and are told how. When the user should see how something looks, ask for a picture in the task. You get the ids and captions with the answer, not the pictures themselves. The user sees them only when you call show_task_pictures. Coding agents often write in another language than the user, so translate their captions and fit them to the chat.'
 
 /** @param {import('./ports.js').HeldAdapter[]} held */
 export const describeAdapters = (held, pictures = false) =>
@@ -118,7 +142,6 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     if (!hub().has(job.chat)) throw refuse('This chat no longer exists, so it cannot show pictures.')
     return job
   }
-  const together = (work) => (media ? media.together(work) : work())
 
   const log = createTaskLog({ store, now })
   // Tasks from before there were numbers.
@@ -148,20 +171,23 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       const text = reports.join('\n\n').slice(-MAX_EARLIER)
       return `[What it reported earlier, while it was still going on, the oldest first. You have not heard of it before, and some of it may be out of date:]\n${text}`
     }
+    const sentPictures = () => picturesOf([job])
     const tellOf = (text, happened, said = '', branch) => {
       const { name = 'another program' } = adapters.find(adapter) ?? {}
-      const shown = job.pictures?.length > 0 && `[Pictures it has already shown to the user in this chat: ${job.pictures.map((name) => JSON.stringify(name)).join(', ')}]`
-      const rest = [shown, earlier()].filter(Boolean).join('\n\n')
+      const pictures = sentPictures()
+      const rest = [pictures, earlier()].filter(Boolean).join('\n\n')
       const all = [said.slice(0, Math.max(0, MAX_RESULT - rest.length - 2)), rest].filter(Boolean).join('\n\n')
       return {
         text: `${text}: ${label}`,
-        note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
+        note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''}${pictures && ` ${UNSEEN}`} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
       }
     }
     const spoken = { reports: undefined, quietSince: undefined }
     const leave = (state) => {
       settle(state)
-      if (job.reports?.length > 0 && !stopping.has(keyOf(adapter, task))) return tellOf('News from the task', 'has reported, and what happens to it now was started somewhere else')
+      if (stopping.has(keyOf(adapter, task))) return
+      if (sentPictures() && !(job.reports?.length > 0)) return tellOf('News from the task', 'has sent pictures, and newer work in it has begun since')
+      if (job.reports?.length > 0) return tellOf('News from the task', 'has reported, and what happens to it now was started somewhere else')
     }
     let delay = FIRST_PAUSE
     let trouble
@@ -191,7 +217,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           if (status) change({ status })
           if (!goesOn) {
             settle(status === 'failed' ? 'failed' : status === 'waiting_user' ? 'waiting' : 'done')
-            if (!(job.reports?.length > 0)) return
+            if (!(job.reports?.length > 0) && !sentPictures()) return
             if (status === 'done') return tellOf('Task finished', 'has finished')
             if (status === 'failed') return tellOf('Task did not finish', 'has reported that it failed')
             if (status === 'waiting_user') return tellOf('Task has a question', 'has stopped with a question')
@@ -248,7 +274,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         trouble ??= now()
         if (error?.code === 'not-found') {
           settle('unknown')
-          return { text: `Task can no longer be followed: ${label}`, note: [`${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}`, earlier() && material(held.name, earlier(), MAX_RESULT)].filter(Boolean).join(' ') }
+          return { text: `Task can no longer be followed: ${label}`, note: [`${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}`, sentPictures() && UNSEEN, (sentPictures() || earlier()) && material(held.name, [sentPictures(), earlier()].filter(Boolean).join('\n\n'), MAX_RESULT)].filter(Boolean).join(' ') }
         }
         if (!job.lost && (['setup', 'forbidden'].includes(error?.code) || now() - trouble > PATIENCE)) {
           if (!(error instanceof ChatError)) console.error(error)
@@ -268,7 +294,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     /** @returns {Promise<import('./ports.js').HeldAdapter[]>} */
     held: async (agent) => adapters.held(agent),
     describe: (held) => describeAdapters(held, Boolean(address)),
-    tools: (held) => (held.length > 1 ? TOOLS : held.length === 1 ? TOOLS_OF_ONE : []),
+    tools: (held) => (held.length === 0 ? [] : [...(held.length > 1 ? TOOLS : TOOLS_OF_ONE), ...(address ? [SHOW_PICTURES] : [])]),
     /** @param {import('./ports.js').HeldAdapter[]} held */
     recall: (held, chat) => log.describe(held, chat),
     close: background.close,
@@ -278,19 +304,15 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       const staged = stageReturn(job, key, {
         ...sent,
         at: now(),
-        ...(media ? { stageData: (bytes) => media.stage(bytes) } : { id: newId() }),
+        stageData: (bytes) => media.stage(bytes),
       })
       background.change(job, staged.change)
       return { item: staged.item, countInBatch: staged.countInBatch }
     },
     commit(key, options) {
       const job = jobFor(key)
-      const at = now()
-      const committed = commitReturn(job, key, { ...options, at })
-      together(() => {
-        media?.commitStaged(committed.items, at)
-        hub().show({ chat: job.chat, pictures: committed.pictures, caption: committed.caption, at })
-      })
+      const committed = commitReturn(job, key, options)
+      media.commitStaged(committed.items, { chat: job.chat, at: now() })
       background.change(job, committed.change)
       return { pictures: committed.pictures, caption: committed.caption }
     },
@@ -304,17 +326,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     receive(key, sent) {
       const job = jobFor(key)
       const at = now()
-      const { pictures, caption, change } = together(() => {
-        const taken = takeReturn(job, key, {
-          ...sent,
-          at,
-          ...(media && { storePicture: (entry) => media.put(entry) }),
-        })
-        hub().show({ chat: job.chat, pictures: taken.pictures, caption: taken.caption, at })
-        return taken
-      })
+      const { pictures, change } = media.together(() => takeReturn(job, key, { ...sent, at, storePicture: (entry) => media.put({ ...entry, chat: job.chat }) }))
       background.change(job, change)
-      return { pictures, caption }
+      return { pictures }
     },
     /** What is still going on, for the user's devices. A task written to twice is one task. @returns {import('../src/types.ts').AdapterTask[]} */
     get tasks() {
@@ -512,19 +526,37 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           await allow(held, `${nameOf(who)} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
           const mark = keyOf(held.id, id)
           stopping.add(mark)
+          let pictures = ''
           try {
             await worker.stop({ task: id }, stop)
-            for (const job of background.list) {
-              if (job.adapter === held.id && job.task === id) {
-                dropStagedOf(job)
-                background.forget(job.id)
-              }
+            const jobs = background.list.filter((job) => job.adapter === held.id && job.task === id)
+            pictures = picturesOf(jobs.filter((job) => job.chat === chat))
+            for (const job of jobs) {
+              dropStagedOf(job)
+              background.forget(job.id)
             }
           } finally {
             stopping.delete(mark)
           }
           log.mark(held.id, id, 'stopped')
-          return 'The task was told to stop. What it has already changed stays.'
+          return `The task was told to stop. What it has already changed stays.${pictures && ` ${UNSEEN} ${material(held.name, pictures)}`}`
+        },
+        async show_task_pictures({ input, stop }) {
+          const list = input.pictures
+          if (!Array.isArray(list) || list.length === 0 || list.length > PICTURE_LIMITS.count) throw refuse(`\`pictures\` must be a list of 1 to ${PICTURE_LIMITS.count} pictures.`)
+          if (new Set(list.map((one) => one?.id)).size < list.length) throw refuse('Give each picture once.')
+          const caption = cleanDescription(input.caption)
+          if (!caption) throw refuse('The caption is missing.')
+          const pictures = list.map((one) => {
+            const name = cleanCaption(one?.caption)
+            if (!name) throw refuse('Each picture needs a caption.')
+            const stored = typeof one.id === 'string' ? media.read(one.id) : null
+            if (stored?.chat !== chat) throw refuse(`There is no picture ${JSON.stringify(String(one.id).slice(0, 100))} for this chat, or it was removed from the server.`)
+            return { name, kind: 'image', data: '', image: one.id, width: stored.width, height: stored.height }
+          })
+          if (stop.aborted) throw refuse('The reply has ended.')
+          hub().show({ chat, pictures, caption, at: now() })
+          return 'Shown.'
         },
       }
 
@@ -533,7 +565,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         const wanted = key(input.adapter)
         let mine = wanted ? held.find(({ id, name }) => [id, key(name)].includes(wanted)) : held.length === 1 ? held[0] : undefined
         const one = ABOUT_ONE.includes(tool) && (mine || !wanted) ? findTask(mine ? [mine] : held, input.task) : undefined
-        mine ??= held.find(({ id }) => id === one?.adapter)
+        mine ??= tool === SHOW_PICTURES.name ? held[0] : held.find(({ id }) => id === one?.adapter)
         if (!mine) throw refuse(`Say in \`adapter\` which program: ${held.map(({ id }) => id).join(', ')}.`)
         if (count >= MAX_USES) throw refuse('No more uses of other programs in this reply. Finish with what you have.')
         const id = `adapter-${++count}`
@@ -552,4 +584,9 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
   }
 }
 
+const UNSEEN = 'It sent pictures, which the user has not seen. Show them with show_task_pictures, by their ids, with its captions put into the language of this chat.'
+const picturesOf = (jobs) => {
+  const sent = jobs.flatMap(({ pictures = [] }) => pictures).filter((one) => one?.pictures)
+  return sent.length > 0 ? `[Pictures it sent, in groups:]\n${sent.map((group) => JSON.stringify(group)).join('\n')}` : ''
+}
 const material = (name, text, limit = MAX_ANSWER) => writeAnswer(name, { ok: true, text: text.slice(0, limit), ...(text.length > limit && { cut: text.length }) })

@@ -38,7 +38,7 @@ export function createTrail({ report, now, hide = (data) => data }) {
 }
 
 const COSMETIC = new Set(['show_status', 'express', 'react', 'show_choice'])
-const HARMLESS = new Set([...COSMETIC, 'read_skill', 'rename_chat', 'search_chat', 'list_files', 'read_file', 'read_app', 'read_workflow', 'read_run'])
+const HARMLESS = new Set([...COSMETIC, 'read_skill', 'rename_chat', 'search_chat', 'list_files', 'read_file', 'read_app', 'read_workflow', 'read_run', 'show_task_pictures'])
 const ASKING = new Set(['use_app', 'start_task', 'message_task', 'stop_task', 'change_app', 'create_workflow', 'run_workflow'])
 export const isRoutine = (tool) => !HARMLESS.has(tool) && !ASKING.has(tool)
 
@@ -63,6 +63,7 @@ const OWN = {
   read_task: ({ task }) => ['read_task', task],
   message_task: ({ task, message }) => ['message_task', join(task, message)],
   stop_task: ({ task }) => ['stop_task', task],
+  show_task_pictures: ({ caption }) => ['show_task_pictures', caption],
   read_app: ({ about }) => ['read_app', about],
   change_app: ({ action, ...input }) => [typeof action === 'string' ? action : 'tool', wishOf(input)],
   create_workflow: ({ name }) => ['create_workflow', name],
