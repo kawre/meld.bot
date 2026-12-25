@@ -27,7 +27,7 @@ export async function startT3() {
       return { attachmentId, relativeUrl: `${state.away ?? ''}/api/attachments/upload/${attachmentId}`, expiresAt: Date.now() + 60_000 }
     },
     t3_thread_send_attachments: ({ threadId, message }) => tools.t3_thread_send({ threadId, message }),
-    t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status }) => ({ threadId, title, projectId: 'p1', status, providerInstanceId: 'codex', model: 'gpt-x' })) }),
+    t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status, settled = false }) => ({ threadId, title, projectId: 'p1', status, settled, providerInstanceId: 'codex', model: 'gpt-x' })) }),
     t3_thread_launch({ title, message, clientRequestId }) {
       const same = [...state.threads.values()].find(({ request }) => request === clientRequestId)
       if (same) return { threadId: same.threadId, runId: same.run, status: 'starting' }
@@ -44,7 +44,7 @@ export async function startT3() {
     },
     t3_thread_send({ threadId, message }) {
       const thread = find(threadId)
-      Object.assign(thread, { status: 'running', run: `r${++count}` })
+      Object.assign(thread, { status: 'running', run: `r${++count}`, settled: false })
       thread.runs.push(thread.run)
       thread.items.push({ type: 'user_message', text: message, runId: thread.run })
       return { threadId, runId: thread.run, status: 'starting', delivery: 'started' }
@@ -56,9 +56,22 @@ export async function startT3() {
       const status = runId && runId !== thread.run ? 'completed' : thread.status
       return { threadId, runId, status, timedOut: status === 'running' }
     },
-    t3_thread_interrupt({ threadId }) {
-      state.end(threadId, undefined, 'interrupted')
+    t3_thread_interrupt({ threadId, stop }) {
+      const thread = find(threadId)
+      const end = () => {
+        if (stop) thread.watching = false
+        if (thread.status === 'running') state.end(threadId, undefined, 'interrupted')
+      }
+      if (state.slow) setTimeout(end, state.slow)
+      else end()
       return { threadId, status: 'interrupt_requested' }
+    },
+    t3_thread_organize({ threadId, action }) {
+      const thread = find(threadId)
+      if (action !== 'settle') throw Object.assign(new Error('Not here.'), { code: 'invalid_request' })
+      if (thread.status === 'running' || thread.watching) throw Object.assign(new Error(`Thread ${threadId} is still running. Stop it before settling.`), { code: 'orchestration_error' })
+      thread.settled = true
+      return { sequence: ++count }
     },
   }
   function find(id) {

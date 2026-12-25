@@ -11,7 +11,7 @@ export type Mentionable = { chat: string; references: TaskReference[] }
 export const TaskReferences = createContext<Mentionable>({ chat: '', references: [] })
 
 export const taskStates: Record<TaskReference['state'], Text> = {
-  idle: 'State unknown', unknown: 'State unknown', working: 'Working', waiting: 'Waits for you', done: 'Done', failed: 'Did not work', stopped: 'Was stopped',
+  idle: 'State unknown', unknown: 'State unknown', working: 'Working', waiting: 'Waits for you', done: 'Done', failed: 'Did not work', stopped: 'Was stopped', archived: 'Archived',
 }
 
 const MENTION = /(?<![\p{L}\p{N}_#/&.-])((?:task|zadani(?:e|a|u|em))\s+)?#(\d{1,9})(?![\p{L}\p{N}_-]|[.,]\d)/giu

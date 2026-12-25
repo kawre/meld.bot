@@ -146,6 +146,66 @@ test('without the question agents lead on their own: they read, correct and stop
   assert.equal(server.asks.list.length, 0)
 })
 
+test('a dropped task is stopped and settled after one yes, stays archived, and a message brings it back', async (t) => {
+  const said = []
+  let act
+  const { t3, server, woken, id } = await stage(t, (use) => act(use))
+  await server.links.save({ id, asks: false })
+  const run = (tool, input) => {
+    act = async (use) => (said.push(await use(tool, input)), 'Ok.')
+  }
+  run('start_task', TASK)
+  await server.say('One', { agent: 'byte' })
+
+  await server.links.save({ id, asks: true })
+  t3.slow = 50
+  run('archive_task', { task: '#1' })
+  const seen = []
+  await Promise.all([server.say('Two', { agent: 'byte' }), reply(server.hub, server.asks, 'once', seen)])
+  assert.deepEqual(seen.map(({ title, changes }) => [title, changes.map(({ value }) => value)]), [['Byte wants to stop and archive a task in another program', ['T3 Code', '#1 Fix login']]])
+  assert.match(said[1], /stopped and archived/)
+  assert.deepEqual(calls(t3, 't3_thread_interrupt'), [{ threadId: 't1', stop: true }])
+  assert.deepEqual(calls(t3, 't3_thread_organize').at(-1), { threadId: 't1', action: 'settle' })
+  assert.equal(t3.threads.get('t1').settled, true)
+  await pause(80)
+  assert.equal(woken.length, 0, 'nobody is told about what the agent archived itself')
+  assert.deepEqual(server.hub.snapshot().tasks, [])
+  assert.equal(server.hub.snapshot().references[0].state, 'archived')
+
+  await server.links.save({ id, asks: false })
+  run('list_tasks', {})
+  await server.say('Three', { agent: 'byte' })
+  assert.match(said[2], /"archived": true/)
+  run('message_task', { task: '#1', message: 'Go on after all.' })
+  await server.say('Four', { agent: 'byte' })
+  assert.equal(t3.threads.get('t1').settled, false)
+  assert.equal(server.hub.snapshot().references[0].state, 'working')
+})
+
+test('a finished task is archived without a stop, one that waits for something is stopped first, and a refusal archives nothing', async (t) => {
+  const said = []
+  let act = (use) => use('start_task', TASK)
+  const { t3, server, woken } = await stage(t, (use) => act(use))
+  await Promise.all([server.say('One', { agent: 'byte' }), reply(server.hub, server.asks, 'once', [])])
+  t3.end('t1', 'Fixed.')
+  await until(() => woken.length === 1 && !server.hub.snapshot().turns.c)
+  act = async (use) => (said.push(await use('archive_task', { task: '#1' })), 'Ok.')
+  const seen = []
+  await Promise.all([server.say('Two', { agent: 'byte' }), reply(server.hub, server.asks, 'no', seen)])
+  assert.match(said[0], /ERROR The user did not agree/)
+  assert.equal(t3.threads.get('t1').settled, undefined)
+  await Promise.all([server.say('Three', { agent: 'byte' }), reply(server.hub, server.asks, 'once', seen)])
+  assert.equal(seen[1].title, 'Byte wants to archive a task in another program')
+  assert.equal(said[1], 'The task was archived. What it has already changed stays.')
+  assert.equal(t3.threads.get('t1').settled, true)
+  assert.deepEqual(calls(t3, 't3_thread_interrupt'), [])
+
+  t3.threads.get('t1').watching = true
+  await Promise.all([server.say('Four', { agent: 'byte' }), reply(server.hub, server.asks, 'once', seen)])
+  assert.match(said[2], /stopped and archived/)
+  assert.deepEqual(calls(t3, 't3_thread_interrupt'), [{ threadId: 't1', stop: true }])
+})
+
 test('with a computer of their own agents ask before work elsewhere for as long as the user wants it', async (t) => {
   const said = []
   const { server, id } = await stage(t, async (use) => {

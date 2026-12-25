@@ -140,7 +140,7 @@ export type Adapter = { id: string; kind: string; name: string; address: string;
 export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean; status?: TaskStatus }
 export type TaskReference = {
   number: number; title: string; program: string; project?: string; model?: string; chats: string[]
-  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'unknown'
+  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
 }
 export type Dictation = { url: string; model: string; language: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }

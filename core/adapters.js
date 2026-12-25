@@ -27,7 +27,7 @@ const MAX_EARLIER = 4000
 
 const adapter = { type: 'string', description: 'The id of the program, from your list. Needed only when there are several.' }
 /** Tools whose `task` says which one. */
-const ABOUT_ONE = ['read_task', 'message_task', 'stop_task']
+const ABOUT_ONE = ['read_task', 'message_task', 'stop_task', 'archive_task']
 const task = { type: 'string', description: 'Which task: its number, e.g. "#3", which the user sees too, its exact title or its id.' }
 const attachments = {
   type: 'array', items: { type: 'string' }, maxItems: LIMITS.files,
@@ -69,6 +69,11 @@ export const TOOLS = [
   {
     name: 'stop_task',
     description: 'Stops the coding agent of a task. What it has already changed stays, and message_task can start it again. Use it only when the user wants it stopped; to change its course, use message_task.',
+    inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
+  },
+  {
+    name: 'archive_task',
+    description: 'Puts a task away in its program, so it no longer shows among the active ones; one still going on is stopped first. Use it when the user drops a task or wants it removed, closed, settled or archived, not just because it has finished. Nothing is deleted: what it has changed stays, and message_task brings it back.',
     inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
   },
 ]
@@ -140,7 +145,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       return background.list.some((other) => other.id !== job.id && other.adapter === adapter && other.task === task && other.run === next) ? undefined : next
     }
     const settle = (state, model) => {
-      if (!signal.aborted && !replaced()) log.mark(adapter, task, state, model)
+      if (!signal.aborted && !job.ended && !replaced()) log.mark(adapter, task, state, model)
     }
     const earlier = () => {
       const { reports = [] } = job
@@ -450,6 +455,23 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         return known && { number: `#${known.number}`, ...(known.chats.includes(chat) && { fromThisChat: true }) }
       }
 
+      /** The end the agent brings about itself is no news to it. */
+      async function quietly(held, id, work) {
+        const mark = keyOf(held.id, id)
+        stopping.add(mark)
+        try {
+          await work()
+          for (const job of background.list) {
+            if (job.adapter === held.id && job.task === id) {
+              dropStagedOf(job)
+              background.forget(job.id)
+            }
+          }
+        } finally {
+          stopping.delete(mark)
+        }
+      }
+
       const does = {
         async list_tasks({ held, worker, input, stop }) {
           const { places, models } = await worker.places(stop)
@@ -510,21 +532,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           const id = readTask(input.task)
           const { title } = await worker.read({ task: id }, stop)
           await allow(held, `${nameOf(who)} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
-          const mark = keyOf(held.id, id)
-          stopping.add(mark)
-          try {
-            await worker.stop({ task: id }, stop)
-            for (const job of background.list) {
-              if (job.adapter === held.id && job.task === id) {
-                dropStagedOf(job)
-                background.forget(job.id)
-              }
-            }
-          } finally {
-            stopping.delete(mark)
-          }
+          await quietly(held, id, () => worker.stop({ task: id }, stop))
           log.mark(held.id, id, 'stopped')
           return 'The task was told to stop. What it has already changed stays.'
+        },
+        async archive_task({ held, worker, who, input, stop }) {
+          const id = readTask(input.task)
+          if (!worker.archive) throw refuse(`${held.name} cannot archive tasks. The user can do it there.`)
+          const { title, state, goesOn } = await worker.read({ task: id }, stop)
+          const going = Boolean(goesOn) || ['working', 'waiting'].includes(state)
+          await allow(held, `${nameOf(who)} wants to ${going ? 'stop and archive' : 'archive'} a task in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
+          await quietly(held, id, () => worker.archive({ task: id, going }, stop))
+          log.mark(held.id, id, 'archived')
+          return `The task was ${going ? 'stopped and ' : ''}archived. What it has already changed stays.`
         },
       }
 
