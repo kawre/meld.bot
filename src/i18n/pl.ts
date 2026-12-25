@@ -464,6 +464,7 @@ export const ui = {
   'Nothing to show.': 'Nic do pokazania.',
   'Running in the background': 'Działa w tle',
   'Being built': 'W budowie',
+  'In progress': 'W toku',
   'Steps: {count}': 'Kroki: {count}',
   'Writing the reply': 'Pisze odpowiedź',
   'Searching the web': 'Szuka w internecie',
