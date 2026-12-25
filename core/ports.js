@@ -175,15 +175,15 @@
 
 /**
  * What every program with coding agents looks like from here, e.g. T3 Code. A place is a project, a task is one conversation with a coding agent
- * and a run is one of its answers. An error with the code `network` is worth trying again.
+ * and a run is one of its answers. An error with the code `not-found` means the task is gone; after any other one it is asked again.
  * @typedef {'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped'} TaskState `waiting` is for the user, on the other side
  * @typedef {object} Worker
  * @property {(signal?: AbortSignal) => Promise<{places: {id: string, name: string, path?: string}[], models: {id: string, name: string}[]}>} places
  * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string}[]>} tasks the latest first
  * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
  *   `base` is the branch of a separate copy, and the same `request` never starts a second task
- * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
- *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run
+ * @property {(what: {task: string, run?: string, after?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, later?: string[], status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
+ *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run; `later` are the runs that came after `after`, the oldest first
  * @property {(what: {task: string, text: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
  * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState, status?: import('./task-status.js').TaskStatus}>} wait gives up after a while with `working`
  * @property {(what: {task: string}, signal?: AbortSignal) => Promise<void>} stop

@@ -15,6 +15,7 @@ import { isUnnamed, titleOf } from './title.js'
 import { readDeeds } from './trail.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
+const COMING = 'coming'
 const ID = /^[\w-]{1,64}$/
 const invalid = () => new ChatError('invalid', 'Invalid data.')
 const moved = () => new ChatError('conflict', 'This chat has already moved on, on another device.')
@@ -53,10 +54,14 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     rows.set(row.id, row)
     seq = Math.max(seq, row.rev)
   }
+  let coming = store.readDoc(COMING) ?? {}
   for (const { chat, removed } of [...rows.values()]) {
+    if (!chat || removed) continue
+    const missing = (coming[chat.id] ?? []).filter(({ id }) => !chat.messages.some((message) => message.id === id))
     // The previous run ended in the middle of a reply.
-    if (chat && !removed && isDangling(chat)) write(settle(chat, newId()))
+    if (missing.length > 0 || isDangling(chat)) write(settle(chat, newId(), missing))
   }
+  if (Object.keys(coming).length > 0) keepComing({})
   // A crash could have come between saving a workflow and the chat beside it.
   for (const { chat } of [...rows.values()]) if (chat?.workflow && !flows?.list.some(({ id }) => id === chat.workflow) && !rows.get(chat.id).removed) write(chat, now())
   for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
@@ -114,6 +119,11 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     adapters.onReferences = () => touch('references')
   }
 
+  function keepComing(next) {
+    store.writeDoc(COMING, next)
+    coming = next
+  }
+  const expect = (id, message) => keepComing({ ...coming, [id]: [...(coming[id] ?? []), message] })
   function write(chat, removed = null) {
     const row = { id: chat.id, rev: ++seq, removed, chat }
     store.writeChat(row)
@@ -167,6 +177,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   function say(id, next, think, settle, agent, access) {
     const run = runs.get(id)
     if (run) {
+      expect(id, next)
       memory?.cancel(id)
       alter(id, settle)
       const before = [...get(id).messages, next]
@@ -226,6 +237,10 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && !isOpen(messages.at(-1)?.choice) && { next }) }
     try {
       save(chat)
+      if (coming[id]) {
+        const { [id]: _, ...others } = coming
+        keepComing(others)
+      }
     } catch (error) {
       // E.g. the disk is full: the reply stays in memory and is saved with the next change.
       console.error(error)
@@ -245,9 +260,9 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
     else start()
   }
-  function post(id, message) {
+  function post(id, message, before = get(id).messages) {
     const chat = get(id)
-    const messages = tell([...chat.messages, { id: newId(), role: 'user', at: now(), ...message }])
+    const messages = tell([...before, { id: newId(), role: 'user', at: now(), ...message }])
     save({ ...heard(chat), messages, updatedAt: now() })
     answer(id, messages, false)
     return messages.at(-1).id
@@ -345,17 +360,26 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         }
       }))
     },
-    wake({ chat: id, ...message }) {
+    wake({ chat: id, message, ...said }) {
       return new Promise((resolve) => {
         if (closed) return
+        const skip = (read) => {
+          resolve(read)
+          queueMicrotask(() => proceed(id))
+        }
         inTurn(id, () => {
+          const chat = find(id)
+          if (!chat) return skip(true)
+          const at = message === undefined ? -1 : chat.messages.findIndex((one) => one.id === message)
+          if (at >= 0 && chat.messages.slice(at).some(({ role, delivery }) => role === 'user' && delivery === 'received')) return skip(true)
           try {
-            post(id, message)
-            resolve(true)
+            const posted = post(id, { ...said, ...(message && { id: message }) }, without(chat.messages, at))
+            requests.set(id, (messages) => {
+              if (!closed) resolve(messages.find((one) => one.id === posted)?.delivery !== 'failed')
+            })
           } catch (error) {
-            if (find(id)) console.error(error)
-            resolve(false)
-            queueMicrotask(() => proceed(id))
+            console.error(error)
+            skip(false)
           }
         })
       })
@@ -363,7 +387,10 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     show({ chat: id, picture }) {
       const chat = get(id)
       const run = runs.get(id)
-      if (run) return run.show(picture)
+      if (run) {
+        expect(id, { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] })
+        return run.show(picture)
+      }
       save({ ...chat, messages: [...chat.messages, { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }], updatedAt: now(), unread: true })
     },
     wakesInRow(id) {
@@ -532,14 +559,19 @@ const isDangling = ({ messages }) => {
   const last = messages.at(-1)
   return last?.role === 'user' && !['failed', 'cancelled'].includes(last.delivery)
 }
-const settle = (chat, id) => ({
+const settle = (chat, id, missing = []) => ({
   ...chat,
   messages: [
-    ...chat.messages.slice(0, -1),
-    { ...chat.messages.at(-1), delivery: 'failed' },
+    ...(isDangling(chat) ? [...chat.messages.slice(0, -1), { ...chat.messages.at(-1), delivery: 'failed' }] : chat.messages),
+    ...missing.map((message) => (message.role === 'user' ? { ...message, delivery: 'failed' } : message)),
     { id, role: 'assistant', text: '', error: 'Meldbot was closed during the reply. Try again.' },
   ],
 })
+function without(messages, at) {
+  if (at < 0) return messages
+  const { role, text, error, files } = messages[at + 1] ?? {}
+  return messages.toSpliced(at, role === 'assistant' && error && !text && !files ? 2 : 1)
+}
 /** The chat beside a board. It has a name already, so agents do not give it one. */
 const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title: name, named: true, workflow: id, updatedAt: at, messages: [] })
 /** A copy of a chat from beside a board is an ordinary chat. */
