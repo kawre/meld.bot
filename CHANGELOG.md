@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/kawre/meld.bot/compare/v1.9.0...v1.10.0) (2026-12-25)
+
+
+### Features
+
+* add a subtle shadow to the chat agent dynamic island ([#77](https://github.com/kawre/meld.bot/issues/77)) ([6c2f5f2](https://github.com/kawre/meld.bot/commit/6c2f5f23111b4f1637bb4baa183d666eb600a029))
+* stage and commit ordered image batches with server storage and grouped preview ([#78](https://github.com/kawre/meld.bot/issues/78)) ([0b01d12](https://github.com/kawre/meld.bot/commit/0b01d12c2219d92f998ba09987d22b95bd6b41e7))
+
 ## [1.9.0](https://github.com/kawre/meld.bot/compare/v1.8.0...v1.9.0) (2026-12-25)
 
 
