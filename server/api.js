@@ -39,11 +39,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
+ * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -89,6 +90,20 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
       'adapter-remove': ({ id }) => adapters.remove({ id }),
       'adapter-sign-in': ({ id }) => adapters.signIn({ id }),
       'adapter-finish': ({ id, answer }) => adapters.finish({ id, answer }),
+    }),
+    ...(dictation && {
+      'dictation-save'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        const saved = dictation.save(body)
+        hub.refresh()
+        return saved
+      },
+      'dictation-remove'() {
+        const saved = dictation.remove()
+        hub.refresh()
+        return saved
+      },
+      transcribe: ({ data }) => dictation.transcribe({ data }),
     }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
@@ -186,6 +201,7 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
         if (name === 'adapters' && adapters) return json(adapters.show())
+        if (name === 'dictation' && dictation) return json(dictation.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if (name === 'browser' && view) {
           const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)

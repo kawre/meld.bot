@@ -11,11 +11,12 @@ import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 import { AccountsSettings } from './AccountsSettings'
 import { AppsSettings } from './AppsSettings'
+import { DictationSettings } from './DictationSettings'
 import { SharedSettings } from './SharedSettings'
 import { Update } from './Update'
 import { VaultSettings } from './VaultSettings'
 
-export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'vault' | 'apps' | 'devices'
+export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'vault' | 'apps' | 'dictation' | 'devices'
 
 const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'server' },
@@ -23,6 +24,7 @@ const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'instructions', label: 'Instructions and skills', icon: 'skill' },
   { id: 'vault', label: 'Vault', icon: 'token' },
   { id: 'apps', label: 'Connected apps', icon: 'connections' },
+  { id: 'dictation', label: 'Dictation', icon: 'mic' },
   { id: 'devices', label: 'Devices', icon: 'qr' },
 ]
 
@@ -50,7 +52,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
   const [picked, pick] = useState(page)
   const id = useId()
   const offered = pages.filter((one) =>
-    one.id === 'accounts' ? status?.editable : one.id === 'instructions' ? status?.editable && status.shared : one.id === 'vault' ? status?.editable && status.vault : one.id === 'apps' ? status?.editable && status.apps : true,
+    one.id === 'accounts' ? status?.editable : one.id === 'instructions' ? status?.editable && status.shared : one.id === 'vault' ? status?.editable && status.vault : one.id === 'apps' ? status?.editable && status.apps : one.id === 'dictation' ? status?.editable && status.dictation !== undefined : true,
   )
   const shown = offered.some((one) => one.id === picked) ? picked : 'general'
 
@@ -78,6 +80,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
     vault: () => <VaultSettings place={status!.vault!} online={online} />,
     // Only when it is open: the state of the apps comes from Composio.
     apps: () => <AppsSettings place={status!.apps!} online={online} open={shown === 'apps'} />,
+    dictation: () => <DictationSettings status={status!} online={online} />,
     devices: () => <Devices status={status} online={online} onPair={onPair} open={shown === 'devices'} />,
   }
 

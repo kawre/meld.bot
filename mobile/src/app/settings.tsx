@@ -14,6 +14,7 @@ import { Accounts } from '../Accounts'
 import { Apps, Vault } from '../Access'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
+import { Dictation } from '../Dictation'
 import { chooseLanguage, chooseLook, look, readLanguage } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { Skills } from '../Skills'
@@ -31,6 +32,7 @@ export default function Settings() {
     { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
     { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
+    { id: 'dictation', title: t('Dictation'), icon: 'mic', body: status.editable && status.dictation !== undefined && <Dictation status={status} /> },
     { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const

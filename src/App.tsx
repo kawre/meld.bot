@@ -491,6 +491,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               insertRef={draft}
               agent={agent}
               suggestion={active?.next}
+              dictation={status?.dictation}
               skills={[...(status?.agents[agent]?.skills ?? []), ...(status?.shared?.skills ?? [])]}
               onSkills={status?.editable && status.shared ? () => openServerSettings('instructions') : undefined}
               think={think}

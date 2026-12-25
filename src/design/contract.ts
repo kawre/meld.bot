@@ -23,6 +23,7 @@ export type RoundProps<Icon> = {
   kind?: RoundKind
   size?: keyof typeof round
   disabled?: boolean
+  busy?: boolean
 }
 
 export type ButtonKind = 'strong' | 'raised' | 'soft' | 'quiet'

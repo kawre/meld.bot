@@ -24,7 +24,7 @@ export async function readAttachment(file: File): Promise<Attachment> {
 }
 
 /** The file in base64. */
-export const encode = (file: File) =>
+export const encode = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')

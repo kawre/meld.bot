@@ -15,7 +15,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-localization",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "The microphone turns your speech into text in the message field.",
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }
