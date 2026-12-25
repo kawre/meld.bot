@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.0](https://github.com/kawre/meld.bot/compare/v1.14.0...v1.15.0) (2026-12-25)
+
+
+### Features
+
+* agents know better when and how to use their tools ([#102](https://github.com/kawre/meld.bot/issues/102)) ([f66326d](https://github.com/kawre/meld.bot/commit/f66326d0752793932d46bccc14c899f3963e665a))
+* chats show messages and changes, not the technical steps ([#100](https://github.com/kawre/meld.bot/issues/100)) ([a6bf6e2](https://github.com/kawre/meld.bot/commit/a6bf6e2c6b06e6c88cbc73647a3ccb1d9ae79797))
+
 ## [1.14.0](https://github.com/kawre/meld.bot/compare/v1.13.0...v1.14.0) (2026-12-25)
 
 
