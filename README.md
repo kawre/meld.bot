@@ -101,7 +101,7 @@ This protects the files, not what is said about them: whatever an agent writes i
 
 ## Private tokens
 
-Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. Below the tokens you see who used which one, for what address and when, refusals included.
+Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. An agent can also ask for a new token in the chat: you see its name, purpose and addresses, and type it into a protected field. It goes straight to the vault, only that agent may use it, and the agent hears only whether you saved it. Below the tokens you see who used which one, for what address and when, refusals included.
 
 - The vault sends a token only over HTTPS and only to the addresses you listed. It does not follow redirects, refuses private networks and hides the token if the answer repeats it.
 - An agent asked by another one uses its own tokens, not those of the agent that asks. It may still do for the other what that one cannot, so the log says who asked.

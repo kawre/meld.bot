@@ -10,7 +10,7 @@ import { ChatError } from './ports.js'
 import { createMask } from './secrets.js'
 import { calledSkill, findSkill, MAX_NOTES, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
-import { describeTokens } from './tokens.js'
+import { ASK_FOR_TOKEN, describeTokens } from './tokens.js'
 
 const BRIEF = "Reply concisely, in the user's language, in Markdown."
 const PLAIN = `HOW YOU TALK
@@ -297,6 +297,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
           desk && cabinet && GUIDE,
           desk && onTitle && chain.length === 1 && TITLE,
           desk && onChoice && chain.length === 1 && CHOICE,
+          desk && tokens && !editing && ASK_FOR_TOKEN,
           desk && app && chain.length === 1 && APP,
           desk && chain.length === 1 && board?.guide,
           describeSkills(skillsOf(who), Boolean(desk)),

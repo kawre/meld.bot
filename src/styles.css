@@ -749,6 +749,9 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .consent :is(del, ins) { min-width: 0; text-decoration: none; }
 .consent del { color: var(--muted); }
 .consent p { margin: 0; color: var(--muted); font-size: var(--text-footnote); }
+.enter-token { display: grid; gap: 10px; }
+.enter-token .ui-input { background: var(--paper); }
+.enter-token .error { color: var(--error); }
 .consent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .elsewhere { position: absolute; z-index: 1; right: var(--chat-inset); bottom: calc(100% + 8px); max-width: min(340px, 100% - 2 * var(--chat-inset)); padding-left: 8px; box-shadow: var(--shadow-low); }
 /* The end of the chat stays clear of it. */

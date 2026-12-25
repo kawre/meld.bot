@@ -258,6 +258,14 @@ test('on a computer of their own agents ask about nothing there, and only what r
   assert.deepEqual(asked, ['ask', 'normal', 'full'].map((mode) => [mode, 'outside', 15 * 60_000]))
 })
 
+test('a private token still needs the user when agents have a computer of their own', async () => {
+  const asked = []
+  const guard = createGuard({ mode: () => 'full', contained: true })
+  const answer = await guard.through(async (request) => (asked.push(request.title), 'once'))({ title: 'token', detail: '', enter: async () => {} }, signal())
+  assert.equal(answer, 'once')
+  assert.deepEqual(asked, ['token'])
+})
+
 test('a server in containers has no modes, and agents there change the app and create workflows without a question', async (t) => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-contained-'))
   const did = []
@@ -403,7 +411,7 @@ test('the chat shows actions under readable names, long runs folded, and never a
 
 test('everything an agent can do has a name, an icon and a text in both languages', (t) => {
   t.after(() => setLanguage('en'))
-  const own = ['read_skill', 'message_agent', 'rename_chat', 'list_files', 'read_file', 'write_file', 'delete_file', 'show_image', 'use_token', 'reveal_token', 'find_app_action', 'use_app', 'list_tasks', 'start_task', 'read_task', 'message_task', 'stop_task', 'read_app', 'create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit', 'read_workflow', 'edit_file', 'remove_file', 'try_step', 'test_workflow', 'clear_memory', 'read_run']
+  const own = ['read_skill', 'message_agent', 'rename_chat', 'list_files', 'read_file', 'write_file', 'delete_file', 'show_image', 'use_token', 'reveal_token', 'request_token', 'find_app_action', 'use_app', 'list_tasks', 'start_task', 'read_task', 'message_task', 'stop_task', 'read_app', 'create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit', 'read_workflow', 'edit_file', 'remove_file', 'try_step', 'test_workflow', 'clear_memory', 'read_run']
   const kinds = own.map((tool) => describeOwn(tool, {}).kind)
   setLanguage('pl')
   for (const kind of [...kinds, 'command', 'browser', 'search', 'files', 'make_image']) {
