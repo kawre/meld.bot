@@ -47,6 +47,16 @@ if ! has MELDBOT_BIND; then
   if [ -n "$address" ] && ! has MELDBOT_URL; then put MELDBOT_URL "http://$address:$(sed -n 's/^MELDBOT_PORT=//p' .env)"; fi
 fi
 put MELDBOT_HOST_ADDRESSES "$(hostname -I | tr ' ' '\n' | grep -E '^[0-9.]+$' | paste -sd, -)"
+value() { sed -n "s/^$1=//p" .env; }
+bind=$(value MELDBOT_BIND)
+if [ -z "${MELDBOT_UNATTENDED:-}" ] && [ "$(value MELDBOT_URL)" = "http://$bind:$(value MELDBOT_PORT)" ] && [ "$bind" = "$(tailscale ip -4 2>/dev/null | head -n1)" ]; then
+  [ -z "${MELDBOT_HTTPS:-}" ] || put MELDBOT_HTTPS "$MELDBOT_HTTPS"
+  secure=
+  if [ "$(value MELDBOT_HTTPS)" != 0 ]; then
+    secure=$("${as_root[@]}" bash docker/https.sh "$bind" "$(value MELDBOT_PORT)") || echo "Meldbot stays at $(value MELDBOT_URL), where browsers do not allow the microphone. Run this again to retry."
+  fi
+  put MELDBOT_HTTPS_URL "$secure"
+fi
 
 "${docker[@]}" build --pull -t meldbot/server -f docker/server.Dockerfile .
 "${docker[@]}" build --pull -t meldbot/computer docker/computer
