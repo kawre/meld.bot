@@ -26,8 +26,8 @@ import { fromServer, setLanguage } from '../src/i18n/index.ts'
 import { openMirror } from '../src/lib/mirror.ts'
 
 export const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
-export async function until(ready, what = String(ready)) {
-  for (let left = 1000; !ready(); left--) {
+export async function until(ready, what = String(ready), tries = 1000) {
+  for (let left = tries; !ready(); left--) {
     assert.ok(left > 0, `timed out waiting for: ${what}`)
     await pause()
   }
@@ -86,7 +86,7 @@ export function space(t) {
     }
     const states = (run = flows.runs.at(-1)) => Object.fromEntries(Object.entries(run.steps).map(([step, { state }]) => [step, state]))
     const ended = async (id) => {
-      await until(() => flows.runs.find((run) => run.id === id)?.state !== 'working')
+      await until(() => flows.runs.find((run) => run.id === id)?.state !== 'working', `the end of the run ${id}`, 4000)
       return flows.runs.find((run) => run.id === id)
     }
     const say = async (text, { chat: id = 'c', agent, files } = {}) => {

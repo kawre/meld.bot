@@ -365,7 +365,10 @@ test('requests to create workflows come one at a time, so refusals and taken nam
   names = ['Late']
   await Promise.all([say('Make one'), decide(1, 'once', () => hub.addWorkflow({ id: 'late', name: 'Late' }))])
   assert.match(results[0], /ERROR Someone created a workflow with this name/)
-  for (let index = flows.list.length; index < 100; index++) hub.addWorkflow({ id: `w${index}`, name: `W ${index}` })
+  for (let index = flows.list.length; index < 100; index++) {
+    hub.addWorkflow({ id: `w${index}`, name: `W ${index}` })
+    await pause(0)
+  }
   names = ['Too many']
   await say('One more')
   assert.match(results[0], /ERROR There can be at most 100 workflows/)
