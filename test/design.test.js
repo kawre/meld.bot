@@ -90,3 +90,18 @@ test('only the chat agent island gets the subtle resting shadow in light and dar
   assert.doesNotMatch(closedIsland, /box-shadow:/)
   assert.match(ui, /\.dynamic-island\[data-open='true'\]::before\s*\{[^}]*box-shadow:\s*var\(--shadow-high\)/)
 })
+
+test('the connectors UI renders the T3 Code logo in an app-sized theme-aware tile', () => {
+  const settings = bare(read('src/components/AdaptersSettings.tsx'))
+  assert.match(settings, /<AdapterIcon\s+kind=\{adapter\.kind\}\s*\/>/)
+  assert.match(settings, /<AdapterIcon\s+kind=\{kind\.id\}\s*\/>/)
+
+  const icon = bare(read('src/components/AdapterIcon.tsx'))
+  assert.match(icon, /kind === 't3code'/)
+  assert.match(icon, /fill="currentColor"/)
+  assert.match(icon, /<Icon\s+name="command"/)
+
+  const styles = bare(read('src/styles.css'))
+  assert.match(styles, /\.adapter-icon\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*border-radius:\s*9px;/)
+  assert.match(styles, /\.adapter-icon\[data-kind='t3code'\]\s*\{[^}]*color:\s*var\(--paper\);[^}]*background:\s*var\(--ink\);/)
+})
