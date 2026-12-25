@@ -244,7 +244,7 @@ npm run deploy -- name@server --full
 
 It asks for the sudo password on the server, because a full install can change anything there, and takes a few minutes. The current version keeps running until the new one is built, and comes back when the new one does not start.
 
-Before every update, also one from a release, the chats, settings and agents' files are copied to `/var/lib/meldbot/backups`, which only root can read. The last 5 copies stay. The accounts of the programs and the vault are not in them.
+Before every update, also one from a release, the chats, settings and agents' files are copied to `/var/lib/meldbot/backups`, which only root can read. The last 5 copies stay. The accounts of the programs, the vault and the pictures from coding agents are not in them: those pictures can take up to 5 GB, which every copy would multiply. A chat from a copy says that such a picture was removed.
 
 Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission, unless you have them ask about everything in a chat. Tabs, browser sign-ins and files stay between replies.
 
