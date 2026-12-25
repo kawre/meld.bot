@@ -270,13 +270,15 @@ test('a task that goes on for more than an hour is told about once', async (t) =
 })
 
 test('what a task reported on the way is not lost when it gets another message', async (t) => {
-  const { t3, server, woken, thread, jobs } = await goingOn(t, 'Add the key on the server.')
+  const { t3, server, woken, thread, jobs } = await goingOn(t, 'Add the key on the server.', { pause: (ms) => pause(ms === 20_000 ? 200 : 5) })
   await until(() => jobs()[0].reports?.length === 1)
+  await pause(30)
   await server.say('More', { agent: 'byte' })
   thread.watching = false
   t3.end('t1', 'The footer is done.')
-  await until(() => jobs().length === 0)
-  assert.equal(woken.length, 1)
+  await until(() => woken.length > 0 && jobs().length === 0)
+  await pause(300)
+  assert.equal(woken.length, 1, 'the same answer comes once, however quickly it came')
   assert.match(woken[0].note, /The footer is done[\s\S]*Add the key on the server/)
 })
 

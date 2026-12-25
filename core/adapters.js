@@ -425,11 +425,15 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         const known = background.list.find((job) => !job.ended && job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
         const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
         if (!known) {
-          const before = background.list.filter((job) => !job.ended && job.adapter === held.id && job.task === task && job.chat === chat && job.reports?.length > 0)
-          const reports = before.flatMap((job) => job.reports).slice(-MAX_HELD)
+          const before = background.list.filter((job) => !job.ended && job.adapter === held.id && job.task === task && job.chat === chat && (job.goesOn || job.reports?.length > 0))
+          const reports = before.flatMap((job) => job.reports ?? []).slice(-MAX_HELD)
+          const quietSince = before.find((job) => job.quietSince)?.quietSince ?? now()
           const pictures = before.flatMap((job) => job.pictures ?? [])
-          for (const job of before) background.change(job, { reports: undefined, quietSince: undefined, pictures: [] })
-          background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }), ...(reports.length > 0 && { reports, pictures, quietSince: before[0].quietSince }) })
+          for (const job of before) {
+            background.change(job, { reports: undefined, quietSince: undefined, pictures: [] })
+            if (job.goesOn) background.forget(job.id)
+          }
+          background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }), ...(pictures.length > 0 && { pictures }), ...(reports.length > 0 && { reports, quietSince }) })
         }
         else if (kept) background.change(known, { returns: [...(known.returns ?? []), kept] })
         return number
