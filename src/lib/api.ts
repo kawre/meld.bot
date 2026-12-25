@@ -193,9 +193,12 @@ export async function command<T = object>(name: string, body: object, to?: Conne
 /** The original file of a PDF from a message. */
 export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
 
-export async function getImage(id: string, signal?: AbortSignal, to?: Connection) {
+export async function getImage(id: string, signal = AbortSignal.timeout(PATIENCE), to?: Connection) {
   const response = await call(`/api/image/${encodeURIComponent(id)}`, undefined, signal, to)
-  return { type: response.headers.get('content-type') || 'image/png', data: await response.arrayBuffer() }
+  const data = await response.arrayBuffer().catch(() => {
+    throw new ApiError(t('Could not connect to the server. Try again in a moment.'))
+  })
+  return { type: response.headers.get('content-type') || 'image/png', data }
 }
 
 /** The contents of an agent's file. */

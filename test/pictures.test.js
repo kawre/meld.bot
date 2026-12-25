@@ -25,6 +25,7 @@ import { createComputerShelf, createPictures } from '../server/pictures.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
 import { ApiError, getImage } from '../src/lib/api.ts'
+import { createImageStore } from '../src/lib/storedImages.ts'
 import { bufferToDataUrl, captionOf, cardRatio, fit, isRemovedImage, isStoredImage, isViewableImage, siteOf, stepIndex } from '../src/lib/pictures.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -712,4 +713,95 @@ test('getImage fetches stored images and surfaces not-found for removed ones', a
   assert.equal(got.type, 'image/png')
   assert.deepEqual(Buffer.from(got.data), bytes)
   await assert.rejects(getImage('gone', undefined, conn), (error) => error instanceof ApiError && error.code === 'not-found')
+})
+
+test('an image that stops half way ends with an error', async (t) => {
+  const timeout = AbortSignal.timeout
+  t.mock.method(AbortSignal, 'timeout', () => timeout.call(AbortSignal, 20))
+  const conn = {
+    origin: 'http://meldbot.test',
+    password: '',
+    fetch: async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1]))
+        signal.addEventListener('abort', () => controller.error(signal.reason))
+      },
+    })),
+  }
+  const alive = setTimeout(() => {}, 5000)
+  await assert.rejects(getImage('slow', undefined, conn), (error) => error instanceof ApiError && error.code === 'network')
+  clearTimeout(alive)
+})
+
+function imageStore(limit = 100) {
+  const answers = new Map()
+  const loads = []
+  const freed = []
+  const load = async (id) => {
+    loads.push(id)
+    const answer = answers.get(id) ?? 40
+    if (answer instanceof Error) throw answer
+    return { src: `blob:${id}`, size: answer, free: () => freed.push(id) }
+  }
+  return { answers, loads, freed, store: createImageStore({ load, limit }) }
+}
+
+test('a retry from one view brings the image to all of them, and views at the same time ask once', async () => {
+  const { answers, loads, store } = imageStore()
+  answers.set('a', new Error('offline'))
+  const seen = { card: [], large: [] }
+  const leave = Object.keys(seen).map((view) => store.watch('a', () => seen[view].push(store.read('a').status)))
+  await pause()
+  assert.deepEqual(store.read('a'), { status: 'error', error: 'offline' })
+  assert.equal(loads.length, 1)
+  answers.delete('a')
+  answers.set('other', new Error('offline'))
+  const leaveOther = store.watch('other', () => {})
+  await pause()
+  answers.delete('other')
+  store.retry()
+  store.retry()
+  await pause()
+  assert.deepEqual(loads, ['a', 'other', 'a', 'other'])
+  assert.equal(store.read('other').status, 'ready', 'one retry brings back every failed image')
+  leaveOther()
+  for (const view of Object.values(seen)) assert.deepEqual(view.slice(-3), ['error', 'loading', 'ready'])
+
+  answers.set('b', new Error('offline'))
+  const leaveB = store.watch('b', () => {})
+  await pause()
+  answers.delete('b')
+  const opened = store.watch('b', () => {})
+  await pause()
+  assert.equal(store.read('b').status, 'ready', 'opening a failed image tries again')
+  for (const one of [...leave, leaveB, opened]) one()
+})
+
+test('images out of sight are let go oldest first past the limit, and those on the screen stay', async () => {
+  const { answers, loads, freed, store } = imageStore()
+  const shown = store.watch('shown', () => {})
+  for (const id of ['a', 'b']) {
+    const leave = store.watch(id, () => {})
+    await pause()
+    leave()
+  }
+  assert.deepEqual([freed, store.size], [['a'], 80])
+  const again = store.watch('a', () => {})
+  await pause()
+  assert.deepEqual([freed, loads], [['a', 'b'], ['shown', 'a', 'b', 'a']])
+  const more = store.watch('c', () => {})
+  await pause()
+  assert.equal(store.size, 120, 'nothing on the screen disappears')
+  again()
+  assert.deepEqual([freed, store.size], [['a', 'b', 'a'], 80])
+  assert.equal(store.read('shown').status, 'ready')
+
+  answers.set('gone', new ApiError('removed', 'not-found'))
+  store.watch('gone', () => {})()
+  await pause()
+  store.watch('gone', () => {})()
+  assert.equal(store.read('gone').status, 'removed')
+  assert.equal(loads.filter((id) => id === 'gone').length, 1)
+  shown()
+  more()
 })
