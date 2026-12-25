@@ -659,7 +659,9 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding: 14px;
   border: 1px solid var(--edge); border-radius: 20px; background: var(--raised);
 }
-.consent h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--text-subheadline); font-weight: 550; }
+.consent header { display: flex; align-items: center; gap: 8px; }
+.consent nav { display: flex; flex: none; align-items: center; gap: 2px; margin: -4px -4px -4px auto; color: var(--muted); font-size: var(--text-footnote); font-variant-numeric: tabular-nums; }
+.consent h2 { min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--text-subheadline); font-weight: 550; }
 .consent small { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .consent pre {
   max-height: min(34vh, 260px); margin: 0; padding: 10px 12px; overflow: auto; border-radius: 12px; background: var(--paper);
