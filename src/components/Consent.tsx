@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState } from 'react'
 import { fromServer, t } from '../i18n'
-import { changesOf, deadlineOf, shownAsk, type Shown } from '../lib/asks'
+import { askTitle, cautionOf, changesOf, deadlineOf, shownAsk, type Shown, unsafeOf } from '../lib/asks'
 import type { Answer, Ask } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
+import { EnterToken } from './EnterToken'
 
 type Props = {
   asks: Ask[]
@@ -26,12 +27,12 @@ export function Consent({ asks, safe, onAnswer }: Props) {
   }, [oldest])
   if (!ask) return null
   const show = (at: number) => setPicked({ id: asks[at].id, index: at })
-  const { id, title, detail, once, changes, note } = ask
+  const { id, title, detail, once, changes, note, secret } = ask
   return (
     <section className="consent" role="alertdialog" aria-labelledby="consent-title" aria-describedby="consent-detail">
       <header>
         <h2 id="consent-title">
-          <Icon name="consent" /> {t('Permission request')}
+          <Icon name={secret ? 'token' : 'consent'} /> {askTitle(ask)}
           <small>{fromServer(title)}</small>
         </h2>
         {asks.length > 1 && (
@@ -46,22 +47,22 @@ export function Consent({ asks, safe, onAnswer }: Props) {
         {changes ? (
           <>
             <dl id="consent-detail" tabIndex={0}>{changesOf(ask).map(row)}</dl>
-            <p>{[note && fromServer(note), t('Agree only if you asked for this.')].filter(Boolean).join(' ')}</p>
+            <p>{[note && fromServer(note), cautionOf(ask)].filter(Boolean).join(' ')}</p>
           </>
         ) : (
           <pre id="consent-detail" tabIndex={0}>{detail}</pre>
         )}
         {deadlineOf(ask) && <p>{deadlineOf(ask)}</p>}
-        {!safe && <p>{t('This network is not encrypted, so allow it in the app on your computer.')}</p>}
-        <div className="consent-actions">
-          <Button kind="soft" size="small" label={t('Refuse')} onPress={() => onAnswer(id, false)} />
+        {!safe && <p>{unsafeOf(ask)}</p>}
+        {secret && safe ? <EnterToken id={id} onCancel={() => onAnswer(id, false)} /> : <div className="consent-actions">
+          <Button kind="soft" size="small" label={t(secret ? 'Cancel' : 'Refuse')} onPress={() => onAnswer(id, false)} />
           {safe && (
             <>
               {!once && <Button kind="soft" size="small" label={t('Allow until the reply ends')} onPress={() => onAnswer(id, 'all')} />}
               <Button size="small" label={t('Allow once')} onPress={() => onAnswer(id, 'once')} />
             </>
           )}
-        </div>
+        </div>}
       </Fragment>
     </section>
   )

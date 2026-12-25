@@ -72,6 +72,10 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
         if (body.value && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
         return tokens.save(body)
       },
+      'token-enter'({ id, value }, { safe = true }) {
+        if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
+        return hub.enterToken({ id, value })
+      },
       'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
       'token-reset': () => tokens.reset(),
     }),

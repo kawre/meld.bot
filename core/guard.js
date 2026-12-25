@@ -21,7 +21,7 @@ export function createGuard({ mode = () => 'normal', unattended = false, patienc
     watch: (signal, report) => void watchers.set(signal, report),
     through: (ask) => async ({ routine, ...request }, signal, report = watchers.get(signal)) => {
       if (signal.aborted) return false
-      if (free({ routine })) {
+      if (!request.enter && free({ routine })) {
         report?.('working')
         return 'once'
       }

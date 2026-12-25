@@ -64,6 +64,7 @@ export const COMMANDS = {
   'schedule-save': never("The user's own hand. An agent has its own tool, `schedule_workflow`, for when the user asks it to."),
   'schedule-remove': never("The user's own hand. An agent has its own tool, `schedule_workflow`, for when the user asks it to."),
   'token-save': never('Decides which agents may use a private token, and where it goes.'),
+  'token-enter': never('Only the user types a private token. An agent has its own tool, `request_token`, which asks for it.'),
   'token-remove': never('A private token cannot be brought back.'),
   'token-reset': never('Deletes all private tokens.'),
   'device-connect': never('Signs in a new device.'),

@@ -2,12 +2,11 @@
 // Who is asking comes from the Meldbot server; everything else is decided here, and a saved token never goes back to the user.
 import { ChatError } from '../core/ports.js'
 import { createMask } from '../core/secrets.js'
-import { HEADER, LIMITS } from '../core/tokens.js'
-import { readRequest, RESERVED } from './request.js'
+import { headerOf, LIMITS, readToken } from '../core/tokens.js'
+import { readRequest } from './request.js'
 
 const MAX_LOG = 500
 const SHOWN = 100
-const AGENT = /^[a-z][a-z0-9-]{0,40}$/
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why it got nothing. The user does not see it, so it is not translated. */
@@ -129,39 +128,9 @@ export function createVault({ storage, send, newId = () => crypto.randomUUID(), 
   }
 }
 
-/** "Name: text with {token}" as its two parts. */
-function headerOf(header) {
-  const at = header.indexOf(':')
-  return { name: header.slice(0, at).toLowerCase(), text: header.slice(at + 1).trim() }
-}
-
 function readValue(raw) {
   const value = typeof raw === 'string' ? raw.trim() : ''
   // A shorter one could not be told from ordinary words when hiding it.
   if (value.length < 8 || value.length > LIMITS.value || !/^[\x21-\x7e]+$/.test(value)) throw invalid('This does not look like a token. It has at least 8 characters and no spaces.')
   return value
-}
-
-/** An address the user typed or pasted; only the server's name counts. */
-function readHost(raw) {
-  const text = String(raw).trim()
-  const url = URL.parse(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`)
-  // A name ending with letters is not a bare IP address.
-  if (url?.protocol !== 'https:' || url.username || url.password || !/^[a-z0-9.-]+\.(xn--[a-z0-9-]+|[a-z]{2,})$/.test(url.hostname)) {
-    throw invalid('Enter addresses such as api.github.com.')
-  }
-  return url.host
-}
-
-function readToken({ name, about = '', hosts, header, agents, reveal }) {
-  const fits = (value, max) => typeof value === 'string' && value.length <= max
-  if (!fits(name, LIMITS.name) || !name.trim() || !fits(about, LIMITS.about)) throw invalid('Enter the name of the token.')
-  if (!Array.isArray(hosts) || hosts.length === 0 || hosts.length > LIMITS.hosts) throw invalid('Enter addresses such as api.github.com.')
-  if (!Array.isArray(agents) || agents.length > LIMITS.agents || !agents.every((agent) => AGENT.test(agent))) throw invalid('Invalid data.')
-  const way = typeof header === 'string' && header.trim() ? header.trim() : HEADER
-  if (!/^[a-z0-9-]{1,60}: *[\x20-\x7e]{0,200}$/i.test(way) || way.split('{token}').length !== 2 || RESERVED.test(headerOf(way).name)) {
-    throw invalid('Enter the header as Name: {token}.')
-  }
-  const line = (text) => text.replace(/\s+/g, ' ').trim()
-  return { name: line(name), about: line(about), hosts: [...new Set(hosts.map(readHost))], header: way, agents: [...new Set(agents)], reveal: reveal === true }
 }

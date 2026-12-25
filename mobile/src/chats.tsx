@@ -61,7 +61,7 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
   useEffect(() => {
     reply.current = answer
   })
-  useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []))
+  useConsent(asks, status?.safe ?? false, useCallback((id, given) => reply.current(id, given), []), connection)
   const [choice, setPicked] = useState(LEAD)
   const [filter, setFilter] = useState<Filter>({ unread: false })
   const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]

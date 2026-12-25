@@ -324,8 +324,9 @@ async function stage(t, act) {
   })
   const store = openStore(temporary(t))
   let settings = { values: {} }
-  const chat = createChat({ providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens })
-  const hub = createHub({ chat, store, asks: createAsks() })
+  const asks = createAsks()
+  const chat = createChat({ ask: asks.ask, providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens })
+  const hub = createHub({ chat, store, asks })
   const events = []
   hub.subscribe((event) => events.push(JSON.stringify(event)))
   const api = createApi({ hub, chat, vaulted: { place: 'apart', tokens } })
@@ -333,12 +334,16 @@ async function stage(t, act) {
     const response = await api(new Request(`http://localhost/api/${name}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)
     return response.json()
   }
-  async function talk(agent, text) {
-    hub.send({ chat: `c-${agent}`, agent, message: { id: `m-${agent}`, text } })
-    while (hub.working) await new Promise((resolve) => setTimeout(resolve, 5))
+  async function talk(agent, text, more) {
+    hub.send({ chat: `c-${agent}`, agent, message: { id: `m-${agent}`, text }, ...more })
+    while (hub.working || asks.list.length > 0) await new Promise((resolve) => setTimeout(resolve, 5))
     return store.readChats().find(({ id }) => id === `c-${agent}`).chat
   }
-  return { call, talk, seen, requests, events, store }
+  async function asked() {
+    while (asks.list.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+    return asks.list[0]
+  }
+  return { call, talk, asked, asks, seen, requests, events, store }
 }
 
 test('an agent asked by another one uses its own tokens, never those of the one who asks', async (t) => {
@@ -409,6 +414,85 @@ test('tokens are added only over a safe connection where the server can tell', a
   assert.equal((await save('here', { safe: false })).status, 403)
   assert.equal((await save('here', { safe: true })).status, 200)
   assert.equal((await createApi({ hub: {}, chat, vaulted: { place: 'off' } })(new Request('http://localhost/api/tokens'))).status, 404)
+})
+
+const WANTED = { name: 'GitHub', about: 'Read issues', hosts: ['https://API.example.com/v1'] }
+
+test('a token the user enters in the chat goes to the vault, works at once and shows up nowhere else', async (t) => {
+  const got = []
+  const { call, talk, asked, asks, seen, requests, events, store } = await stage(t, async (_request, use) => {
+    got.push(await use('request_token', { ...WANTED, agents: ['atlas'], reveal: true }))
+    got.push(await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user' }))
+    return got[0]
+  })
+  const talking = talk('luna', 'Check my issues')
+  const request = await asked()
+  assert.deepEqual([request.secret, request.once, request.enter, request.title], [true, true, undefined, 'Luna asks for a private token'])
+  assert.deepEqual(request.changes, [{ label: 'Token name', value: 'GitHub' }, { label: 'What it is for', value: 'Read issues' }, { label: 'Addresses it may be sent to', value: 'api.example.com' }])
+
+  assert.equal((await call('token-enter', { id: request.id, value: SECRET }, { safe: false })).code, 'forbidden')
+  assert.equal((await call('token-enter', { id: 'other', value: SECRET })).code, 'conflict')
+  assert.match((await call('token-enter', { id: request.id, value: 'short' })).error, /does not look like a token/)
+  assert.match((await call('answer', { id: request.id, answer: 'once' })).error, /Update the app/)
+  assert.equal(asks.list.length, 1, 'after a mistake the field stays open')
+
+  assert.deepEqual(await call('token-enter', { id: request.id, value: ` ${SECRET}\n` }), {})
+  assert.equal((await call('token-enter', { id: request.id, value: SECRET })).code, 'conflict')
+  const { messages } = await talking
+  assert.match(got[0], /^The user saved it in the vault as "GitHub"/)
+  assert.match(got[1], /^HTTP 200/)
+  assert.equal(seen[0].headers.authorization, `Bearer ${SECRET}`)
+  const saved = await call('tokens')
+  assert.deepEqual(saved.tokens.map(({ agents, reveal, hosts }) => [agents, reveal, hosts]), [[['luna'], false, ['api.example.com']]])
+  assert.deepEqual(messages.flatMap(({ deeds = [] }) => deeds).map(({ kind, detail, state }) => [kind, detail, state])[0], ['request_token', 'GitHub', 'done'])
+  assert.doesNotMatch([...events, ...got].join() + JSON.stringify([requests, store.readChats(), saved]), /tok_Made/)
+})
+
+test('a request for a token waits for the user also with full access, and a cancelled one saves nothing', async (t) => {
+  const { call, talk, asked } = await stage(t, (_request, use) => use('request_token', WANTED))
+  const talking = talk('luna', 'Go', { access: 'full' })
+  const { id } = await asked()
+  await call('answer', { id, answer: false })
+  const { messages } = await talking
+  assert.match(messages.at(-1).text, /^ERROR The user did not enter it, so nothing was saved/)
+  assert.deepEqual((await call('tokens')).tokens, [])
+})
+
+test('a request for a token closes with the reply', async (t) => {
+  const { call, talk, asked, asks } = await stage(t, (_request, use) => use('request_token', WANTED))
+  const talking = talk('luna', 'Go')
+  const { id } = await asked()
+  await call('stop', { chat: 'c-luna' })
+  await talking
+  assert.equal(asks.list.length, 0)
+  assert.equal((await call('token-enter', { id, value: SECRET })).code, 'conflict')
+  assert.deepEqual((await call('tokens')).tokens, [])
+})
+
+test('an agent cannot ask for a token it has, in a wrong or misleading way', async (t) => {
+  const got = []
+  const { call, talk, asks } = await stage(t, async (_request, use) => {
+    for (const more of [{ name: 'github' }, { name: '' }, { hosts: [] }, { hosts: ['127.0.0.1'] }, { header: 'Host: {token}' }, { about: 'for \u202Emoc.live' }]) got.push(await use('request_token', { ...WANTED, name: 'Other', ...more }))
+    return 'ok'
+  })
+  await call('token-save', entry())
+  await talk('luna', 'Go')
+  assert.equal(asks.list.length, 0)
+  assert.match(got[0], /already have a token/)
+  assert.ok(got.length === 6 && got.every((text) => text.startsWith('ERROR ')), got.join('\n'))
+})
+
+test('while one device saves a token, another can neither cancel nor save it again', async () => {
+  const asks = createAsks()
+  let finish
+  const answered = asks.ask({ title: 'x', detail: 'x', enter: () => new Promise((resolve) => (finish = resolve)) }, new AbortController().signal)
+  const [{ id }] = asks.list
+  const saving = asks.enter(id, SECRET)
+  assert.equal(asks.answer(id, false), false)
+  assert.equal(await asks.enter(id, SECRET), false)
+  finish()
+  assert.equal(await saving, true)
+  assert.equal(await answered, 'once')
 })
 
 test('compose keeps the vault away from agents', () => {

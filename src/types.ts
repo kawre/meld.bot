@@ -162,7 +162,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; secret?: boolean }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 

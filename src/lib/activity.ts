@@ -34,6 +34,7 @@ const texts: Record<string, Text> = {
   show_image: 'Showing a picture',
   make_image: 'Making a picture',
   reveal_token: 'Reading a token',
+  request_token: 'Asking for a token',
   find_app_action: 'Looking for what an app can do',
   read_workflow: 'Reading the workflow',
   read_run: 'Looking at a run',

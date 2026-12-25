@@ -27,14 +27,21 @@ export function AskHost() {
     }
   }, [])
   if (!question) return null
-  const close = () => setQuestion(null)
+  const close = () => {
+    setText('')
+    setQuestion(null)
+  }
+  const cancel = () => {
+    close()
+    question.onCancel?.()
+  }
   const save = () => {
     if (!text.trim()) return
     close()
     question.onAnswer(text.trim())
   }
   return (
-    <Overlay style={styles.place} onClose={close}>
+    <Overlay style={styles.place} onClose={cancel}>
       <View style={styles.card}>
         <Label kind="title3">{question.title}</Label>
         {question.note && <Label kind="subheadline" muted>{question.note}</Label>}
@@ -42,6 +49,8 @@ export function AskHost() {
           autoFocus
           selectTextOnFocus={!question.multiline}
           multiline={question.multiline}
+          code={question.secret}
+          secureTextEntry={question.secret}
           label={question.title}
           value={text}
           onChangeText={setText}
@@ -50,7 +59,7 @@ export function AskHost() {
           style={[styles.input, question.multiline && styles.several]}
         />
         <View style={styles.buttons}>
-          <Button kind="quiet" size="medium" label={t('Cancel')} onPress={close} />
+          <Button kind="quiet" size="medium" label={t('Cancel')} onPress={cancel} />
           <Button kind="quiet" size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
         </View>
       </View>

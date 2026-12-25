@@ -539,6 +539,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     approve({ id, answer }) {
       if (!asks.answer(id, answer)) throw new ChatError('conflict', 'Someone has already answered this request.')
     },
+    async enterToken({ id, value }) {
+      if (!(await asks.enter(id, value))) throw new ChatError('conflict', 'Someone has already answered this request.')
+    },
     configure(change) {
       chat.configure(change)
       touch('status')
