@@ -3,12 +3,12 @@ import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } 
 import { attended, directionTo, onAttend } from '../../src/lib/gaze'
 import { Dimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg'
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
 import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
-import { eyeInk, glaze, rim } from '../../src/skin/bloub/material'
+import { eyeInk, gradients, shade, silhouette } from '../../src/skin/bloub/material'
 
 const jelly = style === 'jelly'
 const BOX = HALF_VIEWBOX * 2
@@ -90,28 +90,29 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
 
   const release = variant === 'companion' && !reduced ? () => turn(expression) : undefined
   const { bodyPath, eyes } = engine.sample(time)
+  const d = jelly ? silhouette(bodyPath) : bodyPath
   return (
     // It watches touches by itself, so the button beneath and scrolling work as usual.
     <View ref={seat} onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
       <Svg width={size} height={size} viewBox={viewBox}>
         {jelly ? (
-          <G>
+          <G strokeLinejoin="round">
             <Defs>
-              <RadialGradient id={`glaze-${id}`} cx="50%" cy="50%" r="57%" fx="52%" fy="75%">
-                {glaze.map(({ offset, color, opacity }) => (
-                  <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
-                ))}
-              </RadialGradient>
-              <LinearGradient id={`rim-${id}`} x1="20%" y1="0%" x2="80%" y2="100%">
-                {rim.map(({ offset, color, opacity }) => (
-                  <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
-                ))}
-              </LinearGradient>
+              {gradients.map(({ name, stops }) => (
+                <LinearGradient key={name} id={`${name}-${id}`} x1="25%" y1="0%" x2="75%" y2="100%">
+                  {stops.map(([offset, color, opacity]) => (
+                    <Stop key={offset} offset={`${offset}%`} stopColor={color} stopOpacity={opacity} />
+                  ))}
+                </LinearGradient>
+              ))}
+              <ClipPath id={`cut-${id}`}><Path d={d} /></ClipPath>
             </Defs>
-            <G strokeLinejoin="round">
-              <Path d={bodyPath} fill={color} fillOpacity={0.84} stroke={eyeInk} strokeOpacity={0.24} strokeWidth={6} />
-              <Path d={bodyPath} fill={`url(#glaze-${id})`} stroke={`url(#rim-${id})`} strokeWidth={3.5} />
-              <Path d={bodyPath} fill="none" transform="scale(.915)" stroke={`url(#rim-${id})`} strokeWidth={12} opacity={0.34} />
+            <Path d={d} fill={color} fillOpacity={0.85} stroke={shade} strokeOpacity={0.25} strokeWidth={5} />
+            <Path d={d} fill={`url(#tint-${id})`} stroke={`url(#rim-${id})`} strokeWidth={3} />
+            <G clipPath={`url(#cut-${id})`}>
+              <Path d={d} fill="none" stroke={color} strokeWidth={21} opacity={0.58} />
+              <Path d={d} fill="none" transform="translate(-2 -2) scale(.93 .91)" stroke={`url(#light-${id})`} strokeWidth={6} />
+              <Path d={d} fill="none" transform="translate(2 2) scale(.97)" stroke={`url(#rim-${id})`} strokeWidth={2} opacity={0.72} />
             </G>
           </G>
         ) : <Path d={bodyPath} fill={color} />}

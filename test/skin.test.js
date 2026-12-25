@@ -370,10 +370,11 @@ test('Jelly and flat skins share saved shapes and keep their own rendering', asy
   assert.deepEqual(jelly.shapes, bloub.shapes)
   for (const variant of ['flat', 'companion']) {
     const props = { look, variant, activity: 'idle', size: 48 }
-    assert.doesNotMatch(draw(bloub.Figure, props), /radialGradient/)
+    assert.doesNotMatch(draw(bloub.Figure, props), /tint-|rim-|light-|cut-/)
     const pair = renderToStaticMarkup(h('div', null, h(jelly.Figure, props), h(jelly.Figure, props)))
-    const ids = [...pair.matchAll(/<radialGradient id="([^"]+)"/g)].map((match) => match[1])
-    assert.equal(new Set(ids).size, 2)
-    for (const id of ids) assert.ok(pair.includes(`fill="url(#${id})"`))
+    assert.doesNotMatch(pair, /radialGradient/)
+    const ids = [...pair.matchAll(/id="((?:tint|rim|light|cut)-[^"]+)"/g)].map((match) => match[1])
+    assert.equal(new Set(ids).size, 8)
+    for (const id of ids) assert.ok(pair.includes(`url(#${id})`))
   }
 })

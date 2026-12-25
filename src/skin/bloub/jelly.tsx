@@ -1,28 +1,27 @@
 import { characterSkin, type Layer } from './index'
-import { eyeInk, glaze, rim } from './material'
+import { eyeInk, gradients, shade, silhouette } from './material'
 
 const jellyLayer: Layer = ({ frame, ink, uid }) => {
   const { bodyPath, bodyAlpha, eyes } = frame()
-  const gradient = `glaze-${uid}`
-  const edge = `rim-${uid}`
+  const d = silhouette(bodyPath)
   return (
-    <g opacity={bodyAlpha}>
+    <g opacity={bodyAlpha} strokeLinejoin="round">
       <defs>
-        <radialGradient id={gradient} cx="50%" cy="50%" r="57%" fx="52%" fy="75%">
-          {glaze.map(({ offset, color, opacity }) => (
-            <stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
-          ))}
-        </radialGradient>
-        <linearGradient id={edge} x1="20%" y1="0%" x2="80%" y2="100%">
-          {rim.map(({ offset, color, opacity }) => (
-            <stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
-          ))}
-        </linearGradient>
+        {gradients.map(({ name, stops }) => (
+          <linearGradient key={name} id={`${name}-${uid}`} x1="25%" y1="0%" x2="75%" y2="100%">
+            {stops.map(([offset, color, opacity]) => (
+              <stop key={offset} offset={`${offset}%`} stopColor={color} stopOpacity={opacity} />
+            ))}
+          </linearGradient>
+        ))}
+        <clipPath id={`cut-${uid}`}><path d={d} /></clipPath>
       </defs>
-      <g strokeLinejoin="round">
-        <path d={bodyPath} fill={ink()} fillOpacity=".84" stroke={eyeInk} strokeOpacity=".24" strokeWidth="6" />
-        <path d={bodyPath} fill={`url(#${gradient})`} stroke={`url(#${edge})`} strokeWidth="3.5" />
-        <path d={bodyPath} fill="none" transform="scale(.915)" stroke={`url(#${edge})`} strokeWidth="12" opacity=".34" />
+      <path d={d} fill={ink()} fillOpacity=".85" stroke={shade} strokeOpacity=".25" strokeWidth="5" />
+      <path d={d} fill={`url(#tint-${uid})`} stroke={`url(#rim-${uid})`} strokeWidth="3" />
+      <g clipPath={`url(#cut-${uid})`}>
+        <path d={d} fill="none" stroke={ink()} strokeWidth="21" opacity=".58" />
+        <path d={d} fill="none" transform="translate(-2 -2) scale(.93 .91)" stroke={`url(#light-${uid})`} strokeWidth="6" />
+        <path d={d} fill="none" transform="translate(2 2) scale(.97)" stroke={`url(#rim-${uid})`} strokeWidth="2" opacity=".72" />
       </g>
       {eyes.map(({ side, matrix, alpha, d }) => (
         <path key={side} d={d} transform={matrix} opacity={alpha} fill={eyeInk} />
