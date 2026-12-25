@@ -1,13 +1,16 @@
 import { BODY_RADIUS, BotEngine, EXPRESSIONS, HALF_VIEWBOX, SHAPES } from '@meowsora/bloub'
-import { type ComponentRef, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { attended, directionTo, onAttend } from '../../src/lib/gaze'
 import { Dimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import Svg, { G, Path } from 'react-native-svg'
+import Svg, { Circle, ClipPath, Defs, G, Path, RadialGradient, Stop } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
+import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
+import { eyeInk, glaze, shine } from '../../src/skin/bloub/material'
 
+const jelly = style === 'jelly'
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
 /** How long a touched character keeps a different look in its eyes, in milliseconds. */
@@ -22,8 +25,9 @@ type Props = { agent?: AgentId; /** A look nobody has saved yet. */ look?: Appea
  * It stands still; when touched, its eyes briefly change to a random expression and then return to their own.
  */
 export const Face = memo(function Face({ agent, look, size, variant }: Props) {
+  const id = useId()
   const own = useAgent(agent)
-  const { shape, color, expression, outline } = dress(look ?? own)
+  const { shape, color, expression } = dress(look ?? own)
   const fit = variant && fits.get(shape)
   const span = BOX / (fit?.scale ?? 1)
   const viewBox = `${-span * (0.5 + (fit?.x ?? 0))} ${-span * (0.5 + (fit?.y ?? 0))} ${span} ${span}`
@@ -90,10 +94,27 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
     // It watches touches by itself, so the button beneath and scrolling work as usual.
     <View ref={seat} onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
       <Svg width={size} height={size} viewBox={viewBox}>
-        <Path d={outline ?? bodyPath} fill={color} />
+        {jelly ? (
+          <G>
+            <Defs>
+              <RadialGradient id={`glaze-${id}`} cx="50%" cy="50%" r="56%" fx="34%" fy="17%">
+                {glaze.map(({ offset, color, opacity }) => (
+                  <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
+                ))}
+              </RadialGradient>
+              <ClipPath id={`body-${id}`}><Path d={bodyPath} /></ClipPath>
+            </Defs>
+            <Path d={bodyPath} fill={color} stroke={eyeInk} strokeWidth={6} strokeLinejoin="round" />
+            <Path d={bodyPath} fill={`url(#glaze-${id})`} />
+            <G clipPath={`url(#body-${id})`}>
+              <Path d={shine} stroke="white" strokeWidth={10} strokeLinecap="round" opacity={0.8} fill="none" />
+              <Circle cx={-51} cy={-19} r={5} fill="white" opacity={0.65} />
+            </G>
+          </G>
+        ) : <Path d={bodyPath} fill={color} />}
         {eyes.map(({ side, matrix, alpha, d }) => (
           <G key={side} transform={matrix} opacity={alpha}>
-            <Path d={d} fill={PAPER} />
+            <Path d={d} fill={jelly ? eyeInk : PAPER} />
           </G>
         ))}
       </Svg>
