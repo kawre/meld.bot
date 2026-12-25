@@ -640,9 +640,9 @@ test('show_image supports staging into an ordered batch and committing together 
 })
 
 test('media store persists, evicts oldest past limit, sweeps orphans and dropped chats', async (t) => {
-  const folder = temp(t)
-  const store = openStore(folder)
-  t.after(() => store.close())
+  let store
+  const folder = temp(t, () => store?.close())
+  store = openStore(folder)
   assert.equal(parseMaxBytes(undefined, 99), 99)
   assert.equal(parseMaxBytes('invalid', 99), 99)
   assert.equal(parseMaxBytes('512', 99), 512)
