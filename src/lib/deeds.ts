@@ -12,7 +12,7 @@ export const deedStates: Record<Deed['state'], Text> = {
 }
 
 const icons = {
-  search: 'search', find_app_action: 'search',
+  search: 'search', find_app_action: 'search', search_chat: 'search',
   browser: 'browser', command: 'command',
   files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', make_image: 'file',
   skill: 'skill', save_skill: 'skill', remove_skill: 'skill',
@@ -25,7 +25,7 @@ const icons = {
 export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
   Object.hasOwn(icons, kind) ? icons[kind as keyof typeof icons] : kind.includes('workflow') || ['try_step', 'read_run', 'clear_memory'].includes(kind) ? 'workflow' : 'tool'
 
-const PLAIN = new Set(['search', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title'])
+const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title'])
 const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
 const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
 

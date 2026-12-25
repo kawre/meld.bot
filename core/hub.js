@@ -34,7 +34,7 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory, recall, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -141,6 +141,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
       for (const id of papersIn(row.chat.messages)) dropped.add(id)
       for (const id of imagesIn(row.chat.messages)) droppedImages.add(id)
+      recall?.forget(row.id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
       rows.set(row.id, empty)
@@ -206,6 +207,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         return lent && mode === 'full' ? 'normal' : mode
       },
       chat, id, agent: get(id).agent, history, think, newId, now,
+      view: recall && ((messages) => recall.view(id, messages)),
       onTitle(title, first) {
         const chat = get(id)
         if (chat.named || (first && !isUnnamed(chat))) return false
@@ -226,7 +228,10 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
       const saved = finish(id, messages, !again, again ? undefined : next)
-      if (!again) return memory?.note(get(id))
+      if (!again) {
+        recall?.note(id)
+        return memory?.note(get(id))
+      }
       const told = tell(saved)
       if (told !== saved) save({ ...get(id), messages: told })
       answer(id, told, think)
@@ -310,6 +315,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     filesOf: (id) => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].flatMap(({ role, files = [] }) =>
       files.filter(({ data, image }) => data || image).map(({ name, kind, data, image }) => ({ name, kind, data, ...(image && { image }), from: role === 'user' ? 'user' : 'agent' }))),
     has: (id) => Boolean(find(id)),
+    look: (id) => find(id) ?? null,
     get layout() {
       return layout
     },
@@ -437,6 +443,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
       const { unread: ___, ...rest } = copy ? apart(heard(chat)) : heard(chat)
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
+      if (copy) recall?.copy(id, copy)
       answer(copy ?? id, messages, Boolean(think))
     },
     /** A copy of the chat up to the given reply, to take it in another direction. */
@@ -447,6 +454,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: reopen(chat.messages.slice(0, at + 1)), updatedAt: now() })
+      recall?.copy(id, copy)
     },
     /** Loads a picture from an agent after the user's tap. Meanwhile the chat may have moved on, so the message is looked up again. */
     async picture({ chat: id, message, index }) {
@@ -549,6 +557,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     close() {
       closed = true
       memory?.close()
+      recall?.close()
       schedules?.close()
       queued.clear()
       for (const id of [...runs.keys()]) stop(id, 'Work was interrupted because Meldbot was closed.')

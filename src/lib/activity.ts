@@ -26,6 +26,7 @@ const texts: Record<string, Text> = {
   stop_task: 'Stopping a task',
   title: 'Renaming the chat',
   message_agent: 'Writing to another agent',
+  search_chat: 'Looking back in the chat',
   list_files: 'Looking through its files',
   read_file: 'Reading a file',
   write_file: 'Saving a file',
