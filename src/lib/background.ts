@@ -21,13 +21,14 @@ const statuses = {
 type StatusIcon = typeof statuses[TaskStatus]['icon']
 
 const notices: [string, TaskStatus][] = [['Task finished: ', 'done'], ['Task did not finish: ', 'failed'], ['Task has a question: ', 'waiting_user'], ['Task waits for you: ', 'waiting_user']]
-/** The icon for news about a task that ended or waits. */
-export const noticeIcon = (text: string) => {
-  const status = notices.find(([start]) => text.startsWith(start))?.[1]
-  return status && statuses[status].icon
-}
-
 export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS)
+
+/** The workflow icon for the editor's news; otherwise how a task ended or waits, when the news says so. */
+export const noticeIcon = ({ by, text }: Pick<Message, 'by' | 'text'>) => {
+  if (by === EDITOR) return 'workflow'
+  const status = notices.find(([start]) => text.startsWith(start))?.[1]
+  return status ? statuses[status].icon : 'info'
+}
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string): BackgroundTask[] {
   const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting, status }) => {

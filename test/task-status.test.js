@@ -19,5 +19,5 @@ test('a task shows its status with an icon, and just works without one', () => {
   assert.deepEqual(shown({ status: 'testing' }), ['Testing', 'run', false])
   assert.deepEqual(shown({ status: 'waiting_user' }), ['Waits for you', 'question', true])
   assert.deepEqual(shown({ status: 'testing', waiting: true }), ['Waits for you', 'question', true])
-  assert.deepEqual(['Task finished: x', 'Task did not finish: x', 'Task has a question: x', 'News from the task: x'].map(noticeIcon), ['check', 'warning', 'question', undefined])
+  assert.deepEqual(['Task finished: x', 'Task did not finish: x', 'Task has a question: x', 'News from the task: x'].map((text) => noticeIcon({ by: 'background', text })), ['check', 'warning', 'question', 'info'])
 })

@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { t } from '../../src/i18n'
 import { plainProblem } from '../../src/lib/technical'
+import { Notice } from './Notice'
 import { colors, type } from './theme'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
@@ -36,8 +37,8 @@ export function Trouble({ problem }: { problem: string }) {
   const { text, technical } = plainProblem(problem)
   return (
     <>
-      <Label style={styles.error} accessibilityRole="alert">{text}</Label>
-      {technical && <Technical><Raw text={technical} /></Technical>}
+      <Notice icon="warning" text={text} bad />
+      {technical && <View style={styles.details}><Technical><Raw text={technical} /></Technical></View>}
     </>
   )
 }
@@ -48,5 +49,5 @@ const styles = StyleSheet.create({
   part: { gap: 4 },
   box: { maxHeight: 240, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed, paddingHorizontal: 12, paddingVertical: 8 },
   code: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: type.footnote.fontSize, lineHeight: 20 },
-  error: { color: colors.error },
+  details: { paddingHorizontal: 14 },
 })

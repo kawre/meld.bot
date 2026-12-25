@@ -28,6 +28,7 @@ import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
 import { Markdown } from './Markdown'
+import { Notice } from './Notice'
 import { Pictures } from './Pictures'
 import { Pills, reactionMenu } from './Reactions'
 import { Receipt } from './Receipt'
@@ -164,6 +165,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
     return at && at - (rows[index - 1]?.at ?? 0) > PAUSE ? at : undefined
   }
   const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && !startsAt(index)
+  const bubbled = (index: number) => Boolean(rows[index] && !rows[index].deeds && !isNotice(rows[index]))
   const retry = canRetry ? onRetry : undefined
   const failed = tail && (tail.error || tail.role === 'user')
 
@@ -199,15 +201,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
-          if (isNotice(item)) {
-            const icon = noticeIcon(item.text)
-            return (
-              <View style={styles.notice}>
-                {icon && <Icon name={icon} size={12} color={colors.muted} />}
-                <Label kind="footnote" muted style={styles.noticeText}>{fromServer(item.text)}</Label>
-              </View>
-            )
-          }
+          if (isNotice(item)) return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} />
           if (item.deeds) {
             return (
               <View style={joined(index) ? styles.near : styles.far}>
@@ -230,6 +224,8 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
               // Messages from the same person sit close together and turn their smaller corners towards each other.
               above={joined(index)}
               below={joined(index + 1)}
+              tightAbove={joined(index) && bubbled(index - 1)}
+              tightBelow={joined(index + 1) && bubbled(index + 1)}
               doing={item.team && turn?.doing}
               onPicture={onPicture}
               onChoose={onChoose && choose}
@@ -264,9 +260,9 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -280,11 +276,13 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
   if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
-  const [top, bottom] = [above ? TIGHT : ROUND, below ? TIGHT : ROUND]
+  const [top, bottom] = [tightAbove ? TIGHT : ROUND, tightBelow ? TIGHT : ROUND]
   const corners = mine
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
     : { borderTopLeftRadius: top, borderBottomLeftRadius: bottom }
-  const look = [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const flat = !mine && !text && !team && Boolean(error)
+  const look = flat ? styles.flat : [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const failure = error ? <Trouble problem={error} /> : null
   const body = mine ? (
     <>
       {enter ? (
@@ -308,7 +306,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     <>
       {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Trouble problem={error} /> : null}
+      {flat ? failure : null}
     </>
   )
   const row = message.choice ? (
@@ -322,6 +320,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {files && !mine ? null : actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
       {message.reactions && <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />}
+      {!mine && !flat && !files && failure}
     </View>
   )
   return (
@@ -421,8 +420,6 @@ const styles = StyleSheet.create({
   near: { paddingTop: 6 },
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
-  notice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 24, marginBottom: 4 },
-  noticeText: { flexShrink: 1, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },
@@ -431,6 +428,8 @@ const styles = StyleSheet.create({
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
+  flat: { maxWidth: '84%' },
+  news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },
   doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
