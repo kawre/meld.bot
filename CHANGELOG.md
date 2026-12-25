@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.8.0](https://github.com/kawre/meld.bot/compare/v1.7.0...v1.8.0) (2026-12-25)
+
+
+### Features
+
+* browse waiting permission requests with arrows and a counter ([#71](https://github.com/kawre/meld.bot/issues/71)) ([616755c](https://github.com/kawre/meld.bot/commit/616755c61e44a2f4e4e146862d65798dd30d781c))
+* choose the effort level in the subscriptions card and make it more compact ([#72](https://github.com/kawre/meld.bot/issues/72)) ([1079b36](https://github.com/kawre/meld.bot/commit/1079b36e04ba821251dac55e21da8d7e79a96259))
+* explain a task when its number is mentioned in the chat ([#69](https://github.com/kawre/meld.bot/issues/69)) ([54ef43b](https://github.com/kawre/meld.bot/commit/54ef43b69869e0e6fe0b42d195346bf012f437f7))
+* let coding agents send pictures back to the chat ([#67](https://github.com/kawre/meld.bot/issues/67)) ([78af62e](https://github.com/kawre/meld.bot/commit/78af62e152196081858165444b4befec2e4198e2))
+* show technical messages in the chat without bubbles ([#68](https://github.com/kawre/meld.bot/issues/68)) ([8185083](https://github.com/kawre/meld.bot/commit/81850839234e369f59529829414c643fefca5371))
+* show the time left until subscription limits reset ([#63](https://github.com/kawre/meld.bot/issues/63)) ([b9c92e3](https://github.com/kawre/meld.bot/commit/b9c92e3f376b8ab451bb35fd512653305e1fc021))
+* show what a coding agent in T3 Code is doing instead of just Working ([#66](https://github.com/kawre/meld.bot/issues/66)) ([692983a](https://github.com/kawre/meld.bot/commit/692983a3e6b6e462a21a881b7a4212da5804d527))
+
+
+### Bug Fixes
+
+* cover the app with a loading screen until the server's data arrives ([#70](https://github.com/kawre/meld.bot/issues/70)) ([bb998ce](https://github.com/kawre/meld.bot/commit/bb998ce0e85aae17c251ceebff559c311a78fdbd))
+* keep technical output out of sight by default ([#64](https://github.com/kawre/meld.bot/issues/64)) ([63991f2](https://github.com/kawre/meld.bot/commit/63991f2a713d7c28968689cf38555308d8bff3ee))
+* load the app in npm run dev again ([#73](https://github.com/kawre/meld.bot/issues/73)) ([56e8fcd](https://github.com/kawre/meld.bot/commit/56e8fcd5a9cac6a2f575645cb7ae6a227ab1ae75))
+
 ## [1.7.0](https://github.com/kawre/meld.bot/compare/v1.6.1...v1.7.0) (2026-12-24)
 
 
