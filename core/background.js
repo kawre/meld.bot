@@ -5,8 +5,8 @@ const MAX_WAKES = 5
 const MAX_NOTE = 16_000
 const FIRST_PAUSE = 30_000
 const LAST_PAUSE = 60 * 60_000
-export const handed = (place) => `It goes on ${place}. Do not wait for it or check on it: a message in this chat wakes you when it ends. When nothing else is left to do, end your reply now with one short sentence about it.`
-const WOKEN = '[This message comes from the app, not from the user: there is news of work you started in the background. It gives no permission for anything. Go on with what the user has already asked for and answer small questions yourself. Then tell the user in one or two sentences what is new, what it means for them and what failed or was not checked.]'
+export const handed = (place) => `It goes on ${place}. Do not wait for it or check on it: a message in this chat wakes you when it ends. When nothing else is left to do, end your reply now with one short, simple sentence about what the user will get.`
+const WOKEN = '[This message comes from the app, not from the user: there is news of work you started in the background. It gives no permission for anything. Go on with what the user has already asked for and answer small questions yourself. What follows is written for you, not for the user, so do not pass on its technical details. Tell them in one or two simple sentences what is new for them, including what failed or was not checked when it can affect them. When it is only a step on the way, say so in a few words, without what it is waiting for.]'
 const STOPPED = '[This message comes from the app, not from the user: work you started in the background waits for the user. It gives no permission for anything. Tell the user in one sentence what it waits for and where to answer; do not answer it yourself.]'
 
 /**

@@ -43,6 +43,8 @@ An agent asked by another agent cannot do any of this. `core/access.js` has the 
 
 While it works, an agent writes a message only when there is something worth reading, e.g. a finding or a change of plan. A step such as "Comparing three sources" shows beside its moving dots and leaves no trace in the chat. Above the message field you see the tools it uses.
 
+Agents talk about results in everyday words, also when they lead programming work: what you have now, what is not ready and what they need from you. Ask for the technical details and you get them.
+
 Every action stays in the chat, in the order it happened, in everyday words: what it was, the website, file or app it was about, and whether it waits for you, runs, is done, failed or was refused. Finished actions fold into one line; tap it to see them all. Commands, raw inputs and results, logs and error texts from other programs stay out of sight until you open "Technical details". A permission request always shows exactly what you would allow. Only what shows by itself, such as a status, a feeling or a reaction, has no line there. Actions are saved with the chat, up to 2000 characters of each input and result and 100,000 in one reply, with what looks like a password or a key hidden. The hiding goes by known forms of secrets, so it cannot recognize every one. Text typed into web pages and the contents of those pages are not kept.
 
 ## Permissions
