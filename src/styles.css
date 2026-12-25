@@ -357,6 +357,16 @@ ul { list-style: none; }
 }
 .model-info svg { flex: none; }
 .model-info span { overflow: hidden; text-overflow: ellipsis; }
+.dock-foot:has(.effort-picker, .effort-name) { flex-wrap: wrap; row-gap: 0; }
+.dock-foot:has(.effort-picker, .effort-name) .model-info { flex-basis: auto; }
+.model-info .effort-name { flex: none; }
+.effort-picker { position: relative; flex: none; }
+.effort-picker > .ui-button { position: relative; gap: 3px; min-height: 24px; padding: 0 6px; border-radius: 12px; font-size: inherit; }
+@media (pointer: coarse) { .effort-picker > .ui-button::after { content: ''; position: absolute; inset: -10px 0; } }
+.effort-picker .ui-menu { bottom: calc(100% + 6px); left: 50%; width: 200px; margin-left: -100px; font-size: var(--text-footnote); line-height: 1.35; white-space: normal; }
+.effort-picker :is(strong, p) { display: block; padding: 4px 10px 6px; color: var(--muted); font-weight: 500; }
+.effort-picker p { font-weight: 400; }
+.effort-picker [role='alert'] { color: var(--error); }
 .context-info {
   display: flex;
   align-items: center;

@@ -508,7 +508,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             />
             <div className="dock-foot">
               {canSetAccess && <AccessMode key={active?.id ?? 'new'} mode={access} safe={status?.safe ?? false} onChange={setAccess} />}
-              <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
+              <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={setStatus} />
             </div>
           </div>
           {first && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}

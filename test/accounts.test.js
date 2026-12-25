@@ -109,6 +109,16 @@ test('the reply gets the last context state, without adding up calls', async (t)
   assert.deepEqual(messages.at(-1).context, { provider: 'chatgpt', model: 'b', used: 12345, limit: 200000 })
 })
 
+test('Claude tells the exact model behind the chosen alias', async (t) => {
+  const settings = { load: () => ({ values: { claude: { model: 'sonnet' } } }) }
+  const run = startRun({
+    chat: createChat({ providers: [claude(t)], settings }), id: 'test', agent: 'byte', history: [{ ...user('context'), id: 'q' }],
+    think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
+  })
+  const { messages } = await run.done
+  assert.deepEqual(messages.at(-1).context, { provider: 'claude', model: 'sonnet', used: 17, limit: 200000, exact: 'claude-sonnet-5-6' })
+})
+
 test('ChatGPT: no saved chat or MCP servers, commands only with permission', async (t) => {
   const provider = chatgpt(t)
   const { start, input, effort } = JSON.parse(await read(provider, [user('one', [image]), bot('two'), user('three')], { think: true }))
@@ -145,7 +155,11 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
     send({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 2000000000 } })
     return
   }
-  if (text === 'limit' || text === 'signed-out') {
+  if (text === 'context') {
+    const model = 'claude-sonnet-5-6'
+    send({ type: 'assistant', message: { model, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } } })
+    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 200000 } } })
+  } else if (text === 'limit' || text === 'signed-out') {
     send({ type: 'assistant', error: text === 'limit' ? 'rate_limit' : 'authentication_failed' })
     send({ type: 'result', subtype: 'success', is_error: true, result: 'refusal' })
   } else send({ type: 'result', subtype: 'success', is_error: false, result: JSON.stringify({ args, content }) })

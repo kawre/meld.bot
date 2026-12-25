@@ -257,6 +257,35 @@ test('below the message field the model and context show only for the current ch
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
 })
 
+test('the model name gets the version that wrote the last reply', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const job = { provider: 'claude', model: 'sonnet' }
+  const accounts = [{ provider: { id: 'claude' }, details: { fields: { model: { value: 'sonnet', options: [{ value: 'sonnet', name: 'Claude Sonnet' }] } } } }]
+  const shown = (exact, now = job) => draw(ModelInfo, { job: now, accounts, messages: [{ role: 'assistant', context: { ...job, used: 1, limit: 10, exact } }] })
+  assert.match(shown('claude-sonnet-5-6'), />Claude Sonnet 5\.6</)
+  assert.match(shown('claude-sonnet-4-5-20250929'), />Claude Sonnet 4\.5</)
+  assert.match(shown('claude-sonnet-4-20250514'), />Claude Sonnet 4</)
+  assert.match(shown(undefined), />Claude Sonnet</)
+  assert.match(shown('claude-sonnet-5-6', { ...job, model: 'opus' }), />opus</)
+})
+
+test('the effort level shows between the model name and the context', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const effort = { name: 'effort', label: 'Effort', type: 'select', options: ['low', 'medium', 'high'], filled: true, value: 'medium' }
+  const status = { editable: true, rev: 1, providers: [{ id: 'chatgpt', label: 'ChatGPT', fields: [effort] }, { id: 'other', label: 'Other', fields: [] }] }
+  const job = { provider: 'chatgpt', model: 'gpt-test' }
+  const props = { job, accounts: [], status, onStatus() {} }
+  assert.match(draw(ModelInfo, props), /gpt-test<\/span><div class="effort-picker"><button[^>]*aria-label="Effort · ChatGPT: Medium".*Medium.*Context/)
+  assert.match(draw(ModelInfo, { ...props, think: true }), /Effort · ChatGPT: High/)
+  assert.match(draw(ModelInfo, { ...props, job: { ...job, think: true } }), /Effort · ChatGPT: High/)
+  assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, provider: 'other' } }), /effort/)
+  const fixed = draw(ModelInfo, { ...props, status: { ...status, editable: false } })
+  assert.match(fixed, /class="effort-name"[^>]*>Medium</)
+  assert.doesNotMatch(fixed, /<button/)
+})
+
 test('saved sidebar width is applied without transition when reopening agents view', async () => {
   const { from } = await load()
   const { applySidebarWidth, readSavedWidth } = await from('components/PanelResize.tsx')

@@ -4,7 +4,7 @@ import { EDITOR } from '../../../core/flow.js'
 import { useAgent } from '../../lib/agents'
 import type { Account } from '../../lib/useAccounts'
 import type { useChats } from '../../lib/useChats'
-import type { Assignment } from '../../types'
+import type { Assignment, Status } from '../../types'
 import { Spinner } from '../../ui/Spinner'
 import { AccessMode } from '../AccessMode'
 import { Composer } from '../Composer'
@@ -15,6 +15,7 @@ import { Thread } from '../Thread'
 type Props = {
   chat: ReturnType<typeof useChats>
   onModel(value: Assignment): void
+  onStatus(status: Status): void
   accounts: Account[]
   open: boolean
   insertRef: Ref<(text: string) => void>
@@ -24,7 +25,7 @@ type Props = {
 }
 
 /** The chat beside the board, where the user says what to build. */
-export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, onAccounts }: Props) {
+export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, onNotice, onAccounts }: Props) {
   const { active, turn, status, loaded, online } = chat
   const [think, setThink] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -70,7 +71,7 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
           />
           <div className="dock-foot">
             {chat.canSetAccess && <AccessMode mode={chat.access} safe={status?.safe ?? false} onChange={chat.setAccess} />}
-            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} />
+            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={onStatus} />
           </div>
         </div>
       </div>

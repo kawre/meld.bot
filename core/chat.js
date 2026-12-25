@@ -299,7 +299,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         ].filter(Boolean).join('\n')
         // The chat's counter does not cover the helpers' separate context windows.
         const onContext = who === id && chain.length === 1 && reportContext
-          ? (used, limit) => reportContext({ provider: provider.id, model: config.model || '', used, limit })
+          ? (used, limit, exact) => reportContext({ provider: provider.id, model: config.model || '', used, limit, ...(exact && { exact }) })
           : undefined
         const place = { chat: thread || (task?.chat ?? ''), agent: who }
         const ask = async (messages, signal) => {
