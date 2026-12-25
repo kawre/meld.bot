@@ -93,6 +93,30 @@ test('the pinned ones are a section like any other, and the lead can be unpinned
   assert.match(loose, /data-place="pinned".*Drop here to pin.*data-head="main".*No group.*data-head="g1".*Drag an agent here/)
 })
 
+test('background work folds into a summary, and the device remembers it', async (t) => {
+  const { from } = await load()
+  const { Background } = await from('components/Background.tsx')
+  const task = (id, more) => ({ id, chat: 'c', title: `Task ${id}`, program: 'T3 Code', waiting: false, ...more })
+  const list = (tasks) => draw(Background, { workflows: [], runs: [], jobs: [], turns: {}, tasks, chat: 'c', onOpen() {} })
+  const tasks = [task('1'), task('2', { waiting: true }), ...['3', '4', '5', '6'].map((id) => task(id))]
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const saved = {}
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => saved[key] ?? null, setItem() {} } })
+  t.after(() => (storage ? Object.defineProperty(globalThis, 'localStorage', storage) : delete globalThis.localStorage))
+
+  assert.equal(list([]), '')
+  const open = list(tasks)
+  assert.match(open, /aria-expanded="true"/)
+  assert.doesNotMatch(open, /<ul[^>]*hidden|In progress/)
+  assert.match(open, /Task 1.*2 more/)
+
+  saved['meldbot.backgroundFolded'] = 'true'
+  const folded = list(tasks)
+  const id = folded.match(/aria-expanded="false" aria-controls="([^"]+)"/)?.[1]
+  assert.ok(id && folded.includes(`<ul id="${id}" hidden=""`))
+  assert.match(folded, /Waits for you: 1.*In progress: 5/)
+})
+
 test('the open chat is marked in the sidebar, and the light runs only for whoever is working', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
@@ -348,6 +372,18 @@ test('composer stacks input above actions when text or placeholder overflows inl
 
   const css = readFileSync(path.join(root, 'src/styles.css'), 'utf8')
   assert.match(css, /\.composer\[data-stacked='true'\]\s+\.ui-input\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
+})
+
+test('repeating a feeling restarts the gesture while the dots keep working', async () => {
+  const { from } = await load()
+  const { Drops } = await from('skin/bloub/Drops.tsx')
+  const dots = (at) => Drops({ color: look.color, feeling: { kind: 'surprised', at } })
+  const first = dots(1)
+  const repeat = dots(2)
+  assert.equal(repeat.props['data-working'], true)
+  assert.equal(repeat.props['data-feeling'], 'surprised')
+  assert.equal(first.props.children.key, dots(1).props.children.key)
+  assert.notEqual(first.props.children.key, repeat.props.children.key)
 })
 
 test('saved agents keep their look, and an unknown shape does not break the character', async () => {

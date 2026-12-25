@@ -77,7 +77,7 @@ const skills = {
  * @param {ReturnType<import('./flow-tools.js').createFlowTools>} [ports.flows] tools for workflows
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, recall, setting = DESKTOP }) {
+export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, recall, contained = false, setting = contained ? OWN_COMPUTER : DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -282,7 +282,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         const { name, role } = customOf(id) ?? { name: id, role: skills[id] }
         return isReady(provider) ? [{ id, name, role, label: provider.label, provider: provider.id, model: config.model ?? '' }] : []
       })
-      const guard = createGuard({ mode: task ? undefined : access, unattended: Boolean(by || task), from: task ? { chat: task.chat, run: task.run } : { chat: thread } })
+      const guard = createGuard({ mode: task ? undefined : access, contained, unattended: Boolean(by || task), from: task ? { chat: task.chat, run: task.run } : { chat: thread } })
       let count = 0
       /** `chain` is who asked whom, ending with `who`. */
       const talk = (who, messages, { chat = '', profile = who, extra = '', chain = [who], stop = signal } = {}) => {
@@ -337,7 +337,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const nameOf = (id) => customOf(id)?.name ?? id
       const titleOf = (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id
       // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
-      const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction, hide: mask.hide, guard }) : undefined
+      const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, nameOf: (id) => customOf(id)?.name ?? BUILT_IN[id]?.[0] ?? id, onAction: reportAction, hide: mask.hide, guard: guard.outside }) : undefined
       const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction, guard }) : undefined
       const gallery = pictures && { ...pictures, get free() { return pictures.free || guard.full } }
       const permit = guard.through(askUser ?? (async () => false))

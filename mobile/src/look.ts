@@ -22,22 +22,27 @@ export async function chooseLanguage(next: LanguageChoice) {
   await reloadAppAsync()
 }
 
-const technical = new File(Paths.document, 'technical.txt')
-const watchers = new Set<() => void>()
-let shown = technical.exists
-export const technicalShown = {
-  read: () => shown,
-  subscribe(watcher: () => void) {
-    watchers.add(watcher)
-    return () => void watchers.delete(watcher)
-  },
-  set(on: boolean) {
-    if (on) technical.writeSync('on')
-    else if (technical.exists) technical.delete()
-    shown = on
-    watchers.forEach((watcher) => watcher())
-  },
+function flag(name: string) {
+  const file = new File(Paths.document, name)
+  const watchers = new Set<() => void>()
+  let on = file.exists
+  return {
+    read: () => on,
+    subscribe(watcher: () => void) {
+      watchers.add(watcher)
+      return () => void watchers.delete(watcher)
+    },
+    set(next: boolean) {
+      if (next) file.writeSync('on')
+      else if (file.exists) file.delete()
+      on = next
+      watchers.forEach((watcher) => watcher())
+    },
+  }
 }
+
+export const technicalShown = flag('technical.txt')
+export const backgroundFolded = flag('background-folded.txt')
 
 function read(): Theme {
   try {

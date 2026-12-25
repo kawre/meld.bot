@@ -414,6 +414,13 @@ ul { list-style: none; }
 .background small { flex: none; color: var(--muted); font-size: var(--text-footnote); font-variant-numeric: tabular-nums; }
 .background [data-asking='true'] small { color: var(--ink); font-weight: 500; }
 .background .background-line > svg { flex: none; color: var(--muted); }
+.background .background-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 4px 8px; border-radius: 12px; color: var(--muted); font-size: var(--text-footnote); text-align: left; }
+.background-head > svg { flex: none; }
+.background-title { flex: 1; }
+.background-summary { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; font-variant-numeric: tabular-nums; }
+.background-summary > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.background-summary [data-state='asking'] { color: var(--ink); font-weight: 500; }
+@media (pointer: coarse) { .background .background-head { min-height: 44px; } }
 .background-more { padding: 4px 8px; color: var(--muted); font-size: var(--text-footnote); }
 @media (hover: hover) { .background .ui-press:hover { background: var(--hover); } }
 @media (prefers-reduced-motion: reduce) { .background { animation: none; } }

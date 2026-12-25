@@ -10,6 +10,8 @@ import { createGuard, isWider, modeOf } from '../core/guard.js'
 import { createTimeline } from '../core/timeline.js'
 import { createTrail, describeOwn, isRoutine, LIMITS, readDeeds, showGiven, titleOf } from '../core/trail.js'
 import { redact } from '../core/secrets.js'
+import { describeSettings } from '../core/catalog.js'
+import { createBackend } from '../server/backend.js'
 import { createAcpProvider } from '../providers/acp.js'
 import { inputOf, resultOf } from '../providers/actions.js'
 import { createChatGPT } from '../providers/chatgpt.js'
@@ -244,6 +246,78 @@ test('full access is not lent to other agents or to steps, and work in the backg
 
   for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'byte', task: { id: 'step' }, access: () => 'full' }, signal())) { /* only the guard matters */ }
   assert.deepEqual(guards.at(-1), ['byte', false, false])
+})
+
+test('on a computer of their own agents ask about nothing there, and only what reaches outside keeps its question', async () => {
+  const asked = []
+  for (const mode of ['ask', 'normal', 'full']) {
+    const guard = createGuard({ mode: () => mode, contained: true, unattended: true, now: () => 0 })
+    const go = ({ through }, title) => through(async (request) => (asked.push([mode, request.title, request.until]), 'once'))({ title, detail: '' }, signal())
+    assert.deepEqual([guard.full, guard.strict, await go(guard, 'inside'), await go(guard.outside, 'outside')], [true, false, 'once', 'once'])
+  }
+  assert.deepEqual(asked, ['ask', 'normal', 'full'].map((mode) => [mode, 'outside', 15 * 60_000]))
+})
+
+test('a private token still needs the user when agents have a computer of their own', async () => {
+  const asked = []
+  const guard = createGuard({ mode: () => 'full', contained: true })
+  const answer = await guard.through(async (request) => (asked.push(request.title), 'once'))({ title: 'token', detail: '', enter: async () => {} }, signal())
+  assert.equal(answer, 'once')
+  assert.deepEqual(asked, ['token'])
+})
+
+test('a server in containers has no modes, and agents there change the app and create workflows without a question', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-contained-'))
+  const did = []
+  const guards = []
+  const provider = {
+    id: 'a', label: 'A', fields: [],
+    reply: async ({ place, tools, guard }) => (async function* () {
+      guards.push([place.agent, guard.full, guard.strict])
+      const use = async (name, input) => {
+        const response = await fetch(tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } }) })
+        const { result } = await response.json()
+        did.push(Boolean(result.isError))
+      }
+      if (place.agent === 'byte') {
+        await use('change_app', { action: 'create_agent', name: 'Nora', role: 'Spanish' })
+        await use('change_app', { action: 'set_instructions', agent: 'Nora', instructions: 'Be brief.' })
+        await use('change_app', { action: 'remove_agent', agent: 'Nora' })
+        await use('change_app', { action: 'remove_chat', chat: 'old' })
+        await use('create_workflow', { name: 'Notes' })
+      }
+      yield 'Done'
+    })(),
+  }
+  const open = (env) => createBackend({ folder, accounts: () => [provider], env })
+  const statusOf = async (backend) => (await backend.api(new Request('http://localhost/api/status'))).json()
+  const own = open({})
+  assert.equal((await statusOf(own)).modes, true)
+  own.close()
+  const backend = open({ MELDBOT_COMPUTER: 'http://127.0.0.1:1/mcp' })
+  t.after(() => {
+    backend.close()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  assert.equal((await statusOf(backend)).modes, false)
+  const seen = []
+  backend.hub.subscribe((event) => seen.push(...event?.asks ?? []))
+  const say = async (chat, agent) => {
+    assert.equal((await post(backend.api, 'send', { chat, agent, access: 'ask', message: { id: `q-${chat}`, text: 'Go' } })).status, 200)
+    await until(() => seen.length > 0 || !backend.hub.working)
+  }
+  await say('old', 'luna')
+  await say('c', 'byte')
+  assert.deepEqual(seen, [])
+  assert.deepEqual(did, [false, false, false, false, false])
+  assert.ok(guards.every(([, full, strict]) => full && !strict))
+  assert.ok(!backend.hub.snapshot().chats.some(({ id, removed }) => id === 'old' && !removed))
+  assert.deepEqual(backend.hub.snapshot().workflows.map(({ name }) => name), ['Notes'])
+})
+
+test('agents hear of the modes only where there are any', () => {
+  const names = (computer) => describeSettings({ status: { agents: {}, providers: [], shared: { skills: [] } }, facts: { computer }, accounts: {} }).map(({ name }) => name).filter((name) => name.startsWith('Permissions'))
+  assert.deepEqual([names(false), names(true)], [['Permissions in a chat'], ['Permissions']])
 })
 
 test('a chat keeps no secrets of an action, and only the beginning of what is long', async (t) => {

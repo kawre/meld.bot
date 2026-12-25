@@ -27,7 +27,7 @@ export function Connections({ narrow, nav, status, online, onSetup }: Props) {
         ) : (
           <>
             <h2>{t('Apps')}</h2>
-            <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open onSetup={onSetup} />
+            <AppsSettings place={status?.editable && status.apps ? status.apps : 'off'} online={online} open modes={status?.modes} onSetup={onSetup} />
             {status?.editable && status.adapters && <AdaptersSettings online={online} />}
           </>
         )}

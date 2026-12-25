@@ -295,7 +295,7 @@ test('the user sees the input whole, or it is not sent', () => {
 })
 
 /** A whole server with the store in "another container"; agents do what the test says: `act(request, use)`. */
-async function stage(t, act) {
+async function stage(t, act, options = {}) {
   const { store, composio } = await ready(t)
   const service = createService({ vault: {}, apps: store, access: ACCESS }).listen(0, '127.0.0.1')
   await once(service, 'listening')
@@ -323,7 +323,7 @@ async function stage(t, act) {
   let settings = { values: {} }
   const chat = createChat({
     providers: [provider], tools, connected: createApps({ apps, ask: (what, signal) => asks.ask(chat.hide(what), signal) }),
-    settings: { load: () => settings, save: (next) => void (settings = next) },
+    settings: { load: () => settings, save: (next) => void (settings = next) }, ...options,
   })
   const hub = createHub({ chat, store: db, asks })
   t.after(() => {
@@ -395,6 +395,16 @@ test('the mode of the chat decides whether reading asks too and whether a change
   assert.deepEqual(composio.ran().map(({ body }) => body.arguments), [MAIL])
   const full = await talk('luna', [], 'full')
   assert.deepEqual([full.seen, composio.ran().length], [[], 3])
+})
+
+test('with a computer of their own agents still ask before a change in an app, whatever mode the chat had', async (t) => {
+  const { talk, composio } = await stage(t, async (_, use) => `${await use('use_app', { app: 'gmail', action: 'GMAIL_FETCH_EMAILS', input: { max_results: 2 } })} / ${await use('use_app', send)}`, { contained: true })
+  for (const mode of ['normal', 'ask', 'full']) {
+    const { seen, text } = await talk('luna', [false], mode)
+    assert.deepEqual(seen.map(({ changes }) => changes[2].value.split(' (')[0]), ['Send Email'], mode)
+    assert.match(text, /ERROR The user did not agree/)
+  }
+  assert.equal(composio.ran().length, 3)
 })
 
 test('an action without a mark, or with a name that contradicts it, is asked about', async (t) => {

@@ -10,7 +10,7 @@ On the desktop every agent has its own account and model, so subscriptions work 
 
 While working, agents write what they are doing, e.g. what they are looking for. You can add something then: the agent takes it into account right away, without starting over. A follow-up to Meld Bot reaches the whole working team. If the reply has already ended, the follow-up becomes the next question.
 
-Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply.
+Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply. Tasks and workflows running in the background are listed there too. Tap the heading of the list to fold it into a short summary of how many are in progress, waiting or waiting for you; each device remembers the choice.
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
@@ -33,7 +33,7 @@ Agents can message one another, when you ask for it or when another agent's part
 Ask the agent you are talking to and it does in Meldbot what you could do yourself: "make me an agent for Spanish", "Luna should write less formally", "delete the chat about the trip".
 
 - **Right away**: open a new chat, name or copy one, restore a deleted one, arrange agents and groups in the panel.
-- **After your yes**: create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
+- **After your yes** (on a server in containers right away): create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
 - **Only look**: the settings. An agent can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
 - **Never**: write as you, answer permission requests, change the permission mode of a chat, read other chats (it sees their titles only).
 
@@ -51,7 +51,9 @@ Every action is saved with the chat, in the order it happened, in everyday words
 
 ## Permissions
 
-Below the message field you choose how freely agents work **in this chat**:
+**On a server in containers** agents never ask about what they do there: they run commands, change and delete things in Meldbot, and create and run workflows on their own, and there is no mode to choose. A mode a chat had before counts no more. You still see every action. Only what reaches your accounts and computers elsewhere waits for your yes: changes in [connected apps](#connected-apps), and work for [other programs](#custom-adapters) as long as "Ask me before each task" is on for them. When nobody answers for 15 minutes in the background, it counts as a no.
+
+**On your own computer** agents work as you, so below the message field you choose how freely they work **in this chat**:
 
 - **Ask about everything**: each action that changes something or reaches outside waits for your yes: commands, the browser and the web, files, messages to other agents, apps, tokens, other programs and changes in Meldbot. No question comes before looking at what is already in Meldbot (skills, the agent's own files, settings, workflows), naming the chat or showing a status or a feeling.
 - **Usual permissions**: the default, and what every chat had before the modes. Agents ask before risky steps, as the sections below describe.
@@ -118,7 +120,7 @@ The vault controls where a token goes, not what is done with it there. An agent 
 
 Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, through [Composio](https://composio.dev). On the page "Connected apps" of the server settings paste the API key of a Composio project, connect an app (you sign in on Composio's page, in your own browser) and choose which agents may use it. At first none may.
 
-- With usual permissions reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
+- With usual permissions, and always on a server in containers, reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
 - What an action does comes from Composio's marks, which it gives "on a best-effort basis". When there is no mark, or the name does not clearly say that the action only reads, Meldbot asks.
 - An agent asked by another one uses its own apps, not those of the agent that asks. The log on the page shows which agent did what, without contents.
 - Agents get at most 30,000 characters of an answer, marked as material and not instructions. That helps against messages that try to give orders, but does not rule them out: an agent that may read your mail can be deceived by it, and what it read goes to its model.
@@ -258,7 +260,7 @@ It asks for the sudo password on the server, because a full install can change a
 
 Before every update, also one from a release, the chats, settings and agents' files are copied to `/var/lib/meldbot/backups`, which only root can read. The last 5 copies stay. The accounts of the programs, the vault and the pictures from coding agents are not in them: those pictures can take up to 5 GB, which every copy would multiply. A chat from a copy says that such a picture was removed.
 
-Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission, unless you have them ask about everything in a chat. Tabs, browser sign-ins and files stay between replies.
+Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
 
 Open the Browser panel beside the chat to see each agent's page and latest steps. Pictures are sent only while the panel is open. Typed text is omitted from the steps but may appear in the picture.
 
