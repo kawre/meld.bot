@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { LIMITS } from '../../core/flow'
+import { HOURS } from '../../core/schedule'
 import { t } from '../../src/i18n'
 import { dayName, DAYS, newTiming, nextRun, readClock, type Timing, timingOf, toggleDay, trouble } from '../../src/lib/schedules'
 import type { Schedule, Workflow } from '../../src/types'
@@ -17,20 +18,24 @@ export function ScheduleEditor({ flow, schedule }: { flow: Workflow; schedule?: 
   const { mirror, status, online } = useConversations()
   const [draft, set] = useState<Timing>()
   const timing = draft ?? (schedule ? timingOf(schedule) : { ...newTiming(), on: false })
-  const { on, every, time, days, zone, input } = timing
+  const { on, every, hours = 1, time, days, zone, input } = timing
   const change = (more: Partial<Timing>) => set({ ...timing, ...more })
   const [hour, minute] = time.split(':')
   const next = nextRun(schedule)
+  const whole = () => (/^\d{2}:\d{2}$/.test(readClock(time)) ? readClock(time) : '08:00')
   return <Group title={t('Schedule')}>
     <Switch label={t('Run by itself')} note={next || undefined} value={on} onChange={on => change({ on })} />
     <Problem message={trouble(schedule)} />
     {(on || schedule) && <>
       <View style={line}>
         <Choice label={t('Once a day')} on={every === 'day'} onPress={() => change({ every: 'day', time: readClock(time) })} />
-        <Choice label={t('Every hour')} on={every === 'hour'} onPress={() => change({ every: 'hour', time: /^\d{2}:\d{2}$/.test(readClock(time)) ? readClock(time) : '08:00' })} />
+        <Choice label={t('Every hour')} on={every === 'hour'} onPress={() => change({ every: 'hour', time: whole() })} />
       </View>
-      {every === 'day'
-        ? <Field above code keyboardType="numbers-and-punctuation" label={t('Time')} placeholder="08:00" maxLength={5} value={time} onChangeText={time => change({ time })} />
+      {every === 'hour' && <View style={line}>
+        {HOURS.map(count => <Choice key={count} label={t('{hours} h', { hours: count })} on={hours === count} onPress={() => change({ hours: count, time: whole() })} />)}
+      </View>}
+      {every === 'day' || hours > 1
+        ? <Field above code keyboardType="numbers-and-punctuation" label={every === 'day' ? t('Time') : t('Time of one of the runs')} placeholder="08:00" maxLength={5} value={time} onChangeText={time => change({ time })} />
         : <Field above keyboardType="number-pad" label={t('Minutes past the hour')} maxLength={2} value={String(Number(minute))}
           onChangeText={text => change({ time: `${hour}:${String(Math.min(59, Number(text.replace(/\D/g, '')))).padStart(2, '0')}` })} />}
       <View style={line}>

@@ -295,6 +295,7 @@ export type Schedule = {
   by?: string
   on: boolean
   every: 'hour' | 'day'
+  hours?: number
   time: string
   days: number[]
   zone: string

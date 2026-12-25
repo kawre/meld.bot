@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nextAt, readTiming } from '../core/schedule.js'
 import { createScheduler, LATE } from '../core/scheduler.js'
 import { ChatError } from '../core/ports.js'
-import { readClock, toggleDay } from '../src/lib/schedules.ts'
+import { readClock, rhythm, toggleDay } from '../src/lib/schedules.ts'
 
 const at = (text) => Date.parse(text)
 const iso = (time) => new Date(time).toISOString()
@@ -35,8 +35,22 @@ test('every hour means the same minute, also in zones shifted by half an hour, a
   assert.equal(next({ ...hourly, days: [1] }, '2026-12-24T06:00:00Z'), '2026-12-27T23:15:00.000Z')
 })
 
+test('every few hours means the same hours each day, counted from the given one', () => {
+  const four = { every: 'hour', hours: 4, time: '10:15' }
+  const runs = (timing, after, count) => Array.from({ length: count }, () => (after = next(timing, after)))
+  assert.deepEqual(runs(four, '2026-12-24T06:00:00Z', 6), ['2026-12-24T09:15:00.000Z', '2026-12-24T13:15:00.000Z', '2026-12-24T17:15:00.000Z', '2026-12-24T21:15:00.000Z', '2026-12-25T01:15:00.000Z', '2026-12-25T05:15:00.000Z'])
+  assert.deepEqual(runs({ ...four, days: [1] }, '2026-12-28T20:00:00Z', 2), ['2026-12-28T21:15:00.000Z', '2027-01-04T01:15:00.000Z'])
+  assert.deepEqual(runs({ ...four, time: '00:00' }, '2026-03-28T22:00:00Z', 3), ['2026-03-28T23:00:00.000Z', '2026-03-29T02:00:00.000Z', '2026-03-29T06:00:00.000Z'])
+  assert.deepEqual(runs({ ...four, time: '00:00' }, '2026-10-24T21:00:00Z', 3), ['2026-10-24T22:00:00.000Z', '2026-10-25T03:00:00.000Z', '2026-10-25T07:00:00.000Z'])
+  assert.equal(readTiming({ ...daily, ...four }).hours, 4)
+  assert.equal('hours' in readTiming({ ...daily, hours: 4 }), false)
+  assert.equal('hours' in readTiming({ ...daily, ...four, hours: 1 }), false)
+  const said = (more) => rhythm({ ...daily, ...four, ...more })
+  assert.deepEqual([said(), said({ hours: 1 }), said({ every: 'day' })], ['Every 4 hours, from 02:15', 'Every hour, at minute 15', 'Every day, 10:15'])
+})
+
 test('wrong timing is refused', () => {
-  for (const wrong of [{ every: 'year' }, { time: '8:00' }, { time: '24:00' }, { time: 8 }, { days: [] }, { days: [0] }, { days: 'all' }, { zone: 'Mars/Base' }, { zone: 1 }]) {
+  for (const wrong of [{ every: 'year' }, { every: 'hour', hours: 5 }, { every: 'hour', hours: '4' }, { time: '8:00' }, { time: '24:00' }, { time: 8 }, { days: [] }, { days: [0] }, { days: 'all' }, { zone: 'Mars/Base' }, { zone: 1 }]) {
     assert.throws(() => readTiming({ ...daily, ...wrong }), ChatError, JSON.stringify(wrong))
   }
   assert.deepEqual(readTiming({ ...daily, days: [7, 1, 1] }).days, [1, 7])
