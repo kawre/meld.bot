@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.14.0](https://github.com/kawre/meld.bot/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### Features
+
+* a chat can go on forever without using up more of the limit ([#96](https://github.com/kawre/meld.bot/issues/96)) ([1147af6](https://github.com/kawre/meld.bot/commit/1147af63487de5e89d7d27287aaf7508dc90f763))
+* a workflow can run every few hours ([#99](https://github.com/kawre/meld.bot/issues/99)) ([a995103](https://github.com/kawre/meld.bot/commit/a995103c4a4709a77ac5d8aa47c5ab1c77c2f0f6))
+* workflows that repeat tell only what is new ([#97](https://github.com/kawre/meld.bot/issues/97)) ([becb072](https://github.com/kawre/meld.bot/commit/becb07282f09a3ddadbfe04b24321ba3e6a1a0fd))
+
 ## [1.13.0](https://github.com/kawre/meld.bot/compare/v1.12.0...v1.13.0) (2026-12-25)
 
 
