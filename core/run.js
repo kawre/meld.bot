@@ -60,7 +60,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
   function reportFeeling(who, kind) {
     if (over || signal.aborted) return
     feelings = { ...feelings, [who]: { kind, at: now() } }
-    if (accepted) refresh()
+    if (accepted) publish()
   }
   /** @type {import('../src/types.ts').Turn['doing']} */
   let doing

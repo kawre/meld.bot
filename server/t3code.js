@@ -10,6 +10,7 @@ const PAGES = 5
 const RUNS = 50
 const OLDER_PAGES = 20
 const SENDS = 3
+const SETTLES = 20
 const TASKS = 30
 const MESSAGES = 12
 const MAX_TEXT = 20_000
@@ -114,7 +115,7 @@ export function createT3Code() {
         },
         async tasks({ place }, signal) {
           const { threads = [] } = await client.call('t3_thread_list', { ...(place ? { projectId: place } : { allProjects: true }), limit: TASKS }, { signal })
-          return threads.map((thread) => ({ id: thread.threadId, title: thread.title, place: thread.projectId, state: thread.waitingForInput ? 'waiting' : stateOf(thread.status), model: modelOf(thread) }))
+          return threads.map((thread) => ({ id: thread.threadId, title: thread.title, place: thread.projectId, state: thread.waitingForInput ? 'waiting' : stateOf(thread.status), model: modelOf(thread), ...(thread.settled && { archived: true }) }))
         },
         async start({ place, title, text, model, base, files = [], request }, signal) {
           const attachments = await upload(files, signal)
@@ -161,6 +162,19 @@ export function createT3Code() {
         },
         async stop({ task }, signal) {
           await client.call('t3_thread_interrupt', { threadId: task }, { signal })
+        },
+        /** T3 Code calls this settling, and refuses it until a stopped thread has really ended. */
+        async archive({ task, going }, signal) {
+          if (going) await client.call('t3_thread_interrupt', { threadId: task, stop: true }, { signal })
+          for (let left = going ? SETTLES - 1 : 0; ; left--) {
+            try {
+              await client.call('t3_thread_organize', { threadId: task, action: 'settle' }, { signal })
+              return
+            } catch (error) {
+              if (error instanceof ChatError || left === 0 || signal?.aborted) throw error
+              await setTimeout(1000, undefined, { signal })
+            }
+          }
         },
       }
     },

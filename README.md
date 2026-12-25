@@ -10,7 +10,7 @@ On the desktop every agent has its own account and model, so subscriptions work 
 
 While working, agents write what they are doing, e.g. what they are looking for. You can add something then: the agent takes it into account right away, without starting over. A follow-up to Meld Bot reaches the whole working team. If the reply has already ended, the follow-up becomes the next question.
 
-Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply.
+Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply. Tasks and workflows running in the background are listed there too. Tap the heading of the list to fold it into a short summary of how many are in progress, waiting or waiting for you; each device remembers the choice.
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
@@ -33,7 +33,7 @@ Agents can message one another, when you ask for it or when another agent's part
 Ask the agent you are talking to and it does in Meldbot what you could do yourself: "make me an agent for Spanish", "Luna should write less formally", "delete the chat about the trip".
 
 - **Right away**: open a new chat, name or copy one, restore a deleted one, arrange agents and groups in the panel.
-- **After your yes**: create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
+- **After your yes** (on a server in containers right away): create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
 - **Only look**: the settings. An agent can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
 - **Never**: write as you, answer permission requests, change the permission mode of a chat, read other chats (it sees their titles only).
 
@@ -51,7 +51,9 @@ Every action is saved with the chat, in the order it happened, in everyday words
 
 ## Permissions
 
-Below the message field you choose how freely agents work **in this chat**:
+**On a server in containers** agents never ask about what they do there: they run commands, change and delete things in Meldbot, and create and run workflows on their own, and there is no mode to choose. A mode a chat had before counts no more. You still see every action. Only what reaches your accounts and computers elsewhere waits for your yes: changes in [connected apps](#connected-apps), and work for [other programs](#custom-adapters) as long as "Ask me before each task" is on for them. When nobody answers for 15 minutes in the background, it counts as a no.
+
+**On your own computer** agents work as you, so below the message field you choose how freely they work **in this chat**:
 
 - **Ask about everything**: each action that changes something or reaches outside waits for your yes: commands, the browser and the web, files, messages to other agents, apps, tokens, other programs and changes in Meldbot. No question comes before looking at what is already in Meldbot (skills, the agent's own files, settings, workflows), naming the chat or showing a status or a feeling.
 - **Usual permissions**: the default, and what every chat had before the modes. Agents ask before risky steps, as the sections below describe.
@@ -99,7 +101,7 @@ This protects the files, not what is said about them: whatever an agent writes i
 
 ## Private tokens
 
-Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. Below the tokens you see who used which one, for what address and when, refusals included.
+Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. An agent can also ask for a new token in the chat: you see its name, purpose and addresses, and type it into a protected field. It goes straight to the vault, only that agent may use it, and the agent hears only whether you saved it. Below the tokens you see who used which one, for what address and when, refusals included.
 
 - The vault sends a token only over HTTPS and only to the addresses you listed. It does not follow redirects, refuses private networks and hides the token if the answer repeats it.
 - An agent asked by another one uses its own tokens, not those of the agent that asks. It may still do for the other what that one cannot, so the log says who asked.
@@ -118,7 +120,7 @@ The vault controls where a token goes, not what is done with it there. An agent 
 
 Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, through [Composio](https://composio.dev). On the page "Connected apps" of the server settings paste the API key of a Composio project, connect an app (you sign in on Composio's page, in your own browser) and choose which agents may use it. At first none may.
 
-- With usual permissions reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
+- With usual permissions, and always on a server in containers, reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
 - What an action does comes from Composio's marks, which it gives "on a best-effort basis". When there is no mark, or the name does not clearly say that the action only reads, Meldbot asks.
 - An agent asked by another one uses its own apps, not those of the agent that asks. The log on the page shows which agent did what, without contents.
 - Agents get at most 30,000 characters of an answer, marked as material and not instructions. That helps against messages that try to give orders, but does not rule them out: an agent that may read your mail can be deceived by it, and what it read goes to its model.
@@ -136,15 +138,16 @@ Agents can lead coding agents in other programs: hand out tasks, read the answer
 3. The browser ends at an address on `127.0.0.1` that does not open. Copy it whole and paste it in Meldbot within a minute.
 4. In the settings of the adapter choose which agents may use it. At first none may.
 
-- By default every task, message and stop needs your yes, with the whole text shown. A chat with full access does not ask, and one that asks about everything always does. You can also turn the question off for an adapter; then agents work with it on their own, and coding agents there can change files and run commands.
+- By default every task, message, stop and archiving needs your yes, with the whole text shown. A chat with full access does not ask, and one that asks about everything always does. You can also turn the question off for an adapter; then agents work with it on their own, and coding agents there can change files and run commands.
 - A task goes on in the background. When it ends, the agent that started it hears of it in the same chat, also after a restart of the server or when the computer was asleep. News is saved before it is passed on and is marked as read only once the agent has taken it in; until then Meldbot keeps trying, also when the connection, the sign-in or the model fails. The same holds for news from workflows. When a coding agent waits for you, you hear of that once. Until it ends, it shows above the message field of that chat, with what the coding agent says it is doing: investigating, implementing, testing, waiting for checks or for you. While a task goes on by itself, e.g. waits for automatic checks, only that changes and the agent stays quiet. It writes when the task ends, fails or asks something, or after an hour without an end, and then it also knows what the coding agent reported in the meantime. Meldbot asks for that status at the end of each task and message it sends, and until the agent gives one the task just shows as working.
 - Every task has a short number, e.g. #3, shown with its title above the message field, in requests for your yes and in the news about it. Say "change #3" or describe the task: agents see the list of tasks from the chat with every message, also finished ones, and write to the same coding agent again. A number works in other chats too.
+- When you drop a task, tell the agent to remove or archive it. It is stopped if it is still going on, and settled in T3 Code. Nothing is deleted, and a new message to the task brings it back.
 - An agent can send up to eight files along with a task or a message: pictures, PDFs and texts from the chat, and its own files. The request for your yes lists them. It cannot send files from a disk by their path.
 - A coding agent can send pictures back, e.g. screenshots of what it has changed: PNG, JPEG, GIF or WebP, up to 4 MB each and four for each task or message. T3 Code itself does not give files to other programs, so the coding agent stages them in order at a secret address on your server (`/stage`) and then commits the batch (`/commit`) with a caption. The agent leading the task gets the ids of the images with these texts, together with the next answer of the coding agent, and shows them with `show_task_pictures`, in the language of the chat. The images appear together in one group with a shared timestamp, are stored on the server up to a 5 GB total limit (`MELDBOT_IMAGES_MAX_BYTES`, removing the oldest automatically when full), and show a placeholder in the chat if an old image was removed. This needs `MELDBOT_URL` in `.env` (the installer for servers sets it when it knows the address), and the computer with T3 Code has to reach that address. In the app on a computer and with `npm run phone` it does not work. The agent leading the task knows the images only from the captions.
 - T3 Code gives access for 30 days, then you sign in again. You can end it earlier in T3 Code, or by removing the adapter. The access is kept like the keys of models and never reaches agents or devices.
 - Adapters work in chats, not in steps of workflows.
 
-Agents have the same five tools for every program: `list_tasks`, `start_task`, `read_task`, `message_task` and `stop_task`, and `show_task_pictures` where images can be sent back. To add another program, write an `AdapterKind` (`core/ports.js`), as `server/t3code.js` does, and add it to `kinds` in `server/adapters.js`; the page, the permissions and the waiting come with it.
+Agents have the same six tools for every program: `list_tasks`, `start_task`, `read_task`, `message_task`, `stop_task` and `archive_task`, and `show_task_pictures` where images can be sent back. To add another program, write an `AdapterKind` (`core/ports.js`), as `server/t3code.js` does, and add it to `kinds` in `server/adapters.js`; the page, the permissions and the waiting come with it.
 
 ## The shared server
 
@@ -258,7 +261,7 @@ It asks for the sudo password on the server, because a full install can change a
 
 Before every update, also one from a release, the chats, settings and agents' files are copied to `/var/lib/meldbot/backups`, which only root can read. The last 5 copies stay. The accounts of the programs, the vault and the pictures from coding agents are not in them: those pictures can take up to 5 GB, which every copy would multiply. A chat from a copy says that such a picture was removed.
 
-Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission, unless you have them ask about everything in a chat. Tabs, browser sign-ins and files stay between replies.
+Here the agents have a small computer of their own: Linux with a browser and a terminal. They do what they want on it and do not ask for permission. Tabs, browser sign-ins and files stay between replies.
 
 Open the Browser panel beside the chat to see each agent's page and latest steps. Pictures are sent only while the panel is open. Typed text is omitted from the steps but may appear in the picture.
 
@@ -402,6 +405,8 @@ Colors, sizes and animation times are in `src/design/tokens.ts`: the computer ge
 A new icon is a name in `src/design/icons.ts` and its drawing in the `Icon.tsx` of each platform that uses it. Add a new component only when two screens need it: a file in `ui/`, and the shared properties in `contract.ts`. `test/design.test.js` rejects a screen with its own color, button or field.
 
 ### Another look of agents
+
+The Jelly and flat renderers share the same saved shapes, expressions and motion. Set `style` in `src/skin/style.ts` to `jelly` or `flat` for both desktop and mobile.
 
 Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to it in `src/skin/index.ts`; the rest of the app does not change. The smallest example is `test/letters.tsx`, which `test/skin.test.js` uses to check that the swap works.
 

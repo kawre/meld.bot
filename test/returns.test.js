@@ -381,6 +381,22 @@ test('staged batches survive a restart, a new message brings a new address, and 
   assert.match(said[2], /told to stop[\s\S]*the user has not seen[\s\S]*Before the stop/)
 })
 
+test('archiving a task hands over the pictures nobody has seen', async (t) => {
+  let step = 0
+  const said = []
+  const { t3, stages, send } = await stage(t, async (use) => {
+    if (++step === 1) return use('start_task', TASK)
+    said.push(await use('archive_task', { task: '#1' }))
+    return 'Archived.'
+  })
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const address = addressIn(toldTo(t3, 't1'))
+  assert.equal((await send(address, { caption: 'Before the end' }))[0], 200)
+  await stages.server.say('Drop it', { agent: 'byte' })
+  assert.match(said[0], /stopped and archived[\s\S]*the user has not seen[\s\S]*Before the end/)
+  assert.equal((await send(address, { caption: 'Late' }))[0], 404)
+})
+
 test('a message taken into the same answer adds an address to it', async (t) => {
   let step = 0
   const { t3, stages, send } = await stage(t, async (use) => (++step === 1 ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'And a screenshot.' })))

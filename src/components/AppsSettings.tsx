@@ -17,10 +17,10 @@ import { Switch } from '../ui/Switch'
 import { AppIcon } from './AppIcon'
 import { SaveForm } from './SaveForm'
 
-type Props = { place: 'apart' | 'here' | 'off'; online: boolean; /** The page is on the screen now. */ open: boolean; onSetup?(): void }
+type Props = { place: 'apart' | 'here' | 'off'; online: boolean; /** The page is on the screen now. */ open: boolean; modes?: boolean; onSetup?(): void }
 
 /** The user's apps outside Meldbot: what is connected and who may use it. In the server settings also the key to Composio. */
-export function AppsSettings({ place, online, open, onSetup }: Props) {
+export function AppsSettings({ place, online, open, modes, onSetup }: Props) {
   const agents = useAgents()
   const off = place === 'off'
   const { apps, setApps, error, setError, busy, pages, run, connect } = useApps({ off, online, open })
@@ -103,7 +103,7 @@ export function AppsSettings({ place, online, open, onSetup }: Props) {
           {!onSetup && <KeyActions online={online} onChange={() => setChanging(true)} onForget={() => run('key', () => saveAppKey(''))} />}
         </>
       )}
-      {chosen && <AppSheet app={chosen} error={error} busy={Boolean(busy)} run={run} onClose={() => pick('')} />}
+      {chosen && <AppSheet app={chosen} error={error} busy={Boolean(busy)} modes={modes} run={run} onClose={() => pick('')} />}
     </div>
   )
 }
@@ -156,9 +156,9 @@ function KeyActions({ online, onChange, onForget }: { online: boolean; onChange(
   )
 }
 
-type SheetProps = { app: App; error: string; busy: boolean; run(name: string, work: () => Promise<Apps>): Promise<boolean>; onClose(): void }
+type SheetProps = { app: App; error: string; busy: boolean; modes?: boolean; run(name: string, work: () => Promise<Apps>): Promise<boolean>; onClose(): void }
 
-function AppSheet({ app, error, busy, run, onClose }: SheetProps) {
+function AppSheet({ app, error, busy, modes, run, onClose }: SheetProps) {
   const agents = useAgents()
   const [sure, setSure] = useState(false)
   return (
@@ -183,7 +183,7 @@ function AppSheet({ app, error, busy, run, onClose }: SheetProps) {
             <Switch key={id} label={name} checked={app.agents.includes(id)} disabled={busy} onChange={({ target }) => void run(app.id, () => allowApp(app.id, { agent: id, on: target.checked }))} />
           ))}
         </div>
-        <p>{t('They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.')}</p>
+        <p>{t(modes ? 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</p>
       </SaveForm>
     </Sheet>
   )

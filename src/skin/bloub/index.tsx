@@ -51,23 +51,33 @@ function useHead(gaze?: Direction) {
   return { gaze: script, paused: resting === script }
 }
 
-function Figure({ look, variant, activity, feeling, gaze, size }: FigureProps) {
+export type Layer = (context: BotLayerContext) => React.ReactElement
+
+function Figure({ look, variant, activity, feeling, gaze, size, layer }: FigureProps & { layer: Layer }) {
   const head = useHead(gaze)
   const working = activity === 'working'
   const face = { ...dress(look), size, initialPhase: 1, paused: true }
   if (variant === 'flat') {
     if (working) return <Drops color={look.color} feeling={feeling} inFace />
-    return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={flatLayer} gaze={lookAhead} />
+    return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={layer} gaze={lookAhead} />
   }
   // The character and drops are together here, because they flow into each other.
   return (
     <div className="bloub-companion" data-working={working} style={{ '--agent': look.color } as CSSProperties}>
       <div className="bloub-body" style={styles.get(face.shape)}>
-        <BloubBot {...face} layer={flatLayer} {...head} />
+        <BloubBot {...face} layer={layer} {...head} />
       </div>
       <Drops color={look.color} working={working} feeling={feeling} />
     </div>
   )
 }
 
-export const bloub: Skin = { shapes, newShape: 'droplet', glances, Figure, Working: Drops }
+export const characterSkin = (layer: Layer): Skin => ({
+  shapes,
+  newShape: 'droplet',
+  glances,
+  Figure: (props) => <Figure {...props} layer={layer} />,
+  Working: Drops,
+})
+
+export const bloub = characterSkin(flatLayer)

@@ -140,7 +140,7 @@ export type Adapter = { id: string; kind: string; name: string; address: string;
 export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean; status?: TaskStatus }
 export type TaskReference = {
   number: number; title: string; program: string; project?: string; model?: string; chats: string[]
-  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'unknown'
+  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
 }
 export type Dictation = { url: string; model: string; language: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
@@ -162,7 +162,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false

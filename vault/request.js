@@ -2,7 +2,7 @@
 import { request as httpsRequest } from 'node:https'
 import { ChatError } from '../core/ports.js'
 import { createMask } from '../core/secrets.js'
-import { METHODS } from '../core/tokens.js'
+import { METHODS, RESERVED } from '../core/tokens.js'
 
 const PATIENCE = 30_000
 const MAX_BODY = 1024 * 1024
@@ -10,8 +10,6 @@ const MAX_ANSWER = 2 * 1024 * 1024
 /** One answer fits in what the programs pass on to the model. */
 const MAX_TEXT = 30_000
 
-/** Headers that change how the request travels. With `range` the token could come back in pieces too short to recognize. */
-export const RESERVED = /^(host|connection|content-length|transfer-encoding|te|trailer|upgrade|expect|accept-encoding|range|if-range|keep-alive|proxy-.*)$/
 /** What of the answer's headers helps an agent. */
 const TELLING = ['content-type', 'location', 'link', 'etag', 'retry-after', 'x-ratelimit-remaining', 'x-ratelimit-reset']
 

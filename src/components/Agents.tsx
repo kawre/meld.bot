@@ -1,3 +1,4 @@
+import type { Feeling } from '../types'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useFeeling } from '../lib/feelings'
@@ -53,7 +54,7 @@ type FaceProps = {
   look: Appearance
   size: number
   busy?: boolean
-  feeling?: string
+  feeling?: Feeling
   glance?: 'button' | 'avatar' | 'off'
 }
 

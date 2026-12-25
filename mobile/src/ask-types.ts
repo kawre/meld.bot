@@ -7,5 +7,7 @@ export type Question = {
   note?: string
   /** A text of several lines; the system prompt on iPhone has only one. */
   multiline?: boolean
+  secret?: boolean
   onAnswer(text: string): void
+  onCancel?(): void
 }

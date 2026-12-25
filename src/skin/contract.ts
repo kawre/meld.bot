@@ -1,3 +1,4 @@
+import type { Feeling } from '../types'
 import type { ComponentType } from 'react'
 
 // The port for the agents' look. Types only, no DOM, so the phone uses it too.
@@ -25,7 +26,7 @@ export type FigureProps = {
   variant: Variant
   activity: Activity
   /** A feeling to show while working, e.g. `happy`. May be one this skin does not know. */
-  feeling?: string
+  feeling?: Feeling
   /** Something to look at, e.g. what the user is typing. Without it the character looks its usual way. */
   gaze?: Direction
   /** Side of the drawing in px. The app sets the space on the screen, and the character fills it. */
