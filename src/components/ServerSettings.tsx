@@ -79,7 +79,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
     instructions: () => <SharedSettings shared={status!.shared!} online={online} onStatus={onStatus} />,
     vault: () => <VaultSettings place={status!.vault!} online={online} />,
     // Only when it is open: the state of the apps comes from Composio.
-    apps: () => <AppsSettings place={status!.apps!} online={online} open={shown === 'apps'} />,
+    apps: () => <AppsSettings place={status!.apps!} online={online} open={shown === 'apps'} modes={status!.modes} />,
     dictation: () => <DictationSettings status={status!} online={online} />,
     devices: () => <Devices status={status} online={online} onPair={onPair} open={shown === 'devices'} />,
   }

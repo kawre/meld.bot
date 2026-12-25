@@ -207,7 +207,7 @@ export function createChatGPT({
     login,
     install: 'https://learn.chatgpt.com/codex/cli',
     note: computer
-      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
       : "Replies use up your account's limits. Without full access the agent asks for permission before running a command or changing a file.",
     fields: [{ name: 'model', label: 'Model', type: 'select' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 

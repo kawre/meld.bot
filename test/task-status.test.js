@@ -14,10 +14,10 @@ test('the status line is taken off a message, and anything else is left as it is
 
 test('a task shows its status with an icon, and just works without one', () => {
   const task = { id: 'a', chat: 'c', number: 1, title: 'Fix', program: 'T3 Code', waiting: false }
-  const shown = (more) => backgroundOf([], [], {}, [{ ...task, ...more }], 'c').map(({ progress, icon, asking }) => [progress, icon, asking])[0]
-  assert.deepEqual(shown({}), ['Working', undefined, false])
-  assert.deepEqual(shown({ status: 'testing' }), ['Testing', 'run', false])
-  assert.deepEqual(shown({ status: 'waiting_user' }), ['Waits for you', 'question', true])
-  assert.deepEqual(shown({ status: 'testing', waiting: true }), ['Waits for you', 'question', true])
+  const shown = (more) => backgroundOf([], [], {}, [{ ...task, ...more }], 'c').map(({ progress, icon, state }) => [progress, icon, state])[0]
+  assert.deepEqual(shown({}), ['Working', undefined, 'working'])
+  assert.deepEqual(shown({ status: 'testing' }), ['Testing', 'run', 'working'])
+  assert.deepEqual(shown({ status: 'waiting_user' }), ['Waits for you', 'question', 'asking'])
+  assert.deepEqual(shown({ status: 'testing', waiting: true }), ['Waits for you', 'question', 'asking'])
   assert.deepEqual(['Task finished: x', 'Task did not finish: x', 'Task has a question: x', 'News from the task: x'].map((text) => noticeIcon({ by: 'background', text })), ['check', 'warning', 'question', 'info'])
 })

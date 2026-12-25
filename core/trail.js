@@ -39,7 +39,7 @@ export function createTrail({ report, now, hide = (data) => data }) {
 
 const COSMETIC = new Set(['show_status', 'express', 'react', 'show_choice'])
 const HARMLESS = new Set([...COSMETIC, 'read_skill', 'rename_chat', 'search_chat', 'list_files', 'read_file', 'read_app', 'read_workflow', 'read_run'])
-const ASKING = new Set(['use_app', 'start_task', 'message_task', 'stop_task', 'archive_task', 'change_app', 'create_workflow', 'run_workflow'])
+const ASKING = new Set(['use_app', 'start_task', 'message_task', 'stop_task', 'archive_task', 'change_app', 'create_workflow', 'run_workflow', 'request_token'])
 export const isRoutine = (tool) => !HARMLESS.has(tool) && !ASKING.has(tool)
 
 const join = (...parts) => parts.filter((part) => typeof part === 'string' && part).join(': ')
@@ -56,6 +56,7 @@ const OWN = {
   show_image: ({ address, file }) => ['show_image', address ?? file],
   use_token: ({ token, method = 'GET', url }) => ['token', join(token, [method, url].filter(Boolean).join(' '))],
   reveal_token: ({ token }) => ['reveal_token', token],
+  request_token: ({ name }) => ['request_token', name],
   find_app_action: ({ app, query }) => ['find_app_action', join(app, query)],
   use_app: ({ app, action }) => ['app', join(app, action)],
   list_tasks: ({ project }) => ['list_tasks', project],
@@ -92,6 +93,7 @@ const TITLES = {
   show_image: 'wants to load a picture from the web',
   use_token: 'wants to use a private token',
   reveal_token: 'wants to read a private token',
+  request_token: 'asks for a private token',
   find_app_action: 'wants to look into a connected app',
   list_tasks: 'wants to look into another program',
   read_task: 'wants to look into another program',

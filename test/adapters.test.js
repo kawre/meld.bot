@@ -206,6 +206,26 @@ test('a finished task is archived without a stop, one that waits for something i
   assert.deepEqual(calls(t3, 't3_thread_interrupt'), [{ threadId: 't1', stop: true }])
 })
 
+test('with a computer of their own agents ask before work elsewhere for as long as the user wants it', async (t) => {
+  const said = []
+  const { server, id } = await stage(t, async (use) => {
+    said.push(await use('start_task', TASK))
+    return 'Ok.'
+  }, { contained: true })
+  const seen = []
+  const send = (chat) => server.hub.send({ chat, agent: 'byte', access: 'full', message: { id: `m-${chat}`, text: 'Go' } })
+  send('one')
+  await reply(server.hub, server.asks, false, seen)
+  await until(() => said.length === 1)
+  assert.equal(seen[0].title, 'Byte wants to give work to another program')
+  assert.match(said[0], /The user did not agree/)
+  await server.links.save({ id, asks: false })
+  send('two')
+  await until(() => said.length === 2 || server.asks.list.length > 0)
+  assert.deepEqual(server.asks.list, [])
+  assert.match(said[1], /The task has started/)
+})
+
 test('the mode of the chat goes before the question of an adapter', async (t) => {
   const said = []
   const { t3, server, id } = await stage(t, async (use) => {

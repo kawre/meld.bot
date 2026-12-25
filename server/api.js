@@ -42,9 +42,9 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -71,6 +71,10 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
         // In a container the door cannot tell; there the address of the server is already an encrypted one.
         if (body.value && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
         return tokens.save(body)
+      },
+      'token-enter'({ id, value }, { safe = true }) {
+        if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
+        return hub.enterToken({ id, value })
       },
       'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
       'token-reset': () => tokens.reset(),

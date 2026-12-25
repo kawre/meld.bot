@@ -353,6 +353,20 @@ test('the lead can name the chat too, and a title the user gave stays', async (t
   assert.deepEqual(actions, [])
 })
 
+test('a feeling reaches devices even when the reply ends immediately', async (t) => {
+  const tools = createTools()
+  t.after(() => tools.close())
+  const { hub, settled } = serve(t, async (request) => {
+    await use(request.tools, 'express', { feeling: 'surprised' })
+    return 'Done'
+  }, tools)
+  const events = []
+  hub.subscribe((event) => event && events.push(event))
+  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Hello' } })
+  await settled()
+  assert.ok(events.some((event) => event.turns?.c?.feelings?.byte?.kind === 'surprised'))
+})
+
 test('devices see feelings and a new title, unless the user has named the chat', async (t) => {
   let own
   let finish

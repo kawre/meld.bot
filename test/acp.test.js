@@ -13,6 +13,7 @@ const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }
 const options = [
   { id: 'mode', category: 'mode', currentValue: 'auto', options: [{ value: 'default' }, { value: 'auto' }] },
   { id: 'm', category: 'model', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
+  { id: 't', category: 'thought_level', currentValue: 'high', options: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }] },
 ]
 let count = 0, turn
 const rules = {}
@@ -63,8 +64,8 @@ function start(t, { ask = () => assert.fail(), extra = [], command = () => proce
   const signal = new AbortController().signal
   const ask1 = async (messages, options = {}) => {
     let text = ''
-    const request = { chat: 'c', messages, think: false, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
-    for await (const part of await provider.reply(request, { model: 'b' }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
+    const request = { chat: 'c', messages, think: options.think ?? false, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
+    for await (const part of await provider.reply(request, { model: 'b', effort: options.effort }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
   return { provider, reply: ask1, folder }
@@ -77,13 +78,27 @@ test('ACP: continues the session, and after the history changes starts a new one
   const image = { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' }
   const first = await reply([user('one', [image])])
   // The model from the settings and a mode that asks for permission, although the agent started in "auto".
-  assert.deepEqual(JSON.parse(first), { session: 's1', blocks: ['image', 'text'], set: ['default', 'b'] })
+  assert.deepEqual(JSON.parse(first), { session: 's1', blocks: ['image', 'text'], set: ['default', 'b', 'low'] })
 
   const second = await reply([user('one', [image]), bot(first), user('two')])
   assert.deepEqual(JSON.parse(second).session + JSON.parse(second).blocks, 's1text')
 
   const edited = JSON.parse(await reply([user('one', [image]), bot('another reply'), user('two')]))
   assert.deepEqual([edited.session, edited.blocks], ['s2', ['text', 'image', 'text']])
+})
+
+test('ACP: the chosen effort reaches the agent, also in a kept session, and longer thinking raises it', async (t) => {
+  const { provider, reply } = start(t)
+  assert.deepEqual(provider.fields.find(({ name }) => name === 'effort')?.options, ['low', 'medium', 'high'])
+  const messages = [user('one')]
+  const seen = []
+  for (const options of [{ effort: 'medium' }, { effort: 'medium', think: true }, { effort: 'low' }]) {
+    const text = await reply(messages, options)
+    const { session, set } = JSON.parse(text)
+    seen.push([session, set.at(-1)])
+    messages.push(bot(text), user('next'))
+  }
+  assert.deepEqual(seen, [['s1', 'medium'], ['s1', 'high'], ['s1', 'low']])
 })
 
 test('ACP: asks for permission and passes on a refusal', async (t) => {

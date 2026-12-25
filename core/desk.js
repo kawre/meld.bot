@@ -8,7 +8,7 @@ import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
 import { describeOwn, isRoutine, showGiven, titleOf } from './trail.js'
-import { REVEAL_TOKEN, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
+import { readTokenRequest, REQUEST_TOKEN, REVEAL_TOKEN, showTokenRequest, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
 /** Messages between agents use up the account limits, so one reply cannot send them without end. */
 const MAX_MESSAGES = 8
@@ -19,6 +19,7 @@ const MAX_TITLE = 32
 const MAX_STATUS = 80
 /** Enough for real work, too few for a loop to fill the vault's log. */
 const MAX_TOKEN_USES = 100
+const MAX_TOKEN_REQUESTS = 5
 
 const READ_SKILL = {
   name: 'read_skill',
@@ -118,6 +119,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
   let named = false
   let saves = 0
   let uses = 0
+  let requested = 0
   let calls = 0
   const over = new AbortController()
   let show = () => {}
@@ -217,6 +219,30 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     }
   }
 
+  async function requestToken(chain, held, input, stop) {
+    const agent = chain.at(-1)
+    const asked = readTokenRequest(input)
+    const { name, about, hosts } = asked
+    if (held.some((one) => one.name.toLowerCase() === name.toLowerCase())) throw refuse('You already have a token with this name. If it no longer works, the user can replace it in the server settings, on the page "Vault".')
+    if (++requested > MAX_TOKEN_REQUESTS) throw refuse('No more requests for tokens in this reply. Finish with what you have.')
+    if ((await tokens.show()).state !== 'on') throw refuse('The vault cannot be opened now. The user can check it in the server settings, on the page "Vault".')
+    let saved = false
+    const enter = async (value) => {
+      const { rev } = await tokens.show()
+      await tokens.save({ ...asked, agents: [agent], reveal: false, value, rev })
+      held.push({ name, about, hosts, reveal: false })
+      saved = true
+    }
+    const changes = showTokenRequest(asked)
+    await permit({
+      agent, title: titleOf(REQUEST_TOKEN.name, input), detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes, enter,
+      note: 'The token goes straight to the vault. The agent can use it, but neither it nor the chat gets its text.',
+    }, stop)
+    if (saved) return `The user saved it in the vault as ${JSON.stringify(name)}. Use it with use_token.`
+    if (stop.aborted) throw refuse('The reply has ended.')
+    throw refuse('The user did not enter it, so nothing was saved. Do not ask again unless the user wants it.')
+  }
+
   const waitsForTap = (tool, input) => tool === album?.tool.name && (!pictures.free || Boolean(Object(input).file))
 
   function express(chain, { feeling }) {
@@ -279,7 +305,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     async open(chain, held = [], linked = []) {
       const own = chain.length === 1 && app ? app.tools : []
       const apart = outside?.tools(linked) ?? []
-      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...toolsFor(held), ...apart, ...own]
+      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(reacts(chain) ? [REACT] : []), ...(names(chain) ? [RENAME_CHAT] : []), ...(chooses(chain) ? [SHOW_CHOICE] : []), ...(chain.at(-1) === lead ? [] : [MESSAGE_AGENT]), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...(tokens ? toolsFor(held) : []), ...apart, ...own]
       async function answer(name, input, stop) {
         if (name === READ_SKILL.name) return readSkill(chain, input)
         if (name === MESSAGE_AGENT.name) return message(chain, input, stop)
@@ -293,6 +319,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
         if (album && name === album.tool.name) return album.show(chain.at(-1), hide(Object(input)), stop)
         if (files?.tools.some((tool) => tool.name === name)) return useFiles(chain, name, input)
         if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
+        if (tokens && name === REQUEST_TOKEN.name) return requestToken(chain, held, hide(Object(input)), stop)
         // Without tokens the agent has read: the user could not see them in what is sent.
         if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), stop)
         // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.

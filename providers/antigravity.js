@@ -29,7 +29,7 @@ export function createAntigravity({
     login,
     install: 'https://antigravity.google/docs/getting-started/',
     note: computer
-      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
+      ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
       : "Replies use up your account's limits. Without full access the agent asks for permission before running a command or writing a file, unless agy's rules allow it (by default: the temporary folder).",
     command,
     args,

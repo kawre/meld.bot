@@ -17,7 +17,7 @@ const icons = {
   files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', make_image: 'file',
   skill: 'skill', save_skill: 'skill', remove_skill: 'skill',
   agent: 'agent', message_agent: 'agent', message_task: 'agent',
-  token: 'token', reveal_token: 'token',
+  token: 'token', reveal_token: 'token', request_token: 'token',
   app: 'connections', list_tasks: 'connections', start_task: 'connections', read_task: 'connections', stop_task: 'connections', archive_task: 'connections',
   title: 'rename', set_chat_title: 'rename',
 } as const satisfies Record<string, IconName>
@@ -27,12 +27,12 @@ export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
 
 const CHANGES = ['create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
 const NEWS = new Set([
-  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'delete_file',
+  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'delete_file',
   'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
 ])
 export const isNews = ({ kind }: Pick<Deed, 'kind'>) => NEWS.has(kind)
 
-const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
+const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
 const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
 const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
 const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!

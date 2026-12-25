@@ -154,6 +154,7 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
 export const getTokens = async (to?: Connection): Promise<Tokens> => (await call('/api/tokens', undefined, undefined, to)).json()
 /** Adds a token or changes the one with this id. Without `value` its text stays as it was. */
 export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }, to?: Connection) => command<Tokens>('token-save', token, to)
+export const enterToken = (id: string, value: string, to?: Connection) => command('token-enter', { id, value }, to)
 export const removeToken = (id: string, rev: number, to?: Connection) => command<Tokens>('token-remove', { id, rev }, to)
 /** Deletes tokens that can no longer be opened. */
 export const resetTokens = (to?: Connection) => command<Tokens>('token-reset', {}, to)
