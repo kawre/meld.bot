@@ -37,7 +37,7 @@ for (const goesOn of [false, true]) test(`news that waits for a busy agent is sa
   await server.say('Go', { agent: 'byte' })
   server.hub.send({ chat: 'c', message: { id: 'busy', text: 'Something else' } })
   t3.threads.get('t1').watching = goesOn
-  t3.end('t1', 'Fixed.')
+  t3.end('t1', 'Fixed.\n\nTask status: done')
   await until(() => jobs(server)[0].news?.length === 1)
   assert.match(jobs(server)[0].news[0].note, /Fixed\./)
   assert.equal(woken.length, 0)
@@ -83,7 +83,7 @@ test('news the agent has read is not repeated when the mark itself was lost', as
   assert.equal(woken.length, 1)
 })
 
-test('answers given while the connection was gone all arrive in order', async (t) => {
+test('answers given while the connection was gone arrive together, in one message', async (t) => {
   const { t3, server, woken } = await stage(t)
   await server.say('Go', { agent: 'byte' })
   t3.down = true
@@ -96,9 +96,9 @@ test('answers given while the connection was gone all arrive in order', async (t
     t3.end('t1', text)
   }
   t3.down = false
-  await until(() => woken.length === 3 && jobs(server).length === 0)
-  assert.deepEqual(woken.map(({ note }) => /(First|Second|Last) report\./.exec(note)?.[0]), ['First report.', 'Second report.', 'Last report.'])
-  assert.deepEqual(woken.map(({ text }) => text.split(':')[0]), ['News from the task', 'News from the task', 'Task finished'])
+  await until(() => woken.length === 1 && jobs(server).length === 0)
+  assert.equal(woken[0].text, 'Task finished: #1 Fix login')
+  assert.match(woken[0].note, /Last report\.[\s\S]*reported earlier[\s\S]*First report\.[\s\S]*Second report\./)
 })
 
 test('an expired sign-in and an error over there only delay the answer', async (t) => {

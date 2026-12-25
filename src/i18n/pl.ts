@@ -1109,7 +1109,7 @@ export const ui = {
   Investigating: 'Rozpoznaje',
   Implementing: 'Wdraża',
   Testing: 'Testuje',
-  'Waiting for CI': 'Czeka na CI',
+  'Waiting for checks': 'Czeka na sprawdzenie',
   working: 'pracuje',
   'Works in the browser': 'Pracuje w przeglądarce',
   'Works with tabs': 'Przełącza karty',
