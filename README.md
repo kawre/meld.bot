@@ -199,7 +199,11 @@ curl -fsSL https://github.com/kawre/meld.bot/releases/latest/download/install.sh
 
 The desktop app shows the same command after you choose **Add server**. It installs Docker if needed, and at the end shows a QR code and a link that connect the app or the phone. Run again, it updates Meldbot. `npm run package:server` makes the files for it, and the release workflow attaches them to the release on GitHub. From a copy of the project, install with `bash docker/install.sh`.
 
-The installer sets the access code itself, builds the images, starts everything and shows the QR code. After opening Meldbot you choose which programs to download (Codex, Claude Code, Antigravity), and then sign in to each once with the "Sign in" button: the provider's page opens, and Meldbot does not see your password. If the server has Tailscale, Meldbot is available only in that network; without it, only on the server itself, so put it behind HTTPS (below). A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
+The installer sets the access code itself, builds the images, starts everything and shows the QR code. After opening Meldbot you choose which programs to download (Codex, Claude Code, Antigravity), and then sign in to each once with the "Sign in" button: the provider's page opens, and Meldbot does not see your password. If the server has Tailscale, Meldbot is available only in that network; without it, only on the server itself, so put it behind HTTPS (below).
+
+With Tailscale the installer also turns on an HTTPS address with `tailscale serve`, e.g. `https://server.your-network.ts.net`, and the QR code leads there, because browsers allow the microphone and installing the app only over HTTPS. It works only in your Tailscale network, uses the first free port of 443, 8443 and a few more, and leaves other addresses of `tailscale serve` alone. The `http://` address keeps working. If your network does not allow HTTPS yet, the installer says how to turn it on; then run it again. A certificate puts the name of the server and of your Tailscale network on a public list of certificates. To do without it, add `MELDBOT_HTTPS=0` to `.env` in the install folder, or install with `| sudo MELDBOT_HTTPS=0 bash`; `sudo tailscale serve --https=PORT off` removes an address that is already there. Automatic updates do not change any of this, so on a server installed earlier run the install command once.
+
+A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
 
 ### Updates
 
@@ -425,6 +429,6 @@ These settings belong to the server, so they apply to every device connected to 
 
 The device records up to 5 minutes as WAV (16 kHz, mono), and the Meldbot server sends it as `multipart/form-data` with `file`, `model` and `language`, and the key as `Authorization: Bearer`. The answer is JSON with `text`. Meldbot does not keep the recording; what the service does with it is up to the service. The key is kept like the keys of models and never comes back to a device. For a server in containers, `localhost` is the container itself, so use an address it can reach, and let its network in if the service filters by address.
 
-Browsers and the desktop app give access to the microphone only over HTTPS or on the same computer, so a server at an `http://` Tailscale address needs HTTPS for dictation, e.g. with `tailscale serve`. The phone app does not need it. Without a service, dictation works only in browsers that recognize speech themselves; the browser's vendor (e.g. Google or Apple) then hears it.
+Browsers and the desktop app give access to the microphone only over HTTPS or on the same computer, so for dictation open the `https://` address of the server, which the installer turns on in a Tailscale network. The phone app does not need it. Without a service, dictation works only in browsers that recognize speech themselves; the browser's vendor (e.g. Google or Apple) then hears it.
 
 Shortcuts: Ctrl/Cmd+K new chat, Ctrl/Cmd+B agents panel, Ctrl/Cmd+Shift+S change server, Shift+Enter new line.
