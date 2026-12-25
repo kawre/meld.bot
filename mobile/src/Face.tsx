@@ -3,12 +3,12 @@ import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } 
 import { attended, directionTo, onAttend } from '../../src/lib/gaze'
 import { Dimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
-import Svg, { Circle, ClipPath, Defs, G, Path, RadialGradient, Stop } from 'react-native-svg'
+import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg'
 import { type AgentId, useAgent } from '../../src/lib/agents'
 import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
-import { eyeInk, glaze, shine } from '../../src/skin/bloub/material'
+import { eyeInk, glaze, rim } from '../../src/skin/bloub/material'
 
 const jelly = style === 'jelly'
 const BOX = HALF_VIEWBOX * 2
@@ -97,18 +97,21 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
         {jelly ? (
           <G>
             <Defs>
-              <RadialGradient id={`glaze-${id}`} cx="50%" cy="50%" r="56%" fx="34%" fy="17%">
+              <RadialGradient id={`glaze-${id}`} cx="50%" cy="50%" r="57%" fx="52%" fy="75%">
                 {glaze.map(({ offset, color, opacity }) => (
                   <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
                 ))}
               </RadialGradient>
-              <ClipPath id={`body-${id}`}><Path d={bodyPath} /></ClipPath>
+              <LinearGradient id={`rim-${id}`} x1="20%" y1="0%" x2="80%" y2="100%">
+                {rim.map(({ offset, color, opacity }) => (
+                  <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
+                ))}
+              </LinearGradient>
             </Defs>
-            <Path d={bodyPath} fill={color} stroke={eyeInk} strokeWidth={6} strokeLinejoin="round" />
-            <Path d={bodyPath} fill={`url(#glaze-${id})`} />
-            <G clipPath={`url(#body-${id})`}>
-              <Path d={shine} stroke="white" strokeWidth={10} strokeLinecap="round" opacity={0.8} fill="none" />
-              <Circle cx={-51} cy={-19} r={5} fill="white" opacity={0.65} />
+            <G strokeLinejoin="round">
+              <Path d={bodyPath} fill={color} fillOpacity={0.84} stroke={eyeInk} strokeOpacity={0.24} strokeWidth={6} />
+              <Path d={bodyPath} fill={`url(#glaze-${id})`} stroke={`url(#rim-${id})`} strokeWidth={3.5} />
+              <Path d={bodyPath} fill="none" transform="scale(.915)" stroke={`url(#rim-${id})`} strokeWidth={12} opacity={0.34} />
             </G>
           </G>
         ) : <Path d={bodyPath} fill={color} />}

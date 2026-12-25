@@ -1,10 +1,17 @@
 export const glaze = [
-  { offset: '0%', color: '#ffffff', opacity: 0.62 },
-  { offset: '38%', color: '#ffffff', opacity: 0.04 },
-  { offset: '68%', color: '#481465', opacity: 0.1 },
-  { offset: '86%', color: '#351457', opacity: 0.38 },
-  { offset: '100%', color: '#ffffff', opacity: 0.52 },
+  { offset: '0%', color: '#ffffff', opacity: 0.56 },
+  { offset: '47%', color: '#ffffff', opacity: 0.06 },
+  { offset: '83%', color: '#342070', opacity: 0.16 },
+  { offset: '100%', color: '#261b53', opacity: 0.25 },
 ]
 
-export const shine = 'M -43 -36 Q -36 -52 -15 -58'
+export const rim = [
+  { offset: '0%', color: '#ffffff', opacity: 1 },
+  { offset: '20%', color: '#ffffff', opacity: 0.85 },
+  { offset: '42%', color: '#ffffff', opacity: 0.12 },
+  { offset: '60%', color: '#402569', opacity: 0.16 },
+  { offset: '84%', color: '#aafaff', opacity: 0.5 },
+  { offset: '100%', color: '#ffffff', opacity: 1 },
+]
+
 export const eyeInk = '#21142f'
