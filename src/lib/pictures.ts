@@ -29,15 +29,21 @@ export function stepIndex(current: number, delta: number, total: number) {
 
 const DECK = [
   { rotate: 0, x: 0, y: 0, scale: 1 },
-  { rotate: 4, x: 10, y: 4, scale: 0.97 },
-  { rotate: -4.5, x: -9, y: 7, scale: 0.94 },
-  { rotate: 6.5, x: 15, y: 10, scale: 0.91 },
+  { rotate: 3, x: 8, y: 3, scale: 0.98 },
+  { rotate: -3, x: -6, y: 5, scale: 0.96 },
+  { rotate: 5, x: 12, y: 7, scale: 0.94 },
 ] as const
 
 export function cardOffset(position: number, total: number) {
   const capped = Math.min(Math.max(position, 0), DECK.length - 1)
   const base = DECK[capped]
   return { ...base, zIndex: Math.max(1, Math.min(total, DECK.length) - capped) }
+}
+
+export function stackSize({ width = 4, height = 3 }: { width?: number; height?: number }, room: { width: number; height: number }) {
+  const ratio = Math.min(1.7, Math.max(0.62, width / height))
+  const wide = Math.min(room.width, room.height * ratio)
+  return { width: Math.round(wide), height: Math.round(wide / ratio) }
 }
 
 export function bufferToDataUrl(data: ArrayBuffer, type: string) {

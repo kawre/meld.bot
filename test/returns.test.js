@@ -379,3 +379,53 @@ test('the user is told in the question, and without an address nothing changes',
   assert.equal(toldTo(other.t3, 't1'), `${TASK.task}${ASK_STATUS}`)
   assert.ok(!other.stages.server.calls[0].instructions.includes('can send pictures'))
 })
+
+test('a batch that could not be shown can be committed again, and nothing older is removed for it', async (t) => {
+  const { t3, stages, send, stageFile, commitBatch, getStored, pictureMessages } = await stage(t, async (use) => use('start_task', TASK), { maxBytes: 250 })
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+  const { hub, media } = stages.server
+  assert.equal((await send(url, { data: png(9, 1, 100), caption: 'Older' }))[0], 200)
+  const [older] = pictureMessages()[0].files
+  for (const order of [1, 2]) assert.equal((await stageFile(url, { data: png(order, 1, 100), order }))[0], 200)
+
+  const errors = t.mock.method(console, 'error', () => {})
+  const broken = t.mock.method(hub, 'show', () => { throw Object.assign(new Error('disk is full: /data/meldbot.db'), { code: 'ERR_SQLITE_ERROR' }) })
+  assert.deepEqual(await commitBatch(url, { caption: 'Both' }), [500, 'This could not be done.'])
+  assert.deepEqual(await send(url, { data: png(3, 1, 100) }), [500, 'This could not be done.'])
+  assert.equal(errors.mock.callCount(), 2)
+  assert.equal(media.stats().count, 1)
+  assert.equal((await getStored(older.image)).status, 200)
+
+  broken.mock.restore()
+  assert.equal((await commitBatch(url, { caption: 'Both' }))[0], 200)
+  assert.deepEqual(pictureMessages().at(-1).files.map(({ width }) => width), [1, 2])
+  assert.equal((await getStored(older.image)).status, 404)
+})
+
+test('a deleted chat takes no pictures and stores none until it is restored', async (t) => {
+  const { t3, stages, send, stageFile, commitBatch } = await stage(t, async (use) => use('start_task', TASK))
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+  const { hub, media } = stages.server
+  assert.equal((await stageFile(url))[0], 200)
+  hub.remove({ chat: 'c' })
+  for (let left = 5; left > 0; left--) assert.match((await send(url)).join(), /^400,This chat no longer exists/)
+  assert.match((await stageFile(url)).join(), /^400,This chat no longer exists/)
+  assert.match((await commitBatch(url, { caption: 'Late' })).join(), /^400,This chat no longer exists/)
+  assert.equal(media.stats().count, 0)
+  hub.restore({ chat: 'c' })
+  assert.equal((await commitBatch(url, { caption: 'Back' }))[0], 200)
+  assert.equal(media.stats().count, 1)
+})
+
+test('a trouble with the disk is logged and its path is not told', async (t) => {
+  const { t3, stages, stageFile } = await stage(t, async (use) => use('start_task', TASK))
+  await stages.server.say('Fix it', { agent: 'byte' })
+  const url = addressIn(toldTo(t3, 't1'))
+  const problem = Object.assign(new Error("EACCES: permission denied, open '/data/staging/x.tmp'"), { code: 'EACCES' })
+  const errors = t.mock.method(console, 'error', () => {})
+  t.mock.method(stages.server.media, 'stage', () => { throw problem })
+  assert.deepEqual(await stageFile(url), [500, 'This could not be done.'])
+  assert.equal(errors.mock.calls[0].arguments[0], problem)
+})

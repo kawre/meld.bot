@@ -520,9 +520,9 @@ ul { list-style: none; }
 /* White behind it, because drawings with a clear background are usually dark. */
 .picture img { display: block; width: auto; max-width: 100%; height: auto; max-height: min(420px, 60vh); background: var(--white); object-fit: contain; }
 .pictures[data-many='true'] .picture img { max-height: 200px; }
-.picture-stack { position: relative; width: min(296px, calc(100vw - 112px)); height: 220px; margin: 6px 18px 12px 10px; }
-.picture-card { position: absolute; inset: 0; width: 100%; height: 100%; border: 2px solid var(--paper); border-radius: 19px; overflow: hidden; background: var(--raised); box-shadow: var(--shadow-low); cursor: zoom-in; transform: translate(var(--card-x, 0px), var(--card-y, 0px)) rotate(var(--card-rotate, 0deg)) scale(var(--card-scale, 1)); transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease); }
-.picture-card img { display: block; width: 100%; height: 100%; background: var(--white); object-fit: cover; }
+.picture-stack { position: relative; width: min(var(--stack-width, 296px), calc(100vw - 112px)); margin: 4px 18px 12px 0; }
+.picture-card { position: absolute; inset: 0; width: 100%; height: 100%; border: 1px solid var(--edge); border-radius: 19px; overflow: hidden; background: var(--raised); box-shadow: var(--shadow-subtle); cursor: zoom-in; transform: translate(var(--card-x, 0px), var(--card-y, 0px)) rotate(var(--card-rotate, 0deg)) scale(var(--card-scale, 1)); transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease); }
+.picture-card img { display: block; width: 100%; height: 100%; background: var(--white); object-fit: cover; object-position: top; }
 .picture-card-state { display: grid; place-items: center; gap: 6px; width: 100%; height: 100%; padding: 14px; text-align: center; color: var(--muted); }
 .picture-count { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border: 1px solid var(--edge); border-radius: 999px; background: color-mix(in srgb, var(--paper) 88%, transparent); color: var(--ink); font-size: var(--text-caption1); font-weight: 600; backdrop-filter: blur(8px); }
 @media (hover: hover) {
@@ -566,13 +566,18 @@ ul { list-style: none; }
 .choice-problem > p { flex: 1 1 200px; color: var(--error); font-size: var(--text-footnote); }
 .choice-card > small:last-child { padding-inline: 2px; }
 @media (hover: hover) { .choice-options > .ui-press:not([aria-disabled='true'], [data-picked]):hover { background: linear-gradient(var(--hover), var(--hover)), var(--paper); } }
-.picture-lightbox { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 0 22px 22px; }
-.picture-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 12px; }
-.picture-large { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; }
-.picture-large img { max-width: 100%; max-height: calc(100dvh - 230px); margin: auto; border-radius: var(--radius-small); background: var(--white); object-fit: contain; }
+.ui-sheet:has(> .ui-sheet-body > .picture-lightbox) { height: calc(100dvh - 28px); }
+[data-desktop] .ui-sheet:has(> .ui-sheet-body > .picture-lightbox) { height: calc(100dvh - var(--titlebar) - 14px); }
+.ui-sheet-body:has(> .picture-lightbox) h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picture-lightbox { flex: 1; min-height: 0; display: grid; grid-template: 'large' minmax(0, 1fr) 'caption' auto / minmax(0, 1fr); gap: 14px 16px; padding: 0 22px 22px; }
+.picture-lightbox[data-many='true'] { grid-template: 'previous large next' minmax(0, 1fr) 'caption caption caption' auto 'foot foot foot' auto / auto minmax(0, 1fr) auto; align-items: center; }
+.picture-previous { grid-area: previous; }
+.picture-next { grid-area: next; }
+.picture-large { grid-area: large; position: relative; align-self: stretch; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.picture-large img { position: absolute; inset: 0; width: auto; max-width: 100%; height: auto; max-height: 100%; margin: auto; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--white); }
 .picture-large-state { display: grid; place-items: center; gap: 8px; min-height: 220px; padding: 24px; color: var(--muted); text-align: center; }
-.picture-lightbox-foot { flex: none; display: grid; justify-items: center; gap: 10px; }
-.picture-lightbox-caption { max-width: 640px; margin: 0; color: var(--muted); font-size: var(--text-subheadline); text-align: center; overflow-wrap: anywhere; }
+.picture-lightbox-foot { grid-area: foot; display: grid; justify-items: center; gap: 10px; min-width: 0; }
+.ui-sheet .picture-lightbox-caption { grid-area: caption; justify-self: center; max-width: 640px; max-height: 5lh; overflow-y: auto; text-align: center; overflow-wrap: anywhere; white-space: pre-line; }
 .picture-lightbox-count { color: var(--muted); font-size: var(--text-footnote); }
 .picture-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .picture-thumb { display: grid; place-items: center; width: 56px; height: 56px; border: 2px solid var(--line); border-radius: var(--radius-small); overflow: hidden; background: var(--raised); color: var(--muted); opacity: 0.68; transition: opacity 0.16s, border-color 0.16s; }
@@ -1323,6 +1328,11 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   .row { flex-wrap: wrap; }
   .from-bot, .pictures-block, .pictures, .failed { max-width: 92%; }
   .pictures-block > .from-bot { max-width: 100%; }
+  .ui-sheet:has(> .ui-sheet-body > .picture-lightbox) { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .ui-sheet-body:has(> .picture-lightbox) { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .picture-lightbox { padding: 0 16px 16px; }
+  .picture-lightbox[data-many='true'] { grid-template: 'large large large' minmax(0, 1fr) 'caption caption caption' auto 'previous foot next' auto / auto minmax(0, 1fr) auto; }
+  .picture-thumb { width: 44px; height: 44px; }
   .failed > .from-bot { max-width: 100%; }
   .deeds { max-width: 100%; }
   .deed summary { grid-template-columns: auto minmax(0, 1fr) auto auto; padding-block: 5px; }

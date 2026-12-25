@@ -3,7 +3,7 @@ import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { ApiError, getImage } from '../../src/lib/api'
-import { bufferToDataUrl, cardOffset, fit, isRemovedImage, isViewableImage, siteOf, stepIndex } from '../../src/lib/pictures'
+import { bufferToDataUrl, cardOffset, fit, isRemovedImage, isViewableImage, siteOf, stackSize, stepIndex } from '../../src/lib/pictures'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
 import { colors } from './theme'
@@ -107,7 +107,7 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
   return (
     <View style={styles.all}>
       {stacked ? (
-        <View style={styles.stack}>
+        <View style={[styles.stack, stackSize(viewable[0], { width: 252, height: 220 })]}>
           {[...preview].reverse().map((file, revIndex) => {
             const position = preview.length - 1 - revIndex
             const { rotate, x, y, scale, zIndex } = cardOffset(position, preview.length)
@@ -310,8 +310,8 @@ const ROUND = 21
 
 const styles = StyleSheet.create({
   all: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, maxWidth: '84%' },
-  stack: { width: 252, height: 196, marginTop: 4, marginRight: 16, marginBottom: 10, marginLeft: 8 },
-  card: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.paper, overflow: 'hidden', backgroundColor: colors.raised },
+  stack: { marginTop: 4, marginRight: 16, marginBottom: 12 },
+  card: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.edge, overflow: 'hidden', backgroundColor: colors.raised },
   cardPress: { flex: 1 },
   cardInner: { flex: 1 },
   cardImage: { width: '100%', height: '100%', backgroundColor: colors.white },
