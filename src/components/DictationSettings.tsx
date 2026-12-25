@@ -21,6 +21,7 @@ export function DictationSettings({ status, online }: { status: Status; online: 
   return (
     <div className="ui-sheet-content">
       <p>{t('Speak instead of typing. The microphone in the message field records up to 5 minutes, and this server sends the recording to the speech recognition service you choose. It can be your own, if it works like the one from OpenAI.')}</p>
+      <p>{t('Everything here applies to all devices connected to this server.')}</p>
       {settings && !settings.url && <p>{t('Without a service, only browsers with their own speech recognition offer dictation.')}</p>}
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
       {(error || problem) && <p className="error" role="alert">{error || problem}</p>}

@@ -15,6 +15,7 @@ export function Dictation({ status }: { status: Status }) {
   const { settings, setSettings, error, loading } = useDictationSettings(!!online, connection)
   return <>
     <Label muted>{t('Speak instead of typing. The microphone in the message field records up to 5 minutes, and this server sends the recording to the speech recognition service you choose. It can be your own, if it works like the one from OpenAI.')}</Label>
+    <Label muted>{t('Everything here applies to all devices connected to this server.')}</Label>
     <Problem message={error} />
     {loading && <Label>{t('Loading…')}</Label>}
     {settings && <Form key={JSON.stringify(settings)} status={status} settings={settings} onDone={setSettings} />}

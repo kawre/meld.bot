@@ -36,6 +36,30 @@ function readText(raw, limit) {
   return text
 }
 
+function readSettings({ url, model, language }) {
+  const settings = { url: readEndpoint(url), model: readText(model, LIMITS.model), language: readText(language, LIMITS.language) }
+  if (!/^(?:[a-z]{2,3}(?:-[a-z\d]{2,8})*)?$/i.test(settings.language)) throw new ChatError('invalid', 'Enter the language as a code, e.g. en, or leave the field empty.')
+  return settings
+}
+
+function readKey(raw) {
+  const key = readText(raw, LIMITS.key)
+  if (/[^\x21-\x7e]/.test(key)) throw new ChatError('invalid', 'This does not look like an API key.')
+  return key
+}
+
+function readPreset(env) {
+  if (!env.MELDBOT_DICTATION_URL) return
+  try {
+    return {
+      settings: readSettings({ url: env.MELDBOT_DICTATION_URL, model: env.MELDBOT_DICTATION_MODEL, language: env.MELDBOT_DICTATION_LANGUAGE }),
+      key: readKey(env.MELDBOT_DICTATION_KEY),
+    }
+  } catch (error) {
+    console.warn(`The dictation settings in .env were skipped. ${error.message}`)
+  }
+}
+
 function refusal(status) {
   if (status === 401 || status === 403) return new ChatError('setup', `The speech recognition service refused access (${status}). Check the API key and whether the service lets this server in.`)
   if (status === 404 || status === 405) return new ChatError('setup', `There is no speech recognition at this address (${status}). Check the address in the server settings.`)
@@ -59,19 +83,24 @@ function readAnswer(body, type) {
  * @param {object} options
  * @param {import('../core/ports.js').Store} options.store
  * @param {import('../core/ports.js').Vault} [options.vault]
+ * @param {Record<string, string | undefined>} [options.env]
  * @param {typeof fetch} [options.request]
  * @param {number} [options.patience]
  */
-export function openDictation({ store, vault, request = fetch, patience = PATIENCE }) {
-  let saved = store.readDoc(DOC) ?? null
+export function openDictation({ store, vault, env = {}, request = fetch, patience = PATIENCE }) {
+  const preset = readPreset(env)
+  const stored = store.readDoc(DOC)
+  let saved = stored === undefined ? preset?.settings ?? null : stored
   const put = (next) => {
     store.writeDoc(DOC, next)
     saved = next
   }
-  const show = () => (saved ? { url: saved.url, model: saved.model, language: saved.language, key: Boolean(saved.secret) } : { url: '', model: '', language: '', key: false })
+  const presetKey = ({ url }) => (preset && new URL(preset.settings.url).origin === new URL(url).origin ? preset.key : '')
+  const show = () => (saved ? { url: saved.url, model: saved.model, language: saved.language, key: Boolean(saved.secret || presetKey(saved)) } : { url: '', model: '', language: '', key: false })
 
-  function keyOf({ secret }) {
-    if (!secret) return ''
+  function keyOf(settings) {
+    const { secret } = settings
+    if (!secret) return presetKey(settings)
     try {
       if (vault?.kind === secret.kind) return vault.open(secret.text)
     } catch {}
@@ -82,10 +111,8 @@ export function openDictation({ store, vault, request = fetch, patience = PATIEN
     ready: () => Boolean(saved),
     show,
     save({ url, key, model, language }) {
-      const next = { url: readEndpoint(url), model: readText(model, LIMITS.model), language: readText(language, LIMITS.language) }
-      if (!/^(?:[a-z]{2,3}(?:-[a-z\d]{2,8})*)?$/i.test(next.language)) throw new ChatError('invalid', 'Enter the language as a code, e.g. en, or leave the field empty.')
-      const fresh = readText(key, LIMITS.key)
-      if (/[^\x21-\x7e]/.test(fresh)) throw new ChatError('invalid', 'This does not look like an API key.')
+      const next = readSettings({ url, model, language })
+      const fresh = readKey(key)
       if (fresh && !vault) throw new ChatError('invalid', 'This server has no safe place for the key.')
       const kept = saved && new URL(saved.url).origin === new URL(next.url).origin ? saved.secret : undefined
       const secret = fresh ? { kind: vault.kind, text: vault.seal(fresh) } : kept

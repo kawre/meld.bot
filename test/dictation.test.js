@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { describeSettings } from '../core/catalog.js'
 import { LIMITS } from '../core/dictation.js'
 import { createBackend } from '../server/backend.js'
-import { createApi } from '../server/api.js'
+import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
 import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
@@ -155,6 +155,53 @@ test('devices set dictation up, use it and hear about the change', async (t) => 
   assert.ok(changes.includes(true))
   const without = createApi({ hub: backend.hub, chat: { status: () => ({}) } })
   assert.equal((await without(new Request('http://localhost/api/dictation'))).status, 404)
+})
+
+const preset = { MELDBOT_DICTATION_URL: 'http://100.64.0.1:8178/v1', MELDBOT_DICTATION_MODEL: 'cohere-transcribe-2.0', MELDBOT_DICTATION_LANGUAGE: 'pl' }
+
+test('settings from .env are the default until someone changes or removes them', () => {
+  const store = docs()
+  const open = (env = preset) => openDictation({ store, vault: sealed, env })
+  const filled = { url: 'http://100.64.0.1:8178/v1/audio/transcriptions', model: 'cohere-transcribe-2.0', language: 'pl', key: false }
+  assert.deepEqual(open().show(), filled)
+  assert.equal(open().ready(), true)
+  assert.equal(store.saved.size, 0)
+  open().save({ ...filled, key: '', language: 'en' })
+  assert.equal(open().show().language, 'en')
+  open().remove()
+  assert.equal(open().ready(), false)
+})
+
+test('a key from .env goes only to the address it was given with', async (t) => {
+  const { seen, url } = await service(t)
+  const dictation = openDictation({ store: docs(), vault: sealed, env: { MELDBOT_DICTATION_URL: url, MELDBOT_DICTATION_KEY: 'sk-env' } })
+  assert.equal(dictation.show().key, true)
+  dictation.save({ url, model: 'm' })
+  await dictation.transcribe(speech)
+  assert.equal(seen[0].headers.authorization, 'Bearer sk-env')
+  assert.equal(dictation.save({ url: 'https://b.example/v1' }).key, false)
+})
+
+test('wrong settings in .env do not stop the server', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.equal(openDictation({ store: docs(), env: { MELDBOT_DICTATION_URL: 'http://example.com/v1' } }).ready(), false)
+  assert.equal(warn.mock.callCount(), 1)
+})
+
+test('a newly connected device gets the default dictation', async (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-dictation-'))
+  const backend = createBackend({ folder, vault: plainVault, env: preset })
+  t.after(() => {
+    backend.close()
+    rmSync(folder, { recursive: true, force: true })
+  })
+  const api = guard(backend.api, { password: 'example-password', devices: backend.devices })
+  const ask = async (name, code, body) => (await api(new Request(`http://localhost/api/${name}`, {
+    headers: { authorization: `Bearer ${code}`, 'content-type': 'application/json' }, ...(body && { method: 'POST', body: JSON.stringify(body) }),
+  }))).json()
+  const { token } = await ask('device-connect', 'example-password', { name: 'Phone' })
+  assert.equal((await ask('status', token)).dictation, true)
+  assert.equal((await ask('dictation', token)).model, 'cohere-transcribe-2.0')
 })
 
 test('agents hear only whether dictation is set', () => {
