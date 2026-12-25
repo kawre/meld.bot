@@ -202,27 +202,82 @@ test('a coding agent that reports early and goes on by itself is followed to its
   const thread = t3.threads.get('t1')
   thread.watching = true
   t3.end('t1', 'The pull request is open, the checks are running.')
-  await until(() => woken.length === 1)
-  assert.equal(woken[0].text, 'News from the task: #1 Fix login')
-  assert.match(woken[0].note, /is not finished[\s\S]*You are woken again[\s\S]*the checks are running/)
+  await until(() => server.store.readDoc('adapter-tasks')[0].reports?.length === 1)
   await pause(60)
-  assert.equal(woken.length, 1, 'the same report comes once')
+  assert.equal(woken.length, 0, 'a step on the way is not worth a message')
   assert.equal(server.hub.snapshot().tasks.length, 1)
 
   server.close()
   server.store.close()
   const again = serve()
   await pause(60)
-  assert.equal(woken.length, 1, 'a restart does not repeat it')
+  assert.equal(woken.length, 0, 'nor after a restart')
   t3.resume('t1')
   await pause(30)
   thread.watching = false
   t3.end('t1', 'All checks are green.')
-  await until(() => woken.length === 2)
-  assert.equal(woken[1].text, 'Task finished: #1 Fix login')
-  assert.match(woken[1].note, /has finished[\s\S]*All checks are green/)
-  assert.ok(!woken[1].note.includes('the checks are running'))
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'Task finished: #1 Fix login')
+  assert.match(woken[0].note, /has finished[\s\S]*All checks are green[\s\S]*reported earlier[\s\S]*the checks are running/)
   await until(() => again.hub.snapshot().tasks.length === 0)
+  await pause(30)
+  assert.equal(woken.length, 1)
+})
+
+async function goingOn(t, text, options) {
+  const staged = await stage(t, (use, { messages }) => (messages.at(-1).text === 'More' ? use('message_task', { task: '#1', message: 'Also the footer.' }) : use('start_task', TASK)), options)
+  await staged.server.links.save({ id: staged.id, asks: false })
+  await staged.server.say('Go', { agent: 'byte' })
+  const thread = staged.t3.threads.get('t1')
+  thread.watching = true
+  staged.t3.end('t1', text)
+  return { ...staged, thread, jobs: () => staged.server.store.readDoc('adapter-tasks') }
+}
+
+test('a task that stops going on without a last word still passes on what it reported', async (t) => {
+  const { woken, thread, jobs } = await goingOn(t, 'Add the key on the server.\n\nTask status: waiting for CI')
+  await until(() => jobs()[0].reports?.length === 1)
+  assert.equal(woken.length, 0)
+  thread.watching = false
+  await until(() => woken.length === 1 && jobs().length === 0)
+  assert.equal(woken[0].text, 'News from the task: #1 Fix login')
+  assert.match(woken[0].note, /did not say how it ended[\s\S]*Add the key on the server/)
+})
+
+test('a question, and work called done, are told at once although the task goes on', async (t) => {
+  for (const [status, text] of [['waiting for user', 'Task has a question: #1 Fix login'], ['done', 'Task finished: #1 Fix login']]) {
+    const { woken, thread, jobs } = await goingOn(t, `Shall I?\n\nTask status: ${status}`)
+    await until(() => woken.length === 1)
+    assert.equal(woken[0].text, text)
+    assert.match(woken[0].note, /still goes on by itself[\s\S]*Shall I\?/)
+    thread.watching = false
+    await until(() => jobs().length === 0)
+    assert.equal(woken.length, 1, 'nothing new, so nothing more')
+  }
+})
+
+test('a task that goes on for more than an hour is told about once', async (t) => {
+  let time = Date.now()
+  const { woken, jobs } = await goingOn(t, 'The checks are running.', { ...fast, now: () => time })
+  await until(() => jobs()[0].reports?.length === 1)
+  time += 61 * 60_000
+  await until(() => woken.length === 1)
+  assert.match(woken[0].note, /for a long time and is not finished[\s\S]*The checks are running/)
+  time += 61 * 60_000
+  await pause(60)
+  assert.equal(woken.length, 1)
+  assert.equal(jobs().length, 1)
+})
+
+test('what a task reported on the way is not lost when it gets another message', async (t) => {
+  const { t3, server, woken, thread, jobs } = await goingOn(t, 'Add the key on the server.')
+  await until(() => jobs()[0].reports?.length === 1)
+  await server.say('More', { agent: 'byte' })
+  thread.watching = false
+  t3.end('t1', 'The footer is done.')
+  await until(() => jobs().length === 0)
+  assert.equal(woken.length, 1)
+  assert.match(woken[0].note, /The footer is done[\s\S]*Add the key on the server/)
 })
 
 test('the status a coding agent gives follows the task, and its last one names the news', async (t) => {

@@ -13,7 +13,7 @@ const statuses = {
   investigating: { icon: 'search', label: 'Investigating' },
   implementing: { icon: 'edit', label: 'Implementing' },
   testing: { icon: 'run', label: 'Testing' },
-  waiting_ci: { icon: 'clock', label: 'Waiting for CI' },
+  waiting_ci: { icon: 'clock', label: 'Waiting for checks' },
   waiting_user: { icon: 'question', label: 'Waits for you' },
   done: { icon: 'check', label: 'Done' },
   failed: { icon: 'warning', label: 'Did not work' },

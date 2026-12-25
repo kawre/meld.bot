@@ -21,6 +21,9 @@ const PATIENCE = 24 * 60 * 60_000
 const FIRST_PAUSE = 5000
 const LAST_PAUSE = 5 * 60_000
 const ASKING_PAUSE = 20_000
+const QUIET = 60 * 60_000
+const MAX_HELD = 6
+const MAX_EARLIER = 4000
 
 const adapter = { type: 'string', description: 'The id of the program, from your list. Needed only when there are several.' }
 /** Tools whose `task` says which one. */
@@ -139,6 +142,27 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     const settle = (state, model) => {
       if (!signal.aborted && !replaced()) log.mark(adapter, task, state, model)
     }
+    const earlier = () => {
+      const { reports = [] } = job
+      if (reports.length === 0) return ''
+      const text = reports.join('\n\n').slice(-MAX_EARLIER)
+      return `[What it reported earlier, while it was still going on, the oldest first. You have not heard of it before, and some of it may be out of date:]\n${text}`
+    }
+    const tellOf = (text, happened, said = '', branch) => {
+      const { name = 'another program' } = adapters.find(adapter) ?? {}
+      const shown = job.pictures?.length > 0 && `[Pictures it has already shown to the user in this chat: ${job.pictures.map((name) => JSON.stringify(name)).join(', ')}]`
+      const rest = [shown, earlier()].filter(Boolean).join('\n\n')
+      const all = [said.slice(0, Math.max(0, MAX_RESULT - rest.length - 2)), rest].filter(Boolean).join('\n\n')
+      return {
+        text: `${text}: ${label}`,
+        note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
+      }
+    }
+    const spoken = { reports: undefined, quietSince: undefined }
+    const leave = (state) => {
+      settle(state)
+      if (job.reports?.length > 0 && !stopping.has(keyOf(adapter, task))) return tellOf('News from the task', 'has reported, and what happens to it now was started somewhere else')
+    }
     let delay = FIRST_PAUSE
     let trouble
     const connected = () => {
@@ -150,6 +174,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     while (!signal.aborted) {
       const held = adapters.find(adapter)
       if (!held) return
+      if (job.reports?.length > 0 && now() - job.quietSince > QUIET) tell(tellOf('News from the task', 'has been going on by itself for a long time and is not finished. You are woken again when it ends'), { ...spoken, pictures: [] })
       try {
         const { run } = job
         if (job.goesOn) {
@@ -162,9 +187,16 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
             change({ run: next, goesOn: false, status: undefined })
             continue
           }
-          if (replaced()) return
+          if (replaced()) return leave()
           if (status) change({ status })
-          if (!goesOn) return settle('done')
+          if (!goesOn) {
+            settle(status === 'failed' ? 'failed' : status === 'waiting_user' ? 'waiting' : 'done')
+            if (!(job.reports?.length > 0)) return
+            if (status === 'done') return tellOf('Task finished', 'has finished')
+            if (status === 'failed') return tellOf('Task did not finish', 'has reported that it failed')
+            if (status === 'waiting_user') return tellOf('Task has a question', 'has stopped with a question')
+            return tellOf('News from the task', 'no longer goes on, but did not say how it ended. When that matters, look with read_task or ask it with message_task, and do not call it finished before you know')
+          }
           await pause(now() - at > PATIENCE ? LAST_PAUSE : ASKING_PAUSE, signal)
           continue
         }
@@ -185,27 +217,38 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           await pause(1000, signal)
           continue
         }
-        if (state === 'stopped' && (stopping.has(keyOf(adapter, task)) || replaced())) return settle('stopped')
+        if (state === 'stopped' && (stopping.has(keyOf(adapter, task)) || replaced())) return leave('stopped')
         const { messages, branch, goesOn, latest, later, status: last, model } = await adapters.worker(adapter).read({ task, run, after: run }, signal)
         if (signal.aborted) return
         const said = messages.findLast(({ from }) => from === 'agent')?.text ?? ''
         const ended = state === 'done' && last !== 'failed'
-        const shown = job.pictures?.length > 0 ? `\n\n[Pictures it has already shown to the user in this chat: ${job.pictures.map((name) => JSON.stringify(name)).join(', ')}]` : ''
-        const more = Boolean(nextOf(run, { latest, later }) || (ended && run && goesOn && !replaced()))
-        const asks = ended && !more && last === 'waiting_user'
-        settle(more ? 'working' : state === 'stopped' ? 'stopped' : asks ? 'waiting' : ended ? 'done' : 'failed', model)
-        const news = {
-          text: `${more ? 'News from the task' : asks ? 'Task has a question' : ended ? 'Task finished' : state === 'stopped' ? 'Task was stopped' : 'Task did not finish'}: ${label}`,
-          note: `${about} in ${held.name} ${more ? 'is not finished: the coding agent has reported, but still waits for something, such as automatic checks, and goes on by itself. You are woken again when it reports more' : asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : state === 'stopped' ? 'was stopped there before it finished; do not start it again unless the user asks' : 'ended with an error'}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''} ${said || shown ? material(held.name, said.slice(0, MAX_RESULT - shown.length) + shown, MAX_RESULT) : 'It gave no answer.'}`,
+        const next = nextOf(run, { latest, later })
+        const more = Boolean(next || (ended && run && goesOn && !replaced()))
+        const asks = ended && !next && last === 'waiting_user'
+        if (more && (next || !['waiting_user', 'done'].includes(last))) {
+          settle('working', model)
+          const report = [!ended && '[This part did not succeed, but the work went on.]', said].filter(Boolean).join('\n') || '[It gave no answer.]'
+          mark('working')
+          change({
+            goesOn: true, ...(last && { status: last }),
+            reports: [...(job.reports ?? []), report.slice(0, MAX_EARLIER)].slice(-MAX_HELD), quietSince: job.quietSince ?? now(),
+          })
+          continue
         }
+        settle(asks ? 'waiting' : more ? 'working' : state === 'stopped' ? 'stopped' : ended ? 'done' : 'failed', model)
+        const news = tellOf(
+          asks ? 'Task has a question' : ended ? 'Task finished' : state === 'stopped' ? 'Task was stopped' : 'Task did not finish',
+          `${asks ? 'has stopped with a question' : ended ? 'has finished' : state === 'done' ? 'has reported that it failed' : state === 'stopped' ? 'was stopped there before it finished; do not start it again unless the user asks' : 'ended with an error'}${more ? ', but a part of it still goes on by itself, and you are woken again if it reports more' : ''}`,
+          said, branch,
+        )
         if (!more) return news
-        tell(news, { goesOn: true, pictures: [], ...(last && { status: last }) })
+        tell(news, { ...spoken, goesOn: true, pictures: [], ...(last && { status: last }) })
       } catch (error) {
         if (signal.aborted) return
         trouble ??= now()
         if (error?.code === 'not-found') {
           settle('unknown')
-          return { text: `Task can no longer be followed: ${label}`, note: `${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}` }
+          return { text: `Task can no longer be followed: ${label}`, note: [`${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}`, earlier() && material(held.name, earlier(), MAX_RESULT)].filter(Boolean).join(' ') }
         }
         if (!job.lost && (['setup', 'forbidden'].includes(error?.code) || now() - trouble > PATIENCE)) {
           if (!(error instanceof ChatError)) console.error(error)
@@ -381,7 +424,13 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       function follow(held, { task, run }, title, about, kept) {
         const known = background.list.find((job) => !job.ended && job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
         const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
-        if (!known) background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }) })
+        if (!known) {
+          const before = background.list.filter((job) => !job.ended && job.adapter === held.id && job.task === task && job.chat === chat && job.reports?.length > 0)
+          const reports = before.flatMap((job) => job.reports).slice(-MAX_HELD)
+          const pictures = before.flatMap((job) => job.pictures ?? [])
+          for (const job of before) background.change(job, { reports: undefined, quietSince: undefined, pictures: [] })
+          background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }), ...(reports.length > 0 && { reports, pictures, quietSince: before[0].quietSince }) })
+        }
         else if (kept) background.change(known, { returns: [...(known.returns ?? []), kept] })
         return number
       }
