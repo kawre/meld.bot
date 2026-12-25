@@ -192,8 +192,9 @@ export function startRun({ chat, id, agent, history, think, access, newId, now, 
       timeline.change(next)
       publish()
     },
-    show(picture) {
-      timeline.apply({ picture })
+    show(pictures, caption = '', at) {
+      const list = Array.isArray(pictures) ? pictures : [pictures]
+      timeline.apply({ pictures: list, caption, at })
       publish()
     },
     /** Aborts and returns the chat with what has arrived so far. */

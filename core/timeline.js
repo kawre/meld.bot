@@ -41,8 +41,14 @@ export function createTimeline({ newId, now }) {
   const hang = (picture) => {
     const open = current()
     const last = tail.slice(0, edge()).filter((message) => message !== open).at(-1)
-    if (last?.role === 'assistant' && last.files) return swap(last, { ...last, files: [...last.files, picture] })
+    if (last?.role === 'assistant' && last.files && !last.text) return swap(last, { ...last, files: [...last.files, picture] })
     const message = { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }
+    if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
+    else place(message)
+  }
+  const hangGroup = (files, text = '', at = now()) => {
+    const open = current()
+    const message = { id: newId(), role: 'assistant', text, at, files }
     if (open) tail = tail.toSpliced(tail.indexOf(open), 0, message)
     else place(message)
   }
@@ -104,6 +110,8 @@ export function createTimeline({ newId, now }) {
         const crew = tail.find(({ team }) => team)
         if (crew) swap(crew, { ...crew, team: part.team })
         else say({ team: part.team })
+      } else if (part.pictures) {
+        hangGroup(part.pictures, part.caption ?? '', part.at)
       } else if (part.picture) {
         const holder = part.was && tail.find(({ files }) => files?.includes(part.was))
         if (holder) swap(holder, { ...holder, files: holder.files.map((file) => (file === part.was ? part.picture : file)) })

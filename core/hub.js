@@ -34,7 +34,7 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, files, pictures, flows, schedules, adapters, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, media, files, pictures, flows, schedules, adapters, memory, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -136,9 +136,11 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
   }
   function purge() {
     const dropped = new Set()
+    const droppedImages = new Set()
     for (const row of rows.values()) {
       if (!row.removed || !row.chat || row.removed > now() - KEEP_REMOVED) continue
       for (const id of papersIn(row.chat.messages)) dropped.add(id)
+      for (const id of imagesIn(row.chat.messages)) droppedImages.add(id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
       rows.set(row.id, empty)
@@ -146,6 +148,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     const kept = [...rows.values()].flatMap(({ chat }) => chat?.messages ?? [])
     const coming = [...turns.values()].flatMap(({ tail }) => tail)
     papers?.sweep(new Set(papersIn([...kept, ...coming])), dropped)
+    media?.sweep(new Set(imagesIn([...kept, ...coming])), droppedImages)
   }
 
   const find = (id) => {
@@ -305,7 +308,7 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     }] : [])),
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
     filesOf: (id) => [...get(id).messages, ...(turns.get(id)?.tail ?? [])].flatMap(({ role, files = [] }) =>
-      files.filter(({ data }) => data).map(({ name, kind, data }) => ({ name, kind, data, from: role === 'user' ? 'user' : 'agent' }))),
+      files.filter(({ data, image }) => data || image).map(({ name, kind, data, image }) => ({ name, kind, data, ...(image && { image }), from: role === 'user' ? 'user' : 'agent' }))),
     get layout() {
       return layout
     },
@@ -384,14 +387,17 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         })
       })
     },
-    show({ chat: id, picture }) {
+    show({ chat: id, picture, pictures, caption = '', at = now() }) {
+      const files = pictures ?? (picture ? [picture] : [])
+      if (files.length === 0) return
       const chat = get(id)
       const run = runs.get(id)
+      const text = typeof caption === 'string' ? caption : ''
       if (run) {
-        expect(id, { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] })
-        return run.show(picture)
+        expect(id, { id: newId(), role: 'assistant', text, at, files })
+        return run.show(files, text, at)
       }
-      save({ ...chat, messages: [...chat.messages, { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }], updatedAt: now(), unread: true })
+      save({ ...chat, messages: [...chat.messages, { id: newId(), role: 'assistant', text, at, files }], updatedAt: now(), unread: true })
     },
     wakesInRow(id) {
       const { messages } = get(id)
@@ -553,6 +559,8 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
     },
   }
 }
+
+const imagesIn = (messages) => messages.flatMap(({ files }) => files ?? []).filter(({ image }) => typeof image === 'string').map(({ image }) => image)
 
 /** A reply cut off along with the program: nothing follows the question, not even a note that it was stopped. */
 const isDangling = ({ messages }) => {

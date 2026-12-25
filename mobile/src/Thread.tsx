@@ -10,6 +10,7 @@ import { isNotice, noticeIcon } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
+import { captionOf } from '../../src/lib/pictures'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
@@ -270,9 +271,11 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   const [enter] = useState(animate)
   const [had] = useState(message.reactions)
   const actions: HeldAction[] = []
+  const caption = !mine && files ? captionOf(files, text) : ''
+  const copyText = text || caption
   // A message of files alone has no bubble to hold.
-  if (onReact && (text || !files || !mine)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
-  if (text) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onReact && (copyText || !files || !mine)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
+  if (copyText) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(copyText) })
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
   if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
@@ -315,7 +318,18 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     </View>
   ) : (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
-      {files && !mine && <Pictures files={files} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && !mine && <Pictures files={files} caption={caption} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && !mine && caption ? (
+        actions.length > 0 ? (
+          <Held actions={actions} style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
+            <Markdown text={caption} />
+          </Held>
+        ) : (
+          <View style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
+            <Markdown text={caption} />
+          </View>
+        )
+      ) : null}
       {files && mine && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {files && !mine ? null : actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
@@ -421,6 +435,7 @@ const styles = StyleSheet.create({
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
+  pictureCaption: { marginTop: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },

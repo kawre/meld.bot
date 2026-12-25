@@ -15,6 +15,7 @@ const glyphs = {
   aside: both('sidebar.right', 'dock_to_left'),
   chevronDown: both('chevron.down', 'keyboard_arrow_down'),
   chevronUp: both('chevron.up', 'keyboard_arrow_up'),
+  chevronLeft: both('chevron.left', 'chevron_left'),
   chevronRight: both('chevron.right', 'chevron_right'),
   chats: both('bubble.left.and.bubble.right', 'forum'),
   newChat: both('square.and.pencil', 'edit_square'),

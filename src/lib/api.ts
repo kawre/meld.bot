@@ -193,6 +193,11 @@ export async function command<T = object>(name: string, body: object, to?: Conne
 /** The original file of a PDF from a message. */
 export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
 
+export async function getImage(id: string, signal?: AbortSignal, to?: Connection) {
+  const response = await call(`/api/image/${encodeURIComponent(id)}`, undefined, signal, to)
+  return { type: response.headers.get('content-type') || 'image/png', data: await response.arrayBuffer() }
+}
+
 /** The contents of an agent's file. */
 export const fetchFile = (agent: string, id: string, to?: Connection) =>
   call(`/api/files/${agent}/${id}`, undefined, AbortSignal.timeout(PATIENCE), to)
