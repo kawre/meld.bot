@@ -24,11 +24,23 @@ function temp(t, stop = () => {}) {
   return folder
 }
 
-async function read(provider, messages, { model = 'm', think = false, signal = new AbortController().signal } = {}) {
+async function read(provider, messages, { model = 'm', effort, think = false, signal = new AbortController().signal } = {}) {
   let text = ''
-  for await (const part of await provider.reply({ messages, think, instructions: 'Be "nice".' }, { model }, signal)) text += part
+  for await (const part of await provider.reply({ messages, think, instructions: 'Be "nice".' }, { model, effort }, signal)) text += part
   return text
 }
+
+test('the chosen effort reaches the program, and longer thinking still raises it', async (t) => {
+  const levels = [{}, { effort: 'medium' }, { effort: 'medium', think: true }]
+  const codex = chatgpt(t)
+  const code = claude(t)
+  const sent = []
+  for (const level of levels) {
+    const { args } = JSON.parse(await read(code, [user('one')], level))
+    sent.push([JSON.parse(await read(codex, [user('one')], level)).effort, args[args.indexOf('--effort') + 1]])
+  }
+  assert.deepEqual(sent, [['low', 'low'], ['medium', 'medium'], ['high', 'high']])
+})
 
 /** A fake `codex app-server`: echoes the parameters it received. */
 const CODEX = `

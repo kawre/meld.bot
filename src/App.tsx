@@ -353,6 +353,8 @@ export function App({ mirror }: { mirror: Mirror }) {
       {titlebar && (
         <Titlebar
           accounts={online === false ? [] : accounts}
+          rev={status?.rev}
+          onStatus={setStatus}
           narrow={narrow}
           view={view}
           onView={openView}

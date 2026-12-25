@@ -89,7 +89,7 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     note: computer
       ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there, unless you have it ask about everything."
       : "Replies use up your account's limits. Without full access the agent asks for permission before every command on the computer.",
-    fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
+    fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async limits() {
       await check()
@@ -114,8 +114,8 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, quiet }, { model }, signal) {
-      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
+    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, quiet }, { model, effort = 'low' }, signal) {
+      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : effort, '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
       return answer(child, messages, createConsent(ask, guard), signal, onContext, record, login, onAction, mark)
     },
   }

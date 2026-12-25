@@ -403,6 +403,8 @@ export type Field = {
   placeholder?: string
   /** The environment variable that sets the field on a server. */
   env?: string
+  /** The only values a `select` with a fixed list accepts. */
+  options?: string[]
   filled: boolean
   value: string
 }
