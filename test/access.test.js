@@ -329,7 +329,7 @@ test('the chat shows actions under readable names, long runs folded, and never a
   const rows = gather([{ id: '1', role: 'user', text: 'x', delivery: 'received' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }, { id: '3', role: 'assistant', text: '', deeds: [deed('b')] }, { id: '4', role: 'assistant', text: 'y' }])
   assert.deepEqual(rows.map(({ id, deeds }) => [id, deeds?.length]), [['1', undefined], ['2', 2], ['4', undefined]])
   const many = Array.from({ length: 10 }, (_, i) => deed(String(i)))
-  assert.deepEqual([foldAt(many.slice(0, 4)), foldAt(many), foldAt([deed('w', 'waiting'), ...many]), foldAt([...many, deed('w', 'working')])], [0, 7, 0, 8])
+  assert.deepEqual([foldAt(many.slice(0, 4)), foldAt(many), foldAt([deed('w', 'waiting'), ...many]), foldAt([...many, deed('w', 'working')])], [4, 10, 0, 10])
   const chat = { id: 'c', title: '', updatedAt: 1, messages: [rows[0], { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }, { id: '3', role: 'assistant', text: '', deeds: [deed('b')] }] }
   assert.equal(replyView(chat).canRetry, true)
   assert.equal(statusOf({ accepted: true, tail: [{ id: '1', role: 'assistant', text: 'So' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }] }, 'byte', String), 'Writing the reply')
@@ -341,10 +341,10 @@ test('everything an agent can do has a name, an icon and a text in both language
   const kinds = own.map((tool) => describeOwn(tool, {}).kind)
   setLanguage('pl')
   for (const kind of [...kinds, 'command', 'browser', 'search', 'files', 'make_image']) {
-    assert.notEqual(nameDeed({ kind }), ui.Tool, kind)
+    assert.notEqual(nameDeed({ kind }), ui['Other action'], kind)
     assert.ok(iconOf({ kind }), kind)
   }
-  assert.equal(nameDeed({ kind: 'from_a_newer_server' }), ui.Tool)
+  assert.equal(nameDeed({ kind: 'from_a_newer_server' }), ui['Other action'])
   assert.equal(iconOf({ kind: 'constructor' }), 'tool')
   for (const tool of [...own, 'other']) {
     const title = `Byte ${titleOf(tool, {})}`

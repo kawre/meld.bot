@@ -59,7 +59,7 @@ test('a task in another program shows only in the chat that started it', () => {
   const tasks = [{ id: '1', chat: 'c', number: 3, title: 'Fix login', program: 'T3 Code', waiting: false }, { id: '2', chat: 'c', title: 'Add tests', program: 'T3 Code', waiting: true }, { id: '3', chat: 'd', title: 'Other', program: 'T3 Code', waiting: false }]
   assert.deepEqual(backgroundOf([], [], {}, tasks, 'c'), [
     { id: '1', name: '#3 Fix login', step: 'T3 Code', progress: 'Working', asking: false },
-    { id: '2', name: 'Add tests', step: 'T3 Code', progress: 'Waits for you', asking: true },
+    { id: '2', name: 'Add tests', step: 'T3 Code', progress: 'Waits for you', asking: true, icon: 'question' },
   ])
   assert.deepEqual(backgroundOf([], [], {}, tasks), [])
 })

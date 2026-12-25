@@ -15,12 +15,13 @@ import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice } from '../lib/background'
+import { isNotice, noticeIcon } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
+import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
 import { markMentions, TaskReferences } from '../lib/taskReferences'
 import { TaskMention } from './TaskMention'
@@ -186,7 +187,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary')) pinned.current = false
+          if ((target as Element).closest('summary, .deeds-more')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
@@ -204,7 +205,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
-            if (isNotice(message)) return <p key={message.id} id={`message-${message.id}`} className="stamp">{fromServer(message.text)}</p>
+            if (isNotice(message)) {
+              const icon = noticeIcon(message.text)
+              return <p key={message.id} id={`message-${message.id}`} className="stamp">{icon && <Icon name={icon} size={12} />} {fromServer(message.text)}</p>
+            }
             if (deeds) {
               return (
                 <Fragment key={message.id}>
@@ -374,11 +378,7 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
     <div className="from-bot" ref={target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
-      {message.error && (
-        <p className="error" role="alert">
-          {fromServer(message.error)}
-        </p>
-      )}
+      {message.error && <Trouble problem={message.error} />}
       {pills}
     </div>
   )
@@ -450,7 +450,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
                   ))}
                 </ul>
               )}
-              {text && <Prose text={state === 'failed' ? fromServer(text) : text} />}
+              {text && (state === 'failed' ? <Trouble problem={text} /> : <Prose text={text} />)}
             </div>
           </details>
         </li>

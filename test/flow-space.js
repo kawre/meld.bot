@@ -76,7 +76,7 @@ export function space(t) {
     const chat = createChat({ ask: asks.ask, providers: [provider, locked], tools, adapters, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, flows, schedules, adapters })
     const api = createApi({ hub, chat, flows, schedules, adapters: links })
-    const server = { links, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
+    const server = { adapters, links, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
     open.push(server)
     const make = (ops, id = 'w', name = 'News') => {
       const { workflow } = hub.addWorkflow({ id, name, owner: 'byte' })

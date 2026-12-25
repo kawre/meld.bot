@@ -360,6 +360,12 @@ export function createHub({ chat, store, asks, papers, files, pictures, flows, s
         })
       })
     },
+    show({ chat: id, picture }) {
+      const chat = get(id)
+      const run = runs.get(id)
+      if (run) return run.show(picture)
+      save({ ...chat, messages: [...chat.messages, { id: newId(), role: 'assistant', text: '', at: now(), files: [picture] }], updatedAt: now(), unread: true })
+    },
     wakesInRow(id) {
       const { messages } = get(id)
       const last = messages.findLastIndex(({ role, by }) => role === 'user' && !by)

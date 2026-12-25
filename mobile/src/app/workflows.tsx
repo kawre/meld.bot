@@ -5,6 +5,7 @@ import { fromServer, t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
 import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, inLine, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
+import { plainProblem } from '../../../src/lib/technical'
 import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
 import { Face } from '../Face'
@@ -12,6 +13,7 @@ import { newId, states, waiting } from '../flow'
 import { Board, StepDetails } from '../Board'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { ScheduleEditor } from '../Schedule'
+import { Raw, Technical } from '../Technical'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
@@ -108,11 +110,11 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
       {!!run.result && <Label selectable>{run.result}</Label>}
       {Object.entries(run.steps).map(([id, s]) => <Group key={id} title={title(id) + ' · ' + t(states[s.state])}>
         {s.answer && <Label>{t(s.answer === 'yes' ? 'Yes' : 'No')}</Label>}
-        {!!s.text && <Label selectable>{s.text}</Label>}
-        <Problem message={s.error} />
+        {!!s.text && (s.json ? <Label muted>{t('This step returned data.')}</Label> : <Label selectable>{s.text}</Label>)}
+        {!!s.error && <Problem message={plainProblem(s.error).text} />}
         {!!s.startedAt && !!s.endedAt && <Label muted>{t('Took {time}', { time: lasted(s.endedAt - s.startedAt) })}</Label>}
-        {!!s.log && flow.steps.find(one => one.id === id)?.kind === 'script' && <Label muted selectable>{t('What it printed') + '\n' + s.log}</Label>}
         {!!s.note && <Label muted>{s.note.split('\n').map(line => fromServer(line)).join('\n')}</Label>}
+        <StepData step={s} script={flow.steps.find(one => one.id === id)?.kind === 'script'} />
       </Group>)}
     </Group>}
     <Group title={t('Looked after by {name}', { name: agents[ownerOf(flow, agents)]?.name ?? '' })}>
@@ -130,6 +132,18 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
       router.back()
     }} />
   </>
+}
+
+function StepData({ step: { text, json, error, log }, script }: { step: FlowRun['steps'][string]; script: boolean }) {
+  const technical = error && plainProblem(error).technical
+  const data = json && text
+  const printed = script && log
+  if (!technical && !data && !printed) return null
+  return <Technical>
+    {!!technical && <Raw text={technical} />}
+    {!!data && <Raw text={JSON.stringify(JSON.parse(data), null, 2)} />}
+    {!!printed && <Raw title={t('What it printed')} text={printed} />}
+  </Technical>
 }
 
 function Answer({ run, step, question }: { run: string; step: string; question: string }) {

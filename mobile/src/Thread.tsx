@@ -6,7 +6,7 @@ import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
-import { isNotice } from '../../src/lib/background'
+import { isNotice, noticeIcon } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -16,6 +16,7 @@ import { ask } from './ask'
 import { Choice } from './Choice'
 import { Companion } from './Companion'
 import { Deeds } from './Deeds'
+import { Trouble } from './Technical'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
@@ -198,7 +199,15 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
-          if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
+          if (isNotice(item)) {
+            const icon = noticeIcon(item.text)
+            return (
+              <View style={styles.notice}>
+                {icon && <Icon name={icon} size={12} color={colors.muted} />}
+                <Label kind="footnote" muted style={styles.noticeText}>{fromServer(item.text)}</Label>
+              </View>
+            )
+          }
           if (item.deeds) {
             return (
               <View style={joined(index) ? styles.near : styles.far}>
@@ -299,7 +308,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     <>
       {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
+      {error ? <Trouble problem={error} /> : null}
     </>
   )
   const row = message.choice ? (
@@ -389,7 +398,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
-                {text ? <Markdown text={state === 'failed' ? fromServer(text) : text} /> : null}
+                {text ? state === 'failed' ? <Trouble problem={text} /> : <Markdown text={text} /> : null}
               </View>
             )}
           </View>
@@ -412,6 +421,8 @@ const styles = StyleSheet.create({
   near: { paddingTop: 6 },
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
+  notice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 24, marginBottom: 4 },
+  noticeText: { flexShrink: 1, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },

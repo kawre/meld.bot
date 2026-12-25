@@ -181,10 +181,10 @@
  * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string}[]>} tasks the latest first
  * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
  *   `base` is the branch of a separate copy, and the same `request` never starts a second task
- * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, messages: {from: 'user' | 'agent', text: string}[]}>} read
+ * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
  *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run
  * @property {(what: {task: string, text: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
- * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState}>} wait gives up after a while with `working`
+ * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState, status?: import('./task-status.js').TaskStatus}>} wait gives up after a while with `working`
  * @property {(what: {task: string}, signal?: AbortSignal) => Promise<void>} stop
  */
 

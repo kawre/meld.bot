@@ -1,17 +1,40 @@
 import { NEWS } from '../../core/background.js'
 import { EDITOR } from '../../core/flow.js'
+import type { TaskStatus } from '../../core/task-status.js'
+import type { IconName } from '../design/icons.ts'
 import { t } from '../i18n/index.ts'
 import type { AdapterTask, FlowRun, Message, Turn, Workflow } from '../types.ts'
 import { statusOf } from './activity.ts'
 import { inLine, progress } from './schedules.ts'
 
-export type BackgroundTask = { id: string; workflow?: string; name: string; step?: string; progress: string; asking: boolean }
+export type BackgroundTask = { id: string; workflow?: string; name: string; step?: string; progress: string; asking: boolean; icon?: StatusIcon }
+
+const statuses = {
+  investigating: { icon: 'search', label: 'Investigating' },
+  implementing: { icon: 'edit', label: 'Implementing' },
+  testing: { icon: 'run', label: 'Testing' },
+  waiting_ci: { icon: 'clock', label: 'Waiting for CI' },
+  waiting_user: { icon: 'question', label: 'Waits for you' },
+  done: { icon: 'check', label: 'Done' },
+  failed: { icon: 'warning', label: 'Did not work' },
+} as const satisfies Record<TaskStatus, { icon: IconName; label: string }>
+type StatusIcon = typeof statuses[TaskStatus]['icon']
+
+const notices: [string, TaskStatus][] = [['Task finished: ', 'done'], ['Task did not finish: ', 'failed'], ['Task has a question: ', 'waiting_user'], ['Task waits for you: ', 'waiting_user']]
+/** The icon for news about a task that ended or waits. */
+export const noticeIcon = (text: string) => {
+  const status = notices.find(([start]) => text.startsWith(start))?.[1]
+  return status && statuses[status].icon
+}
 
 export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS)
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string): BackgroundTask[] {
-  const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting }) =>
-    ({ id, name: number ? `#${number} ${title}` : title, step: program, progress: waiting ? t('Waits for you') : t('Working'), asking: waiting }))
+  const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting, status }) => {
+    const now = waiting ? 'waiting_user' : status
+    const known = now && statuses[now]
+    return { id, name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), asking: now === 'waiting_user', ...(known && { icon: known.icon }) }
+  })
   const building = workflows.flatMap(({ id, name, chat }) => {
     const turn = turns[chat]
     return turn ? [{ id: chat, workflow: id, name, step: statusOf(turn, EDITOR, (who) => who ?? ''), progress: t('Being built'), asking: false }] : []
