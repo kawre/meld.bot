@@ -342,16 +342,23 @@ test('ACP: the tools of another agent are refused without asking the user', asyn
   const program = `
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 let prompt, own, got = []
-const servers = () => [own, 'meldbot_team_0badc0de']
+const other = 'meldbot_team_0badc0de'
+const calls = () => [
+  { name: 'call_mcp_tool', rawInput: { ServerName: own, ToolName: 'read_file' } },
+  { name: 'call_mcp_tool', rawInput: { ServerName: other, ToolName: 'read_file' } },
+  { name: 'mcp_' + own + '_read_file', rawInput: { name: 'a.md' } },
+  { name: 'mcp_' + other + '_read_file', rawInput: { name: 'a.md' } },
+  { name: 'mcp_' + other + '_read_file', rawInput: { ServerName: own } },
+]
 const next = () => send({ id: 'p', method: 'session/request_permission', params: { sessionId: 's', options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }],
-  toolCall: { name: 'call_mcp_tool', rawInput: { ServerName: servers()[got.length], ToolName: 'read_file' } } } })
+  toolCall: calls()[got.length] } })
 require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line)
   if (method === 'session/new') { own = params.mcpServers[0].name; send({ id, result: { sessionId: 's' } }) }
   else if (method === 'session/prompt') { prompt = id; next() }
   else if (id === 'p') {
     got.push(result.outcome.optionId)
-    if (got.length < 2) return next()
+    if (calls()[got.length]) return next()
     send({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: got.join() } } } })
     send({ id: prompt, result: { stopReason: 'end_turn' } })
   } else if (id !== undefined) send({ id, result: {} })
@@ -361,5 +368,5 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   const reply = await provider.reply({ chat: 'c', messages: [{ role: 'user', text: 'Hey', files: [] }], instructions: '', tools: { url: 'http://127.0.0.1:1/own' } }, {}, new AbortController().signal)
   let said = ''
   for await (const part of reply) if (typeof part === 'string') said += part
-  assert.equal(said, 'yes,no')
+  assert.equal(said, 'yes,no,yes,no,no')
 })

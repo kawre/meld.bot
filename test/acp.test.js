@@ -145,6 +145,41 @@ test('Gemini: each session has its own instructions, and no file shows them to t
   assert.ok(files.every((file) => !existsSync(file)))
 })
 
+test("Gemini: Meldbot's tools are loaded up front, and the instructions say how to reach those that are not", async (t) => {
+  const program = `
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+let opened
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  if (method === 'initialize') send({ id, result: { agentCapabilities: { _meta: { antigravity: { systemPrompt: { append: true } } } } } })
+  else if (method === 'session/new') { opened = params; send({ id, result: { sessionId: 's' } }) }
+  else if (method === 'session/prompt') {
+    send({ method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', messageId: '1', content: { type: 'text', text: JSON.stringify(opened) } } } })
+    send({ id, result: { stopReason: 'end_turn' } })
+  } else if (id !== undefined) send({ id, result: {} })
+})`
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-agy-'))
+  const provider = createAntigravity({ folder, ask: () => assert.fail(), computer: 'http://127.0.0.1:1/mcp', command: () => process.execPath, args: ['-e', program] })
+  t.after(() => {
+    provider.stop()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  const open = async (options) => {
+    let text = ''
+    for await (const part of await provider.reply({ messages: [user('one')], think: false, instructions: 'byte', ...options }, {}, new AbortController().signal)) text += part
+    const { mcpServers, _meta: { antigravity: { eagerMcpServers: eager, systemPrompt: { append } } } } = JSON.parse(text)
+    return { names: mcpServers.map(({ name }) => name), eager, append }
+  }
+  const { names, eager, append } = await open({ tools: { url: 'http://127.0.0.1:1/own' } })
+  assert.equal(names.length, 2)
+  assert.deepEqual(eager, [names[1]])
+  assert.match(names[1], /^meldbot_team_/)
+  assert.match(append, /call_mcp_tool/)
+  const bare = await open({ quiet: true })
+  assert.deepEqual([bare.names, bare.eager], [[], []])
+  assert.doesNotMatch(bare.append, /call_mcp_tool/)
+})
+
 test("ACP: changing the profile separates sessions and keeps both agents' instructions", async (t) => {
   const { readFile } = await import('node:fs/promises')
   const { reply, folder } = start(t)
