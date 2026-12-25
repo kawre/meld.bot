@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.12.0](https://github.com/kawre/meld.bot/compare/v1.11.0...v1.12.0) (2026-12-25)
+
+
+### Features
+
+* dictate messages through a custom speech recognition API ([#88](https://github.com/kawre/meld.bot/issues/88)) ([fc29ab9](https://github.com/kawre/meld.bot/commit/fc29ab9b615a62fb65de5d21d9f64805a24de2d8))
+
+
+### Bug Fixes
+
+* Gemini agents see Meldbot's tools instead of saying they have none ([#89](https://github.com/kawre/meld.bot/issues/89)) ([f47e193](https://github.com/kawre/meld.bot/commit/f47e193aedd7c922ea1c0c868681c422df00f5e8))
+
 ## [1.11.0](https://github.com/kawre/meld.bot/compare/v1.10.0...v1.11.0) (2026-12-25)
 
 
