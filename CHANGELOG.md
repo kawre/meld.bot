@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.16.0](https://github.com/kawre/meld.bot/compare/v1.15.0...v1.16.0) (2026-12-25)
+
+
+### Features
+
+* add a Jelly skin for all agent shapes ([#110](https://github.com/kawre/meld.bot/issues/110)) ([39f41e6](https://github.com/kawre/meld.bot/commit/39f41e69a92d5b172f8d3261d380d1ff6c9940f5))
+* agents can archive tasks you no longer want ([#108](https://github.com/kawre/meld.bot/issues/108)) ([a0ca747](https://github.com/kawre/meld.bot/commit/a0ca747c947a13573745360cdf305d705904efb3))
+* agents can ask for a private token in the chat ([#106](https://github.com/kawre/meld.bot/issues/106)) ([3b93aed](https://github.com/kawre/meld.bot/commit/3b93aed55510fcee7736ab39b49d1b67ad6e52bb))
+* agents on a server in containers work without asking ([#105](https://github.com/kawre/meld.bot/issues/105)) ([616856d](https://github.com/kawre/meld.bot/commit/616856dea3cf5b5add60cacfaf836c4331a0de4b))
+* the list of background tasks folds into a short summary ([#109](https://github.com/kawre/meld.bot/issues/109)) ([27bd077](https://github.com/kawre/meld.bot/commit/27bd077842741b73fc2f49c6bbc40c6d560e4a60))
+
+
+### Bug Fixes
+
+* a blocked tool is no longer reported as a permission the user refused ([#113](https://github.com/kawre/meld.bot/issues/113)) ([f944233](https://github.com/kawre/meld.bot/commit/f944233b260e282c690e4b37fd816cdc8c931028))
+* choose the effort level for Antigravity models ([#107](https://github.com/kawre/meld.bot/issues/107)) ([33c40b4](https://github.com/kawre/meld.bot/commit/33c40b470614e0d581ba19f13edbe79ecf164480))
+* deliver agent feelings promptly and replay repeated gestures ([#111](https://github.com/kawre/meld.bot/issues/111)) ([1b24381](https://github.com/kawre/meld.bot/commit/1b24381b51c0810e2ca013f49253ca648dd6e05f))
+* pictures from coding agents reach the chat in its own language ([#112](https://github.com/kawre/meld.bot/issues/112)) ([ba91969](https://github.com/kawre/meld.bot/commit/ba91969f4add80237f2d22fc3285c6c1f3292499))
+* steps and permission requests show only in the chat they belong to ([#103](https://github.com/kawre/meld.bot/issues/103)) ([a27ec69](https://github.com/kawre/meld.bot/commit/a27ec697bea2038191b6c89b6289cb36c89041a0))
+
 ## [1.15.0](https://github.com/kawre/meld.bot/compare/v1.14.0...v1.15.0) (2026-12-25)
 
 
