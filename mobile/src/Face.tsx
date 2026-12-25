@@ -23,7 +23,7 @@ type Props = { agent?: AgentId; /** A look nobody has saved yet. */ look?: Appea
  */
 export const Face = memo(function Face({ agent, look, size, variant }: Props) {
   const own = useAgent(agent)
-  const { shape, color, expression } = dress(look ?? own)
+  const { shape, color, expression, outline } = dress(look ?? own)
   const fit = variant && fits.get(shape)
   const span = BOX / (fit?.scale ?? 1)
   const viewBox = `${-span * (0.5 + (fit?.x ?? 0))} ${-span * (0.5 + (fit?.y ?? 0))} ${span} ${span}`
@@ -90,7 +90,7 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
     // It watches touches by itself, so the button beneath and scrolling work as usual.
     <View ref={seat} onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
       <Svg width={size} height={size} viewBox={viewBox}>
-        <Path d={bodyPath} fill={color} />
+        <Path d={outline ?? bodyPath} fill={color} />
         {eyes.map(({ side, matrix, alpha, d }) => (
           <G key={side} transform={matrix} opacity={alpha}>
             <Path d={d} fill={PAPER} />

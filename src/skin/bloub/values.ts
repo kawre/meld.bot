@@ -5,11 +5,14 @@ import type { Appearance, Direction } from '../contract'
 
 /** Eye color. */
 export const PAPER = '#191621'
-export const shapes = SHAPES.map(({ id }) => id)
+const presets = SHAPES.map(({ id }) => id)
+export const shapes = [...presets, 'blossom']
+const blossom = 'M 78 32 A 35 35 0 0 1 32 78 35 35 0 0 1 -32 78 35 35 0 0 1 -78 32 35 35 0 0 1 -78 -32 35 35 0 0 1 -32 -78 35 35 0 0 1 32 -78 35 35 0 0 1 78 -32 35 35 0 0 1 78 32 Z'
 export const glances = EXPRESSIONS.map(({ id }) => id)
 
 export const dress = ({ shape, color, expression }: Appearance) => ({
-  shape: shapes.find((id) => id === shape) ?? DEFAULT_SHAPE,
+  outline: shape === 'blossom' ? blossom : undefined,
+  shape: presets.find((id) => id === shape) ?? DEFAULT_SHAPE,
   color,
   expression: glances.find((id) => id === expression) ?? DEFAULT_EXPRESSION,
 })

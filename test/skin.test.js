@@ -356,7 +356,7 @@ test('saved agents keep their look, and an unknown shape does not break the char
   const { skin } = await from('skin/index.ts')
   const shape = (name) => draw(Face, { look: { ...look, shape: name }, size: 20 }).match(/ d="([^"]+)"/)[1]
   // These names are already in users' settings.
-  const saved = ['circle', 'pebble', 'squircle', 'capsule', 'triangle', 'hexagon', 'cloud', 'droplet', 'square', 'diamond', 'pentagon', 'ghost', 'jellyfish', 'octopus']
+  const saved = ['circle', 'pebble', 'squircle', 'capsule', 'triangle', 'hexagon', 'cloud', 'droplet', 'square', 'diamond', 'pentagon', 'ghost', 'jellyfish', 'octopus', 'blossom']
   assert.deepEqual(skin.shapes, saved)
   assert.equal(new Set(saved.map(shape)).size, saved.length)
   assert.equal(shape('unknown'), shape('circle'))

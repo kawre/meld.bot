@@ -21,7 +21,7 @@ export const BUILT_IN = {
   atlas: ['Atlas', 'planning'],
 }
 /** The same as in the interface; a test compares them. */
-export const SHAPES = ['circle', 'pebble', 'squircle', 'capsule', 'triangle', 'hexagon', 'cloud', 'droplet', 'square', 'diamond', 'pentagon', 'ghost', 'jellyfish', 'octopus']
+export const SHAPES = ['circle', 'pebble', 'squircle', 'capsule', 'triangle', 'hexagon', 'cloud', 'droplet', 'square', 'diamond', 'pentagon', 'ghost', 'jellyfish', 'octopus', 'blossom']
 export const COLORS = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */

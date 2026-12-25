@@ -12,11 +12,11 @@ const styles = new Map([...fits].map(([shape, { x, y, scale }]) => [
 
 // On a light background the Bloub mask leaves a thin edge in the color of the eyes.
 // As on the phone, we draw the Bloub eyes directly on the silhouette.
-function flatLayer({ frame, ink }: BotLayerContext) {
+function flatLayer({ frame, ink }: BotLayerContext, outline?: string) {
   const { bodyPath, bodyAlpha, eyes } = frame()
   return (
     <g opacity={bodyAlpha}>
-      <path d={bodyPath} fill={ink()} />
+      <path d={outline ?? bodyPath} fill={ink()} />
       {eyes.map(({ side, matrix, alpha, d }) => (
         <path key={side} d={d} transform={matrix} opacity={alpha} fill={PAPER} />
       ))}
@@ -54,16 +54,18 @@ function useHead(gaze?: Direction) {
 function Figure({ look, variant, activity, feeling, gaze, size }: FigureProps) {
   const head = useHead(gaze)
   const working = activity === 'working'
-  const face = { ...dress(look), size, initialPhase: 1, paused: true }
+  const { outline, ...appearance } = dress(look)
+  const layer = useMemo(() => outline ? (context: BotLayerContext) => flatLayer(context, outline) : flatLayer, [outline])
+  const face = { ...appearance, layer, size, initialPhase: 1, paused: true }
   if (variant === 'flat') {
     if (working) return <Drops color={look.color} feeling={feeling} inFace />
-    return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={flatLayer} gaze={lookAhead} />
+    return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} gaze={lookAhead} />
   }
   // The character and drops are together here, because they flow into each other.
   return (
     <div className="bloub-companion" data-working={working} style={{ '--agent': look.color } as CSSProperties}>
       <div className="bloub-body" style={styles.get(face.shape)}>
-        <BloubBot {...face} layer={flatLayer} {...head} />
+        <BloubBot {...face} {...head} />
       </div>
       <Drops color={look.color} working={working} feeling={feeling} />
     </div>
