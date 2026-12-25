@@ -135,6 +135,7 @@ test('An ACP agent does everything on its separate computer and nothing on the s
       { name: 'call_mcp_tool', rawInput: { ServerName: 'meldbot_computer', ToolName: 'shell' } },
       { name: 'call_mcp_tool', rawInput: { ServerName: 'other', ToolName: 'meldbot_computer' } },
       { name: 'run_command', rawInput: { CommandLine: 'cat /data/meldbot.db', ServerName: 'OWN' } },
+      { name: 'mcp_meldbot_computer_0badc0de_shell', rawInput: { command: 'ls' } },
     ]
     const options = [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
     const got = []
@@ -152,7 +153,7 @@ test('An ACP agent does everything on its separate computer and nothing on the s
       } else if (id !== undefined) send({ id, result: {} })
     })`
   const result = JSON.parse(await echo(t, ({ before, ...options }) => createAcpProvider({ id: 'x', label: 'Agent', args: before, ...options }), agent))
-  assert.deepEqual(result.got, ['yes', 'no', 'no', 'no'])
+  assert.deepEqual(result.got, ['yes', 'no', 'no', 'no', 'no'])
   const [{ name, ...server }, ...others] = result.servers
   assert.deepEqual([server, others], [{ type: 'http', url: LABELLED, headers: [] }, []])
   // `agy` renames a second server with the same name, and then its tools would be refused.

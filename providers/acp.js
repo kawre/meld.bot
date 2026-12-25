@@ -13,6 +13,7 @@ import { COMPUTER, computerOf, createConnection, signedOut, TEAM } from './proce
 import { toParts } from './transcript.js'
 
 const RULES = 'This is a chat window, not an editor: answer ordinary questions right away, without plans and without creating files.'
+const ON_DEMAND = "Your tools from Meldbot, among them every tool named in these instructions, come from the MCP servers whose names start with meldbot_. You have them even when they are not among the tools you can call directly: such a tool is loaded on demand, so find it under its server in <mcp_servers>, read its schema file and run it with call_mcp_tool. Never tell the user that you have no access to a tool before you have looked there."
 const AUTH_REQUIRED = -32000
 
 /**
@@ -50,11 +51,11 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   }
   /** The agent's own tools: Meldbot's, which ask by themselves, and those of its separate computer. */
   const isOwn = (toolCall, names, kind) =>
-    toolCall?.name === 'call_mcp_tool' && names.includes(toolCall.rawInput?.ServerName) && String(toolCall.rawInput.ServerName).startsWith(kind)
+    names.some((name) => name.startsWith(kind) && (isOnDemand(toolCall) ? toolCall.rawInput?.ServerName === name : kind === TEAM && isDirect(toolCall, name)))
 
   /** Meldbot's tools of another agent. All sessions share one process, so the program could reach them; not even the user can allow that. */
   const isForeign = (toolCall, names) =>
-    toolCall?.name === 'call_mcp_tool' && !names.includes(toolCall.rawInput?.ServerName) && String(toolCall.rawInput?.ServerName).includes(TEAM)
+    !isOwn(toolCall, names, TEAM) && (isOnDemand(toolCall) ? String(toolCall.rawInput?.ServerName).includes(TEAM) : isDirect(toolCall) && toolCall.name.includes(TEAM))
 
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
@@ -257,13 +258,14 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         const cwd = path.join(folder, 'profile-' + profile)
         mkdirSync(cwd, { recursive: true })
         const file = path.join(cwd, 'AGENTS.md')
-        const text = `${instructions}\n${RULES}\n`
-        const meta = system?.(link.greeting, text)
+        const team = tools && serverAt(tools.url, named(TEAM, tools.url))
+        const servers = [quiet ? undefined : computerFor(place), team].filter(Boolean)
+        const text = `${[instructions, servers.length > 0 && ON_DEMAND, RULES].filter(Boolean).join('\n')}\n`
+        const meta = system?.(link.greeting, text, team ? [team.name] : [])
         // All sessions share one process, and `agy` 1.6.3 shows each of them the files of every session before it,
         // so with a better way a file from an older Meldbot must go too.
         if (meta) rmSync(file, { force: true })
         else writeFileSync(file, text)
-        const servers = [quiet ? undefined : computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
         const result = await open(link, cwd, servers, meta)
         session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
@@ -280,6 +282,8 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
 }
 
 const named = (name, url) => `${name}_${createHash('sha256').update(url).digest('hex').slice(0, 8)}`
+const isOnDemand = (toolCall) => toolCall?.name === 'call_mcp_tool'
+const isDirect = (toolCall, server) => String(toolCall?.name).startsWith(server ? `mcp_${server}_` : 'mcp_')
 const serverAt = (url, name) => ({ type: 'http', name, url, headers: [] })
 
 const KINDS = { execute: 'command', search: 'search', fetch: 'search', edit: 'files', delete: 'files', move: 'files', read: 'files' }
