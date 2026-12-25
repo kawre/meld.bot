@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useState } from 'react'
 import { fromServer, t } from '../i18n'
 import { changesOf, deadlineOf, shownAsk, type Shown } from '../lib/asks'
 import type { Answer, Ask } from '../types'
@@ -20,10 +20,6 @@ export function Consent({ asks, safe, onAnswer }: Props) {
   const ask = asks[index]
   // Pinned, so that answers from elsewhere cannot swap the request under the pointer.
   if (picked?.id !== ask?.id || (ask && picked?.index !== index)) setPicked(ask && { id: ask.id, index })
-  const oldest = asks[0]?.id
-  useEffect(() => {
-    if (oldest) window.desktop?.callUser?.()
-  }, [oldest])
   if (!ask) return null
   const show = (at: number) => setPicked({ id: asks[at].id, index: at })
   const { id, title, detail, once, changes, note } = ask

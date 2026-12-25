@@ -3,7 +3,7 @@ import { EDITOR } from '../../core/flow.js'
 import type { TaskStatus } from '../../core/task-status.js'
 import type { IconName } from '../design/icons.ts'
 import { t } from '../i18n/index.ts'
-import type { AdapterTask, FlowRun, Message, Turn, Workflow } from '../types.ts'
+import type { AdapterTask, FlowJob, FlowRun, Message, Turn, Workflow } from '../types.ts'
 import { statusOf } from './activity.ts'
 import { inLine, progress } from './schedules.ts'
 
@@ -30,17 +30,18 @@ export const noticeIcon = ({ by, text }: Pick<Message, 'by' | 'text'>) => {
   return status ? statuses[status].icon : 'info'
 }
 
-export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string): BackgroundTask[] {
+export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string, jobs: FlowJob[] = []): BackgroundTask[] {
+  const own = jobs.filter((job) => job.chat === chat)
   const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting, status }) => {
     const now = waiting ? 'waiting_user' : status
     const known = now && statuses[now]
     return { id, name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), asking: now === 'waiting_user', ...(known && { icon: known.icon }) }
   })
-  const building = workflows.flatMap(({ id, name, chat }) => {
+  const building = workflows.filter(({ id }) => own.some(({ workflow, run }) => workflow === id && !run)).flatMap(({ id, name, chat }) => {
     const turn = turns[chat]
     return turn ? [{ id: chat, workflow: id, name, step: statusOf(turn, EDITOR, (who) => who ?? ''), progress: t('Being built'), asking: false }] : []
   })
-  const running = runs.filter(({ state, by, workflow }) => state === 'working' && !(by === EDITOR && building.some((one) => one.workflow === workflow))).flatMap((run) => {
+  const running = runs.filter(({ id, state }) => state === 'working' && own.some(({ run }) => run === id)).flatMap((run) => {
     const workflow = workflows.find(({ id }) => id === run.workflow)
     if (!workflow) return []
     const at = (state: string) => workflow.steps.find(({ id }) => run.steps[id]?.state === state)

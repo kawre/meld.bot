@@ -33,6 +33,7 @@ import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
 import { saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
+import { flowAsks, waitingElsewhere } from './lib/asks'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
 import { useChats, useLayout } from './lib/useChats'
@@ -44,6 +45,7 @@ import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
 import type { Chat, Theme } from './types'
 import { Button } from './ui/Button'
+import { Icon } from './ui/Icon'
 import { Round } from './ui/Round'
 import { Spinner } from './ui/Spinner'
 
@@ -102,7 +104,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, jobs, asks: everyAsk, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
@@ -159,7 +161,12 @@ export function App({ mirror }: { mirror: Mirror }) {
   }, [covered])
 
   // Another chat that is waiting to be read or is replying right now.
-  const elsewhere = elsewhereOf(chats, replying, active?.id)
+  const waiting = waitingElsewhere(everyAsk, asks, chats, workflows)
+  const elsewhere = waiting?.chat ?? elsewhereOf(chats, replying, active?.id)
+  const oldestAsk = everyAsk[0]?.id
+  useEffect(() => {
+    if (oldestAsk) window.desktop?.callUser?.()
+  }, [oldestAsk])
 
   useLayoutEffect(() => {
     if (status) syncAgents(status)
@@ -432,7 +439,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             onChat={narrow ? setFlowTalk : setFlowChat}
             onOpen={goToFlows}
             onRemove={removeFlow}
-            asks={asks}
+            asks={flowAsks(everyAsk, workflows)}
             onAnswer={answer}
             onNotice={onProblem}
             onAccounts={() => openServerSettings('accounts')}
@@ -476,19 +483,29 @@ export function App({ mirror }: { mirror: Mirror }) {
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           )}
           <div className="column dock">
-            <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
-            {elsewhere && (
+            <Consent key={active?.id ?? agent} asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
+            {waiting?.workflow ? (
+              <Button
+                className="elsewhere"
+                kind="raised"
+                size="tiny"
+                lead={<Icon name="workflow" size={20} />}
+                label={waiting.workflow.name}
+                trail={<small>{t('Waits for you')}</small>}
+                onPress={() => goToFlows(waiting.workflow?.id)}
+              />
+            ) : elsewhere && (
               <Button
                 className="elsewhere"
                 kind="raised"
                 size="tiny"
                 lead={<Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />}
                 label={elsewhere.title}
-                trail={<small>{elsewhere.unread ? t('new reply') : t('writing…')}</small>}
+                trail={<small>{waiting ? t('Waits for you') : elsewhere.unread ? t('new reply') : t('writing…')}</small>}
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            <Background workflows={workflows} runs={runs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} />
+            <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} />
             <Composer
               busy={Boolean(turn)}
               input={input}
