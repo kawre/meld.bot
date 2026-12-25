@@ -13,7 +13,7 @@ export const receiptText = {
 type Beat = 'nod' | 'dots' | null
 
 /** Desktop and phone show the same phase of the reply, whatever the speed of the stream. */
-export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
+export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null, technical = false) {
   const last = messages.at(-1)
   const all = turn ? [...messages, ...turn.tail] : messages
   const deliveryOf = (message: Message): Delivery | undefined => {
@@ -28,7 +28,7 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
   const beat = receivedId ? phase : null
   const working = Boolean(turn?.accepted || beat)
   const shown = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
-  const rows = gather(shown)
+  const rows = gather(shown, technical)
   const tail = rows.at(-1)
   const delivery = tail && deliveryOf(tail)
   const canRetry = !turn && !!tail && shown.at(-1) === last
@@ -38,9 +38,9 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null) {
 
 // A very fast reply can arrive in the same frame as the receipt.
 // The short sequence concerns presentation only. It never holds up a request or a save.
-export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean) {
+export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean, technical = false) {
   const [phase, setPhase] = useState<Beat>(null)
-  const view = replyView(chat, turn, phase)
+  const view = replyView(chat, turn, phase, technical)
   const { receivedId } = view
   const seen = useRef(receivedId)
   useLayoutEffect(() => {

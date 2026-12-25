@@ -21,7 +21,7 @@ import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Splash } from './components/Splash'
-import { Thread } from './components/Thread'
+import { ShowTechnical, Thread } from './components/Thread'
 import { Titlebar, type View } from './components/Titlebar'
 import { Starters, Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
@@ -92,6 +92,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
+  const [technical, setTechnical] = useStored('meldbot.technical', false)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   // The desktop app remembers the theme itself, because each server has separate storage in it.
   const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
@@ -290,6 +291,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   const closeSettings = () => setSettings(null)
   const dialog = settings === 'user' ? (
     <UserSettings
+      technical={technical}
+      onTechnical={setTechnical}
       theme={theme}
       onTheme={(next) => {
         setTheme(next)
@@ -334,6 +337,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   ) : undefined
 
   return (
+    <ShowTechnical value={technical}>
     <div
       ref={applySidebarWidth}
       className="app"
@@ -570,6 +574,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         />
       )}
     </div>
+    </ShowTechnical>
   )
 }
 

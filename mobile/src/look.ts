@@ -22,6 +22,23 @@ export async function chooseLanguage(next: LanguageChoice) {
   await reloadAppAsync()
 }
 
+const technical = new File(Paths.document, 'technical.txt')
+const watchers = new Set<() => void>()
+let shown = technical.exists
+export const technicalShown = {
+  read: () => shown,
+  subscribe(watcher: () => void) {
+    watchers.add(watcher)
+    return () => void watchers.delete(watcher)
+  },
+  set(on: boolean) {
+    if (on) technical.writeSync('on')
+    else if (technical.exists) technical.delete()
+    shown = on
+    watchers.forEach((watcher) => watcher())
+  },
+}
+
 function read(): Theme {
   try {
     const saved = store.exists ? store.textSync() : ''

@@ -45,7 +45,7 @@ const Line = memo(function Line({ deed, helper }: { deed: Deed; helper: boolean 
   const { state, detail, input, result, at, ended, cut } = deed
   const who = agentOf(agents, deed.agent).name
   const stateText = t(deedStates[state])
-  const plain = plainDetail(deed)
+  const plain = plainDetail(deed, (id) => agents[id]?.name)
   return (
     <li className="deed" data-state={state}>
       <details>
