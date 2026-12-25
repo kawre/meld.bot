@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.11.0](https://github.com/kawre/meld.bot/compare/v1.10.0...v1.11.0) (2026-12-25)
+
+
+### Features
+
+* add T3 Code logo to the connectors UI ([#80](https://github.com/kawre/meld.bot/issues/80)) ([43b3358](https://github.com/kawre/meld.bot/commit/43b3358f6466af71127fc5c45ee94abde4d8fe45))
+
+
+### Bug Fixes
+
+* keep image batches safe when showing fails and polish the image preview ([#81](https://github.com/kawre/meld.bot/issues/81)) ([ea0227e](https://github.com/kawre/meld.bot/commit/ea0227e9cf32b71f38963ba2040567fa86f6b7c4))
+* keep the order of images staged at the same time and wait for them on commit ([#85](https://github.com/kawre/meld.bot/issues/85)) ([ead3d53](https://github.com/kawre/meld.bot/commit/ead3d53c4c32e1f780a400818f74282b10453d64))
+* leave stored images out of the copies made before updates ([#84](https://github.com/kawre/meld.bot/issues/84)) ([fa84f1d](https://github.com/kawre/meld.bot/commit/fa84f1d28149e21d8200259ca68ad09ee9f5ed4f))
+* retry failed images everywhere at once, time out stuck ones and bound the image cache ([#83](https://github.com/kawre/meld.bot/issues/83)) ([3b2b4fe](https://github.com/kawre/meld.bot/commit/3b2b4fe2a8b917f65c8f3e6d8fc986bc84b69128))
+
 ## [1.10.0](https://github.com/kawre/meld.bot/compare/v1.9.0...v1.10.0) (2026-12-25)
 
 
