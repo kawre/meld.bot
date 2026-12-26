@@ -20,14 +20,15 @@ export function AsideButton({ open, onPress }: ButtonProps) {
   )
 }
 
-type View = 'browser' | 'files'
+export type PanelView = 'tasks' | 'browser' | 'files'
+const tabs = { tasks: 'Tasks', browser: 'Browser', files: 'Files' } as const
+const icons = { tasks: 'tasks', browser: 'browser', files: 'file' } as const
 
 /** What the panel shows, when there is more than one thing. */
-export function AsideTabs({ shown, onPick }: { shown: View; onPick(view: View): void }) {
+export function AsideTabs({ views, shown, onPick }: { views: PanelView[]; shown?: PanelView; onPick(view: PanelView): void }) {
   return (
     <div className="aside-tabs" role="group" aria-label={t('Chat panel')}>
-      <Button kind="quiet" size="tiny" icon="browser" label={t('Browser')} pressed={shown === 'browser'} onPress={() => onPick('browser')} />
-      <Button kind="quiet" size="tiny" icon="file" label={t('Files')} pressed={shown === 'files'} onPress={() => onPick('files')} />
+      {views.map((view) => <Button key={view} kind="quiet" size="tiny" icon={icons[view]} label={t(tabs[view])} pressed={shown === view} onPress={() => onPick(view)} />)}
     </div>
   )
 }

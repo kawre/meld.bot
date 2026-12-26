@@ -25,6 +25,8 @@ const glyphs = {
   mic: both('mic', 'mic'),
   branch: both('arrow.triangle.branch', 'fork_right'),
   react: both('face.smiling', 'add_reaction'),
+  tasks: both('checklist', 'checklist'),
+  cancelled: both('stop.circle', 'stop_circle'),
   browser: both('globe', 'language'),
   command: both('terminal', 'terminal'),
   skill: both('book', 'menu_book'),
