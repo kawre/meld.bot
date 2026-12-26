@@ -43,6 +43,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
         globIgnores: ['**/servers*', '**/connecting*'],
         navigateFallbackDenylist: [/^\/api\//],
+        importScripts: ['push.js'],
       },
       manifest: {
         id: '/',

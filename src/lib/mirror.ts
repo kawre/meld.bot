@@ -1,7 +1,7 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, TaskReference, Turn, Versioned } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
@@ -78,6 +78,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     loaded: cached.store !== undefined || Boolean(cached.chats?.length),
   }
   const listeners = new Set<() => void>()
+  const noticed = new Set<(notice: Notice) => void>()
   /** Chats changed here before the server confirms it; null is a deleted one. We do not save them on the device. */
   const drafts = new Map<string, Chat | null>()
   /** Layout changes the server has not accepted yet. */
@@ -213,6 +214,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       online: true,
       loaded: true,
     })
+    if (event.notice) for (const listener of noticed) listener(event.notice)
     if (event.status && !event.store) void refresh().catch(() => {})
   }
 
@@ -327,6 +329,10 @@ export async function openMirror(storage: Storage, to = api.here) {
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
+    },
+    onNotice(listener: (notice: Notice) => void) {
+      noticed.add(listener)
+      return () => void noticed.delete(listener)
     },
     start: () => void connect(),
     /** For good: no longer shows or saves anything. */

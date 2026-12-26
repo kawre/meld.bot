@@ -11,6 +11,12 @@ contextBridge.exposeInMainWorld('desktop', {
   setTheme: (theme) => ipcRenderer.send('theme', theme),
   ...(language && { language }),
   setLanguage: (language) => ipcRenderer.send('language', language),
+  notify: (notice) => ipcRenderer.send('notify', notice),
+  onOpenChat: (listener) => {
+    const open = (_event, chat) => listener(chat)
+    ipcRenderer.on('open-chat', open)
+    return () => ipcRenderer.off('open-chat', open)
+  },
   callUser: () => ipcRenderer.send('call-user'),
   // The window of the SSH tunnel alone has just one server.
   ...(process.argv.includes('--meldbot-servers') && {

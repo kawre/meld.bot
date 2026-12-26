@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, Notification, protocol, session, shell } from 'electron'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { coverLoading } from './connecting.js'
@@ -167,12 +167,36 @@ ipcMain.on('language', (event, next) => {
 ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
+const notices = new Map()
+ipcMain.on('notify', (event, { title, body, chat } = {}) => {
+  const win = main
+  if (!win || event.sender !== win.webContents || !Notification.isSupported()) return
+  if (typeof title !== 'string' || typeof body !== 'string') return
+  const key = typeof chat === 'string' ? chat : ''
+  notices.get(key)?.close()
+  const notice = new Notification({ title: title.slice(0, 100), body: body.slice(0, 300), icon: path.join(import.meta.dirname, 'icon.png') })
+  const forget = () => notices.get(key) === notice && notices.delete(key)
+  notices.set(key, notice)
+  notice.on('close', forget)
+  notice.on('failed', forget)
+  notice.on('click', () => {
+    forget()
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    if (key) win.webContents.send('open-chat', key)
+  })
+  notice.show()
+})
 // A server's page knows the names of the others and can switch the window, but it cannot see addresses or codes and cannot add anything.
 ipcMain.on('open-servers', (_event, why) => servers?.open({ add: why === 'add', renew: why === 'renew' && servers.active().id !== 'here' }))
 ipcMain.handle('list-servers', () => servers?.names() ?? [])
 ipcMain.handle('measure-server', (_event, id) => servers?.measure(id) ?? null)
 ipcMain.on('pick-server', (_event, id) => servers?.pick(id))
 ipcMain.on('name-server', (event, name) => event.sender === main?.webContents && servers?.rename(name))
+
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('app.meldbot.desktop')
 
 const isFirst = app.requestSingleInstanceLock()
 if (!isFirst) app.quit()

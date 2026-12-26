@@ -53,6 +53,11 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     if (unread) void command('read', { chat: activeId }).catch(() => {})
   }, [unread, activeId])
 
+  const watched = present && status?.push ? asks.map(({ id }) => id).join(' ') : ''
+  useEffect(() => {
+    if (watched) void command('seen', { asks: watched.split(' ') }).catch(() => {})
+  }, [watched, command])
+
   /** A copy just asked for; it opens as soon as it arrives. */
   const [awaited, setAwaited] = useState<string | null>(null)
   if (awaited && all.some(({ id }) => id === awaited)) {

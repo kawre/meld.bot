@@ -42,9 +42,9 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, modes = true, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -120,6 +120,10 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
       return update(updates.ask())
     } }),
+    ...(push && {
+      'push-save': (body, _door, current) => push.save(body, current),
+      'push-remove': (body) => push.remove(body),
+    }),
     ...(papers && { 'read-pdf'({ data, password }) {
       if (typeof data !== 'string') throw new ChatError('invalid', 'Invalid data.')
       return papers.add(Buffer.from(data, 'base64'), password)
@@ -164,6 +168,7 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
     rename: hub.rename,
     access: (body, { safe = true }) => hub.access(body, safe),
     read: hub.read,
+    seen: hub.seen,
     remove: hub.remove,
     restore: hub.restore,
     layout: hub.arrange,

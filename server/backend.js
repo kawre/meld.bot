@@ -23,6 +23,7 @@ import { openShelf } from './files.js'
 import { openMedia, parseMaxBytes } from './media.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
+import { createPush } from './push.js'
 import { createReturns } from './returns.js'
 import { createSettings } from './settings.js'
 import { createPipeline } from './pipeline.js'
@@ -57,8 +58,9 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
+  const allow = createFilter(env?.MELDBOT_HOST_ADDRESSES?.split(/[\s,]+/).filter(Boolean))
   const pictures = createPictures({
-    allow: createFilter(env?.MELDBOT_HOST_ADDRESSES?.split(/[\s,]+/).filter(Boolean)),
+    allow,
     // An address can carry text from the chat out. With a computer of their own agents can open any address anyway; without it the user decides.
     free: Boolean(computer),
     shelves: [
@@ -83,13 +85,15 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
   const memory = createMemory({ store, chat: () => chat, files })
   const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall })
   const devices = createDevices(store)
+  const push = createPush({ store, isKnown: devices.has, allow })
+  hub.subscribe((event) => event?.notice && void push.send(event.notice))
   return {
     hub,
     devices,
     returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation,
+      hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
       modes: !computer,

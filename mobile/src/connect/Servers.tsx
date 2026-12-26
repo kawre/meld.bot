@@ -15,6 +15,7 @@ import { Field } from '../ui/Field'
 import { haptics } from '../haptics'
 import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
+import { forget } from '../push'
 import { Round } from '../ui/Round'
 import type { Found, Server } from '../servers'
 import { colors, isIOS } from '../theme'
@@ -192,7 +193,10 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
       {
         text: t('Delete'),
         style: 'destructive',
-        onPress: () => void run(() => servers.remove(id)),
+        onPress: () => void run(async () => {
+          await forget(list.filter((server) => server.id === id))
+          await servers.remove(id)
+        }),
       },
     ])
   }
