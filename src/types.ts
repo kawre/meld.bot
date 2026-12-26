@@ -309,6 +309,8 @@ export type Schedule = {
   kind: 'workflow'
   id: string
   by?: string
+  /** Where the results go. Without it they show only on the board. */
+  chat?: string
   on: boolean
   every: 'hour' | 'day'
   hours?: number

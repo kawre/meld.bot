@@ -13,6 +13,7 @@ export function createScheduler({ store, jobs, now = Date.now, tick = TICK }) {
   let all = new Map((store.readDoc(DOC) ?? []).filter(({ kind, id }) => jobOf(kind)?.has(id)).map((one) => [keyOf(one), one]))
   let zone = store.readDoc(PLACE)
   let onChange = () => {}
+  let onFired = () => {}
   let timer
   let closed = false
 
@@ -32,10 +33,12 @@ export function createScheduler({ store, jobs, now = Date.now, tick = TICK }) {
     put(moved)
     if (missed) return
     try {
-      jobOf(schedule.kind).run(schedule)
+      onFired(schedule, { run: jobOf(schedule.kind).run(schedule) })
     } catch (error) {
       if (!(error instanceof ChatError)) console.error(error)
-      put({ ...moved, last: { at, state: 'failed', error: error instanceof ChatError ? error.message : 'Application error. Try again.' } })
+      const reason = error instanceof ChatError ? error.message : 'Application error. Try again.'
+      onFired(schedule, { error: reason })
+      put({ ...moved, last: { at, state: 'failed', error: reason } })
     }
   }
   function check() {
@@ -64,6 +67,9 @@ export function createScheduler({ store, jobs, now = Date.now, tick = TICK }) {
     set onChange(listener) {
       onChange = listener
     },
+    set onFired(listener) {
+      onFired = listener
+    },
     get list() {
       return [...all.values()]
     },
@@ -76,13 +82,14 @@ export function createScheduler({ store, jobs, now = Date.now, tick = TICK }) {
       store.writeDoc(PLACE, place)
       zone = place
     },
-    save({ kind, id, on, input = '', ...timing }, by = 'user') {
+    save({ kind, id, on, input = '', ...timing }, by = 'user', chat = undefined) {
       const job = jobOf(kind)
       if (!job || typeof id !== 'string' || typeof on !== 'boolean') throw invalid()
       job.check(id, input)
       const known = all.get(keyOf({ kind, id }))
       const when = readTiming(timing)
-      put({ kind, id, by, on, ...when, input: input.trim(), next: on ? nextAt(when, now()) : null, ...(known?.last && { last: known.last }) })
+      const place = chat ?? known?.chat
+      put({ kind, id, by, ...(place && { chat: place }), on, ...when, input: input.trim(), next: on ? nextAt(when, now()) : null, ...(known?.last && { last: known.last }) })
       plan()
     },
     remove({ kind, id }) {

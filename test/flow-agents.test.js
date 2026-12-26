@@ -537,6 +537,63 @@ test('an agent sets, reads, changes and removes a schedule without a question, i
   assert.deepEqual([schedules.list, asks.list, flows.runs], [[], [], []])
 })
 
+test('a run of a schedule set in a chat reports back there, also after an edit and a restart, and so does one that cannot start', async (t) => {
+  let now = Date.parse('2026-12-26T13:30:00Z')
+  const woken = []
+  let said
+  const serve = space(t)
+  const answer = async (request, use) => {
+    if (taskOf(request)) return `result of ${taskOf(request)}`
+    if (isWoken(request)) woken.push(request.messages.at(-1))
+    else said = await use('schedule_workflow', { workflow: 'News', every: 'hour', hours: 4, time: '14:00', zone: 'Europe/Warsaw' })
+    return 'Told.'
+  }
+  const first = serve(answer, { clock: () => now })
+  await first.make([add('a'), link('start', 'a')])
+  await first.say('Every four hours', { agent: 'byte' })
+  assert.match(said, /18:00 \(Europe\/Warsaw\).*comes to this chat/)
+  await first.flows.write({ id: 'w', files: { 'main.py': 'from meldbot import *\nb = agent("b", "do b")\n' } }, 'editor')
+  first.close()
+
+  const { flows, schedules, hub, api } = serve(answer, { clock: () => now })
+  now = Date.parse('2026-12-26T17:00:05Z')
+  schedules.check()
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'Workflow finished: News')
+  assert.match(woken[0].note, /schedule[\s\S]*result of b/)
+  await until(() => !hub.working && !hub.snapshot().turns.c)
+  assert.equal(hub.snapshot().chats.find(({ id }) => id === 'c').messages.at(-1).text, 'Told.')
+
+  const { on, every, hours, time, days, zone } = schedules.list[0]
+  await post(api, 'schedule-save', { kind: 'workflow', id: 'w', on, every, hours, time, days, zone, chat: 'other' })
+  assert.deepEqual([schedules.list[0].by, schedules.list[0].chat], ['user', 'c'])
+  await flows.write({ id: 'w', files: { 'main.py': 'from meldbot import *\nb = agent("b")\n' } }, 'user')
+  now = Date.parse('2026-12-26T21:00:05Z')
+  schedules.check()
+  await until(() => woken.length === 2)
+  assert.equal(woken[1].text, 'Workflow did not finish: News')
+  assert.match(woken[1].note, /did not start: .*cannot run yet/)
+  assert.equal(flows.runs.length, 1)
+})
+
+test('a run of a schedule that ends without a result wakes nobody', async (t) => {
+  let now = Date.parse('2026-12-26T00:30:00Z')
+  let woken = 0
+  const { flows, schedules, hub, ended, say } = space(t)(async (request, use) => {
+    if (isWoken(request)) woken++
+    else await use('schedule_workflow', { workflow: 'News', time: '02:00', zone: 'Europe/Warsaw' })
+    return 'Told.'
+  }, { clock: () => now, trusts: true })
+  hub.addWorkflow({ id: 'w', name: 'News', owner: 'byte' })
+  await flows.write({ id: 'w', files: { 'main.py': 'from meldbot import *\n\n@step\ndef quiet():\n    return ""\n' } }, 'user')
+  await say('Every night', { agent: 'byte' })
+  now = Date.parse('2026-12-26T01:00:05Z')
+  schedules.check()
+  assert.equal((await ended(flows.runs[0].id)).state, 'done')
+  await pause(30)
+  assert.equal(woken, 0)
+})
+
 test('an agent sees, runs, changes and schedules only its own workflows, and the lead is no exception', async (t) => {
   let work
   const { flows, asks, hub, schedules, say, api } = space(t)(async (request, use) => {
