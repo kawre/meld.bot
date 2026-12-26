@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.23.0](https://github.com/kawre/meld.bot/compare/v1.22.0...v1.23.0) (2026-12-26)
+
+
+### Features
+
+* the workflow editor uses up far fewer limits ([#131](https://github.com/kawre/meld.bot/issues/131)) ([4717cdd](https://github.com/kawre/meld.bot/commit/4717cdd4cacec1e14eb3677abf8cd7fd5a4d8707))
+
 ## [1.22.0](https://github.com/kawre/meld.bot/compare/v1.21.0...v1.22.0) (2026-12-26)
 
 
