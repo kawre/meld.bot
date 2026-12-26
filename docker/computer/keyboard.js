@@ -5,7 +5,7 @@ const isPlain = (sign) => /^[\n\t\x20-\x7e]$/.test(sign)
 
 export function spareKeys(map) {
   return [...map.matchAll(/^keycode +(\d+) =(.*)$/gm)]
-    .filter(([, , signs]) => signs.trim().split(/\s+/).every((sign) => sign === '' || sign === 'NoSymbol' || sign.startsWith('XF86')))
+    .filter(([, , signs]) => signs.trim().split(/\s+/).every((sign) => sign === '' || sign === 'NoSymbol'))
     .map(([, code]) => code)
 }
 

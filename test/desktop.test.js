@@ -218,7 +218,7 @@ test('a live view tells what went wrong and stops when left', async () => {
 })
 
 test('signs outside the keyboard get keys of their own before the text is typed', async () => {
-  const map = 'keycode   8 =\nkeycode   9 = Escape NoSymbol Escape\nkeycode 200 = XF86Launch1 NoSymbol\n'
+  const map = 'keycode   8 =\nkeycode   9 = Escape NoSymbol Escape\nkeycode 166 = XF86Back NoSymbol\nkeycode 200 = NoSymbol\n'
   assert.deepEqual(spareKeys(map), ['8', '200'])
   const calls = []
   let broken = false
