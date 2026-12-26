@@ -3,7 +3,7 @@ import { EDITOR } from '../../core/flow.js'
 import type { TaskStatus } from '../../core/task-status.js'
 import type { IconName } from '../design/icons.ts'
 import { t, type Text } from '../i18n/index.ts'
-import type { AdapterTask, FlowJob, FlowRun, Message, Turn, Workflow } from '../types.ts'
+import type { AdapterTask, FlowJob, FlowRun, Message, TaskReference, Turn, Workflow } from '../types.ts'
 import { statusOf } from './activity.ts'
 import { inLine, progress } from './schedules.ts'
 
@@ -29,6 +29,11 @@ export const noticeIcon = ({ by, text }: Pick<Message, 'by' | 'text'>) => {
   if (by === EDITOR) return 'workflow'
   const status = notices.find(([start]) => text.startsWith(start))?.[1]
   return status ? statuses[status].icon : 'info'
+}
+
+export function noticeTask({ by, text }: Pick<Message, 'by' | 'text'>, references: TaskReference[]) {
+  const number = by === NEWS && /^[^:#]+: #(\d+) /.exec(text)?.[1]
+  return number ? references.find((one) => one.number === Number(number)) : undefined
 }
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string, jobs: FlowJob[] = []): BackgroundTask[] {

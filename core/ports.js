@@ -208,7 +208,7 @@
  * The connected programs. The access to them never leaves this port.
  * @typedef {object} Adapters
  * @property {(agent: string) => HeldAdapter[]} held
- * @property {(id: string) => HeldAdapter | undefined} find
+ * @property {(id: string) => HeldAdapter & {kindId?: string} | undefined} find
  * @property {(id: string) => Worker} worker
  */
 

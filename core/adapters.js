@@ -346,7 +346,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     get references() {
       return log.list.flatMap(({ adapter, number, title, state, project, model, chats }) => {
         const held = adapters.find(adapter)
-        return held ? [{ number, title, state, program: held.name, chats, ...(project && { project }), ...(model && { model }) }] : []
+        return held ? [{ number, title, state, program: held.name, ...(held.kindId && { kind: held.kindId }), chats, ...(project && { project }), ...(model && { model }) }] : []
       })
     },
     /** @param {() => void} listener */

@@ -512,6 +512,9 @@ ul { list-style: none; }
 .stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); }
 .notice { display: flex; align-items: flex-start; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--text-footnote); overflow-wrap: anywhere; }
 .notice > svg { flex: none; margin-top: 0.15lh; }
+.notice > .adapter-icon { width: 18px; height: 18px; margin-top: calc((1lh - 18px) / 2); border-radius: 5px; }
+.notice > .adapter-icon svg { width: 100%; height: 100%; }
+.notice > .adapter-icon:not([data-kind]) svg { padding: 3px; }
 .messages > .notice { align-self: center; max-width: min(100%, 560px); padding-inline: 14px; }
 .notice.error { padding: 2px 14px; color: var(--error); }
 .failed { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(100% - 76px, 640px); }

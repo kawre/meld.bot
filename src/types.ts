@@ -139,7 +139,7 @@ export type Adapter = { id: string; kind: string; name: string; address: string;
 /** A task going on in such a program, started in `chat`. `number` is what the user and agents call it by. `waiting` is for the user, in that program. */
 export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean; status?: TaskStatus }
 export type TaskReference = {
-  number: number; title: string; program: string; project?: string; model?: string; chats: string[]
+  number: number; title: string; program: string; kind?: string; project?: string; model?: string; chats: string[]
   state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
 }
 export type Dictation = { url: string; model: string; language: string; key: boolean }

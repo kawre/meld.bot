@@ -580,7 +580,7 @@ test('a task stays known to the devices after it ends, with what a mention of it
   const events = []
   server.hub.subscribe((event) => event?.references && events.push(event.references))
   await server.say('One', { agent: 'byte' })
-  const known = { number: 1, title: 'Fix login', state: 'working', program: 'T3 Code', chats: ['c'], project: 'Meldbot', model: 'codex/gpt-x' }
+  const known = { number: 1, title: 'Fix login', state: 'working', program: 'T3 Code', kind: 't3code', chats: ['c'], project: 'Meldbot', model: 'codex/gpt-x' }
   assert.deepEqual(server.hub.snapshot().references, [known])
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1 && server.hub.snapshot().tasks.length === 0 && !server.hub.snapshot().turns.c)

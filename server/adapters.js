@@ -126,7 +126,7 @@ export function openAdapters({ store, vault, kinds = [createT3Code()], now = Dat
     held: (agent) => list.filter((one) => one.secret && one.agents.includes(agent)).map(describe),
     find(id) {
       const one = list.find((other) => other.id === id)
-      return one && describe(one)
+      return one && { ...describe(one), kindId: one.kind }
     },
     worker(id) {
       const one = get(id)
