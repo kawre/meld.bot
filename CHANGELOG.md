@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.19.0](https://github.com/kawre/meld.bot/compare/v1.18.0...v1.19.0) (2026-12-26)
+
+
+### Features
+
+* watch and control the agents' computer from every app ([#121](https://github.com/kawre/meld.bot/issues/121)) ([c90ace5](https://github.com/kawre/meld.bot/commit/c90ace5de75c58cf41e04bc8144ded34038333ec))
+
 ## [1.18.0](https://github.com/kawre/meld.bot/compare/v1.17.0...v1.18.0) (2026-12-26)
 
 
