@@ -395,7 +395,7 @@ export const ui = {
   'Try {count}': 'Próba {count}',
   'Waits in line': 'Czeka w kolejce',
   'Looked after by {name}': 'Opiekun: {name}',
-  'Only this agent and the lead can change it. Others can run it.': 'Zmieniać go może tylko ten agent i główny bot. Inni mogą go uruchamiać.',
+  'Only this agent can see, change and run it.': 'Tylko ten agent może go widzieć, zmieniać i uruchamiać.',
   Continue: 'Kontynuuj',
   'Go on from the step that did not work': 'Wznów od kroku, który się nie udał',
   'Testing the workflow': 'Testuje workflow',

@@ -255,7 +255,7 @@ test('news from the background waits for the reply in progress, survives a resta
     return use('run_workflow', { workflow: 'Asks' })
   }
   const first = start(answer)
-  await first.make([add('q', { kind: 'ask', text: 'Which tone?' }), link('start', 'q')], 'v', 'Asks')
+  await first.make([add('q', { kind: 'ask', text: 'Which tone?' }), link('start', 'q')], 'v', 'Asks', 'meldbot')
   const answerRun = ({ flows }) => flows.answer({ run: flows.runs.at(-1).id, step: 'q', text: 'Calm' })
   await first.say('Run')
   first.hub.send({ chat: 'c', message: { id: 't', text: 'Talk' } })
@@ -291,7 +291,7 @@ test('an agent cannot keep waking itself without a word from the user', async (t
     results.push(await use('run_workflow', { workflow: 'News' }))
     return 'Told.'
   })
-  await make([add('a'), link('start', 'a')])
+  await make([add('a'), link('start', 'a')], 'w', 'News', 'meldbot')
   await say('Go')
   assert.equal(flows.runs.length, 5)
   assert.match(results.at(-1), /ERROR Too much was started here/)
@@ -332,7 +332,7 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   assert.deepEqual(flows.list[0].steps.map(({ title }) => title), ['Start', 'Find news'])
   assert.equal(flows.runs.length, 0)
   await say('And again', { agent: 'byte' })
-  assert.match(results[2], /ERROR There is already a workflow called "Morning news"/)
+  assert.match(results[2], /ERROR You already have a workflow called "Morning news"/)
   assert.equal(asks.list.length, 0)
 })
 
@@ -361,7 +361,7 @@ test('requests to create workflows come one at a time, so refusals and taken nam
   assert.deepEqual([most, flows.list.length, count(/did not agree/), count(/keeps refusing/)], [1, 0, 2, 2])
   names = ['Same', 'same']
   await Promise.all([say('Make two'), decide(1, 'once')])
-  assert.deepEqual([flows.list.length, count(/^Created.*board is empty/), count(/ERROR There is already a workflow/)], [1, 1, 1])
+  assert.deepEqual([flows.list.length, count(/^Created.*board is empty/), count(/ERROR You already have a workflow/)], [1, 1, 1])
   names = ['Late']
   await Promise.all([say('Make one'), decide(1, 'once', () => hub.addWorkflow({ id: 'late', name: 'Late' }))])
   assert.match(results[0], /ERROR Someone created a workflow with this name/)
@@ -410,7 +410,7 @@ test('in another chat an agent runs a workflow in the background, and is woken w
   input = { workflow: 'weather' }
   await say('Another')
   assert.match(results[1], /no such workflow.*"News" \(w\)/)
-  hub.addWorkflow({ id: 'v', name: 'Empty' })
+  hub.addWorkflow({ id: 'v', name: 'Empty', owner: 'byte' })
   input = { workflow: 'Empty' }
   await say('And this')
   assert.match(results[2], /cannot run yet: Add at least one step/)
@@ -429,8 +429,8 @@ test('a run started from a chat goes on after its reply, and one the user stops 
     results.push(await use('run_workflow', { workflow: request.messages.at(-1).text }))
     return 'Told.'
   })
-  await make([add('slow'), link('start', 'slow')], 'w', 'Slow')
-  await make([add('q', { kind: 'ask', text: 'Which tone?' }), add('b'), link('start', 'q'), link('q', 'b')], 'v', 'Asks')
+  await make([add('slow'), link('start', 'slow')], 'w', 'Slow', 'meldbot')
+  await make([add('q', { kind: 'ask', text: 'Which tone?' }), add('b'), link('start', 'q'), link('q', 'b')], 'v', 'Asks', 'meldbot')
   await say('Asks')
   assert.equal(asks.list.length, 0)
   assert.match(results[0], /will ask the user/)
@@ -537,7 +537,7 @@ test('an agent sets, reads, changes and removes a schedule without a question, i
   assert.deepEqual([schedules.list, asks.list, flows.runs], [[], [], []])
 })
 
-test('an agent changes and schedules only its own workflows, the lead all of them, and anyone runs them', async (t) => {
+test('an agent sees, runs, changes and schedules only its own workflows, and the lead is no exception', async (t) => {
   let work
   const { flows, asks, hub, schedules, say, api } = space(t)(async (request, use) => {
     if (isEditor(request)) return 'Fine.'
@@ -546,31 +546,52 @@ test('an agent changes and schedules only its own workflows, the lead all of the
     return work(use)
   })
   let result
-  work = async (use) => {
-    result = await use('create_workflow', { name: 'News' })
+  let tools
+  const create = async (use) => {
+    result = [await use('create_workflow', { name: 'News' })]
     return 'ok'
   }
+  const manage = async (use) => {
+    tools = await use()
+    result = [await use('run_workflow', { workflow: 'News' }), await use('request_workflow_edit', { workflow: 'News', change: 'x' }), await use('schedule_workflow', { workflow: 'News', time: '08:00' }), await use('schedule_workflow', { workflow: 'News' })]
+    return 'ok'
+  }
+  const has = (name) => tools.some((one) => one.name === name)
+  const refused = () => {
+    assert.ok(result.every((one) => one.startsWith('ERROR')), result.join())
+    assert.doesNotMatch(result.join(), /Byte|\(w\)/)
+    assert.doesNotMatch(JSON.stringify(tools), /\\"News\\"/)
+    assert.deepEqual([flows.runs.length, schedules.list.length], [0, 0])
+  }
+  work = create
   await Promise.all([say('Create', { agent: 'byte' }), reply(hub, asks, 'once')])
   const [{ id, owner }] = flows.list
   assert.equal(owner, 'byte')
   await flows.write({ id, files: { 'main.py': 'from meldbot import *\na = agent("a", "do a")\n' } }, 'user')
-  work = async (use) => {
-    result = [await use('run_workflow', { workflow: 'News' }), await use('request_workflow_edit', { workflow: 'News', change: 'x' }), await use('schedule_workflow', { workflow: 'News', time: '08:00' })]
-    return 'ok'
-  }
+
+  work = manage
   await say('As Luna', { agent: 'luna', chat: 'l' })
-  assert.match(result[0], /has started/)
-  assert.match(result[1], /^ERROR Byte looks after/)
-  assert.match(result[2], /^ERROR Byte looks after/)
-  assert.equal(schedules.list.length, 0)
+  refused()
+  assert.ok(has('create_workflow') && !['run_workflow', 'request_workflow_edit', 'schedule_workflow'].some(has))
+  hub.addWorkflow({ id: 'mine', name: 'By the user' })
   await say('As the lead', { chat: 'm' })
-  assert.ok(result.every((one) => !one.startsWith('ERROR')), result.join())
+  refused()
+  assert.match(tools.find(({ name }) => name === 'run_workflow').description, /"By the user"/)
+
+  work = create
+  await Promise.all([say('Another with this name', { agent: 'luna', chat: 'l' }), reply(hub, asks, 'once')])
+  assert.match(result[0], /^Created/)
+  hub.removeWorkflow({ id: flows.list.find((one) => one.owner === 'luna').id })
+
+  work = manage
   const { rev } = flows.get(id)
   assert.equal((await post(api, 'workflow-edit', { id, rev, ops: [{ op: 'own', agent: 'nobody' }] })).status, 404)
   await post(api, 'workflow-edit', { id, rev, ops: [{ op: 'own', agent: 'luna' }] })
+  await say('As Byte again', { agent: 'byte' })
+  refused()
   await say('As Luna again', { agent: 'luna', chat: 'l' })
   assert.ok(result.every((one) => !one.startsWith('ERROR')), result.join())
-  assert.equal((await post(api, 'workflow-create', { id: 'mine', name: 'Mine', owner: 'luna' })).workflow.owner, undefined)
+  assert.equal((await post(api, 'workflow-create', { id: 'own', name: 'Mine', owner: 'luna' })).workflow.owner, undefined)
 })
 
 const LIST = `from meldbot import *
