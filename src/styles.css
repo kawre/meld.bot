@@ -189,44 +189,48 @@ ul { list-style: none; }
 .titlebar-account { position: relative; display: grid; place-items: center; width: 28px; height: 28px; -webkit-app-region: no-drag; }
 .titlebar-account .ui-dot { position: absolute; right: 1px; bottom: 2px; --dot: 6px; }
 .subscriptions {
-  --island-width: 280px;
-  --island-space: 68px;
+  --island-width: 304px;
+  --island-space: 76px;
   z-index: 3;
   top: calc((var(--titlebar) - 30px) / 2);
   right: 12px;
   font-size: var(--text-caption1);
 }
 .subscriptions .island-trigger { transition: translate var(--spring); }
-.subscriptions[data-open='true'] .island-trigger { translate: -12px 10px; }
+.subscriptions[data-open='true'] .island-trigger { translate: -10px 14px; }
 .subscriptions .island-trigger .ui-press { height: 28px; padding: 0 4px; --under: var(--raised); }
-.subscriptions .island-extra { left: 17px; top: 11px; display: flex; align-items: center; height: 28px; font-size: var(--text-subheadline); }
-.subscriptions .island-content { margin-top: 16px; }
-.subscription-card { line-height: 1.3; }
-.subscription-card section { margin-inline: 16px; }
-.subscription-card section:last-child { padding-bottom: 12px; }
-.subscription-card section + section { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.subscriptions .island-extra { left: 19px; top: 13px; display: grid; line-height: 18px; }
+.subscriptions .island-extra strong { font-size: var(--text-body); font-weight: 600; letter-spacing: -0.01em; }
+.subscriptions .island-extra small { font-size: inherit; color: var(--muted); }
+.subscriptions .island-content { margin-top: 26px; }
+.subscription-card { padding: 0 18px 18px; line-height: 16px; }
+.subscription-card section { padding-top: 12px; border-top: 1px solid var(--line); }
+.subscription-card section + section { margin-top: 18px; }
 .subscription-name { display: flex; align-items: center; gap: 8px; font-size: var(--text-subheadline); font-weight: 600; }
-.subscription-name > span:first-of-type { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.subscription-name small { font-weight: 500; color: var(--muted); }
-.subscription-name .ui-round { --box: var(--round-tiny); margin-left: auto; }
+.subscription-name > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 20px; }
+.subscription-name small { margin-left: 3px; font-size: var(--text-caption1); font-weight: 400; color: var(--muted); }
+.subscription-name .ui-round { margin: 0 -7px 0 auto; }
 .subscription-name [aria-busy='true'] { opacity: .6; cursor: progress; }
 @media (prefers-reduced-motion: no-preference) {
   .subscription-name [aria-busy='true'] svg { animation: refresh-limits .8s linear infinite; }
   @keyframes refresh-limits { to { transform: rotate(360deg); } }
 }
-.subscription-card p { display: flex; align-items: center; gap: 7px; margin: 2px 0 6px; color: var(--muted); }
+.subscription-card p { padding-left: 26px; color: var(--muted); }
 .subscription-card p[data-full='true'] { color: var(--error); }
-.quota-row { display: grid; grid-template-columns: 48px 1fr 36px; align-items: center; gap: 1px 8px; }
-.quota-row + .quota-row { margin-top: 4px; }
-.quota-row span { text-align: right; font-variant-numeric: tabular-nums; }
-.quota-track { position: relative; height: 6px; background: var(--firm); border-radius: 3px; }
-.quota-track i { display: block; height: 100%; border-radius: inherit; background: var(--meter); }
-.quota-track b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
-.quota-row small { grid-column: 2 / -1; color: var(--muted); font-variant-numeric: tabular-nums; }
-.subscription-effort { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
-.subscription-effort > div { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: var(--radius-small); background: var(--soft); }
-.subscription-effort .ui-button { min-height: 22px; padding: 0 4px; border-radius: calc(var(--radius-small) - 2px); font-size: var(--text-caption1); }
-@media (pointer: coarse) { .subscription-effort .ui-button { min-height: var(--control-tiny); } }
+.quota-row { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 7px 8px; margin-top: 8px; }
+.quota-row + .quota-row { margin-top: 14px; }
+.subscription-card p + .quota-row { margin-top: 12px; }
+.quota-row > span { font-size: var(--text-footnote); font-weight: 500; }
+.quota-row small { font-size: inherit; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quota-row strong { font-size: var(--text-subheadline); font-weight: 600; font-variant-numeric: tabular-nums; }
+.quota-row[data-empty='true'] strong { color: var(--error); }
+.quota-track { position: relative; grid-column: 1 / -1; height: 6px; background: var(--firm); border-radius: 3px; }
+.quota-track i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
+.quota-left { background: var(--meter); }
+/* Quota used up ahead of time: the stretch between what is left and the time mark. */
+.quota-gap { background: color-mix(in srgb, var(--accent) 80%, var(--raised)); }
+.quota-row[data-empty='true'] .quota-gap { background: var(--error); }
+.quota-track b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 2px var(--raised); }
 .chat-title { display: flex; align-items: center; gap: 4px; min-width: 0; padding-inline: 12px; }
 .chat-title h1 { overflow: hidden; font-size: var(--text-footnote); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .chat-title .ui-menu { top: 34px; left: 0; }

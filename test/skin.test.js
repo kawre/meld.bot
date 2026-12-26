@@ -175,6 +175,8 @@ test('the window bar shows only connected subscriptions and leaves the panel but
   assert.match(bar, /<\/div><div class="dynamic-island subscriptions"/)
   assert.doesNotMatch(bar, /Active/)
   assert.equal(bar.match(/class="quota-row"/g).length, 4)
+  assert.equal(bar.match(/Quota remaining/g).length, 1)
+  assert.doesNotMatch(bar, /Effort|aria-label="(?:Low|Medium|High)"/)
   assert.doesNotMatch(bar, /Claude|Chat panel/)
   assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
 
