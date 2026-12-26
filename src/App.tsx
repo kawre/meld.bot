@@ -84,8 +84,10 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
-    useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
+  /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
+  const [view, setView] = useState<View>('agents')
+  const { chats, active, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+    useChats(mirror, { present: usePresent() && view === 'agents', onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
@@ -106,8 +108,6 @@ export function App({ mirror }: { mirror: Mirror }) {
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
   const { workflows, runs, jobs, asks: everyAsk, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
-  const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
   const flow = view === 'workflows' ? workflows.find(({ id }) => id === flowId) : undefined
   const hasWorkflows = !status || Boolean(status.workflows)
@@ -475,7 +475,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             <Welcome agent={agent} />
           ) : known || active ? (
             <TaskReferences value={mentionable}>
-              <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
+              <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
                 changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
             </TaskReferences>
           ) : (

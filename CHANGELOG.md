@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.0](https://github.com/kawre/meld.bot/compare/v1.19.0...v1.20.0) (2026-12-26)
+
+
+### Features
+
+* a line in the chat shows where new messages begin ([#123](https://github.com/kawre/meld.bot/issues/123)) ([7b2fd3d](https://github.com/kawre/meld.bot/commit/7b2fd3df0d4ad4430fdae0b34af5d1ad2663f7d2))
+
 ## [1.19.0](https://github.com/kawre/meld.bot/compare/v1.18.0...v1.19.0) (2026-12-26)
 
 

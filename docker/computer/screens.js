@@ -6,6 +6,8 @@ const MAX_SCREENS = 50
 const MAX_TEXT = 300
 /** How often the picture is taken. An unchanged one is not sent. */
 const PACE = 500
+const MOVING = 80
+const QUALITY = 80
 const PATIENCE = 3000
 
 const short = (text) => (typeof text === 'string' ? text.slice(0, MAX_TEXT) : '')
@@ -63,6 +65,8 @@ export function createScreens({ cdp, pace = PACE }) {
     let camera
     let told
     let picture
+    let tabs = new Map()
+    let listed = -Infinity
     try {
       while (!gone.aborted) {
         const mine = [...screens.values()].filter((screen) => screen.chat === chat)
@@ -70,7 +74,10 @@ export function createScreens({ cdp, pace = PACE }) {
         const shown = mine.find((screen) => screen.agent === agent) ?? latest
         // Agents working at the same time must not take the picture away from each other.
         agent ??= shown?.agent
-        const tabs = mine.length > 0 ? await listTabs() : new Map()
+        if (mine.length > 0 && (performance.now() - listed >= pace || !tabs.has(shown?.tab))) {
+          tabs = await listTabs()
+          listed = performance.now()
+        }
 
         const tab = tabs.get(shown?.tab)
         if (camera?.tab !== tab?.id || camera?.closed) {
@@ -93,7 +100,9 @@ export function createScreens({ cdp, pace = PACE }) {
         if (text !== told || image !== picture) yield { ...state, ...(image !== picture && { image }) }
         told = text
         picture = image
-        await wait(pace, undefined, { signal: gone })
+        const rest = Math.min(pace, MOVING)
+        await wait(rest, undefined, { signal: gone })
+        await (camera ? camera.moved(pace - rest, gone) : wait(pace - rest, undefined, { signal: gone }))
       }
     } catch (error) {
       if (!gone.aborted) throw error
@@ -110,27 +119,62 @@ function openCamera({ id: tab, webSocketDebuggerUrl: address }) {
   const socket = new WebSocket(address)
   const calls = new Map()
   let count = 0
+  let frame
+  let unseen = []
+  let lastFrame
+  let lastShot
+  let current
+  let wake = () => {}
+  const send = (method, params) => {
+    socket.send(JSON.stringify({ id: ++count, method, params }))
+    return count
+  }
+  async function capture() {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const id = send('Page.captureScreenshot', { format: 'jpeg', quality: QUALITY, optimizeForSpeed: true })
+    const timer = setTimeout(reject, PATIENCE, new Error('No picture in time'))
+    calls.set(id, { resolve, reject })
+    try {
+      return (await promise).data
+    } finally {
+      clearTimeout(timer)
+      calls.delete(id)
+    }
+  }
   const camera = {
     tab,
     closed: false,
     close: () => socket.close(),
     async shoot() {
       await opened
-      const { promise, resolve, reject } = Promise.withResolvers()
-      const id = ++count
-      const timer = setTimeout(reject, PATIENCE, new Error('No picture in time'))
-      calls.set(id, { resolve, reject })
-      socket.send(JSON.stringify({ id, method: 'Page.captureScreenshot', params: { format: 'jpeg', quality: 55, optimizeForSpeed: true } }))
-      try {
-        return (await promise).data
-      } finally {
-        clearTimeout(timer)
-        calls.delete(id)
+      if (frame) {
+        const image = frame
+        frame = undefined
+        if (!camera.closed) for (const sessionId of unseen) send('Page.screencastFrameAck', { sessionId })
+        unseen = []
+        if (image !== lastFrame) {
+          current = lastFrame = image
+          lastShot = undefined
+        }
+      } else {
+        const image = await capture()
+        if (image !== lastShot) current = lastShot = image
       }
+      return current
+    },
+    async moved(patience, gone) {
+      if (frame) return
+      const stop = new AbortController()
+      const moving = new Promise((resolve) => (wake = resolve))
+      const late = wait(patience, undefined, { signal: AbortSignal.any([gone, stop.signal]) })
+      await Promise.race([moving, late]).finally(() => stop.abort())
     },
   }
   const opened = new Promise((resolve, reject) => {
-    socket.addEventListener('open', resolve)
+    socket.addEventListener('open', () => {
+      send('Page.startScreencast', { format: 'jpeg', quality: QUALITY })
+      resolve()
+    })
     const end = () => {
       camera.closed = true
       const error = new Error('The tab is closed')
@@ -142,8 +186,12 @@ function openCamera({ id: tab, webSocketDebuggerUrl: address }) {
   })
   opened.catch(() => {})
   socket.addEventListener('message', ({ data }) => {
-    const { id, result, error } = JSON.parse(data)
-    if (result?.data) calls.get(id)?.resolve(result)
+    const { id, method, params, result, error } = JSON.parse(data)
+    if (method === 'Page.screencastFrame') {
+      frame = params.data
+      unseen.push(params.sessionId)
+      wake()
+    } else if (result?.data) calls.get(id)?.resolve(result)
     else calls.get(id)?.reject(new Error(error?.message ?? 'No picture'))
   })
   return camera

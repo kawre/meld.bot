@@ -7,6 +7,7 @@ import { LEAD, useAgents } from './agents'
 import { asksOf } from './asks'
 import { arrange, type Layout } from './layout'
 import type { Mirror } from './mirror'
+import { follow, lineOf, unopened } from './reading'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -29,6 +30,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   // The chat beside a board can be open, but it is not on the list.
   const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
   const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
+  const [before, setReading] = useState(unopened)
+  const reading = follow(before, { chat: activeId, present, online: online === true, chats: all, turns })
+  if (reading !== before) setReading(reading)
+  const line = useMemo(() => lineOf(reading, all.find(({ id }) => id === activeId), activeId ? turns[activeId] : undefined), [reading, all, turns, activeId])
   const [fresh, setFresh] = useState<Access>('normal')
   const access = active ? active.access ?? 'normal' : fresh
   const open = useCallback((id: string | null) => {
@@ -114,7 +119,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   }
 
   return {
-    chats, active, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
+    chats, active, line, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
     access,
     setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
     canSetAccess: Boolean(status?.modes) && online !== false,

@@ -523,6 +523,10 @@ ul { list-style: none; }
   padding-bottom: calc(24px + var(--thread-overlap));
 }
 .stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); }
+.new-line { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-size: var(--text-caption2); font-weight: 600; line-height: 1; animation: new-line 0.3s ease-out; }
+.new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent); }
+.new-line > span { padding: 3px 8px; border-radius: 9px; background: var(--accent); }
+@keyframes new-line { from { opacity: 0; } }
 .notice { display: flex; align-items: flex-start; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--text-footnote); overflow-wrap: anywhere; }
 .notice > svg { flex: none; margin-top: 0.15lh; }
 .notice > .adapter-icon { width: 18px; height: 18px; margin-top: calc((1lh - 18px) / 2); border-radius: 5px; }

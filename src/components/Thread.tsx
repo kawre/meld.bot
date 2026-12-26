@@ -55,6 +55,7 @@ export const ShowTechnical = createContext(false)
 type ThreadProps = {
   chat: Chat
   turn?: Turn
+  line?: string
   onRetry(): void
   /** Loads a picture that waits for the user. */
   onPicture(message: Message, index: number): Promise<unknown>
@@ -74,7 +75,7 @@ type ThreadProps = {
   onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, onChoose: onAnswer }: ThreadProps) {
+export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, react, onChoose: onAnswer }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
@@ -90,28 +91,35 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const held = useRef(false)
+  const divider = useRef<HTMLDivElement>(null)
   const onChoose = useCallback<ThreadProps['onChoose']>((...answer) => {
     pinned.current = true
+    held.current = false
     return choosing.current(...answer)
   }, [])
   const seen = useRef(0)
   const [away, setAway] = useState(false)
 
   function toEnd(panel: HTMLElement) {
-    panel.scrollTop = panel.scrollHeight
+    const start = held.current && divider.current
+    panel.scrollTop = start
+      ? Math.min(panel.scrollHeight, start.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - parseFloat(getComputedStyle(column.current!).paddingTop))
+      : panel.scrollHeight
     seen.current = panel.scrollTop
   }
 
   function jumpToLatest() {
     const panel = scroller.current!
     pinned.current = true
+    held.current = false
     setAway(false)
     toEnd(panel)
   }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical))
+  const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
 
   const { references } = useContext(TaskReferences)
   const agents = useAgents()
@@ -167,7 +175,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
     const added = before?.id !== tail.id
     const height = bubble.offsetHeight
     previous.current = { id: tail.id, height }
-    if (added && tail.role === 'user') pinned.current = true
+    if (added && tail.role === 'user') {
+      pinned.current = true
+      held.current = false
+    }
     if (!still && (turn || beat || !added)) {
       if (added) {
         row.animate([
@@ -185,6 +196,26 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
     if (pinned.current) toEnd(panel)
   }, [tail, turn, beat, still])
 
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    const opening = !opened.current
+    opened.current = true
+    if (!fresh) return
+    const panel = scroller.current!
+    const hold = () => {
+      if (document.visibilityState !== 'visible' || !pinned.current) return
+      held.current = true
+      toEnd(panel)
+      setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
+    }
+    if (document.visibilityState !== 'visible') document.addEventListener('visibilitychange', hold, { once: true })
+    else if (opening || document.hasFocus()) hold()
+    return () => {
+      document.removeEventListener('visibilitychange', hold)
+      held.current = false
+    }
+  }, [fresh])
+
   return (
     <Feelings value={turn?.feelings}>
       <div
@@ -192,14 +223,19 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary, .deeds-more')) pinned.current = false
+          if ((target as Element).closest('summary, .deeds-more')) pinned.current = held.current = false
         }}
         onScroll={({ currentTarget: el }) => {
+          const far = el.scrollHeight - el.scrollTop - el.clientHeight >= 40
+          if (held.current && Math.abs(el.scrollTop - seen.current) >= 1) {
+            held.current = false
+            pinned.current = !far
+          }
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
-          if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) pinned.current = true
+          if (!far) pinned.current = true
           else if (el.scrollTop < seen.current) pinned.current = false
           seen.current = el.scrollTop
-          setAway(!pinned.current)
+          setAway(!pinned.current || (held.current && far))
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
@@ -210,19 +246,24 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
+            const separator = message.id === fresh && <NewLine ref={divider} />
             if (isNotice(message)) {
               const task = noticeTask(message, references)
               return (
-                <p key={message.id} id={`message-${message.id}`} className="notice">
-                  {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
-                  <Icon name={noticeIcon(message)} size={14} />
-                  <span>{fromServer(message.text)}</span>
-                </p>
+                <Fragment key={message.id}>
+                  {separator}
+                  <p id={`message-${message.id}`} className="notice">
+                    {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
+                    <Icon name={noticeIcon(message)} size={14} />
+                    <span>{fromServer(message.text)}</span>
+                  </p>
+                </Fragment>
               )
             }
             if (deeds) {
               return (
                 <Fragment key={message.id}>
+                  {separator}
                   {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                   <div className={`row assistant${isLast ? ' is-last' : ''}`} data-step="true">
                     <Deeds deeds={deeds} talker={agent} target={isLast ? target : undefined} />
@@ -246,6 +287,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             }
             return (
               <Fragment key={message.id}>
+                {separator}
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
@@ -309,6 +351,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
     </Feelings>
   )
 }
+
+const NewLine = ({ ref }: { ref: RefObject<HTMLDivElement | null> }) => (
+  <div className="new-line" ref={ref} role="separator" aria-label={t('New messages')}><span aria-hidden>{t('New')}</span></div>
+)
 
 const Branch = ({ onPress }: { onPress(): void }) => <Round icon="branch" label={t('Continue in a copy from here')} onPress={onPress} />
 

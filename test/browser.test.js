@@ -87,7 +87,7 @@ async function listen(t, handler) {
 }
 
 /** A browser with the given tabs, where every picture says which tab it shows. */
-async function browser(t, tabs) {
+async function browser(t, tabs, { sockets = [], shot = (tab) => `${JPEG}${tab}` } = {}) {
   const cdp = await listen(t, (_req, res) => res.end(JSON.stringify([...tabs].map(([id, title]) => ({ id, title, url: `https://${id}.example/`, webSocketDebuggerUrl: id })))))
   const real = globalThis.WebSocket
   t.after(() => (globalThis.WebSocket = real))
@@ -95,12 +95,21 @@ async function browser(t, tabs) {
     constructor(tab) {
       super()
       this.tab = tab
+      this.sent = []
+      sockets.push(this)
       setTimeout(() => this.dispatchEvent(new Event('open')))
     }
     send(text) {
-      const { id, method } = JSON.parse(text)
-      assert.equal(method, 'Page.captureScreenshot')
-      setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ id, result: { data: `${JPEG}${this.tab}` } }) })))
+      const { id, method, params } = JSON.parse(text)
+      this.sent.push({ method, params })
+      if (method === 'Page.captureScreenshot') setTimeout(() => this.tell({ id, result: { data: shot(this.tab) } }))
+      else assert.match(method, /^Page\.(startScreencast|screencastFrameAck)$/)
+    }
+    tell(message) {
+      this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
+    }
+    frame(data, sessionId) {
+      this.tell({ method: 'Page.screencastFrame', params: { data, sessionId } })
     }
     close() {
       this.dispatchEvent(new Event('close'))
@@ -148,6 +157,34 @@ test('the computer shows each agent\'s own tab and steps, without the typed text
   assert.equal(closed.screens[0].steps.length, 1, 'the steps outlive the tab')
   gone.abort()
   assert.equal((await events.next()).done, true)
+})
+
+test('a moving page is shown from frames, and a still one from a picture', { timeout: 10_000 }, async (t) => {
+  const sockets = []
+  let still = `${JPEG}still1`
+  const screens = createScreens({ cdp: await browser(t, new Map([['one', 'First']]), { sockets, shot: () => still }), pace: 400 })
+  screens.open({ chat: 'c', agent: 'byte' }).show('one')
+  const gone = new AbortController()
+  t.after(() => gone.abort())
+  const events = screens.watch({ chat: 'c' }, gone.signal)
+  const next = async () => (await events.next()).value.image
+  assert.equal(await next(), `${JPEG}still1`)
+  const [socket] = sockets
+  const acks = () => socket.sent.filter(({ method }) => method === 'Page.screencastFrameAck').map(({ params }) => params.sessionId)
+
+  const moving = next()
+  socket.frame(`${JPEG}move1`, 1)
+  socket.frame(`${JPEG}move2`, 2)
+  assert.equal(await moving, `${JPEG}move2`, 'only the newest frame is sent')
+  assert.deepEqual(acks(), [1, 2])
+  assert.equal(await next(), `${JPEG}still1`, 'the final look is not lost when its frame is')
+
+  const later = next()
+  socket.frame(`${JPEG}move2`, 3)
+  while (!acks().includes(3)) await new Promise((resolve) => setTimeout(resolve, 5))
+  still = `${JPEG}still2`
+  assert.equal(await later, `${JPEG}still2`, 'a repeated frame does not replace the picture')
+  assert.equal(sockets.length, 1)
 })
 
 test('the server lets through only short texts and JPEG pictures', async (t) => {

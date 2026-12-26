@@ -26,7 +26,7 @@ type Props = {
 
 /** The chat beside the board, where the user says what to build. */
 export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, onNotice, onAccounts }: Props) {
-  const { active, turn, status, loaded, online } = chat
+  const { active, line, turn, status, loaded, online } = chat
   const [think, setThink] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const { color } = useAgent(EDITOR)
@@ -42,6 +42,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
             key={active?.id ?? 'new'}
             chat={{ ...(active ?? { id: '', title: '', updatedAt: 0, messages: [] }), agent: EDITOR }}
             turn={turn}
+            line={line}
             onRetry={() => chat.retry(think)}
             onPicture={chat.loadPicture}
             onChoose={(message, answer, reply) => chat.answerChoice(message, answer, reply, think)}

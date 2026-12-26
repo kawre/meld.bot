@@ -63,7 +63,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const main = useConversations()
   const { server, picked, start } = main
   const { workflows, runs, jobs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
+  const { chats, active, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
@@ -140,7 +140,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} changes={changes} react={canReact && chat === active ? react : undefined} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} changes={changes} react={canReact && chat === active ? react : undefined} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
