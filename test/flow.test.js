@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { applyOp, applyOps, GAP, GRID, latestRuns, newRun, newWorkflow, place, problems, SIZE, tidy } from '../core/flow.js'
 import { fromServer, setLanguage } from '../src/i18n/index.ts'
+import { flowsByAgent } from '../src/lib/agents.ts'
 
 afterEach(() => setLanguage('en'))
 
@@ -135,4 +136,12 @@ test('a run starts with every step waiting, and only the latest runs of each wor
   assert.deepEqual(run.steps, { start: { state: 'waiting' }, a: { state: 'waiting' }, b: { state: 'waiting' } })
   const many = [7, 3, 1, 2, 4, 6, 5].map((startedAt) => ({ ...run, id: `r${startedAt}`, startedAt }))
   assert.deepEqual(latestRuns([...many, { ...run, id: 'other', workflow: 'v', startedAt: 0 }]).map(({ id }) => id), ['other', 'r3', 'r4', 'r5', 'r6', 'r7'])
+})
+
+test('workflows are listed under the agents that look after them, the latest first', () => {
+  const flow = (id, updatedAt, owner) => newWorkflow({ id, name: id, now: updatedAt, owner })
+  const all = [flow('old', 1, 'byte'), flow('new', 3, 'byte'), flow('own', 2), flow('orphan', 4, 'removed')]
+  const groups = flowsByAgent({ meldbot: {}, byte: {}, luna: {} }, all)
+  assert.deepEqual(groups.map(([agent, flows]) => [agent, flows.map(({ id }) => id)]), [['meldbot', ['orphan', 'own']], ['byte', ['new', 'old']]])
+  assert.deepEqual(all.map(({ id }) => id), ['old', 'new', 'own', 'orphan'])
 })
