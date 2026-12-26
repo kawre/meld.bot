@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Chat, Message, Turn } from '../types'
 import { gather } from './deeds.ts'
+import { rowFrom } from './reading.ts'
 
 export type Delivery = NonNullable<Message['delivery']> | 'pending'
 export const receiptText = {
@@ -13,7 +14,7 @@ export const receiptText = {
 type Beat = 'nod' | 'dots' | null
 
 /** Desktop and phone show the same phase of the reply, whatever the speed of the stream. */
-export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null, technical = false) {
+export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null, technical = false, line?: string) {
   const last = messages.at(-1)
   const all = turn ? [...messages, ...turn.tail] : messages
   const deliveryOf = (message: Message): Delivery | undefined => {
@@ -30,17 +31,18 @@ export function replyView({ messages }: Chat, turn?: Turn, phase: Beat = null, t
   const shown = beat === 'nod' ? all.filter((message, index) => index <= heard || message.role === 'user') : all
   const rows = gather(shown, technical)
   const tail = rows.at(-1)
+  const fresh = rowFrom(rows, all, line)
   const delivery = tail && deliveryOf(tail)
   const canRetry = !turn && !!tail && shown.at(-1) === last
 
-  return { rows, tail, delivery, deliveryOf, canRetry, receivedId, beat, working }
+  return { rows, tail, fresh, delivery, deliveryOf, canRetry, receivedId, beat, working }
 }
 
 // A very fast reply can arrive in the same frame as the receipt.
 // The short sequence concerns presentation only. It never holds up a request or a save.
-export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean, technical = false) {
+export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean, technical = false, line?: string) {
   const [phase, setPhase] = useState<Beat>(null)
-  const view = replyView(chat, turn, phase, technical)
+  const view = replyView(chat, turn, phase, technical, line)
   const { receivedId } = view
   const seen = useRef(receivedId)
   useLayoutEffect(() => {

@@ -4,7 +4,7 @@ import type { SharedValue } from 'react-native-reanimated'
 import type { Rise } from './useRise'
 
 /** As much of the list view as the chat needs. */
-export type ScrollHandle = { scrollToEnd(options?: { animated?: boolean }): void }
+export type ScrollHandle = { scrollToEnd(options?: { animated?: boolean }): void; scrollTo(options: { y: number; animated?: boolean }): void }
 
 export type ScrollerProps = ScrollViewProps & {
   /** The ref passed by FlatList. */

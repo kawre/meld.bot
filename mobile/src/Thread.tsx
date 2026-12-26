@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
+import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
@@ -49,6 +49,7 @@ export type ThreadHandle = { toEnd(): void }
 type Props = {
   chat: Chat
   turn?: Turn
+  line?: string
   /** Movement of the field and keyboard; missing in the list preview. */
   rise?: Rise
   ref?: Ref<ThreadHandle>
@@ -72,7 +73,7 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
+export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
   const reacting = useRef(react)
   useEffect(() => {
     reacting.current = react
@@ -117,18 +118,44 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read))
+  const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read), line)
   const agents = useAgents()
   const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
   // A longer chat appears only once it is at its end, without flashing its beginning.
   const [settled, setSettled] = useState(rows.length < 3)
 
+  const holding = useRef(false)
+  const marked = useRef<string>(undefined)
+  const lineAt = useRef<number>(undefined)
+  const size = useRef({ content: 0, view: 0 })
+  const cover = useRef(0)
+  useLayoutEffect(() => {
+    cover.current = isIOS ? top : 0
+  }, [top])
+  useLayoutEffect(() => {
+    marked.current = fresh
+    lineAt.current = undefined
+    holding.current = Boolean(fresh) && pinned.current
+  }, [fresh])
+
+  const floor = rise?.floor
   const follow = useCallback((animated = false) => {
+    if (holding.current && lineAt.current !== undefined) {
+      const end = size.current.content + (isIOS ? floor?.value ?? 0 : inset.current) - size.current.view
+      const start = Math.max(lineAt.current - cover.current, 0)
+      if (start < end) {
+        pin(false)
+        scroller.current?.scrollTo({ y: start, animated: false })
+        onAway?.(end - start > 160)
+        return
+      }
+    }
     if (pinned.current) scroller.current?.scrollToEnd({ animated })
-  }, [])
+  }, [floor, onAway])
   useImperativeHandle(ref, () => ({
     toEnd() {
+      holding.current = false
       pin(true)
       follow(!still)
       onAway?.(false)
@@ -137,10 +164,29 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
   useEffect(() => {
     const timer = setTimeout(() => {
       follow()
-      setSettled(true)
+      if (!marked.current || lineAt.current !== undefined) setSettled(true)
     }, 60)
-    return () => clearTimeout(timer)
+    const limit = setTimeout(() => setSettled(true), 400)
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(limit)
+    }
   }, [follow])
+  const Cell = useCallback(({ item, style, children, onFocusCapture, onLayout }: ViewProps & { item: Message }) => (
+    <View
+      style={style}
+      onFocusCapture={onFocusCapture}
+      onLayout={(event) => {
+        onLayout?.(event)
+        if (item.id !== marked.current) return
+        lineAt.current = event.nativeEvent.layout.y
+        follow()
+        setSettled(true)
+      }}
+    >
+      {children}
+    </View>
+  ), [follow])
   const first = useRef(asked)
   useEffect(() => {
     if (first.current === asked) return
@@ -166,15 +212,51 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
     const at = rows[index]?.at
     return at && at - (rows[index - 1]?.at ?? 0) > PAUSE ? at : undefined
   }
-  const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && !startsAt(index)
+  const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && rows[index].id !== fresh && !startsAt(index)
   const bubbled = (index: number) => Boolean(rows[index] && !rows[index].deeds && !isNotice(rows[index]))
   const retry = canRetry ? onRetry : undefined
   const failed = tail && (tail.error || tail.role === 'user')
+  const draw = (item: Message, index: number) => {
+    if (isNotice(item)) return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} />
+    if (item.deeds) {
+      return (
+        <View style={joined(index) ? styles.near : styles.far}>
+          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
+        </View>
+      )
+    }
+    const mine = item.role === 'user'
+    const delivered = mine ? deliveryOf(item) : undefined
+    // Until a message arrives and its reply ends, the server has nothing to change.
+    const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
+    const finished = delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
+    return (
+      <Bubble
+        message={item}
+        onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
+        pending={delivered === 'pending'}
+        animate={item === tail && Boolean(turn || beat) && !still}
+        time={startsAt(index)}
+        // Messages from the same person sit close together and turn their smaller corners towards each other.
+        above={joined(index)}
+        below={joined(index + 1)}
+        tightAbove={joined(index) && bubbled(index - 1)}
+        tightBelow={joined(index + 1) && bubbled(index + 1)}
+        doing={item.team && turn?.doing}
+        onPicture={onPicture}
+        onChoose={onChoose && choose}
+        onRetry={item === tail ? retry : undefined}
+        onEdit={fixed && mine ? rewrite : undefined}
+        onBranch={fixed && !mine && !item.step ? branch : undefined}
+      />
+    )
+  }
 
   return (
     <Feelings value={turn?.feelings}>
       <FlatList
         data={rows}
+        CellRendererComponent={Cell}
         keyExtractor={({ id }) => id}
         renderScrollComponent={renderScroll}
         style={[styles.list, !settled && styles.hidden]}
@@ -186,12 +268,14 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
         scrollEventThrottle={32}
         // Only a finger detaches it; a growing reply triggers scrolling too.
         onScrollBeginDrag={() => {
+          holding.current = false
           pin(false)
           rise?.touch(true)
         }}
         onScrollEndDrag={() => rise?.touch(false)}
         // Tapping the status bar scrolls to the top without dragging.
         onScrollToTop={() => {
+          holding.current = false
           pin(left.current < 24)
           onAway?.(left.current > 160)
         }}
@@ -200,43 +284,20 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
           if (left.current < 24) pin(true)
           onAway?.(!pinned.current && left.current > 160)
         }}
-        onContentSizeChange={() => follow()}
-        onLayout={() => follow()}
-        renderItem={({ item, index }) => {
-          if (isNotice(item)) return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} />
-          if (item.deeds) {
-            return (
-              <View style={joined(index) ? styles.near : styles.far}>
-                <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
-              </View>
-            )
-          }
-          const mine = item.role === 'user'
-          const delivered = mine ? deliveryOf(item) : undefined
-          // Until a message arrives and its reply ends, the server has nothing to change.
-          const fixed = changes && item.text && delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
-          const finished = delivered !== 'pending' && delivered !== 'failed' && !turn?.tail.some(({ id }) => id === item.id)
-          return (
-            <Bubble
-              message={item}
-              onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
-              pending={delivered === 'pending'}
-              animate={item === tail && Boolean(turn || beat) && !still}
-              time={startsAt(index)}
-              // Messages from the same person sit close together and turn their smaller corners towards each other.
-              above={joined(index)}
-              below={joined(index + 1)}
-              tightAbove={joined(index) && bubbled(index - 1)}
-              tightBelow={joined(index + 1) && bubbled(index + 1)}
-              doing={item.team && turn?.doing}
-              onPicture={onPicture}
-              onChoose={onChoose && choose}
-              onRetry={item === tail ? retry : undefined}
-              onEdit={fixed && mine ? rewrite : undefined}
-              onBranch={fixed && !mine && !item.step ? branch : undefined}
-            />
-          )
+        onContentSizeChange={(_, height) => {
+          size.current.content = height
+          follow()
         }}
+        onLayout={({ nativeEvent }) => {
+          size.current.view = nativeEvent.layout.height
+          follow()
+        }}
+        renderItem={({ item, index }) => (
+          <>
+            {item.id === fresh && <NewLine />}
+            {draw(item, index)}
+          </>
+        )}
         ListFooterComponent={
           <View style={styles.seat}>
             <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
@@ -257,6 +318,14 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onCh
     </Feelings>
   )
 }
+
+const NewLine = () => (
+  <View style={styles.newLine} accessible accessibilityLabel={t('New messages')}>
+    <View style={styles.newRule} />
+    <View style={styles.newMark}><Label kind="caption1" style={styles.newText}>{t('New')}</Label></View>
+    <View style={styles.newRule} />
+  </View>
+)
 
 /** Bubble corners: the regular ones and those next to another message from the same person. */
 const ROUND = 21
@@ -435,6 +504,10 @@ const styles = StyleSheet.create({
   near: { paddingTop: 6 },
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
+  newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
+  newRule: { flex: 1, height: 1, backgroundColor: colors.accent },
+  newMark: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.accent },
+  newText: { color: colors.onAccent, fontWeight: '600' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   pictureCaption: { marginTop: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
