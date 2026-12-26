@@ -39,7 +39,7 @@ export function openAdapters({ store, vault, kinds = [createT3Code()], now = Dat
     }
   }
   const stateOf = (one) => (!one.secret ? 'new' : one.expired || one.until <= now() || !accessOf(one) ? 'expired' : 'on')
-  const describe = ({ id, name, kind, asks }) => ({ id, name, kind: kinds.find((one) => one.id === kind)?.name ?? kind, asks })
+  const describe = ({ id, name, kind, asks }) => ({ id, name, kind: kinds.find((one) => one.id === kind)?.name ?? kind, asks, ...(kinds.find((one) => one.id === kind)?.files && { files: true }) })
   const forget = (id) => {
     workers.delete(id)
     pending.delete(id)
@@ -126,7 +126,7 @@ export function openAdapters({ store, vault, kinds = [createT3Code()], now = Dat
     held: (agent) => list.filter((one) => one.secret && one.agents.includes(agent)).map(describe),
     find(id) {
       const one = list.find((other) => other.id === id)
-      return one && describe(one)
+      return one && { ...describe(one), kindId: one.kind }
     },
     worker(id) {
       const one = get(id)

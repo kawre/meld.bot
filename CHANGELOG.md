@@ -1,5 +1,157 @@
 # Changelog
 
+## [1.17.0](https://github.com/kawre/meld.bot/compare/v1.16.0...v1.17.0) (2026-12-26)
+
+
+### Features
+
+* a clearer subscriptions panel without the effort switch ([#114](https://github.com/kawre/meld.bot/issues/114)) ([4aa1230](https://github.com/kawre/meld.bot/commit/4aa1230fc3e3b84a5aa93d9f54b474002ca7b239))
+* task news in the chat shows the logo of the program it comes from ([#118](https://github.com/kawre/meld.bot/issues/118)) ([5af2720](https://github.com/kawre/meld.bot/commit/5af27203ffeeee849d442d08d6a546131947b263))
+
+
+### Bug Fixes
+
+* agents no longer repeat a picture's caption in the reply below it ([#116](https://github.com/kawre/meld.bot/issues/116)) ([1365ac0](https://github.com/kawre/meld.bot/commit/1365ac07b0d649112bf0a963a628ea06da25c91d))
+* square agents no longer look larger than the cloud next to them ([#115](https://github.com/kawre/meld.bot/issues/115)) ([6df0c3d](https://github.com/kawre/meld.bot/commit/6df0c3d1806c13b53d170fdf94eb1fe90bfebda5))
+
+## [1.16.0](https://github.com/kawre/meld.bot/compare/v1.15.0...v1.16.0) (2026-12-25)
+
+
+### Features
+
+* add a Jelly skin for all agent shapes ([#110](https://github.com/kawre/meld.bot/issues/110)) ([39f41e6](https://github.com/kawre/meld.bot/commit/39f41e69a92d5b172f8d3261d380d1ff6c9940f5))
+* agents can archive tasks you no longer want ([#108](https://github.com/kawre/meld.bot/issues/108)) ([a0ca747](https://github.com/kawre/meld.bot/commit/a0ca747c947a13573745360cdf305d705904efb3))
+* agents can ask for a private token in the chat ([#106](https://github.com/kawre/meld.bot/issues/106)) ([3b93aed](https://github.com/kawre/meld.bot/commit/3b93aed55510fcee7736ab39b49d1b67ad6e52bb))
+* agents on a server in containers work without asking ([#105](https://github.com/kawre/meld.bot/issues/105)) ([616856d](https://github.com/kawre/meld.bot/commit/616856dea3cf5b5add60cacfaf836c4331a0de4b))
+* the list of background tasks folds into a short summary ([#109](https://github.com/kawre/meld.bot/issues/109)) ([27bd077](https://github.com/kawre/meld.bot/commit/27bd077842741b73fc2f49c6bbc40c6d560e4a60))
+
+
+### Bug Fixes
+
+* a blocked tool is no longer reported as a permission the user refused ([#113](https://github.com/kawre/meld.bot/issues/113)) ([f944233](https://github.com/kawre/meld.bot/commit/f944233b260e282c690e4b37fd816cdc8c931028))
+* choose the effort level for Antigravity models ([#107](https://github.com/kawre/meld.bot/issues/107)) ([33c40b4](https://github.com/kawre/meld.bot/commit/33c40b470614e0d581ba19f13edbe79ecf164480))
+* deliver agent feelings promptly and replay repeated gestures ([#111](https://github.com/kawre/meld.bot/issues/111)) ([1b24381](https://github.com/kawre/meld.bot/commit/1b24381b51c0810e2ca013f49253ca648dd6e05f))
+* pictures from coding agents reach the chat in its own language ([#112](https://github.com/kawre/meld.bot/issues/112)) ([ba91969](https://github.com/kawre/meld.bot/commit/ba91969f4add80237f2d22fc3285c6c1f3292499))
+* steps and permission requests show only in the chat they belong to ([#103](https://github.com/kawre/meld.bot/issues/103)) ([a27ec69](https://github.com/kawre/meld.bot/commit/a27ec697bea2038191b6c89b6289cb36c89041a0))
+
+## [1.15.0](https://github.com/kawre/meld.bot/compare/v1.14.0...v1.15.0) (2026-12-25)
+
+
+### Features
+
+* agents know better when and how to use their tools ([#102](https://github.com/kawre/meld.bot/issues/102)) ([f66326d](https://github.com/kawre/meld.bot/commit/f66326d0752793932d46bccc14c899f3963e665a))
+* chats show messages and changes, not the technical steps ([#100](https://github.com/kawre/meld.bot/issues/100)) ([a6bf6e2](https://github.com/kawre/meld.bot/commit/a6bf6e2c6b06e6c88cbc73647a3ccb1d9ae79797))
+
+## [1.14.0](https://github.com/kawre/meld.bot/compare/v1.13.0...v1.14.0) (2026-12-25)
+
+
+### Features
+
+* a chat can go on forever without using up more of the limit ([#96](https://github.com/kawre/meld.bot/issues/96)) ([1147af6](https://github.com/kawre/meld.bot/commit/1147af63487de5e89d7d27287aaf7508dc90f763))
+* a workflow can run every few hours ([#99](https://github.com/kawre/meld.bot/issues/99)) ([a995103](https://github.com/kawre/meld.bot/commit/a995103c4a4709a77ac5d8aa47c5ab1c77c2f0f6))
+* workflows that repeat tell only what is new ([#97](https://github.com/kawre/meld.bot/issues/97)) ([becb072](https://github.com/kawre/meld.bot/commit/becb07282f09a3ddadbfe04b24321ba3e6a1a0fd))
+
+## [1.13.0](https://github.com/kawre/meld.bot/compare/v1.12.0...v1.13.0) (2026-12-25)
+
+
+### Features
+
+* agents stay quiet while a task in another program goes on by itself ([#94](https://github.com/kawre/meld.bot/issues/94)) ([e9c5fbf](https://github.com/kawre/meld.bot/commit/e9c5fbf1ac7a141f10ce75ba93a04017fbdac69d))
+* agents talk in everyday words and keep technical work behind the scenes ([#93](https://github.com/kawre/meld.bot/issues/93)) ([f0a0729](https://github.com/kawre/meld.bot/commit/f0a072931302db7c452a363070ac0552974d643c))
+* turn on HTTPS in Tailscale when installing a server ([#91](https://github.com/kawre/meld.bot/issues/91)) ([af9c124](https://github.com/kawre/meld.bot/commit/af9c1248abe36453671833d1808a66bc6adbfd22))
+
+
+### Bug Fixes
+
+* agents tell the answer to a follow-up only once ([#95](https://github.com/kawre/meld.bot/issues/95)) ([6ce53d1](https://github.com/kawre/meld.bot/commit/6ce53d11d5de80a82038792f9956def755b0b259))
+
+## [1.12.0](https://github.com/kawre/meld.bot/compare/v1.11.0...v1.12.0) (2026-12-25)
+
+
+### Features
+
+* dictate messages through a custom speech recognition API ([#88](https://github.com/kawre/meld.bot/issues/88)) ([fc29ab9](https://github.com/kawre/meld.bot/commit/fc29ab9b615a62fb65de5d21d9f64805a24de2d8))
+
+
+### Bug Fixes
+
+* Gemini agents see Meldbot's tools instead of saying they have none ([#89](https://github.com/kawre/meld.bot/issues/89)) ([f47e193](https://github.com/kawre/meld.bot/commit/f47e193aedd7c922ea1c0c868681c422df00f5e8))
+
+## [1.11.0](https://github.com/kawre/meld.bot/compare/v1.10.0...v1.11.0) (2026-12-25)
+
+
+### Features
+
+* add T3 Code logo to the connectors UI ([#80](https://github.com/kawre/meld.bot/issues/80)) ([43b3358](https://github.com/kawre/meld.bot/commit/43b3358f6466af71127fc5c45ee94abde4d8fe45))
+
+
+### Bug Fixes
+
+* keep image batches safe when showing fails and polish the image preview ([#81](https://github.com/kawre/meld.bot/issues/81)) ([ea0227e](https://github.com/kawre/meld.bot/commit/ea0227e9cf32b71f38963ba2040567fa86f6b7c4))
+* keep the order of images staged at the same time and wait for them on commit ([#85](https://github.com/kawre/meld.bot/issues/85)) ([ead3d53](https://github.com/kawre/meld.bot/commit/ead3d53c4c32e1f780a400818f74282b10453d64))
+* leave stored images out of the copies made before updates ([#84](https://github.com/kawre/meld.bot/issues/84)) ([fa84f1d](https://github.com/kawre/meld.bot/commit/fa84f1d28149e21d8200259ca68ad09ee9f5ed4f))
+* retry failed images everywhere at once, time out stuck ones and bound the image cache ([#83](https://github.com/kawre/meld.bot/issues/83)) ([3b2b4fe](https://github.com/kawre/meld.bot/commit/3b2b4fe2a8b917f65c8f3e6d8fc986bc84b69128))
+
+## [1.10.0](https://github.com/kawre/meld.bot/compare/v1.9.0...v1.10.0) (2026-12-25)
+
+
+### Features
+
+* add a subtle shadow to the chat agent dynamic island ([#77](https://github.com/kawre/meld.bot/issues/77)) ([6c2f5f2](https://github.com/kawre/meld.bot/commit/6c2f5f23111b4f1637bb4baa183d666eb600a029))
+* stage and commit ordered image batches with server storage and grouped preview ([#78](https://github.com/kawre/meld.bot/issues/78)) ([0b01d12](https://github.com/kawre/meld.bot/commit/0b01d12c2219d92f998ba09987d22b95bd6b41e7))
+
+## [1.9.0](https://github.com/kawre/meld.bot/compare/v1.8.0...v1.9.0) (2026-12-25)
+
+
+### Features
+
+* choose the effort level next to the model name under the chat input ([#74](https://github.com/kawre/meld.bot/issues/74)) ([ca77d2d](https://github.com/kawre/meld.bot/commit/ca77d2d5ad67acdc2bd3fc6c1a290a26fa96a28b))
+
+
+### Bug Fixes
+
+* keep messages until they are delivered and retry them after a failure ([#75](https://github.com/kawre/meld.bot/issues/75)) ([2509ea8](https://github.com/kawre/meld.bot/commit/2509ea8738effe1ac8bf65e56761339802e73aa6))
+
+## [1.8.0](https://github.com/kawre/meld.bot/compare/v1.7.0...v1.8.0) (2026-12-25)
+
+
+### Features
+
+* browse waiting permission requests with arrows and a counter ([#71](https://github.com/kawre/meld.bot/issues/71)) ([616755c](https://github.com/kawre/meld.bot/commit/616755c61e44a2f4e4e146862d65798dd30d781c))
+* choose the effort level in the subscriptions card and make it more compact ([#72](https://github.com/kawre/meld.bot/issues/72)) ([1079b36](https://github.com/kawre/meld.bot/commit/1079b36e04ba821251dac55e21da8d7e79a96259))
+* explain a task when its number is mentioned in the chat ([#69](https://github.com/kawre/meld.bot/issues/69)) ([54ef43b](https://github.com/kawre/meld.bot/commit/54ef43b69869e0e6fe0b42d195346bf012f437f7))
+* let coding agents send pictures back to the chat ([#67](https://github.com/kawre/meld.bot/issues/67)) ([78af62e](https://github.com/kawre/meld.bot/commit/78af62e152196081858165444b4befec2e4198e2))
+* show technical messages in the chat without bubbles ([#68](https://github.com/kawre/meld.bot/issues/68)) ([8185083](https://github.com/kawre/meld.bot/commit/81850839234e369f59529829414c643fefca5371))
+* show the time left until subscription limits reset ([#63](https://github.com/kawre/meld.bot/issues/63)) ([b9c92e3](https://github.com/kawre/meld.bot/commit/b9c92e3f376b8ab451bb35fd512653305e1fc021))
+* show what a coding agent in T3 Code is doing instead of just Working ([#66](https://github.com/kawre/meld.bot/issues/66)) ([692983a](https://github.com/kawre/meld.bot/commit/692983a3e6b6e462a21a881b7a4212da5804d527))
+
+
+### Bug Fixes
+
+* cover the app with a loading screen until the server's data arrives ([#70](https://github.com/kawre/meld.bot/issues/70)) ([bb998ce](https://github.com/kawre/meld.bot/commit/bb998ce0e85aae17c251ceebff559c311a78fdbd))
+* keep technical output out of sight by default ([#64](https://github.com/kawre/meld.bot/issues/64)) ([63991f2](https://github.com/kawre/meld.bot/commit/63991f2a713d7c28968689cf38555308d8bff3ee))
+* load the app in npm run dev again ([#73](https://github.com/kawre/meld.bot/issues/73)) ([56e8fcd](https://github.com/kawre/meld.bot/commit/56e8fcd5a9cac6a2f575645cb7ae6a227ab1ae75))
+
+## [1.7.0](https://github.com/kawre/meld.bot/compare/v1.6.1...v1.7.0) (2026-12-24)
+
+
+### Features
+
+* let agents ask for a decision with buttons in the chat ([#60](https://github.com/kawre/meld.bot/issues/60)) ([1c405ec](https://github.com/kawre/meld.bot/commit/1c405ec09433a2b24dfc7bb682afd6715348f048))
+* let agents lead coding agents in other programs ([#56](https://github.com/kawre/meld.bot/issues/56)) ([9246915](https://github.com/kawre/meld.bot/commit/92469151febde980cca5a3b73b7af99d40a511db))
+* let agents speak plainly and decide small things themselves ([#59](https://github.com/kawre/meld.bot/issues/59)) ([46d06c1](https://github.com/kawre/meld.bot/commit/46d06c1da688e002c8731e19cbd6065353649a28))
+* let the user choose how freely agents work and see every action in the chat ([#61](https://github.com/kawre/meld.bot/issues/61)) ([8425e47](https://github.com/kawre/meld.bot/commit/8425e47f95da45e2693576bd39191bed0c2600c0))
+* run workflows in the background and always show what an agent is doing ([#53](https://github.com/kawre/meld.bot/issues/53)) ([91f9552](https://github.com/kawre/meld.bot/commit/91f95528769a2e8707e90bb187d06af431585b32))
+* show tasks in other programs above the message field and send files with them ([#58](https://github.com/kawre/meld.bot/issues/58)) ([7bd78b0](https://github.com/kawre/meld.bot/commit/7bd78b0532ff72fd4e0368129959113104a07776))
+* write workflows as Python files that agents build, test and debug ([#55](https://github.com/kawre/meld.bot/issues/55)) ([548e602](https://github.com/kawre/meld.bot/commit/548e602a21eddd6fd31cb5a12b464d8cfd60ba7d))
+
+
+### Bug Fixes
+
+* even out the spacing in the connected apps settings ([#57](https://github.com/kawre/meld.bot/issues/57)) ([cb04ac3](https://github.com/kawre/meld.bot/commit/cb04ac35e75aacbfd94a4787cc0c4a1bb5e68740))
+* make workflows, steps, runs and groups on servers without HTTPS ([#52](https://github.com/kawre/meld.bot/issues/52)) ([be30d76](https://github.com/kawre/meld.bot/commit/be30d769decf005a1d9fe8e22fd2155053d5443e))
+* shorten the agents' prompts and follow coding tasks to their last report ([#62](https://github.com/kawre/meld.bot/issues/62)) ([8857fdb](https://github.com/kawre/meld.bot/commit/8857fdb84de447fcfb6c0ce2946199e59a23e82b))
+
 ## [1.6.1](https://github.com/kawre/meld.bot/compare/v1.6.0...v1.6.1) (2026-12-24)
 
 

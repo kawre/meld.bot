@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { ChatError } from '../core/ports.js'
-import { describeTool } from './actions.js'
+import { describeTool, inputOf, isRoutine, resultOf } from './actions.js'
 import { createConsent } from './consent.js'
 import { COMPUTER, computerOf, findCommand, killTree, output, run, shared, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
@@ -33,12 +33,12 @@ const OPTIONS = [
 /** Holds the address of the agent's own tools. Whoever knows it can act as this agent, so it is not among the arguments. */
 const TOOLS = 'TEAM_TOOLS'
 
-/** Search and commands on this computer, each with permission, or free work on the agents' separate computer. */
+/** Search and commands on this computer, or work on the agents' separate computer. Only Meldbot's own tools need no request, because they ask by themselves. */
 function toolsFor(computer, team) {
   const servers = Object.entries({ [COMPUTER]: computer, [TEAM]: team && `\${${TOOLS}}` }).filter(([, url]) => url)
   return [
     '--tools', computer ? 'WebSearch' : `WebSearch,${SHELL}`,
-    '--allowedTools', ['WebSearch', ...servers.map(([name]) => `mcp__${name}`)].join(','),
+    ...(team ? ['--allowedTools', `mcp__${TEAM}`] : []),
     ...(servers.length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: Object.fromEntries(servers.map(([name, url]) => [name, { type: 'http', url }])) })] : []),
   ]
 }
@@ -88,8 +88,8 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     install: 'https://code.claude.com/docs/en/setup',
     note: computer
       ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
-      : "Replies use up your account's limits. The agent asks for permission before every command on the computer.",
-    fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }],
+      : "Replies use up your account's limits. Without full access the agent asks for permission before every command on the computer.",
+    fields: [{ name: 'model', label: 'Model', type: 'select', default: 'sonnet' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async limits() {
       await check()
@@ -114,14 +114,14 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, tools, onContext, onAction, quiet }, { model }, signal) {
-      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : 'low', '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
-      return answer(child, messages, createConsent(ask), signal, onContext, record, login, onAction)
+    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, quiet }, { model, effort = 'low' }, signal) {
+      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : effort, '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
+      return answer(child, messages, createConsent(ask, guard), signal, onContext, record, login, onAction, mark)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, record, login, onAction) {
+function answer(child, messages, consent, signal, onContext, record, login, onAction, mark) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -129,7 +129,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
   // Follow-ups sent but not yet read by Claude; `now` interrupts the writing.
   const waiting = new Map()
   // Searches in progress. While they last, a follow-up waits for their result so that it is not lost.
-  const tools = new Set()
+  const tools = new Map()
   // Open permission requests; a follow-up can invalidate them.
   const questions = new Map()
   const interrupted = () => [...waiting.values()].some(({ now }) => now)
@@ -140,9 +140,10 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
     const question = new AbortController()
     questions.set(id, question)
     const stop = AbortSignal.any([signal, question.signal])
-    const { tool_name: tool, input } = request
+    const { tool_name: tool, tool_use_id: use, input } = request
+    const report = (state) => tools.has(use) && describeTool(tool, input) && onAction?.({ id: use, state })
     const detail = typeof input?.command === 'string' ? input.command : JSON.stringify(input, null, 2)
-    const allowed = request.subtype === 'can_use_tool' && (await consent({ title: `Claude: ${tool}`, detail }, stop).catch(() => false))
+    const allowed = request.subtype === 'can_use_tool' && (await consent({ title: `Claude: ${tool.split('__').at(-1)}`, detail, routine: isRoutine(String(tool)) }, stop, report).catch(() => false))
     questions.delete(id)
     if (stop.aborted) return
     const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not give permission.' }
@@ -180,21 +181,23 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
             // An interrupted reply arrives cut off mid-sentence, so we skip it.
             if (block.type === 'text' && !interrupted()) text += block.text
             if (block.type !== 'tool_use') continue
-            tools.add(block.id)
+            tools.set(block.id, block.name)
             const what = describeTool(block.name, block.input)
-            if (what) onAction?.({ id: block.id, ...what, state: 'working' })
+            if (what) onAction?.({ id: block.id, ...what, state: 'working', input: inputOf(block.name, block.input) })
             if (text.trim()) {
               yield text
               yield { step: true }
             }
             text = ''
+            if (what && mark) yield mark(block.id)
           }
         }
         if (event?.type === 'user') {
           for (const block of content) {
             if (block.type !== 'tool_result') continue
+            const name = tools.get(block.tool_use_id) ?? ''
             tools.delete(block.tool_use_id)
-            onAction?.({ id: block.tool_use_id, state: block.is_error ? 'failed' : 'done' })
+            onAction?.({ id: block.tool_use_id, state: block.is_error ? 'failed' : 'done', result: resultOf(name, block.content) })
           }
           if (waiting.has(event.uuid)) {
             if (text) yield text
@@ -228,7 +231,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
     const limit = result.modelUsage?.[lastMessage?.model]?.contextWindow
     if (usage && limit) {
       const used = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens
-      onContext?.(used, limit)
+      onContext?.(used, limit, lastMessage.model)
     }
     yield text || result.result
   }

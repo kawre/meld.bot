@@ -1,24 +1,32 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
 import { fromServer, locale, t, useLanguage } from '../i18n'
-import type { Chat, Member, Message, Turn } from '../types'
+import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { Choice } from './Choice'
+import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice } from '../lib/background'
+import { isNotice, noticeIcon, noticeTask } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
+import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
+import { captionOf } from '../lib/pictures'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
+import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
+import { markMentions, TaskReferences } from '../lib/taskReferences'
+import { TaskMention } from './TaskMention'
 
 const HOUR = 3600e3
 
@@ -42,6 +50,8 @@ function Receipt({ status }: { status: Delivery }) {
   )
 }
 
+export const ShowTechnical = createContext(false)
+
 type ThreadProps = {
   chat: Chat
   turn?: Turn
@@ -61,15 +71,18 @@ type ThreadProps = {
   goal?: string
   /** Puts the user's reaction on a message or takes it back. Missing when the server has no reactions. */
   react?(message: Message, emoji: string): void
+  onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }: ThreadProps) {
+export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, onChoose: onAnswer }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
   const reacting = useRef(react)
+  const choosing = useRef(onAnswer)
   useEffect(() => {
     reacting.current = react
+    choosing.current = onAnswer
   })
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   const hold = useCallback((message: Message, from: HTMLElement) => setPicking({ id: message.id, from, touch: true }), [])
@@ -77,25 +90,35 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const onChoose = useCallback<ThreadProps['onChoose']>((...answer) => {
+    pinned.current = true
+    return choosing.current(...answer)
+  }, [])
   const seen = useRef(0)
   const [away, setAway] = useState(false)
+
+  function toEnd(panel: HTMLElement) {
+    panel.scrollTop = panel.scrollHeight
+    seen.current = panel.scrollTop
+  }
 
   function jumpToLatest() {
     const panel = scroller.current!
     pinned.current = true
     setAway(false)
-    panel.scrollTop = panel.scrollHeight
+    toEnd(panel)
   }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical))
 
+  const { references } = useContext(TaskReferences)
   const agents = useAgents()
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
   const reactable = (message: Message) =>
-    Boolean(react && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
+    Boolean(react && !message.choice && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
   const picked = picking && rows.find(({ id }) => id === picking.id)
   const reactButton = (message: Message) => (
     <Round
@@ -113,7 +136,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
   useLayoutEffect(() => {
     const panel = scroller.current!
     const follow = () => {
-      if (pinned.current) panel.scrollTop = panel.scrollHeight
+      if (pinned.current) toEnd(panel)
       setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
     }
     const observer = new ResizeObserver(follow)
@@ -159,7 +182,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           { duration: motion.grow.duration, easing: 'ease-out' })
       }
     }
-    if (pinned.current) panel.scrollTop = panel.scrollHeight
+    if (pinned.current) toEnd(panel)
   }, [tail, turn, beat, still])
 
   return (
@@ -169,7 +192,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary')) pinned.current = false
+          if ((target as Element).closest('summary, .deeds-more')) pinned.current = false
         }}
         onScroll={({ currentTarget: el }) => {
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
@@ -185,8 +208,28 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           {rows.map((message, index) => {
             const before = rows[index - 1]?.at ?? 0
             const isLast = message === tail
+            const { deeds } = message
             const mine = message.role === 'user'
-            if (isNotice(message)) return <p key={message.id} id={`message-${message.id}`} className="stamp">{fromServer(message.text)}</p>
+            if (isNotice(message)) {
+              const task = noticeTask(message, references)
+              return (
+                <p key={message.id} id={`message-${message.id}`} className="notice">
+                  {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
+                  <Icon name={noticeIcon(message)} size={14} />
+                  <span>{fromServer(message.text)}</span>
+                </p>
+              )
+            }
+            if (deeds) {
+              return (
+                <Fragment key={message.id}>
+                  {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
+                  <div className={`row assistant${isLast ? ' is-last' : ''}`} data-step="true">
+                    <Deeds deeds={deeds} talker={agent} target={isLast ? target : undefined} />
+                  </div>
+                </Fragment>
+              )
+            }
             if (mine && editing === message.id && changes) {
               return (
                 <Rewrite
@@ -206,10 +249,10 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
                 {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
-                    onPicture={onPicture} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
+                    onPicture={onPicture} onChoose={onChoose} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
                     onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
                   {!mine && reactable(message) && (isLast || !message.text || message.step) && <div className="actions">{reactButton(message)}</div>}
-                  {!isLast && !mine && message.text && !message.step && (
+                  {!isLast && !mine && message.text && !message.step && !message.choice && (
                     <div className="actions">
                       {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
@@ -234,13 +277,13 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react }:
           <div className="reply-seat">
             {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
             <span className="sr-only" role="status">
-              {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : ''}
+              {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
             {delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
             {canRetry && tail && (
               <div className="actions">
-                {tail.role === 'assistant' && tail.text && <CopyButton text={tail.text} />}
+                {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
                 {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}
               </div>
@@ -313,6 +356,7 @@ type BubbleProps = {
   message: Message
   pending: boolean
   onPicture: ThreadProps['onPicture']
+  onChoose: ThreadProps['onChoose']
   /** Only for a message with a team. */
   doing?: Turn['doing']
   target?: RefObject<HTMLDivElement | null>
@@ -321,7 +365,7 @@ type BubbleProps = {
   onHold?(message: Message, element: HTMLElement): void
 }
 
-const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target, onReact, onHold }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doing, target, onReact, onHold }: BubbleProps) {
   useLanguage()
   const { name: asker } = useAgent(message.by)
   const [had] = useState(message.reactions)
@@ -339,27 +383,44 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, doing, target
       </div>
     )
   }
-  if (message.files) return <Pictures ref={target} files={message.files} onLoad={(index) => onPicture(message, index)} {...held}>{pills}</Pictures>
-  return (
-    <div className="from-bot" ref={target} {...held}>
+  if (message.choice) return <Choice choice={message.choice} target={target} onChoose={(answer, reply) => onChoose(message, answer, reply)} />
+  if (message.files) {
+    const caption = captionOf(message.files, message.text)
+    return (
+      <div className="pictures-block" ref={target} {...held}>
+        <Pictures files={message.files} caption={caption} onLoad={(index) => onPicture(message, index)}>
+          {!caption && pills}
+        </Pictures>
+        {caption && (
+          <div className="from-bot picture-caption">
+            <Prose text={caption} />
+            {pills}
+          </div>
+        )}
+      </div>
+    )
+  }
+  const failure = message.error && <Trouble problem={message.error} />
+  if (failure && !message.text && !message.team) return <div className="failed" ref={target}>{failure}</div>
+  const bubble = (
+    <div className="from-bot" ref={failure ? undefined : target} {...held}>
       {message.team && <Crew team={message.team} doing={doing} />}
       {message.text && <Prose text={message.text} />}
-      {message.error && (
-        <p className="error" role="alert">
-          {fromServer(message.error)}
-        </p>
-      )}
       {pills}
     </div>
   )
+  return failure ? <div className="failed" ref={target}>{bubble}{failure}</div> : bubble
 })
 
 /** Text from a model. */
 export function Prose({ text }: { text: string }) {
+  const mentionable = useContext(TaskReferences)
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
+      rehypePlugins={[[markMentions, mentionable]]}
       components={{
+        mark: ({ node, children }) => <TaskMention number={Number(node?.properties.dataTask)}>{children}</TaskMention>,
         // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
         a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
         // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.
@@ -417,7 +478,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
                   ))}
                 </ul>
               )}
-              {text && <Prose text={state === 'failed' ? fromServer(text) : text} />}
+              {text && (state === 'failed' ? <Trouble problem={text} /> : <Prose text={text} />)}
             </div>
           </details>
         </li>

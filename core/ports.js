@@ -8,6 +8,7 @@
  * @property {'secret' | 'url' | 'text' | 'select'} type `secret` never goes back to the interface
  * @property {boolean} [required]
  * @property {string} [default]
+ * @property {string[]} [options] the only values a `select` with a fixed list accepts
  * @property {string} [placeholder]
  * @property {string} [env] name of the environment variable on the server
  * @property {string} [boundTo] for a secret: the field with the address it may be sent to
@@ -31,7 +32,7 @@
  * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
  * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
  * @property {boolean} [quiet] a background request nobody watches: no search, commands, computer or permission requests
- * @property {(used: number, limit: number) => void} [onContext] State of the context window after the last call.
+ * @property {(used: number, limit: number, exact?: string) => void} [onContext] State of the context window after the last call, and the exact model when the chosen one is only an alias.
  */
 
 /**
@@ -169,21 +170,24 @@
  * @property {(what: {ticket: string, agent: string}, signal?: AbortSignal) => {ok: boolean, text: string, cut?: number}} run
  */
 
-/** Another program with coding agents, as the agents that may use it see it. `asks` means that the user agrees to each task. @typedef {{id: string, name: string, kind: string, asks: boolean}} HeldAdapter */
+/** Another program with coding agents, as the agents that may use it see it. `asks` means that the user agrees to each task, `files` that files can go along. @typedef {{id: string, name: string, kind: string, asks: boolean, files?: boolean}} HeldAdapter */
+/** A file for a coding agent; `type` is its MIME type. @typedef {{name: string, type: string, data: Uint8Array}} SentFile */
 
 /**
  * What every program with coding agents looks like from here, e.g. T3 Code. A place is a project, a task is one conversation with a coding agent
- * and a run is one of its answers. An error with the code `network` is worth trying again.
- * @typedef {'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped'} TaskState `waiting` is for the user, on the other side
+ * and a run is one of its answers. An error with the code `not-found` means the task is gone; after any other one it is asked again.
+ * @typedef {'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived'} TaskState `waiting` is for the user, on the other side
  * @typedef {object} Worker
  * @property {(signal?: AbortSignal) => Promise<{places: {id: string, name: string, path?: string}[], models: {id: string, name: string}[]}>} places
- * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string}[]>} tasks the latest first
- * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
+ * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string, archived?: boolean}[]>} tasks the latest first
+ * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
  *   `base` is the branch of a separate copy, and the same `request` never starts a second task
- * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, messages: {from: 'user' | 'agent', text: string}[]}>} read
- * @property {(what: {task: string, text: string, request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
- * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState}>} wait gives up after a while with `working`
+ * @property {(what: {task: string, run?: string, after?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, later?: string[], status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
+ *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run; `later` are the runs that came after `after`, the oldest first
+ * @property {(what: {task: string, text: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
+ * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState, status?: import('./task-status.js').TaskStatus}>} wait gives up after a while with `working`
  * @property {(what: {task: string}, signal?: AbortSignal) => Promise<void>} stop
+ * @property {(what: {task: string, going: boolean}, signal?: AbortSignal) => Promise<void>} [archive] puts the task away without deleting it; only when `going` may it stop work that has not ended
  */
 
 /**
@@ -193,6 +197,7 @@
  * @property {string} name
  * @property {string} about
  * @property {string} example of an address
+ * @property {boolean} [files] whether `start` and `send` take files
  * @property {(address: string) => Promise<{url: string, pending: object}>} begin
  * @property {(pending: object, answer: string) => Promise<{access: object, until?: number}>} finish
  * @property {(access: object) => Promise<void>} [end] gives the access back
@@ -203,7 +208,7 @@
  * The connected programs. The access to them never leaves this port.
  * @typedef {object} Adapters
  * @property {(agent: string) => HeldAdapter[]} held
- * @property {(id: string) => HeldAdapter | undefined} find
+ * @property {(id: string) => HeldAdapter & {kindId?: string} | undefined} find
  * @property {(id: string) => Worker} worker
  */
 

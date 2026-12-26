@@ -9,8 +9,10 @@ import { Field } from '../../ui/Field'
 import { Icon } from '../../ui/Icon'
 import { Round } from '../../ui/Round'
 import { Avatar } from '../Agents'
+import { Technical } from '../Technical'
 import { Prose } from '../Thread'
 import { lasted } from '../../lib/flow/time'
+import { plainProblem } from '../../lib/technical'
 import { kinds, runTexts } from './Step'
 
 const GAP = 12
@@ -74,6 +76,8 @@ export function StepPanel(props: Props) {
 
 function Outcome({ mirror, step, run, onNotice, onAbout, onClose }: Props & { run: FlowRun; onAbout(): void }) {
   const { state, text, error, note, answer, tries, json, log, startedAt, endedAt } = run.steps[step.id]
+  const problem = error ? plainProblem(error) : undefined
+  const printed = step.kind === 'script' && log
   const reply = useRef<HTMLTextAreaElement>(null)
   function send(event: FormEvent) {
     event.preventDefault()
@@ -95,13 +99,19 @@ function Outcome({ mirror, step, run, onNotice, onAbout, onClose }: Props & { ru
     <div className="flow-panel-body">
       <div className="flow-said" tabIndex={0}>
         {answer && <p><strong>{answer === 'yes' ? t('Yes') : t('No')}</strong></p>}
-        {text && (json ? <pre className="command">{JSON.stringify(JSON.parse(text), null, 2)}</pre> : <div className="from-bot"><Prose text={text} /></div>)}
+        {text && (json ? <p><small>{t('This step returned data.')}</small></p> : <div className="from-bot"><Prose text={text} /></div>)}
         {(tries || (startedAt && endedAt)) && <p><small>{[tries && t('Try {count}', { count: tries }), startedAt && endedAt && t('Took {time}', { time: lasted(endedAt - startedAt) })].filter(Boolean).join(' · ')}</small></p>}
-        {error && <p className={state === 'failed' ? 'error' : undefined}>{fromServer(error)}</p>}
-        {log && step.kind === 'script' && <details open={state === 'failed'}><summary>{t('What it printed')}</summary><pre className="command">{log}</pre></details>}
+        {problem && <p className={state === 'failed' ? 'error' : undefined}>{problem.text}</p>}
         {note?.split('\n').map((line) => <p key={line}><small>{fromServer(line)}</small></p>)}
         {!answer && !text && !error && (
           <p><small>{state === 'working' ? t('What it says will show here.') : state === 'skipped' ? t('The work went another way.') : t('Nothing to show.')}</small></p>
+        )}
+        {(problem?.technical || (text && json) || printed) && (
+          <Technical>
+            {problem?.technical && <pre className="command" tabIndex={0}>{problem.technical}</pre>}
+            {text && json && <pre className="command" tabIndex={0}>{JSON.stringify(JSON.parse(text), null, 2)}</pre>}
+            {printed && <><small>{t('What it printed')}</small><pre className="command" tabIndex={0}>{printed}</pre></>}
+          </Technical>
         )}
       </div>
       <Button kind="soft" size="tiny" label={t('What it does')} onPress={onAbout} />

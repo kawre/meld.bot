@@ -200,7 +200,7 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, narr
       <FlowChat chat={chat} onModel={({ provider, model }) => {
         if (!status?.editor) return
         saveTeam({ [EDITOR]: { provider, model, rev: status.editor.rev } }).then(mirror.setStatus, complain)
-      }} accounts={accounts} open={chatOpen} insertRef={draft} onNotice={onNotice} onAccounts={onAccounts} />
+      }} onStatus={mirror.setStatus} accounts={accounts} open={chatOpen} insertRef={draft} onNotice={onNotice} onAccounts={onAccounts} />
       {narrow && <div className="flow-asks">{consent}</div>}
       {result && run?.result && (
         <Sheet title={workflow.name} onClose={() => setResult(false)}>

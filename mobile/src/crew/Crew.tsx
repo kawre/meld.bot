@@ -42,7 +42,7 @@ type Props = {
   layout: Layout
   change(edit: (layout: Layout) => Layout): void
   editing: boolean
-  stateOf(id: string): { chat?: Chat; unread: boolean }
+  stateOf(id: string): { chat?: Chat; unread: boolean; asking: boolean }
   working: string[]
   /** Long-press actions when the list is not being edited. */
   agentActions(id: string, any: boolean): HeldAction[]

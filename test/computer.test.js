@@ -97,7 +97,7 @@ test('Claude with a separate computer has no commands on the server and no passw
     })`))
   const after = (name) => result.args[result.args.indexOf(name) + 1]
   assert.equal(after('--tools'), 'WebSearch')
-  assert.equal(after('--allowedTools'), 'WebSearch,mcp__meldbot_computer')
+  assert.ok(!result.args.includes('--allowedTools'))
   assert.deepEqual(JSON.parse(after('--mcp-config')), { mcpServers: { meldbot_computer: { type: 'http', url: LABELLED } } })
   assert.deepEqual(result.env, [])
 })
@@ -124,7 +124,7 @@ test('ChatGPT with a separate computer has no commands on the server and refuses
   assert.ok(off.includes('shell_tool') && off.includes('unified_exec'))
   assert.deepEqual(servers.foreign, { enabled: false })
   assert.equal(servers.meldbot_computer.url, LABELLED)
-  assert.equal(servers.meldbot_computer.default_tools_approval_mode, 'approve')
+  assert.equal(servers.meldbot_computer.default_tools_approval_mode, 'prompt')
 })
 
 test('An ACP agent does everything on its separate computer and nothing on the server', async (t) => {
@@ -135,6 +135,7 @@ test('An ACP agent does everything on its separate computer and nothing on the s
       { name: 'call_mcp_tool', rawInput: { ServerName: 'meldbot_computer', ToolName: 'shell' } },
       { name: 'call_mcp_tool', rawInput: { ServerName: 'other', ToolName: 'meldbot_computer' } },
       { name: 'run_command', rawInput: { CommandLine: 'cat /data/meldbot.db', ServerName: 'OWN' } },
+      { name: 'mcp_meldbot_computer_0badc0de_shell', rawInput: { command: 'ls' } },
     ]
     const options = [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }]
     const got = []
@@ -152,7 +153,7 @@ test('An ACP agent does everything on its separate computer and nothing on the s
       } else if (id !== undefined) send({ id, result: {} })
     })`
   const result = JSON.parse(await echo(t, ({ before, ...options }) => createAcpProvider({ id: 'x', label: 'Agent', args: before, ...options }), agent))
-  assert.deepEqual(result.got, ['yes', 'no', 'no', 'no'])
+  assert.deepEqual(result.got, ['yes', 'no', 'no', 'no', 'no'])
   const [{ name, ...server }, ...others] = result.servers
   assert.deepEqual([server, others], [{ type: 'http', url: LABELLED, headers: [] }, []])
   // `agy` renames a second server with the same name, and then its tools would be refused.

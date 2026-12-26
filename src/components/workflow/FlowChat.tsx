@@ -4,8 +4,9 @@ import { EDITOR } from '../../../core/flow.js'
 import { useAgent } from '../../lib/agents'
 import type { Account } from '../../lib/useAccounts'
 import type { useChats } from '../../lib/useChats'
-import type { Assignment } from '../../types'
+import type { Assignment, Status } from '../../types'
 import { Spinner } from '../../ui/Spinner'
+import { AccessMode } from '../AccessMode'
 import { Composer } from '../Composer'
 import { ModelInfo } from '../ModelInfo'
 import { ModelPicker } from '../ModelPicker'
@@ -14,6 +15,7 @@ import { Thread } from '../Thread'
 type Props = {
   chat: ReturnType<typeof useChats>
   onModel(value: Assignment): void
+  onStatus(status: Status): void
   accounts: Account[]
   open: boolean
   insertRef: Ref<(text: string) => void>
@@ -23,7 +25,7 @@ type Props = {
 }
 
 /** The chat beside the board, where the user says what to build. */
-export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, onAccounts }: Props) {
+export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, onNotice, onAccounts }: Props) {
   const { active, turn, status, loaded, online } = chat
   const [think, setThink] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -42,6 +44,7 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
             turn={turn}
             onRetry={() => chat.retry(think)}
             onPicture={chat.loadPicture}
+            onChoose={(message, answer, reply) => chat.answerChoice(message, answer, reply, think)}
             react={chat.canReact ? chat.react : undefined}
           />
         ) : <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>}
@@ -52,6 +55,7 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
             insertRef={insertRef}
             agent={EDITOR}
             suggestion={active?.next}
+            dictation={status?.dictation}
             skills={status?.shared?.skills ?? []}
             think={think}
             onThink={setThink}
@@ -66,7 +70,10 @@ export function FlowChat({ chat, onModel, accounts, open, insertRef, onNotice, o
             }}
             onStop={() => active && chat.stop(active.id)}
           />
-          <ModelInfo job={editor} accounts={accounts} messages={active?.messages} />
+          <div className="dock-foot">
+            {chat.canSetAccess && <AccessMode mode={chat.access} safe={status?.safe ?? false} onChange={chat.setAccess} />}
+            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={onStatus} />
+          </div>
         </div>
       </div>
     </aside>

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { LIMITS } from '../../core/adapters.js'
+import { LIMITS } from '../../core/adapterLimits.js'
 import { fromServer, t, type Text } from '../i18n'
 import { useAgents } from '../lib/agents'
 import { finishAdapter, getAdapters, removeAdapter, saveAdapter, signInAdapter } from '../lib/api'
@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
+import { AdapterIcon } from './AdapterIcon'
 import { SaveForm } from './SaveForm'
 
 const states: Record<Adapter['state'], Text> = { on: 'Connected', new: 'Not signed in', expired: 'The sign-in has expired' }
@@ -41,7 +42,7 @@ export function AdaptersSettings({ online }: { online: boolean }) {
           {shown.adapters.map((adapter) => (
             <li key={adapter.id}>
               <div className="account">
-                <Icon name="command" size={20} />
+                <AdapterIcon kind={adapter.kind} />
                 <div>
                   <strong>{adapter.name}</strong> <span>{new URL(adapter.address).host}</span>
                   <small role="status">
@@ -62,7 +63,7 @@ export function AdaptersSettings({ online }: { online: boolean }) {
           <ul className="app-choice">
             {shown.kinds.map((kind) => (
               <li key={kind.id}>
-                <Icon name="command" size={20} />
+                <AdapterIcon kind={kind.id} />
                 <span>{kind.name}<small>{fromServer(kind.about)}</small></span>
                 <Button kind="soft" size="tiny" label={t('Add')} about={t('Add: {name}', { name: kind.name })} disabled={!online} onPress={() => setAdding(kind)} />
               </li>

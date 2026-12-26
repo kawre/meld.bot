@@ -1,7 +1,7 @@
 {
   "name": "meldbot",
   "productName": "Meldbot",
-  "version": "1.6.1",
+  "version": "1.17.0",
   "private": true,
   "description": "A minimalist AI chat for desktop and phone",
   "type": "module",
@@ -47,7 +47,8 @@
     "mac": {
       "target": "dmg",
       "extendInfo": {
-        "NSCameraUsageDescription": "The camera reads the QR code when connecting to a server."
+        "NSCameraUsageDescription": "The camera reads the QR code when connecting to a server.",
+        "NSMicrophoneUsageDescription": "The microphone turns your speech into text in the message field."
       }
     },
     "win": {

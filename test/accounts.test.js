@@ -24,11 +24,23 @@ function temp(t, stop = () => {}) {
   return folder
 }
 
-async function read(provider, messages, { model = 'm', think = false, signal = new AbortController().signal } = {}) {
+async function read(provider, messages, { model = 'm', effort, think = false, signal = new AbortController().signal } = {}) {
   let text = ''
-  for await (const part of await provider.reply({ messages, think, instructions: 'Be "nice".' }, { model }, signal)) text += part
+  for await (const part of await provider.reply({ messages, think, instructions: 'Be "nice".' }, { model, effort }, signal)) text += part
   return text
 }
+
+test('the chosen effort reaches the program, and longer thinking still raises it', async (t) => {
+  const levels = [{}, { effort: 'medium' }, { effort: 'medium', think: true }]
+  const codex = chatgpt(t)
+  const code = claude(t)
+  const sent = []
+  for (const level of levels) {
+    const { args } = JSON.parse(await read(code, [user('one')], level))
+    sent.push([JSON.parse(await read(codex, [user('one')], level)).effort, args[args.indexOf('--effort') + 1]])
+  }
+  assert.deepEqual(sent, [['low', 'low'], ['medium', 'medium'], ['high', 'high']])
+})
 
 /** A fake `codex app-server`: echoes the parameters it received. */
 const CODEX = `
@@ -97,6 +109,16 @@ test('the reply gets the last context state, without adding up calls', async (t)
   assert.deepEqual(messages.at(-1).context, { provider: 'chatgpt', model: 'b', used: 12345, limit: 200000 })
 })
 
+test('Claude tells the exact model behind the chosen alias', async (t) => {
+  const settings = { load: () => ({ values: { claude: { model: 'sonnet' } } }) }
+  const run = startRun({
+    chat: createChat({ providers: [claude(t)], settings }), id: 'test', agent: 'byte', history: [{ ...user('context'), id: 'q' }],
+    think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
+  })
+  const { messages } = await run.done
+  assert.deepEqual(messages.at(-1).context, { provider: 'claude', model: 'sonnet', used: 17, limit: 200000, exact: 'claude-sonnet-5-6' })
+})
+
 test('ChatGPT: no saved chat or MCP servers, commands only with permission', async (t) => {
   const provider = chatgpt(t)
   const { start, input, effort } = JSON.parse(await read(provider, [user('one', [image]), bot('two'), user('three')], { think: true }))
@@ -133,7 +155,11 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
     send({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: 2000000000 } })
     return
   }
-  if (text === 'limit' || text === 'signed-out') {
+  if (text === 'context') {
+    const model = 'claude-sonnet-5-6'
+    send({ type: 'assistant', message: { model, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } } })
+    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 200000 } } })
+  } else if (text === 'limit' || text === 'signed-out') {
     send({ type: 'assistant', error: text === 'limit' ? 'rate_limit' : 'authentication_failed' })
     send({ type: 'result', subtype: 'success', is_error: true, result: 'refusal' })
   } else send({ type: 'result', subtype: 'success', is_error: false, result: JSON.stringify({ args, content }) })
@@ -192,7 +218,7 @@ test("Claude: search and commands, without the user's settings", async (t) => {
   const { args, content } = JSON.parse(await read(claude(t), [user('one', [image]), bot('two'), user('three')], { model: 'opus' }))
   const value = (flag) => args[args.indexOf(flag) + 1]
   assert.deepEqual([value('--tools'), value('--setting-sources'), value('--model'), value('--effort')], [`WebSearch,${process.platform === 'win32' ? 'PowerShell' : 'Bash'}`, '', 'opus', 'low'])
-  assert.equal(value('--allowedTools'), 'WebSearch')
+  assert.ok(!args.includes('--allowedTools'), 'every tool asks, and Meldbot answers by the mode of the chat')
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
   assert.equal(value('--system-prompt'), 'Be "nice".')
   assert.deepEqual(content.map(({ type }) => type), ['text', 'image', 'text'])

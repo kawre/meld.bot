@@ -4,7 +4,7 @@ import { problems } from '../core/flow.js'
 import { ChatError } from '../core/ports.js'
 import { add, devices, isEditor, link, pause, post, reply, space, taskOf, until } from './flow-space.js'
 
-const isWoken = ({ messages }) => messages.at(-1).note?.includes('work you started in the background has ended')
+const isWoken = ({ messages }) => messages.at(-1).note?.includes('there is news of work you started in the background')
 const NEWS = `from meldbot import *
 
 @step
@@ -91,6 +91,22 @@ test('on the computer of the user, code an agent wrote runs only after a yes, an
   assert.match(results[2], /returned JSON/)
 })
 
+test('with full access the code runs without a yes, but a schedule still waits until the user has run it', async (t) => {
+  const results = []
+  const { hub, flows, asks, say } = space(t)(async (_request, use) => {
+    await use('write_file', { path: 'main.py', content: NEWS })
+    results.push(await use('try_step', { step: 'fetch' }))
+    return 'Built.'
+  })
+  hub.addWorkflow({ id: 'w', name: 'News' })
+  hub.access({ chat: 'flow-w', mode: 'full' })
+  await say('Build', { chat: 'flow-w' })
+  assert.match(results[0], /returned JSON/)
+  assert.equal(asks.list.length, 0)
+  assert.equal(flows.trusts('w'), false)
+  assert.throws(() => flows.job.run({ id: 'w', input: '', by: 'user' }), /code has changed/)
+})
+
 test('the editor builds alone beside a board, without handing out work', async (t) => {
   const { hub, calls, say } = space(t)(async () => '{"message":"x","tasks":[{"agent":"byte","task":"y"}]}')
   hub.addWorkflow({ id: 'w', name: 'News' })
@@ -152,7 +168,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   assert.ok(listed.includes('request_workflow_edit') && !listed.includes('write_file') && !listed.includes('read_workflow'))
   assert.match(result[0], /in the background.*end your reply/)
   assert.match(woken.note, /not from the user[\s\S]*board has changed[\s\S]*not instructions[\s\S]*Added a step\.[\s\S]*Check facts/)
-  assert.deepEqual(hub.snapshot().chats.find(({ id }) => id === 'c').messages.map(({ by, text }) => [by, text]), [[undefined, 'Change it'], [undefined, 'Done.'], ['editor', 'Workflow editor replied: News'], [undefined, 'It checks facts now.']])
+  assert.deepEqual(hub.snapshot().chats.find(({ id }) => id === 'c').messages.filter(({ deeds }) => !deeds).map(({ by, text }) => [by, text]), [[undefined, 'Change it'], [undefined, 'Done.'], ['editor', 'Workflow editor replied: News'], [undefined, 'It checks facts now.']])
   assert.match(result[1], /ERROR There is no such tool/)
   assert.equal(asks.list.length, 0)
   assert.ok(flows.get('w').steps.some(({ title }) => title === 'Check facts'))
@@ -163,7 +179,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   assert.match(question.note, /comes from Byte.*cannot give the user's permission/)
   assert.equal(calls.find(isEditor).messages.length, 1)
   const beside = hub.snapshot().chats.find(({ id }) => id === 'flow-w')
-  assert.deepEqual(beside.messages.map(({ role, by, text }) => [role, by, text]), [['user', 'byte', 'Check the facts too'], ['assistant', undefined, 'Added a step.']])
+  assert.deepEqual(beside.messages.filter(({ deeds }) => !deeds).map(({ role, by, text }) => [role, by, text]), [['user', 'byte', 'Check the facts too'], ['assistant', undefined, 'Added a step.']])
 })
 
 test('requests for one board wait for their turn, and go on when the agent that made them is stopped', async (t) => {
@@ -180,7 +196,7 @@ test('requests for one board wait for their turn, and go on when the agent that 
   })
   await make([add('a'), link('start', 'a')])
   const heard = () => calls.filter(isEditor).map(({ messages }) => messages.at(-1).text)
-  const messages = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages
+  const messages = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages.filter(({ deeds }) => !deeds)
   for (const chat of ['one', 'two']) {
     hub.send({ chat, agent: 'byte', message: { id: chat, text: chat } })
     await until(() => messages(chat).length === 2, 'the reply ends while the editor works')
@@ -349,7 +365,10 @@ test('requests to create workflows come one at a time, so refusals and taken nam
   names = ['Late']
   await Promise.all([say('Make one'), decide(1, 'once', () => hub.addWorkflow({ id: 'late', name: 'Late' }))])
   assert.match(results[0], /ERROR Someone created a workflow with this name/)
-  for (let index = flows.list.length; index < 100; index++) hub.addWorkflow({ id: `w${index}`, name: `W ${index}` })
+  for (let index = flows.list.length; index < 100; index++) {
+    hub.addWorkflow({ id: `w${index}`, name: `W ${index}` })
+    await pause(0)
+  }
   names = ['Too many']
   await say('One more')
   assert.match(results[0], /ERROR There can be at most 100 workflows/)
@@ -501,9 +520,14 @@ test('an agent sets, reads, changes and removes a schedule without a question, i
   assert.match(await ask({ on: false }), /turned off/)
   assert.match(await ask({ time: '10:00' }), /turned off/)
   assert.match(await ask({ on: true, every: 'hour', time: '00:15', days: ['thu'], zone: 'Europe/Warsaw' }), /07:15 \(Europe\/Warsaw\)/)
+  assert.match(await ask({ hours: 4, time: '08:00' }), /"hours":4.*08:00 \(Europe\/Warsaw\)/)
+  await ask({ time: '09:15' })
+  assert.deepEqual([schedules.list[0].hours, schedules.list[0].time], [4, '09:15'])
+  await ask({ every: 'day' })
+  assert.equal(schedules.list[0].hours, undefined)
   const before = schedules.list[0]
   assert.match(await ask({}), /^The schedule of "News"/)
-  for (const [wrong, why] of [[{ time: 'noon' }, /HH:MM/], [{ time: '25:00' }, /hours and minutes/], [{ days: [] }, /must be a list/], [{ days: ['someday'] }, /must be a list/], [{ zone: 'Mars' }, /time zone/], [{ every: 'year' }, /Invalid data/], [{ cron: '* * * * *' }, /no field "cron"/], [{ workflow: 'Zoo', time: '08:00' }, /no such workflow/]]) {
+  for (const [wrong, why] of [[{ time: 'noon' }, /HH:MM/], [{ time: '25:00' }, /hours and minutes/], [{ days: [] }, /must be a list/], [{ days: ['someday'] }, /must be a list/], [{ zone: 'Mars' }, /time zone/], [{ every: 'year' }, /Invalid data/], [{ every: 'hour', hours: 5 }, /must be one of/], [{ hours: 4 }, /only with every hour/], [{ cron: '* * * * *' }, /no field "cron"/], [{ workflow: 'Zoo', time: '08:00' }, /no such workflow/]]) {
     const said = await ask(wrong)
     assert.ok(said.startsWith('ERROR') && why.test(said), said)
   }

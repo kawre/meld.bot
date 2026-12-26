@@ -93,6 +93,30 @@ test('the pinned ones are a section like any other, and the lead can be unpinned
   assert.match(loose, /data-place="pinned".*Drop here to pin.*data-head="main".*No group.*data-head="g1".*Drag an agent here/)
 })
 
+test('background work folds into a summary, and the device remembers it', async (t) => {
+  const { from } = await load()
+  const { Background } = await from('components/Background.tsx')
+  const task = (id, more) => ({ id, chat: 'c', title: `Task ${id}`, program: 'T3 Code', waiting: false, ...more })
+  const list = (tasks) => draw(Background, { workflows: [], runs: [], jobs: [], turns: {}, tasks, chat: 'c', onOpen() {} })
+  const tasks = [task('1'), task('2', { waiting: true }), ...['3', '4', '5', '6'].map((id) => task(id))]
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const saved = {}
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key) => saved[key] ?? null, setItem() {} } })
+  t.after(() => (storage ? Object.defineProperty(globalThis, 'localStorage', storage) : delete globalThis.localStorage))
+
+  assert.equal(list([]), '')
+  const open = list(tasks)
+  assert.match(open, /aria-expanded="true"/)
+  assert.doesNotMatch(open, /<ul[^>]*hidden|In progress/)
+  assert.match(open, /Task 1.*2 more/)
+
+  saved['meldbot.backgroundFolded'] = 'true'
+  const folded = list(tasks)
+  const id = folded.match(/aria-expanded="false" aria-controls="([^"]+)"/)?.[1]
+  assert.ok(id && folded.includes(`<ul id="${id}" hidden=""`))
+  assert.match(folded, /Waits for you: 1.*In progress: 5/)
+})
+
 test('the open chat is marked in the sidebar, and the light runs only for whoever is working', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
@@ -151,6 +175,8 @@ test('the window bar shows only connected subscriptions and leaves the panel but
   assert.match(bar, /<\/div><div class="dynamic-island subscriptions"/)
   assert.doesNotMatch(bar, /Active/)
   assert.equal(bar.match(/class="quota-row"/g).length, 4)
+  assert.equal(bar.match(/Quota remaining/g).length, 1)
+  assert.doesNotMatch(bar, /Effort|aria-label="(?:Low|Medium|High)"/)
   assert.doesNotMatch(bar, /Claude|Chat panel/)
   assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
 
@@ -257,6 +283,35 @@ test('below the message field the model and context show only for the current ch
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
 })
 
+test('the model name gets the version that wrote the last reply', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const job = { provider: 'claude', model: 'sonnet' }
+  const accounts = [{ provider: { id: 'claude' }, details: { fields: { model: { value: 'sonnet', options: [{ value: 'sonnet', name: 'Claude Sonnet' }] } } } }]
+  const shown = (exact, now = job) => draw(ModelInfo, { job: now, accounts, messages: [{ role: 'assistant', context: { ...job, used: 1, limit: 10, exact } }] })
+  assert.match(shown('claude-sonnet-5-6'), />Claude Sonnet 5\.6</)
+  assert.match(shown('claude-sonnet-4-5-20250929'), />Claude Sonnet 4\.5</)
+  assert.match(shown('claude-sonnet-4-20250514'), />Claude Sonnet 4</)
+  assert.match(shown(undefined), />Claude Sonnet</)
+  assert.match(shown('claude-sonnet-5-6', { ...job, model: 'opus' }), />opus</)
+})
+
+test('the effort level shows between the model name and the context', async () => {
+  const { from } = await load()
+  const { ModelInfo } = await from('components/ModelInfo.tsx')
+  const effort = { name: 'effort', label: 'Effort', type: 'select', options: ['low', 'medium', 'high'], filled: true, value: 'medium' }
+  const status = { editable: true, rev: 1, providers: [{ id: 'chatgpt', label: 'ChatGPT', fields: [effort] }, { id: 'other', label: 'Other', fields: [] }] }
+  const job = { provider: 'chatgpt', model: 'gpt-test' }
+  const props = { job, accounts: [], status, onStatus() {} }
+  assert.match(draw(ModelInfo, props), /gpt-test<\/span><div class="effort-picker"><button[^>]*aria-label="Effort · ChatGPT: Medium".*Medium.*Context/)
+  assert.match(draw(ModelInfo, { ...props, think: true }), /Effort · ChatGPT: High/)
+  assert.match(draw(ModelInfo, { ...props, job: { ...job, think: true } }), /Effort · ChatGPT: High/)
+  assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, provider: 'other' } }), /effort/)
+  const fixed = draw(ModelInfo, { ...props, status: { ...status, editable: false } })
+  assert.match(fixed, /class="effort-name"[^>]*>Medium</)
+  assert.doesNotMatch(fixed, /<button/)
+})
+
 test('saved sidebar width is applied without transition when reopening agents view', async () => {
   const { from } = await load()
   const { applySidebarWidth, readSavedWidth } = await from('components/PanelResize.tsx')
@@ -321,6 +376,18 @@ test('composer stacks input above actions when text or placeholder overflows inl
   assert.match(css, /\.composer\[data-stacked='true'\]\s+\.ui-input\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
 })
 
+test('repeating a feeling restarts the gesture while the dots keep working', async () => {
+  const { from } = await load()
+  const { Drops } = await from('skin/bloub/Drops.tsx')
+  const dots = (at) => Drops({ color: look.color, feeling: { kind: 'surprised', at } })
+  const first = dots(1)
+  const repeat = dots(2)
+  assert.equal(repeat.props['data-working'], true)
+  assert.equal(repeat.props['data-feeling'], 'surprised')
+  assert.equal(first.props.children.key, dots(1).props.children.key)
+  assert.notEqual(first.props.children.key, repeat.props.children.key)
+})
+
 test('saved agents keep their look, and an unknown shape does not break the character', async () => {
   const { from } = await load()
   const { Face } = await from('components/Agents.tsx')
@@ -332,4 +399,34 @@ test('saved agents keep their look, and an unknown shape does not break the char
   assert.equal(new Set(saved.map(shape)).size, saved.length)
   assert.equal(shape('unknown'), shape('circle'))
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
+})
+
+test('Jelly and flat skins share saved shapes and keep their own rendering', async () => {
+  const { from } = await load()
+  const { bloub } = await from('skin/bloub/index.tsx')
+  const { jelly } = await from('skin/bloub/jelly.tsx')
+  assert.deepEqual(jelly.shapes, bloub.shapes)
+  for (const variant of ['flat', 'companion']) {
+    const props = { look, variant, activity: 'idle', size: 48 }
+    assert.doesNotMatch(draw(bloub.Figure, props), /tint-|rim-|light-|cut-/)
+    const pair = renderToStaticMarkup(h('div', null, h(jelly.Figure, props), h(jelly.Figure, props)))
+    assert.doesNotMatch(pair, /radialGradient/)
+    const ids = [...pair.matchAll(/id="((?:tint|rim|light|cut)-[^"]+)"/g)].map((match) => match[1])
+    assert.equal(new Set(ids).size, 8)
+    for (const id of ids) assert.ok(pair.includes(`url(#${id})`))
+  }
+})
+
+test('full shapes do not look larger than the cloud next to them', async () => {
+  const { from } = await load()
+  const { fits } = await from('skin/bloub/values.ts')
+  const { SHAPES, BODY_RADIUS, HALF_VIEWBOX } = await import('@meowsora/bloub')
+  const side = (name) => {
+    const { radii } = SHAPES.find(({ id }) => id === name)
+    const wedge = Math.sin(2 * Math.PI / radii.length) / 2
+    const area = radii.reduce((sum, r, i) => sum + r * radii[(i + 1) % radii.length] * wedge, 0)
+    return Math.sqrt(area) * fits.get(name).scale * BODY_RADIUS / (2 * HALF_VIEWBOX)
+  }
+  for (const { id } of SHAPES) assert.ok(side(id) <= side('cloud') * 1.1, `${id} looks too large`)
+  assert.ok(side('squircle') > side('cloud'))
 })

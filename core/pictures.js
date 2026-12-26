@@ -10,6 +10,10 @@ const MAX_TRIES = 12
 const MAX_ADDRESS = 2000
 const MAX_CAPTION = 200
 
+const MAX_DESCRIPTION = 1000
+const BATCH = /^[\w-]{1,64}$/
+const IMAGE_ID = /^[0-9a-f]{32}$/
+
 const invalid = (text) => new ChatError('invalid', text)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
 const refuse = (text) => new Error(text)
@@ -81,6 +85,20 @@ function measure(data) {
   return []
 }
 
+export function inspectPicture(data) {
+  if (data.length > LIMITS.file) throw tooLarge()
+  let type
+  let size
+  try {
+    [type, size] = measure(data)
+  } catch {
+  }
+  if (!size?.every((side) => side > 0)) throw invalid('This is not a PNG, JPEG, GIF or WebP picture.')
+  const [width, height] = size
+  if (Math.max(width, height) > LIMITS.side || width * height > LIMITS.pixels) throw tooLarge()
+  return { type, width, height }
+}
+
 /**
  * Turns the bytes of a picture into what a message holds. What it is comes from the bytes, because a name or a header can say anything.
  * No SVG: it is a page that can hold scripts and addresses.
@@ -88,18 +106,7 @@ function measure(data) {
  * @returns {import('../src/types.ts').Attachment}
  */
 export function toAttachment(data, name) {
-  if (data.length > LIMITS.file) throw tooLarge()
-  let type
-  let size
-  try {
-    [type, size] = measure(data)
-  } catch {
-    // Cut off before its size.
-  }
-  if (!size?.every((side) => side > 0)) throw invalid('This is not a PNG, JPEG, GIF or WebP picture.')
-  const [width, height] = size
-  // A small file can unpack into gigabytes.
-  if (Math.max(width, height) > LIMITS.side || width * height > LIMITS.pixels) throw tooLarge()
+  const { type, width, height } = inspectPicture(data)
   return { name, kind: 'image', data: `data:${type};base64,${Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64')}`, width, height }
 }
 export const tooLarge = () => invalid('This picture is too large (limit 4 MB and 40 megapixels).')
@@ -109,11 +116,14 @@ export const forModel = (files, role) =>
   role === 'assistant' ? files?.map(({ name }) => ({ name, kind: 'shown', data: '' })) : files
 
 /** Only known fields of a picture from a device's copy of a chat. */
-export function readSavedPicture({ width, height, url, state }) {
+export function readSavedPicture({ width, height, url, state, image }) {
   const side = (value) => Number.isSafeInteger(value) && value > 0
   const known = typeof url === 'string' && URL.parse(url)?.protocol === 'https:'
+  const stored = typeof image === 'string' && IMAGE_ID.test(image)
   return {
     ...(side(width) && side(height) && { width, height }),
+    ...(stored && { image }),
+    ...(state === 'removed' && { state }),
     ...(known && { url, state: state === 'waiting' ? state : 'failed' }),
   }
 }
@@ -127,7 +137,8 @@ const describe = ({ free, shelves }) => ({
   name: 'show_image',
   description: [
     'Shows the user a picture in the chat, as a part of your reply. Use it when seeing really helps more than words, e.g. what a place, a plant, a product or a chart looks like; never as decoration.',
-    'It is the only way: the app does not load pictures from Markdown.',
+    `It is the only way: the app does not load pictures from Markdown. One reply can have at most ${LIMITS.count}.`,
+    'One call shows one picture. To show several as one group, call it for each with the same `batch` and `stage`, then once more with that `batch`, `commit` and a caption for them all.',
     'A picture you generate yourself appears in the chat on its own, so do not show it again and do not write where it is saved.',
     !free && 'The user sees the name of the site and loads the picture with a tap.',
   ].filter(Boolean).join(' '),
@@ -137,8 +148,12 @@ const describe = ({ free, shelves }) => ({
       address: { type: 'string', description: 'The https address of the image file itself (PNG, JPEG, GIF or WebP, at most 4 MB; about 1200 pixels wide is enough). Use one you have seen in your sources and never guess it. A web page with the picture on it does not work.' },
       ...(shelves.length > 0 && { file: { type: 'string', description: `Instead of an address, a picture you have: ${shelves.map(({ about }) => about).join(', or ')}.` } }),
       caption: { type: 'string', description: 'What the picture shows, in a few words in the language of the user. It is read out to those who cannot see it.' },
+      batch: { type: 'string', description: 'A name for pictures shown together: letters, digits, - and _.' },
+      order: { type: 'integer', description: 'With `stage`: the place among them, from 0. Default: the order of the calls.' },
+      stage: { type: 'boolean', description: 'true puts this picture aside in the batch. The user sees nothing until `commit`.' },
+      commit: { type: 'boolean', description: 'true shows all pictures of the batch, with this caption when the user opens them. Give no picture with it when all are staged: one given here is added.' },
     },
-    required: shelves.length > 0 ? ['caption'] : ['address', 'caption'],
+    required: ['caption'],
   },
 })
 
@@ -153,6 +168,8 @@ export function createAlbum(pictures, show) {
   let size = 0
   /** One that did not load. The next one takes its place, so that the user does not see the agent's failed attempts. */
   let failed
+  let seq = 0
+  const staged = new Map()
 
   function place(picture, was = failed) {
     if (was === failed) failed = undefined
@@ -175,15 +192,18 @@ export function createAlbum(pictures, show) {
     }
   }
 
-  async function open(agent, file, name, stop) {
+  async function resolveShelf(agent, file, name, stop) {
     for (const shelf of pictures.shelves) {
       const data = await shelf.open(agent, file, stop)
       if (!data) continue
       const picture = toAttachment(data, name)
       weigh(data)
-      return void place(picture)
+      return picture
     }
     throw refuse('You have no such picture.')
+  }
+  async function open(agent, file, name, stop) {
+    place(await resolveShelf(agent, file, name, stop))
   }
   async function load(url, name, stop) {
     const loading = place({ name, kind: 'image', data: '', url: url.href, state: 'loading' })
@@ -197,14 +217,79 @@ export function createAlbum(pictures, show) {
       throw error
     }
   }
+  async function resolveStaged(agent, { address, file }, name, stop) {
+    if (typeof file === 'string' && file && pictures.shelves.length > 0) {
+      return await take(() => resolveShelf(agent, file, name, stop))
+    }
+    const url = readAddress(address)
+    if (pictures.free) {
+      return await take(async () => {
+        const data = await pictures.load(url, stop)
+        const picture = toAttachment(data, name)
+        weigh(data)
+        return picture
+      })
+    }
+    return await take(async () => ({ name, kind: 'image', data: '', url: url.href, state: 'waiting' }))
+  }
+  function enter(group, position, work) {
+    const list = staged.get(group) ?? []
+    staged.set(group, list)
+    const entry = { order: position, seq: ++seq, state: 'coming' }
+    list.push(entry)
+    entry.ready = work().then((picture) => {
+      Object.assign(entry, { picture, state: 'here' })
+      return list.filter(({ state }) => state !== 'failed').indexOf(entry) + 1
+    }, (error) => {
+      entry.state = 'failed'
+      throw error
+    })
+    return entry.ready
+  }
+  const readBatch = (raw) => {
+    const value = raw === undefined || raw === '' ? 'default' : typeof raw === 'string' ? raw.trim() : ''
+    if (!BATCH.test(value)) throw refuse('Invalid batch name.')
+    return value
+  }
+  const readOrder = (raw) => {
+    if (raw === undefined || raw === null || raw === '') return undefined
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 0) throw refuse('Order must be a non-negative whole number.')
+    return raw
+  }
 
   return {
     tool: describe(pictures),
     /** @param {AbortSignal} stop */
-    async show(agent, { address, file, caption }, stop) {
+    async show(agent, { address, file, caption, batch, order, stage, commit }, stop) {
       const name = typeof caption === 'string' ? caption.replace(/\s+/g, ' ').trim().slice(0, MAX_CAPTION) : ''
+      const description = typeof caption === 'string' ? caption.replace(/\r\n/g, '\n').trim().slice(0, MAX_DESCRIPTION) : ''
       if (!name) throw refuse('The caption is missing.')
       if (++tries > MAX_TRIES) throw refuse('No more pictures in this reply. Finish without them.')
+      if (stage || commit) {
+        const group = readBatch(batch)
+        const position = readOrder(order)
+        const hasInput = (typeof file === 'string' && file && pictures.shelves.length > 0) || (typeof address === 'string' && address.trim() !== '')
+        const own = stage || hasInput ? enter(group, position, () => resolveStaged(agent, { address, file }, name, stop)) : undefined
+        if (!commit) return `Staged picture ${await own} in batch "${group}".`
+        const list = staged.get(group) ?? []
+        staged.delete(group)
+        try {
+          await own
+        } catch (error) {
+          staged.set(group, [...list, ...(staged.get(group) ?? [])])
+          throw error
+        }
+        await Promise.allSettled(list.map(({ ready }) => ready))
+        const files = list
+          .filter(({ state }) => state === 'here')
+          .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.seq - b.seq)
+          .map(({ picture }) => picture)
+        if (files.length === 0) throw refuse('No staged pictures in this batch.')
+        show({ pictures: files, caption: description })
+        return files.some(({ state }) => state === 'waiting')
+          ? 'The user can load the pictures with a tap. You will not know whether they did, so the reply must make sense without them.'
+          : 'Shown.'
+      }
       if (typeof file === 'string' && file && pictures.shelves.length > 0) {
         await take(() => open(agent, file, name, stop))
         return 'Shown.'

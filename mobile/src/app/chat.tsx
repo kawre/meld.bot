@@ -9,9 +9,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
+import { nameOfMode } from '../../../src/lib/access'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
-import type { Message } from '../../../src/types'
+import type { Ask, Message } from '../../../src/types'
 import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
@@ -19,6 +20,7 @@ import { Browser } from '../Browser'
 import { useConversations } from '../chats'
 import { Dock, type DockHandle, hasDraft } from '../Dock'
 import { Face } from '../Face'
+import { Button } from '../ui/Button'
 import { Glass } from '../ui/Glass'
 import { haptics } from '../haptics'
 import { symbolOf } from '../ui/Icon'
@@ -28,6 +30,7 @@ import { Label } from '../ui/Label'
 import { Shade } from '../ui/Shade'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, isIOS } from '../theme'
+import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
 
@@ -35,6 +38,7 @@ import { Welcome } from '../Welcome'
 const INPUT = 'composer'
 /** A shared draft for new chats on the server, so switching agents does not lose the text. */
 const NEW = 'new'
+const NONE: Ask[] = []
 
 function pickAgent() {
   Keyboard.dismiss()
@@ -58,8 +62,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const main = useConversations()
   const { server, picked, start } = main
-  const { workflows, runs, turns } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } = board ?? main
+  const { workflows, runs, jobs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
+  const { chats, active, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
@@ -68,6 +72,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const current = chat === active ? turn : undefined
   const agent = board ? (status?.editor && EDITOR) || builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
+  useConsent(!isPreview && chat === active ? asks : NONE, status?.safe ?? false, answer)
 
   useFocusEffect(useCallback(() => {
     if (board || isPreview || !(id || fresh)) return
@@ -120,6 +125,10 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     Keyboard.dismiss()
     setAside(true)
   }
+  const settle = () => {
+    Keyboard.dismiss()
+    router.push({ pathname: '/agent', params: { id: agent, ...(chatId && { chat: chatId }) } })
+  }
   const title = useMemo(() => () => <Title agent={agent} chat={chatId} />, [agent, chatId])
 
   if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
@@ -131,7 +140,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} changes={changes} react={canReact && chat === active ? react : undefined} />
+          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} changes={changes} react={canReact && chat === active ? react : undefined} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -150,7 +159,14 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           agent={agent}
           busy={busy}
           suggestion={chat?.next}
-          background={!board && <Background workflows={workflows} runs={runs} turns={turns} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
+          background={
+            <>
+              {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
+              {canSetAccess && access !== 'normal' && (
+                <Button kind="raised" size="small" icon="consent" label={t(nameOfMode(access))} about={t('Permissions in this chat: {mode}', { mode: t(nameOfMode(access)) })} style={styles.mode} onPress={settle} />
+              )}
+            </>
+          }
           inputId={INPUT}
           bottom={rest}
           rise={rise}
@@ -215,6 +231,7 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  mode: { alignSelf: 'flex-start', marginBottom: 6 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
   name: { flexShrink: 1 },
 })

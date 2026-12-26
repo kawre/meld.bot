@@ -34,12 +34,14 @@ export const COMMANDS = {
   stop: ask('The rest of the reply is lost.', 'stop_reply'),
   layout: free('Only the order of agents in the panel.', 'place_agent', 'edit_group', 'remove_group'),
   send: never('Speaks as the user.'),
+  choose: never('Speaks as the user. An agent only shows the choice, with its own tool, `show_choice`.'),
   edit: never("Rewrites the user's own words."),
   retry: never('Asks again as the user and replaces the last reply.'),
   read: never('Says what the user has seen.'),
   react: never("The user's own reaction. An agent has its own tool, `react`, for the message it answers."),
   picture: never('Lets a picture from a stranger\'s site load, which only the user decides. An agent has its own tool, `show_image`.'),
   answer: never("Gives the user's permission."),
+  access: never('Decides how freely agents work in a chat, so an agent could give itself more.'),
   'browser-control': never("The user's own hand in the agents' browser."),
   adopt: never('Moves chats saved on a device by an old version.'),
   update: never('A setting: the version of the server.'),
@@ -62,6 +64,7 @@ export const COMMANDS = {
   'schedule-save': never("The user's own hand. An agent has its own tool, `schedule_workflow`, for when the user asks it to."),
   'schedule-remove': never("The user's own hand. An agent has its own tool, `schedule_workflow`, for when the user asks it to."),
   'token-save': never('Decides which agents may use a private token, and where it goes.'),
+  'token-enter': never('Only the user types a private token. An agent has its own tool, `request_token`, which asks for it.'),
   'token-remove': never('A private token cannot be brought back.'),
   'token-reset': never('Deletes all private tokens.'),
   'device-connect': never('Signs in a new device.'),
@@ -76,6 +79,9 @@ export const COMMANDS = {
   'adapter-remove': never('A setting: other programs with coding agents.'),
   'adapter-sign-in': never('A setting: other programs with coding agents.'),
   'adapter-finish': never('A setting: other programs with coding agents.'),
+  'dictation-save': never('A setting: where the voice of the user is sent, and the key to it.'),
+  'dictation-remove': never('A setting: where the voice of the user is sent, and the key to it.'),
+  transcribe: never('Only the user speaks to the message field.'),
 }
 
 /** What the interface reads from the server. */
@@ -90,9 +96,11 @@ export const READS = {
   devices: never('Only the user sees connected devices.'),
   files: never("One agent must not read another's files."),
   pdf: never('An agent gets a PDF with the message it is attached to, not from other chats.'),
+  image: never('Pictures stored on the server for messages in chats.'),
   tokens: never('An agent hears only of the tokens it may use. Whether there is a vault is among the settings.'),
   apps: never('An agent hears only of the apps it may use. The names of the connected ones are among the settings.'),
   adapters: never('An agent hears only of the programs it may use.'),
+  dictation: never('The address of the service. Whether it is set is among the settings.'),
   'app-logo': never('Only a picture for the page of the connected apps.'),
 }
 

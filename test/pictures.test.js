@@ -20,10 +20,13 @@ import { createGallery } from '../providers/gallery.js'
 import { toParts } from '../providers/transcript.js'
 import { createFilter } from '../server/addresses.js'
 import { createBackend } from '../server/backend.js'
+import { openMedia, parseMaxBytes } from '../server/media.js'
 import { createComputerShelf, createPictures } from '../server/pictures.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
-import { fit, siteOf } from '../src/lib/pictures.ts'
+import { ApiError, getImage } from '../src/lib/api.ts'
+import { createImageStore } from '../src/lib/storedImages.ts'
+import { bufferToDataUrl, captionOf, cardRatio, fit, isRemovedImage, isStoredImage, isViewableImage, siteOf, stepIndex } from '../src/lib/pictures.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(ready) {
@@ -320,7 +323,7 @@ test('pictures keep their place in the reply and never tear a sentence in two', 
   timeline.apply({ step: true })
   timeline.add({ id: 'u', role: 'user', text: 'more' })
   timeline.apply({ picture: { name: 'D', kind: 'image', data: 'x' } })
-  timeline.change('u', (message) => ({ ...message, text: 'More' }))
+  timeline.change((message) => (message.id === 'u' ? { ...message, text: 'More' } : message))
   assert.deepEqual(see(), ['Looking|', 'A+b:loading+c:loading', 'Here it is|', 'D', 'More'])
   const { messages } = timeline.finish()
   assert.deepEqual(messages[1].files.map(({ state }) => state), [undefined, 'failed', 'failed'])
@@ -374,6 +377,7 @@ function serve(t, act, { free = false, load = async () => png(), tokens } = {}) 
   return { hub, events, requests, chat, idle, say, turn: () => hub.snapshot().turns.c }
 }
 const address = 'https://example.com/a.png'
+const words = ({ messages }) => messages.filter(({ deeds }) => !deeds)
 
 test('a picture waits for a tap, loads once for everybody and stays with the chat and its copy', async (t) => {
   let loads = 0
@@ -383,7 +387,8 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
     yield await call({ address, caption: 'A cat' })
   }, { load: async () => (loads++, await pause(), png()) })
   await say('Show')
-  const [, note, picture, reply] = chat().messages
+  const [, note, picture, reply] = words(chat())
+  assert.deepEqual(chat().messages.flatMap(({ deeds }) => deeds ?? []).map(({ kind, detail, state }) => [kind, detail, state]), [['show_image', address, 'done']])
   assert.deepEqual([note.text, reply.text.slice(0, 17)], ['Looking', 'The user can load'])
   assert.deepEqual(picture.files, [{ name: 'A cat', kind: 'image', data: '', url: address, state: 'waiting' }])
   assert.equal(loads, 0)
@@ -392,10 +397,10 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
   await hub.picture({ chat: 'c', message: picture.id, index: 0 })
   await hub.picture({ chat: 'c', message: picture.id, index: 0 })
   assert.equal(loads, 1)
-  const [loaded] = chat().messages[2].files
+  const [loaded] = words(chat())[2].files
   assert.deepEqual([loaded.width, loaded.height, loaded.url, loaded.state], [3, 2, undefined, undefined])
   assert.match(loaded.data, /^data:image\/png;base64,/)
-  assert.equal(chat('copy').messages[2].files[0].state, 'waiting')
+  assert.equal(words(chat('copy'))[2].files[0].state, 'waiting')
   for (const wrong of [{ message: 'none', index: 0 }, { message: picture.id, index: 5 }, { message: note.id, index: 0 }]) {
     await assert.rejects(hub.picture({ chat: 'c', ...wrong }), { code: 'conflict' })
   }
@@ -408,22 +413,23 @@ test('a picture waits for a tap, loads once for everybody and stays with the cha
 test('a tap that fails changes nothing, and one during a reply survives its end', async (t) => {
   let fail = true
   let go
+  const pictured = () => turn().tail.find(({ files }) => files)
   const { hub, chat, idle, say, turn } = serve(t, async function* (call, { messages }) {
     await call({ address, caption: 'A cat' })
     if (messages.length > 1) await new Promise((resolve) => (go = resolve))
     yield 'Done'
   }, { load: async () => { if (fail) throw new Error('no'); return png() } })
   await say('One')
-  const [, first] = chat().messages
+  const [, first] = words(chat())
   await assert.rejects(hub.picture({ chat: 'c', message: first.id, index: 0 }), /no/)
-  assert.equal(chat().messages[1].files[0].state, 'waiting')
+  assert.equal(words(chat())[1].files[0].state, 'waiting')
   fail = false
   hub.send({ chat: 'c', message: { id: 'two', text: 'Two' } })
-  await until(() => go && turn().tail.length > 0)
-  const [second] = turn().tail
+  await until(() => go && pictured())
+  const second = pictured()
   await hub.picture({ chat: 'c', message: first.id, index: 0 })
   await hub.picture({ chat: 'c', message: second.id, index: 0 })
-  assert.equal(turn().tail[0].files[0].width, 3)
+  assert.equal(pictured().files[0].width, 3)
   go()
   await idle()
   assert.deepEqual(chat().messages.flatMap(({ files }) => files ?? []).map(({ width }) => width), [3, 3])
@@ -441,7 +447,7 @@ test('a picture that loads at once is shown to everybody while it is on its way'
   assert.equal(answer, 'Shown.')
   const states = events.flatMap(({ turns }) => turns?.c?.tail ?? []).flatMap(({ files }) => files ?? []).map(({ state }) => state ?? 'here')
   assert.deepEqual([...new Set(states)], ['loading', 'here'])
-  assert.deepEqual(chat().messages.map(({ text, files }) => files?.length ?? text), ['Show', 1, 'Here.'])
+  assert.deepEqual(words(chat()).map(({ text, files }) => files?.length ?? text), ['Show', 1, 'Here.'])
 })
 
 test('a chat from a device keeps its pictures, without fields nobody knows', async (t) => {
@@ -618,4 +624,229 @@ test('an agent shows a picture from its own files, and never from those of anoth
   assert.deepEqual(pictures('byte').map(({ name, width }) => [name, width]), [['A map', 3]])
   assert.match(said.luna[0], /no such file/)
   assert.deepEqual(pictures('luna'), [])
+})
+
+test('show_image supports staging into an ordered batch and committing together with a caption', async () => {
+  const { show, parts } = album({ web: { '/a': png(10, 10), '/b': png(20, 10), '/c': png(30, 10) } })
+  assert.equal(await show('c', { caption: 'Third', batch: 'demo', order: 3, stage: true }), 'Staged picture 1 in batch "demo".')
+  assert.equal(await show('a', { caption: 'First', batch: 'demo', order: 1, stage: true }), 'Staged picture 2 in batch "demo".')
+  assert.equal(parts.length, 0, 'nothing shown before commit')
+  assert.equal(await show('b', { caption: 'Combined summary', batch: 'demo', order: 2, commit: true }), 'Shown.')
+  assert.equal(parts.length, 1)
+  assert.equal(parts[0].caption, 'Combined summary')
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 20, 30])
+  await assert.rejects(show('x', { address: '', caption: 'Empty', batch: 'demo', commit: true }), /No staged pictures/)
+  await assert.rejects(show('a', { batch: '../bad', stage: true }), /Invalid batch name/)
+  await assert.rejects(show('a', { order: -1, stage: true }), /Order must be/)
+})
+
+function slowAlbum() {
+  const parts = []
+  const going = new Map()
+  const load = ({ pathname }) => new Promise((resolve, reject) => going.set(pathname.slice(1), { resolve, reject }))
+  const { show, tool } = createAlbum({ free: true, shelves: [], load }, (part) => parts.push(part))
+  const { signal } = new AbortController()
+  const give = (name, width) => going.get(name).resolve(png(width, 10))
+  const fail = (name) => going.get(name).reject(new Error('no'))
+  const stage = (name, more) => show('byte', { address: `https://example.com/${name}`, caption: name, stage: true, ...more }, signal)
+  const commit = (more) => show('byte', { caption: 'All', commit: true, ...more }, signal)
+  return { parts, tool, give, fail, stage, commit }
+}
+
+test('pictures staged at the same time keep the order they were asked for in, and a commit waits for them', async () => {
+  const { parts, tool, give, fail, stage, commit } = slowAlbum()
+  assert.deepEqual(tool.inputSchema.required, ['caption'])
+  const staging = ['a', 'b', 'c'].map((name) => stage(name))
+  const lost = assert.rejects(stage('d'), /no/)
+  const shown = commit()
+  const again = assert.rejects(commit(), /No staged pictures/)
+  give('c', 30)
+  give('b', 20)
+  fail('d')
+  await Promise.all([lost, again, staging[1], staging[2]])
+  assert.equal(parts.length, 0)
+  give('a', 10)
+  assert.equal(await shown, 'Shown.')
+  assert.equal(parts.length, 1)
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 20, 30])
+})
+
+test('a commit whose own picture fails keeps the others staged', async () => {
+  const { parts, give, fail, stage, commit } = slowAlbum()
+  const first = stage('a')
+  const failing = assert.rejects(commit({ address: 'https://example.com/b' }), /no/)
+  const later = stage('c')
+  fail('b')
+  await failing
+  give('a', 10)
+  give('c', 30)
+  await Promise.all([first, later])
+  assert.equal(await commit(), 'Shown.')
+  assert.deepEqual(parts[0].pictures.map(({ width }) => width), [10, 30])
+})
+
+test('media store persists, evicts oldest past limit, sweeps orphans and dropped chats', async (t) => {
+  let store
+  const folder = temp(t, () => store?.close())
+  store = openStore(folder)
+  assert.equal(parseMaxBytes(undefined, 99), 99)
+  assert.equal(parseMaxBytes('invalid', 99), 99)
+  assert.equal(parseMaxBytes('512', 99), 512)
+
+  let media = openMedia({ folder, store, maxBytes: 250 })
+  const a = media.put({ data: png(1, 1, 100), type: 'image/png', width: 1, height: 1, at: 1 })
+  const b = media.put({ data: png(2, 1, 100), type: 'image/png', width: 2, height: 1, at: 2 })
+  const c = media.put({ data: png(3, 1, 100), type: 'image/png', width: 3, height: 1, at: 3 })
+  assert.equal(media.read(a.id), null)
+  assert.equal(media.has(a.id), false)
+  assert.equal(media.has(b.id), true)
+  assert.equal(media.read(b.id).width, 2)
+  assert.equal(media.read(c.id).width, 3)
+
+  const orphan = media.stage(png(4, 1, 80))
+  assert.ok(media.readStaged(orphan.id))
+  media.sweepStaged(new Set())
+  assert.equal(media.readStaged(orphan.id), null)
+
+  media.sweep(new Set([c.id]), new Set([b.id, c.id]))
+  assert.equal(media.read(b.id), null)
+  assert.ok(media.read(c.id))
+
+  media = openMedia({ folder, store, maxBytes: 250 })
+  assert.equal(media.stats().count, 1)
+  assert.ok(media.read(c.id))
+})
+
+test('picture UI helpers compute captions, navigation wrapping, card stack offsets and data URLs', () => {
+  const ready = { name: 'Login', kind: 'image', data: 'data:image/png;base64,AA' }
+  const stored = { name: 'Dashboard', kind: 'image', data: '', image: '0123456789abcdef0123456789abcdef' }
+  const removed = { name: 'Old', kind: 'image', data: '', state: 'removed' }
+  const seat = { name: 'Remote', kind: 'image', data: '', url: 'https://example.com/a.png', state: 'waiting' }
+
+  assert.equal(isStoredImage(stored), true)
+  assert.equal(isStoredImage(ready), false)
+  assert.equal(isRemovedImage(removed), true)
+  assert.equal(isViewableImage(seat), false)
+  assert.equal(isViewableImage(stored), true)
+
+  assert.equal(captionOf([ready, stored], 'Batch description'), 'Batch description')
+  assert.equal(captionOf([ready, stored]), 'Login · Dashboard')
+  assert.equal(captionOf([seat]), '')
+
+  assert.equal(stepIndex(0, -1, 3), 2)
+  assert.equal(stepIndex(2, 1, 3), 0)
+  assert.equal(stepIndex(0, 1, 0), 0)
+
+  assert.equal(cardRatio({ width: 1280, height: 800 }), 1.6)
+  assert.equal(cardRatio({ width: 390, height: 844 }), 0.7)
+  assert.equal(cardRatio({}), 4 / 3)
+
+  const buf = new Uint8Array([1, 2, 3]).buffer
+  assert.equal(bufferToDataUrl(buf, 'image/png'), 'data:image/png;base64,AQID')
+})
+
+test('getImage fetches stored images and surfaces not-found for removed ones', async () => {
+  const bytes = png(4, 3)
+  const conn = {
+    origin: 'http://meldbot.test',
+    password: '',
+    fetch: async (url) => (String(url).endsWith('/ok')
+      ? new Response(bytes, { headers: { 'content-type': 'image/png' } })
+      : Response.json({ code: 'not-found', error: 'This image was removed from the server.' }, { status: 404 })),
+  }
+  const got = await getImage('ok', undefined, conn)
+  assert.equal(got.type, 'image/png')
+  assert.deepEqual(Buffer.from(got.data), bytes)
+  await assert.rejects(getImage('gone', undefined, conn), (error) => error instanceof ApiError && error.code === 'not-found')
+})
+
+test('an image that stops half way ends with an error', async (t) => {
+  const timeout = AbortSignal.timeout
+  t.mock.method(AbortSignal, 'timeout', () => timeout.call(AbortSignal, 20))
+  const conn = {
+    origin: 'http://meldbot.test',
+    password: '',
+    fetch: async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1]))
+        signal.addEventListener('abort', () => controller.error(signal.reason))
+      },
+    })),
+  }
+  const alive = setTimeout(() => {}, 5000)
+  await assert.rejects(getImage('slow', undefined, conn), (error) => error instanceof ApiError && error.code === 'network')
+  clearTimeout(alive)
+})
+
+function imageStore(limit = 100) {
+  const answers = new Map()
+  const loads = []
+  const freed = []
+  const load = async (id) => {
+    loads.push(id)
+    const answer = answers.get(id) ?? 40
+    if (answer instanceof Error) throw answer
+    return { src: `blob:${id}`, size: answer, free: () => freed.push(id) }
+  }
+  return { answers, loads, freed, store: createImageStore({ load, limit }) }
+}
+
+test('a retry from one view brings the image to all of them, and views at the same time ask once', async () => {
+  const { answers, loads, store } = imageStore()
+  answers.set('a', new Error('offline'))
+  const seen = { card: [], large: [] }
+  const leave = Object.keys(seen).map((view) => store.watch('a', () => seen[view].push(store.read('a').status)))
+  await pause()
+  assert.deepEqual(store.read('a'), { status: 'error', error: 'offline' })
+  assert.equal(loads.length, 1)
+  answers.delete('a')
+  answers.set('other', new Error('offline'))
+  const leaveOther = store.watch('other', () => {})
+  await pause()
+  answers.delete('other')
+  store.retry()
+  store.retry()
+  await pause()
+  assert.deepEqual(loads, ['a', 'other', 'a', 'other'])
+  assert.equal(store.read('other').status, 'ready', 'one retry brings back every failed image')
+  leaveOther()
+  for (const view of Object.values(seen)) assert.deepEqual(view.slice(-3), ['error', 'loading', 'ready'])
+
+  answers.set('b', new Error('offline'))
+  const leaveB = store.watch('b', () => {})
+  await pause()
+  answers.delete('b')
+  const opened = store.watch('b', () => {})
+  await pause()
+  assert.equal(store.read('b').status, 'ready', 'opening a failed image tries again')
+  for (const one of [...leave, leaveB, opened]) one()
+})
+
+test('images out of sight are let go oldest first past the limit, and those on the screen stay', async () => {
+  const { answers, loads, freed, store } = imageStore()
+  const shown = store.watch('shown', () => {})
+  for (const id of ['a', 'b']) {
+    const leave = store.watch(id, () => {})
+    await pause()
+    leave()
+  }
+  assert.deepEqual([freed, store.size], [['a'], 80])
+  const again = store.watch('a', () => {})
+  await pause()
+  assert.deepEqual([freed, loads], [['a', 'b'], ['shown', 'a', 'b', 'a']])
+  const more = store.watch('c', () => {})
+  await pause()
+  assert.equal(store.size, 120, 'nothing on the screen disappears')
+  again()
+  assert.deepEqual([freed, store.size], [['a', 'b', 'a'], 80])
+  assert.equal(store.read('shown').status, 'ready')
+
+  answers.set('gone', new ApiError('removed', 'not-found'))
+  store.watch('gone', () => {})()
+  await pause()
+  store.watch('gone', () => {})()
+  assert.equal(store.read('gone').status, 'removed')
+  assert.equal(loads.filter((id) => id === 'gone').length, 1)
+  shown()
+  more()
 })

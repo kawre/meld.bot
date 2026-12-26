@@ -1,19 +1,23 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
-import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
 import { FlatList, type ScrollViewProps, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
-import { isNotice } from '../../src/lib/background'
+import { isNotice, noticeIcon } from '../../src/lib/background'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
+import { captionOf } from '../../src/lib/pictures'
 import { useReplyView } from '../../src/lib/useReplyView'
-import type { Chat, Member, Message, Turn } from '../../src/types'
+import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
+import { Choice } from './Choice'
 import { Companion } from './Companion'
+import { Deeds } from './Deeds'
+import { Trouble } from './Technical'
 import { Drops } from './Drops'
 import { EDITOR } from '../../core/flow'
 import { Face } from './Face'
@@ -24,7 +28,9 @@ import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
+import { technicalShown } from './look'
 import { Markdown } from './Markdown'
+import { Notice } from './Notice'
 import { Pictures } from './Pictures'
 import { Pills, reactionMenu } from './Reactions'
 import { Receipt } from './Receipt'
@@ -52,6 +58,7 @@ type Props = {
   onRetry?(): void
   /** Loads a picture that waits for the user. Missing in the list preview. */
   onPicture?(message: Message, index: number): Promise<unknown>
+  onChoose?(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
   /** Missing in the list preview and when the server cannot change what was sent. */
   changes?: {
     /** Asks a question again with a new text. */
@@ -65,11 +72,16 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, changes, react }: Props) {
+export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
   const reacting = useRef(react)
   useEffect(() => {
     reacting.current = react
   })
+  const choosing = useRef(onChoose)
+  useEffect(() => {
+    choosing.current = onChoose
+  })
+  const choose = useCallback((message: Message, answer: ChoiceAnswer, reply: string) => choosing.current?.(message, answer, reply) ?? Promise.resolve(), [])
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   // The rows get functions that never change, so they are not redrawn with every word of a reply.
   const latest = useRef(changes)
@@ -105,7 +117,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still)
+  const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read))
   const agents = useAgents()
   const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
@@ -155,6 +167,7 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
     return at && at - (rows[index - 1]?.at ?? 0) > PAUSE ? at : undefined
   }
   const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && !startsAt(index)
+  const bubbled = (index: number) => Boolean(rows[index] && !rows[index].deeds && !isNotice(rows[index]))
   const retry = canRetry ? onRetry : undefined
   const failed = tail && (tail.error || tail.role === 'user')
 
@@ -190,7 +203,14 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
         onContentSizeChange={() => follow()}
         onLayout={() => follow()}
         renderItem={({ item, index }) => {
-          if (isNotice(item)) return <Label kind="footnote" muted style={styles.time}>{fromServer(item.text)}</Label>
+          if (isNotice(item)) return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} />
+          if (item.deeds) {
+            return (
+              <View style={joined(index) ? styles.near : styles.far}>
+                <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
+              </View>
+            )
+          }
           const mine = item.role === 'user'
           const delivered = mine ? deliveryOf(item) : undefined
           // Until a message arrives and its reply ends, the server has nothing to change.
@@ -199,15 +219,18 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
           return (
             <Bubble
               message={item}
-              onReact={react && finished && (item.text || item.files) ? toggle : undefined}
+              onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
               pending={delivered === 'pending'}
               animate={item === tail && Boolean(turn || beat) && !still}
               time={startsAt(index)}
               // Messages from the same person sit close together and turn their smaller corners towards each other.
               above={joined(index)}
               below={joined(index + 1)}
+              tightAbove={joined(index) && bubbled(index - 1)}
+              tightBelow={joined(index + 1) && bubbled(index + 1)}
               doing={item.team && turn?.doing}
               onPicture={onPicture}
+              onChoose={onChoose && choose}
               onRetry={item === tail ? retry : undefined}
               onEdit={fixed && mine ? rewrite : undefined}
               onBranch={fixed && !mine && !item.step ? branch : undefined}
@@ -239,9 +262,9 @@ export function Thread({ chat, turn, rise, ref, onAway, onRetry, onPicture, chan
 const ROUND = 21
 const TIGHT = 7
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; onPicture: Props['onPicture']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, onPicture, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -249,17 +272,21 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   const [enter] = useState(animate)
   const [had] = useState(message.reactions)
   const actions: HeldAction[] = []
+  const caption = !mine && files ? captionOf(files, text) : ''
+  const copyText = text || caption
   // A message of files alone has no bubble to hold.
-  if (onReact && (text || !files || !mine)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
-  if (text) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(text) })
+  if (onReact && (copyText || !files || !mine)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
+  if (copyText) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(copyText) })
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
   if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
-  const [top, bottom] = [above ? TIGHT : ROUND, below ? TIGHT : ROUND]
+  const [top, bottom] = [tightAbove ? TIGHT : ROUND, tightBelow ? TIGHT : ROUND]
   const corners = mine
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
     : { borderTopLeftRadius: top, borderBottomLeftRadius: bottom }
-  const look = [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const flat = !mine && !text && !team && Boolean(error)
+  const look = flat ? styles.flat : [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const failure = error ? <Trouble problem={error} /> : null
   const body = mine ? (
     <>
       {enter ? (
@@ -283,16 +310,32 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     <>
       {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
-      {error ? <Label style={styles.error} accessibilityRole="alert">{fromServer(error)}</Label> : null}
+      {flat ? failure : null}
     </>
   )
-  const row = (
+  const row = message.choice ? (
+    <View style={above ? styles.near : styles.far}>
+      <Choice choice={message.choice} onChoose={onChoose && ((answer, reply) => onChoose(message, answer, reply))} />
+    </View>
+  ) : (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
-      {files && !mine && <Pictures files={files} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && !mine && <Pictures files={files} caption={caption} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && !mine && caption ? (
+        actions.length > 0 ? (
+          <Held actions={actions} style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
+            <Markdown text={caption} />
+          </Held>
+        ) : (
+          <View style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
+            <Markdown text={caption} />
+          </View>
+        )
+      ) : null}
       {files && mine && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {files && !mine ? null : actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
       {message.reactions && <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />}
+      {!mine && !flat && !files && failure}
     </View>
   )
   return (
@@ -369,7 +412,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
             {expanded && (
               <View style={styles.work}>
                 {[task, ...notes].map((line, index) => <Label key={index} kind="subheadline" muted>{line}</Label>)}
-                {text ? <Markdown text={state === 'failed' ? fromServer(text) : text} /> : null}
+                {text ? state === 'failed' ? <Trouble problem={text} /> : <Markdown text={text} /> : null}
               </View>
             )}
           </View>
@@ -393,6 +436,7 @@ const styles = StyleSheet.create({
   far: { paddingTop: 14 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
+  pictureCaption: { marginTop: 6 },
   bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },
@@ -400,6 +444,8 @@ const styles = StyleSheet.create({
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
   bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
+  flat: { maxWidth: '84%' },
+  news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },
   doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },

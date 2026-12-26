@@ -8,7 +8,10 @@ data=$(docker volume inspect -f '{{.Mountpoint}}' meldbot_data 2>/dev/null) || e
 to=${MELDBOT_STATE:-/var/lib/meldbot}/backups
 install -d -m 700 "$to"
 rm -rf "$to/new"
-cp -a "$data" "$to/new"
+install -d "$to/new"
+find "$data" -mindepth 1 -maxdepth 1 ! -name images ! -name staging -exec cp -a -t "$to/new" {} +
+chown --reference="$data" "$to/new"
+chmod --reference="$data" "$to/new"
 name=$to/$(date +%Y-%m-%d-%H%M%S)
 # Two within a second.
 [ ! -e "$name" ] || rm -rf "$name"

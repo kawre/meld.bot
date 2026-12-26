@@ -33,7 +33,7 @@ export function createTalk(ask, messages, signal) {
         if (!reply) await connect()
         for await (const part of reply) {
           if (typeof part === 'string') text += part
-          else settle()
+          else if (!part.action) settle()
           yield part
         }
       } catch (error) {
@@ -43,7 +43,7 @@ export function createTalk(ask, messages, signal) {
       if (signal.aborted || waiting.length === 0) return
       settle()
       const added = waiting.splice(0)
-      history = [...history, ...said, ...added.map(({ role, text, files }) => ({ role, text, files }))]
+      history = [...history, ...said, ...added.map(({ role, text, files, note }) => ({ role, text, files, ...(note && { note }) }))]
       reply = null
       for (const { id } of added) yield { steered: id }
     }

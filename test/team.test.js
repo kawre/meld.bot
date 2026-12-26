@@ -27,6 +27,19 @@ async function run(chat, agent, stop = signal) {
   return parts
 }
 
+test('a setting with a fixed list is saved alone and takes no other value', () => {
+  const effort = { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'high'] }
+  const a = { ...fake('a'), fields: [...fake('a').fields, effort] }
+  const chat = createChat({ providers: [a], settings: memory({ values: { a: { model: 'a1' } } }) })
+  const shown = () => Object.fromEntries(chat.status().providers[0].fields.map(({ name, value }) => [name, value]))
+
+  assert.deepEqual(shown(), { model: 'a1', effort: 'low' })
+  chat.configure({ provider: 'a', values: { effort: 'high' } })
+  assert.deepEqual(shown(), { model: 'a1', effort: 'high' })
+  assert.throws(() => chat.configure({ provider: 'a', values: { effort: 'huge' } }), { code: 'invalid' })
+  assert.deepEqual(chat.status().providers[0].fields[1].options, ['low', 'high'])
+})
+
 test('each agent uses its own account and model, the rest use the default', async () => {
   const a = fake('a', () => 'z a')
   const b = fake('b', () => 'z b')
@@ -102,6 +115,35 @@ test('does not save an unknown agent or account', () => {
 })
 
 const tasks = (...ids) => `\`\`\`json\n${JSON.stringify({ tasks: ids.map((agent) => ({ agent, task: `part ${agent}` })) })}\n\`\`\``
+
+test('Only the agent the user talks to speaks plainly and decides small things; helpers keep the details', async () => {
+  const requests = []
+  const provider = { id: 'a', label: 'A', fields: [], reply(request) {
+    requests.push(request)
+    return (async function* () {
+      yield request.instructions.includes('You lead a team') ? '{"message":"Byte checks it.","tasks":[{"agent":"byte","task":"Check"}]}' : 'Done.'
+    })()
+  } }
+  const chat = createChat({ providers: [provider], settings: memory() })
+  const ask = async (more) => {
+    for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'Hi' }], ...more }, new AbortController().signal)) continue
+  }
+  const plain = /everyday words[\s\S]*behind the scenes[\s\S]*unless the user asks for them[\s\S]*is no exception[\s\S]*not by its number[\s\S]*do not copy them[\s\S]*Always say what failed[\s\S]*done beyond the request/
+  const decides = /Decide small things yourself[\s\S]*opening a pull request[\s\S]*Ask, one question at a time[\s\S]*merging[\s\S]*deleting data[\s\S]*Only the user can allow these[\s\S]*refusal by the user always stands/
+  await ask({ agent: 'meldbot' })
+  const [lead, helper, summary] = requests
+  await ask({ agent: 'luna' })
+  await ask({ agent: 'luna', task: { id: 'step' } })
+  const [direct, step] = requests.slice(3)
+  for (const { instructions } of [lead, summary, direct]) {
+    assert.match(instructions, plain)
+    assert.match(instructions, decides)
+  }
+  for (const { instructions } of [helper, step]) {
+    assert.match(instructions, /Reply concisely, in the user's language/)
+    assert.doesNotMatch(instructions, /everyday words|Decide small things/)
+  }
+})
 
 test('The lead answers a simple question alone', async () => {
   const chat = createChat({ providers: [fake('a', () => 'Hi! Use {braces}.')], settings: memory() })

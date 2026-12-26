@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { createPipeline } from '../server/pipeline.js'
-import { freshHome } from './flow-space.js'
+import { freshHome, space, until } from './flow-space.js'
 
 const pipeline = createPipeline({ home: freshHome() })
 const NEWS = `from meldbot import *
@@ -35,6 +35,30 @@ test('main.py is read as a board without running it', async () => {
   assert.deepEqual(links.map(({ from, to, when }) => [from, to, when].filter(Boolean).join(' ')), ['start fetch', 'fetch count', 'count good', 'good summary yes', 'good more no', 'summary result', 'more result'])
   assert.deepEqual([steps[0].text, steps[1].retries, steps[1].takes, steps[4].agent, steps[4].text, steps[4].title], ['Topic', 2, ['input'], 'luna', 'Summarize https://example.com', 'Write summary'])
   assert.match(steps[1].text, /^@step\(retries=2\)\ndef fetch/)
+})
+
+test('the example the editor learns from is a real workflow, and the next run knows what the last one told', async (t) => {
+  let guide = ''
+  const box = space(t)(async (request) => {
+    guide ||= request.instructions
+    return 'Done.'
+  })
+  box.hub.addWorkflow({ id: 'f', name: 'News', owner: 'byte' })
+  const { chat } = box.flows.list[0]
+  box.hub.send({ chat, message: { id: 'q', text: 'Make it' } })
+  await until(() => guide)
+  const code = /\n(from meldbot import \*\n[\s\S]*?)\n\n- start\(text\)/.exec(guide)[1]
+  const files = { 'main.py': code }
+  const { error, steps, links } = await pipeline.plan(files)
+  assert.equal(error, undefined)
+  assert.deepEqual(steps.map(({ id }) => id), ['start', 'fetch', 'articles', 'enough', 'rated', 'best', 'told', 'summary', 'remember', 'nothing', 'result'])
+  assert.deepEqual(links.filter(({ to }) => to === 'summary').map(({ from }) => from), ['best', 'told'])
+
+  const run = (step, given, memory) => pipeline.step({ workflow: 'example', run: 'r', files, step, given, memory })
+  assert.deepEqual(JSON.parse((await run('told', { best: [] }, {})).text), [])
+  const first = await run('remember', { summary: 'The bridge is closed.', told: [] }, {})
+  assert.deepEqual(first.memory, { told: ['The bridge is closed.'] })
+  assert.deepEqual(JSON.parse((await run('told', { best: [] }, first.memory)).text), ['The bridge is closed.'])
 })
 
 test('a mistake says what is wrong and where', async () => {

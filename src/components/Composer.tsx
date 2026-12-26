@@ -6,6 +6,7 @@ import { encode, readAttachment } from '../lib/files'
 import { addPdf, isPdf, isUnread, unread } from '../lib/pdf'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
+import { addSpoken } from '../lib/wav'
 import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -27,6 +28,7 @@ type Props = {
   onSkills?(): void
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
+  dictation?: boolean
   think: boolean
   onThink(value: boolean): void
   /** Returns false when the message cannot be sent now; the draft stays in the field. */
@@ -61,7 +63,7 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
   return measure(content.replaceAll('\t', '        ')) > inlineBudget
 }
 
-export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const [menu, setMenu] = useState(false)
@@ -86,9 +88,9 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread)
-  const dictation = useDictation((heard) => setText((now) => (now && !/\s$/.test(now) ? `${now} ` : now) + heard), onNotice)
-  const placeholder = dictation.listening ? t('Listening…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice)
+  const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
+  const placeholder = dictation.listening ? t('Listening…') : dictation.working ? t('Turning speech into text…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
   const measureLayout = useEffectEvent(() => {
     const row = rowRef.current
@@ -103,7 +105,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
 
   useLayoutEffect(() => {
     measureLayout()
-  }, [text, placeholder, think, hint, busy, canSend, dictation.listening])
+  }, [text, placeholder, think, hint, busy, canSend, dictation.listening, dictation.working])
 
   useEffect(() => {
     const row = rowRef.current
@@ -283,14 +285,15 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
           }}
         />
         <div className="composer-end" ref={endRef}>
-          {hint && !dictation.listening && (
+          {hint && !dictation.listening && !dictation.holding && (
             <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
           )}
           {dictation.supported && (
             <Round
               kind={dictation.listening ? 'strong' : 'soft'}
               icon="mic"
-              label={dictation.listening ? t('Stop dictating') : t('Dictate')}
+              label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
+              busy={dictation.working}
               pressed={dictation.listening}
               onPress={dictation.toggle}
             />

@@ -3,11 +3,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { readCode } from '../core/link.js'
 import { App } from './App'
+import { Splash } from './components/Splash'
 import { applyLanguage, readChoice } from './i18n/web'
 import { setPassword } from './lib/api'
 import { storage } from './lib/db'
 import { openMirror } from './lib/mirror'
-import { Spinner } from './ui/Spinner'
 import 'virtual:design.css'
 import './ui/ui.css'
 import './styles.css'
@@ -29,8 +29,10 @@ applyLanguage(readChoice())
 addEventListener('languagechange', () => applyLanguage(readChoice()))
 
 const root = createRoot(document.getElementById('root')!)
-root.render(<div className="app"><div className="loading"><Spinner size="large" /></div></div>)
+root.render(<div className="app"><Splash /></div>)
+const stuck = setTimeout(() => root.render(<div className="app"><Splash onReload={() => location.reload()} /></div>), 10_000)
 void openMirror(storage).then((mirror) => {
+  clearTimeout(stuck)
   mirror.start()
   addEventListener('online', mirror.wake)
   addEventListener('hashchange', () => takeCode() && void mirror.refresh())

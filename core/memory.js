@@ -8,7 +8,8 @@ export const MEMORY_LIMITS = {
   maxChars: 4_000,
   excerptChars: 12_000,
   messageChars: 2_000,
-  delay: 15_000,
+  delay: 3 * 60_000,
+  soon: 15_000,
   timeout: 45_000,
   maxCursors: 500,
 }
@@ -208,11 +209,13 @@ export function createMemory({ store, chat, files, limits: extra }) {
 
   function note(snapshot) {
     if (closed || !snapshot || snapshot.workflow || !files || files.state() !== 'on') return
-    if (!freshTurns(snapshot.messages, cursors.get(snapshot.id))) return
+    const turn = freshTurns(snapshot.messages, cursors.get(snapshot.id))
+    if (!turn) return
     cancel(snapshot.id)
     const rev = revision.get(snapshot.id)
     latest.set(snapshot.id, snapshot)
-    const timer = setTimeout(() => enqueue(snapshot.id, rev), limits.delay)
+    const size = turn.fresh.reduce((sum, { text }) => sum + Math.min(text.length, limits.messageChars), 0)
+    const timer = setTimeout(() => enqueue(snapshot.id, rev), size < limits.excerptChars * 0.7 ? limits.delay : Math.min(limits.soon, limits.delay))
     timer.unref?.()
     timers.set(snapshot.id, timer)
   }

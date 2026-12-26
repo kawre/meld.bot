@@ -39,11 +39,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
+ * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, view, updates, files, vaulted, flows, schedules, devices, adapters, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -71,6 +72,10 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (body.value && !safe && vaulted.place === 'here') throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
         return tokens.save(body)
       },
+      'token-enter'({ id, value }, { safe = true }) {
+        if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so add tokens in the app on your computer.')
+        return hub.enterToken({ id, value })
+      },
       'token-remove': ({ id, rev }) => tokens.remove({ id, rev }),
       'token-reset': () => tokens.reset(),
     }),
@@ -89,6 +94,20 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       'adapter-remove': ({ id }) => adapters.remove({ id }),
       'adapter-sign-in': ({ id }) => adapters.signIn({ id }),
       'adapter-finish': ({ id, answer }) => adapters.finish({ id, answer }),
+    }),
+    ...(dictation && {
+      'dictation-save'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        const saved = dictation.save(body)
+        hub.refresh()
+        return saved
+      },
+      'dictation-remove'() {
+        const saved = dictation.remove()
+        hub.refresh()
+        return saved
+      },
+      transcribe: ({ data }) => dictation.transcribe({ data }),
     }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
@@ -128,10 +147,11 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
       },
       'schedule-remove': (body) => schedules.remove(body),
     }),
-    send(body) {
+    send(body, { safe = true }) {
       schedules?.locate(body.zone)
-      return hub.send(body)
+      return hub.send({ ...body, safe })
     },
+    choose: hub.choose,
     stop: hub.stop,
     react: hub.react,
     retry: hub.retry,
@@ -139,6 +159,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
     branch: hub.branch,
     picture: hub.picture,
     rename: hub.rename,
+    access: (body, { safe = true }) => hub.access(body, safe),
     read: hub.read,
     remove: hub.remove,
     restore: hub.restore,
@@ -173,6 +194,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
+        if (name === 'image' && media) return storedImage(media.read(id ?? ''))
         if (name === 'events') {
           if (current) devices?.touch(current, client)
           const open = (signal) => watch(hub, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
@@ -183,6 +205,7 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
         if (name === 'adapters' && adapters) return json(adapters.show())
+        if (name === 'dictation' && dictation) return json(dictation.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if (name === 'browser' && view) {
           const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
@@ -211,6 +234,19 @@ export function createApi({ hub, chat, papers, view, updates, files, vaulted, fl
 const pdf = (data) => new Response(data, {
   headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' },
 })
+
+function storedImage(entry) {
+  if (!entry) throw new ChatError('not-found', 'This image was removed from the server.')
+  return new Response(entry.data, {
+    headers: {
+      'content-type': entry.type,
+      'content-length': String(entry.data.length),
+      'content-security-policy': "default-src 'none'; sandbox",
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'private, max-age=31536000, immutable',
+    },
+  })
+}
 
 /** Always as a download: a file may hold a page or a script, and it must never run at the app's address. */
 function download({ file, data }) {

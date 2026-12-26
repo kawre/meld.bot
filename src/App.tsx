@@ -1,4 +1,6 @@
-import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { AccessMode } from './components/AccessMode'
 import { Background } from './components/Background'
 import { Aside, AsideButton, AsideTabs } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
@@ -18,7 +20,8 @@ import { Pairing } from './components/Pairing'
 import { ServerIsland, serverName } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
-import { Thread } from './components/Thread'
+import { Splash } from './components/Splash'
+import { ShowTechnical, Thread } from './components/Thread'
 import { Titlebar, type View } from './components/Titlebar'
 import { Starters, Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
@@ -26,9 +29,11 @@ import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
+import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
 import { saveTeam, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
+import { flowAsks, waitingElsewhere } from './lib/asks'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
 import { useChats, useLayout } from './lib/useChats'
@@ -40,6 +45,7 @@ import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
 import type { Chat, Theme } from './types'
 import { Button } from './ui/Button'
+import { Icon } from './ui/Icon'
 import { Round } from './ui/Round'
 import { Spinner } from './ui/Spinner'
 
@@ -62,6 +68,7 @@ function Workflows(props: ComponentProps<typeof LazyWorkflows>) {
 }
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const SPLASH_LIMIT = 10_000
 
 type Toast = { text: string; action?: string; run?(): void }
 
@@ -76,7 +83,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
-  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, canEdit, react, canReact } =
+  const { chats, active, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent(), onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
@@ -87,6 +94,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
+  const [technical, setTechnical] = useStored('meldbot.technical', false)
   const [storedTheme, setTheme] = useStored<Theme>('meldbot.look', 'dark')
   // The desktop app remembers the theme itself, because each server has separate storage in it.
   const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
@@ -96,7 +104,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, turns, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, jobs, asks: everyAsk, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const [flowId, setFlowId] = useState('')
@@ -119,6 +127,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
   }
   const agent = active ? owner(active) : selected
+  const mentionable = useMemo(() => ({ chat: active?.id ?? '', references }), [active?.id, references])
   /** The start screen is for an agent the user has not talked to yet. */
   const first = known && !active && !latest.has(agent)
 
@@ -141,8 +150,23 @@ export function App({ mirror }: { mirror: Mirror }) {
   const draft = useRef<(text: string) => void>(null)
   const input = useRef<HTMLTextAreaElement>(null)
 
+  const [covered, setCovered] = useState(true)
+  if (covered && (online !== null || status?.locked)) setCovered(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setCovered(false), SPLASH_LIMIT)
+    return () => clearTimeout(timer)
+  }, [])
+  useEffect(() => {
+    if (!covered && !matchMedia('(pointer: coarse)').matches && !document.querySelector('dialog[open]')) input.current?.focus()
+  }, [covered])
+
   // Another chat that is waiting to be read or is replying right now.
-  const elsewhere = elsewhereOf(chats, replying, active?.id)
+  const waiting = waitingElsewhere(everyAsk, asks, chats, workflows)
+  const elsewhere = waiting?.chat ?? elsewhereOf(chats, replying, active?.id)
+  const oldestAsk = everyAsk[0]?.id
+  useEffect(() => {
+    if (oldestAsk) window.desktop?.callUser?.()
+  }, [oldestAsk])
 
   useLayoutEffect(() => {
     if (status) syncAgents(status)
@@ -274,6 +298,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   const closeSettings = () => setSettings(null)
   const dialog = settings === 'user' ? (
     <UserSettings
+      technical={technical}
+      onTechnical={setTechnical}
       theme={theme}
       onTheme={(next) => {
         setTheme(next)
@@ -318,9 +344,11 @@ export function App({ mirror }: { mirror: Mirror }) {
   ) : undefined
 
   return (
+    <ShowTechnical value={technical}>
     <div
       ref={applySidebarWidth}
       className="app"
+      inert={covered}
       data-view={view}
       data-sidebar={view === 'agents' && sidebar}
       data-sidebar-anim={(view === 'agents' && sidebar && sidebarAnim) || undefined}
@@ -331,6 +359,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         }
       }}
     >
+      {covered && createPortal(<Splash />, document.body)}
       <MarkFilter />
       {titlebar && (
         <Titlebar
@@ -408,7 +437,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             onChat={narrow ? setFlowTalk : setFlowChat}
             onOpen={goToFlows}
             onRemove={removeFlow}
-            asks={asks}
+            asks={flowAsks(everyAsk, workflows)}
             onAnswer={answer}
             onNotice={onProblem}
             onAccounts={() => openServerSettings('accounts')}
@@ -444,31 +473,44 @@ export function App({ mirror }: { mirror: Mirror }) {
           {first ? (
             <Welcome agent={agent} />
           ) : known || active ? (
-            <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} react={canReact ? react : undefined}
-              changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+            <TaskReferences value={mentionable}>
+              <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
+                changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+            </TaskReferences>
           ) : (
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           )}
           <div className="column dock">
-            <Consent asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
-            {elsewhere && (
+            <Consent key={active?.id ?? agent} asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
+            {waiting?.workflow ? (
+              <Button
+                className="elsewhere"
+                kind="raised"
+                size="tiny"
+                lead={<Icon name="workflow" size={20} />}
+                label={waiting.workflow.name}
+                trail={<small>{t('Waits for you')}</small>}
+                onPress={() => goToFlows(waiting.workflow?.id)}
+              />
+            ) : elsewhere && (
               <Button
                 className="elsewhere"
                 kind="raised"
                 size="tiny"
                 lead={<Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />}
                 label={elsewhere.title}
-                trail={<small>{elsewhere.unread ? t('new reply') : t('writing…')}</small>}
+                trail={<small>{waiting ? t('Waits for you') : elsewhere.unread ? t('new reply') : t('writing…')}</small>}
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            <Background workflows={workflows} runs={runs} turns={turns} onOpen={goToFlows} />
+            <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} />
             <Composer
               busy={Boolean(turn)}
               input={input}
               insertRef={draft}
               agent={agent}
               suggestion={active?.next}
+              dictation={status?.dictation}
               skills={[...(status?.agents[agent]?.skills ?? []), ...(status?.shared?.skills ?? [])]}
               onSkills={status?.editable && status.shared ? () => openServerSettings('instructions') : undefined}
               think={think}
@@ -484,7 +526,10 @@ export function App({ mirror }: { mirror: Mirror }) {
               }}
               onStop={() => active && stop(active.id)}
             />
-            <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} />
+            <div className="dock-foot">
+              {canSetAccess && <AccessMode key={active?.id ?? 'new'} mode={access} safe={status?.safe ?? false} onChange={setAccess} />}
+              <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={setStatus} />
+            </div>
           </div>
           {first && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}
         </main>
@@ -544,6 +589,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         />
       )}
     </div>
+    </ShowTechnical>
   )
 }
 

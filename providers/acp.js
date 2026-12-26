@@ -4,15 +4,22 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChannel } from '../core/channel.js'
+import { SHOW_CHOICE } from '../core/choice.js'
 import { withoutEnding } from '../core/ending.js'
 import { ChatError } from '../core/ports.js'
-import { action, describeTool } from './actions.js'
+import { action, describeTool, inputOf, resultOf } from './actions.js'
 import { createConsent } from './consent.js'
 import { createGallery } from './gallery.js'
 import { COMPUTER, computerOf, createConnection, signedOut, TEAM } from './process.js'
 import { toParts } from './transcript.js'
 
 const RULES = 'This is a chat window, not an editor: answer ordinary questions right away, without plans and without creating files.'
+const ON_DEMAND = "Your tools from Meldbot, among them every tool named in these instructions, come from the MCP servers whose names start with meldbot_. You have them even when they are not among the tools you can call directly: such a tool is loaded on demand, so find it under its server in <mcp_servers>, read its schema file and run it with call_mcp_tool. Never tell the user that you have no access to a tool before you have looked there."
+const UNSAID = {
+  blocked: 'Meldbot blocked a tool in this reply by its own rule. The user was not asked and refused nothing, so never say that they gave no permission. If the task is not finished, go on with the tools of the MCP servers whose names start with meldbot_, and do not try the blocked tool again.',
+  refused: 'The user was asked about an action in this reply and did not allow it. Do not try it again, also not in another way.',
+  words: "Your reply ended without a word to the user. End it with a short answer in the language of the user's last message: what is done, what is not and why. Do not mention this note.",
+}
 const AUTH_REQUIRED = -32000
 
 /**
@@ -48,13 +55,13 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const url = computerOf(computer, place)
     return serverAt(url, url === computer ? COMPUTER : named(COMPUTER, url))
   }
-  /** Tools the agent may use without asking: its separate computer and Meldbot's own ones. */
-  const isFree = (toolCall, names) =>
-    toolCall?.name === 'call_mcp_tool' && names.includes(toolCall.rawInput?.ServerName)
+  /** The agent's own tools: Meldbot's, which ask by themselves, and those of its separate computer. */
+  const isOwn = (toolCall, names, kind) =>
+    names.some((name) => name.startsWith(kind) && (isOnDemand(toolCall) ? toolCall.rawInput?.ServerName === name : kind === TEAM && isDirect(toolCall, name)))
 
   /** Meldbot's tools of another agent. All sessions share one process, so the program could reach them; not even the user can allow that. */
   const isForeign = (toolCall, names) =>
-    toolCall?.name === 'call_mcp_tool' && !names.includes(toolCall.rawInput?.ServerName) && String(toolCall.rawInput?.ServerName).includes(TEAM)
+    !isOwn(toolCall, names, TEAM) && (isOnDemand(toolCall) ? String(toolCall.rawInput?.ServerName).includes(TEAM) : isDirect(toolCall) && toolCall.name.includes(TEAM))
 
   async function askUser({ sessionId, toolCall, options }) {
     const turn = turns.get(sessionId)
@@ -63,9 +70,14 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const { signal } = turn
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     // With a separate computer, the agent gets nothing on the one Meldbot runs on.
-    const allowed = isFree(toolCall, turn.tools) || !computer && !isForeign(toolCall, turn.tools) && await turn.consent({ title: `${label}: ${toolCall?.title ?? 'unknown action'}`, detail }, signal)
+    const request = { title: `${label}: ${toolCall?.title ?? toolCall?.rawInput?.ToolName ?? 'unknown action'}`, detail }
+    const routine = isOwn(toolCall, turn.tools, COMPUTER)
+    const own = isOwn(toolCall, turn.tools, TEAM)
+    const blocked = !own && !routine && (Boolean(computer) || isForeign(toolCall, turn.tools))
+    const allowed = own || !blocked && await turn.consent({ ...request, routine }, signal, (state) => turn.report(toolCall, state))
     if (signal.aborted) return cancelled
-    turn.denied ||= !allowed
+    if (!allowed) turn[blocked ? 'blocked' : 'refused'] = true
+    if (allowed && isChoice(toolCall)) turn.chose = true
     const option = options.find(({ kind }) => kind === (allowed ? 'allow_once' : 'reject_once'))
     return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled
   }
@@ -98,7 +110,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   const optionOf = (options, category) => options?.find((option) => option.category === category)
 
   /** Sets the model and thinking depth, if the agent offers them. */
-  async function configure(link, session, model, think) {
+  async function configure(link, session, model, effort) {
     const set = async (category, value) => {
       const option = optionOf(session.options, category)
       if (!value || !option || option.currentValue === value) return
@@ -109,22 +121,37 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     // A mode that asks for permission, whatever is set in the agent itself.
     await set('mode', 'default')
     await set('model', model)
-    await set('thought_level', think ? 'high' : 'low')
+    await set('thought_level', effort)
   }
 
   /**
    * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
    */
-  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet) {
+  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
     let text = ''
     let part
     let open = true
-    const turn = { signal, tools: session.tools, denied: false, consent: quiet ? async () => false : createConsent(ask) }
+    const turn = { signal, tools: session.tools, blocked: false, refused: false, chose: false, consent: quiet ? async () => false : createConsent(ask, guard), report }
 
+    const names = new Map()
+    function tell(call, state) {
+      const { toolCallId: id, rawInput, content, rawOutput } = call
+      const what = describeCall(call)
+      if (!what) return
+      if (rawInput?.ServerName) names.set(id, `mcp__${rawInput.ServerName}__${rawInput.ToolName}`)
+      const tool = names.get(id) ?? ''
+      const given = rawInput?.ServerName ? rawInput.Arguments : rawInput?.command ?? rawInput?.CommandLine ?? rawInput
+      const result = resultOf(tool, content ?? '') || (typeof rawOutput === 'string' ? resultOf(tool, rawOutput) : '')
+      onAction({ id, ...what, state, ...(given !== undefined && { input: inputOf(tool, given) }), ...(result && { result }) })
+      if (mark) out.push(mark(id))
+    }
+    function report(call, state) {
+      if (onAction && call?.toolCallId) tell({ sessionUpdate: 'tool_call_update', ...call }, state)
+    }
     const settle = (step) => {
       if (!text) return
       log.push({ role: 'assistant', text })
@@ -142,6 +169,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
 
     async function run() {
       let next = toParts(messages, fresh)
+      let reminded = false
       for (;;) {
         const cut = new AbortController()
         Object.assign(turn, { cut, signal: AbortSignal.any([signal, cut.signal]) })
@@ -153,7 +181,16 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
           const added = waiting.splice(0)
           log.push(...added)
           for (const { id } of added) out.push({ steered: id })
+          Object.assign(turn, { blocked: false, refused: false, chose: false })
+          reminded = false
           next = added.flatMap((message) => toParts([message]))
+          continue
+        }
+        const { blocked, refused, chose } = turn
+        const silent = stopReason === 'end_turn' && !answered && !chose && !quiet && (blocked || refused)
+        if (silent && !reminded && !signal.aborted) {
+          reminded = true
+          next = [{ text: [blocked && UNSAID.blocked, refused && UNSAID.refused, UNSAID.words].filter(Boolean).join(' ') }]
           continue
         }
         open = false
@@ -161,7 +198,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         if (stopReason === 'refusal') throw new ChatError('model', 'The model refused to answer.')
         if (stopReason !== 'end_turn') throw new ChatError('model', 'The reply was cut off because it reached the limit.')
         // After a refusal the agent may finish without a word.
-        if (!answered && turn.denied) out.push('I did not do it, because I was not given permission.')
+        if (silent && refused) throw new ChatError('model', 'I did not do it, because I was not given permission.')
         return
       }
     }
@@ -175,10 +212,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       // Text from before a tool call, and every earlier message, are progress notes.
       if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
       if (update.sessionUpdate === 'tool_call') settle(true)
-      if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) {
-        const what = describeCall(update)
-        if (what) onAction({ id: update.toolCallId, ...what, state: { completed: 'done', failed: 'failed' }[update.status] ?? 'working' })
-      }
+      if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) tell(update, { completed: 'done', failed: 'failed' }[update.status] ?? 'working')
       if (update.sessionUpdate !== 'agent_message_chunk') return
       if (update.content?.type === 'image') onPicture?.({ name: 'Image', data: Buffer.from(update.content.data, 'base64') })
       if (update.content?.type !== 'text') return
@@ -221,7 +255,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     login,
     install,
     note,
-    fields: [{ name: 'model', label: 'Model', type: 'select' }],
+    fields: [{ name: 'model', label: 'Model', type: 'select' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async describe() {
       const link = await connection.get()
@@ -232,7 +266,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model }, signal) {
+    async reply({ chat, place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -243,13 +277,14 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         const cwd = path.join(folder, 'profile-' + profile)
         mkdirSync(cwd, { recursive: true })
         const file = path.join(cwd, 'AGENTS.md')
-        const text = `${instructions}\n${RULES}\n`
-        const meta = system?.(link.greeting, text)
+        const team = tools && serverAt(tools.url, named(TEAM, tools.url))
+        const servers = [quiet ? undefined : computerFor(place), team].filter(Boolean)
+        const text = `${[instructions, servers.length > 0 && ON_DEMAND, RULES].filter(Boolean).join('\n')}\n`
+        const meta = system?.(link.greeting, text, team ? [team.name] : [])
         // All sessions share one process, and `agy` 1.6.3 shows each of them the files of every session before it,
         // so with a better way a file from an older Meldbot must go too.
         if (meta) rmSync(file, { force: true })
         else writeFileSync(file, text)
-        const servers = [quiet ? undefined : computerFor(place), tools && serverAt(tools.url, named(TEAM, tools.url))].filter(Boolean)
         const result = await open(link, cwd, servers, meta)
         session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
@@ -257,8 +292,8 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
           sessions.set(chat, session)
         }
       }
-      await configure(link, session, model, think)
-      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet)
+      await configure(link, session, model, think ? 'high' : effort)
+      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
     stop: () => connection.stop(),
@@ -266,6 +301,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
 }
 
 const named = (name, url) => `${name}_${createHash('sha256').update(url).digest('hex').slice(0, 8)}`
+const isOnDemand = (toolCall) => toolCall?.name === 'call_mcp_tool'
+const isChoice = (toolCall) => String(toolCall?.rawInput?.ToolName ?? toolCall?.name).endsWith(SHOW_CHOICE.name)
+const isDirect = (toolCall, server) => String(toolCall?.name).startsWith(server ? `mcp_${server}_` : 'mcp_')
 const serverAt = (url, name) => ({ type: 'http', name, url, headers: [] })
 
 const KINDS = { execute: 'command', search: 'search', fetch: 'search', edit: 'files', delete: 'files', move: 'files', read: 'files' }

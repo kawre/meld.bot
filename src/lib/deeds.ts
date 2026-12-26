@@ -1,0 +1,80 @@
+import type { IconName } from '../design/icons.ts'
+import { t, type Text } from '../i18n/index.ts'
+import type { Deed, Message } from '../types.ts'
+import { plainAction } from './technical.ts'
+
+export const deedStates: Record<Deed['state'], Text> = {
+  waiting: 'waiting for your approval',
+  working: 'running',
+  done: 'done',
+  failed: 'failed',
+  refused: 'refused',
+}
+
+const icons = {
+  search: 'search', find_app_action: 'search', search_chat: 'search',
+  browser: 'browser', command: 'command',
+  files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', show_task_pictures: 'file', make_image: 'file',
+  skill: 'skill', save_skill: 'skill', remove_skill: 'skill',
+  agent: 'agent', message_agent: 'agent', message_task: 'agent',
+  token: 'token', reveal_token: 'token', request_token: 'token',
+  app: 'connections', list_tasks: 'connections', start_task: 'connections', read_task: 'connections', stop_task: 'connections', archive_task: 'connections',
+  title: 'rename', set_chat_title: 'rename',
+} as const satisfies Record<string, IconName>
+
+export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
+  Object.hasOwn(icons, kind) ? icons[kind as keyof typeof icons] : kind.includes('workflow') || ['try_step', 'read_run', 'clear_memory'].includes(kind) ? 'workflow' : 'tool'
+
+const CHANGES = ['create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
+const NEWS = new Set([
+  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'delete_file',
+  'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
+])
+export const isNews = ({ kind }: Pick<Deed, 'kind'>) => NEWS.has(kind)
+
+const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
+const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
+const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
+const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
+
+export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>, nameOf = (id: string): string | undefined => id) {
+  if (PLAIN.has(kind)) return detail
+  if (kind === 'browser') return hostOf(detail)
+  if (kind === 'show_image') return hostOf(detail) || fileOf(detail)
+  if (kind === 'files') return detail.split(', ').map(fileOf).join(', ')
+  if (ABOUT_AGENT.has(kind)) return nameOf(detail) ?? ''
+  const [name, ...rest] = detail.split(': ')
+  if (kind === 'message_agent') return [nameOf(name) ?? name, rest.join(': ')].filter(Boolean).join(': ')
+  if (kind === 'start_task') return rest.join(': ')
+  if (kind === 'request_workflow_edit') return name
+  if (kind === 'token' || kind === 'find_app_action') return name
+  if (kind === 'app') return [name, rest.length > 0 && plainAction(name, rest.join(': '))].filter(Boolean).join(': ')
+  return ''
+}
+
+export function foldAt(deeds: Deed[]) {
+  const going = deeds.findIndex(({ state }) => state === 'waiting' || state === 'working')
+  const over = going < 0 ? deeds.length : going
+  return over > (deeds.every(isNews) ? 4 : 1) ? over : 0
+}
+
+export function foldText(deeds: Deed[]) {
+  const fold = foldAt(deeds)
+  const missed = deeds.slice(0, fold).filter(({ state }) => state === 'failed' || state === 'refused').length
+  return [
+    t(fold === deeds.length ? 'Actions: {count}' : 'Earlier actions: {count}', { count: fold }),
+    missed > 0 && t('not done: {count}', { count: missed }),
+  ].filter(Boolean).join(' · ')
+}
+
+export function gather(messages: Message[], all = true) {
+  const rows: Message[] = []
+  for (const one of messages) {
+    const message = one.deeds && !all ? { ...one, deeds: one.deeds.filter(isNews) } : one
+    if (message.deeds?.length === 0) continue
+    const last = rows.at(-1)
+    if (message.deeds && last?.deeds) rows[rows.length - 1] = { ...last, deeds: [...last.deeds, ...message.deeds] }
+    else rows.push(message)
+  }
+  return rows
+}

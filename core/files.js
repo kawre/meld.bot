@@ -9,42 +9,42 @@ const PART = 30_000
 const TOOLS = [
   {
     name: 'list_files',
-    description: 'Lists your own files. They stay between chats, and only you and the user can read them.',
+    description: 'Lists your own files with their kind, size, date and whether they came from the user. They stay between chats, and only you and the user can read them. Files attached to a message are not here.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'read_file',
-    description: 'Reads one of your own files: a text or an image. A long text comes in parts.',
+    description: `Returns one of your own files: a text, or an image that you then see. A text longer than ${PART} characters comes in parts; the end of each says how to get the next one.`,
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string' }, start: { type: 'integer', description: 'The character to start from. Default 0.' } },
+      properties: { name: { type: 'string', description: 'The name of the file, from list_files.' }, start: { type: 'integer', description: 'The character to start from, as the previous part says. Default 0.' } },
       required: ['name'],
     },
   },
   {
     name: 'write_file',
-    description: 'Saves a text as one of your own files. Without `append` or `find` it creates the file or replaces all of it.',
+    description: 'Saves a text as one of your own files, where the user can open it too. Use it for results worth coming back to, not for a short answer. Without `append` or `find` it creates the file or replaces all of it, so to change a part use one of these.',
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'A plain name with an extension, e.g. trip-plan.md. There are no folders.' },
-        text: { type: 'string' },
-        append: { type: 'boolean', description: 'Adds the text at the end.' },
-        find: { type: 'string', description: 'Replaces only this passage, which must occur in the file exactly once.' },
+        text: { type: 'string', description: 'The whole contents, or with `append` or `find` only the new piece.' },
+        append: { type: 'boolean', description: 'true adds the text at the end, without a new line of its own.' },
+        find: { type: 'string', description: 'The passage to put `text` in place of, copied exactly. It must occur in the file once. Not together with `append`.' },
       },
       required: ['name', 'text'],
     },
   },
   {
     name: 'delete_file',
-    description: 'Deletes one of your own files for good.',
-    inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+    description: 'Deletes one of your own files for good; it cannot be brought back. Use it when the user wants the file gone, or for something you saved yourself and no longer need. Never delete a file from the user on your own idea.',
+    inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The name of the file, from list_files.' } }, required: ['name'] },
   },
 ]
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 export const GUIDE =
-  'You have your own files, which stay between chats (list_files, read_file, write_file, delete_file). Keep there notes, drafts and results worth coming back to, and look there when the user refers to earlier work. Past conversations are summarized in memory.md when it exists: read it when earlier facts, preferences or decisions matter. Only you and the user can read them: do not pass their contents to another agent unless the user asks for it.'
+  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; memory.md, when it exists, sums up past conversations. Do not pass their contents to another agent unless the user asks for it.'
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */

@@ -7,7 +7,7 @@ ${team.map(({ id, name, role }) => `- ${id}${name === id ? '' : ` (${name})`}: $
 
 Handle simple questions, conversation and requests for clarification yourself, with an ordinary reply.
 When the work of several agents will give a better result, or the user asks for the team, reply only with a JSON object and no other text:
-{"message":"one sentence to the user, in their language: who gets what","tasks":[{"agent":"byte","task":"what exactly to do, in the user's language"}]}
+{"message":"one simple sentence to the user, in their language: who does what","tasks":[{"agent":"byte","task":"what exactly to do, in the user's language"}]}
 Each agent gets at most one task and sees the chat. They work at the same time, so tasks must not depend on one another. Pick only the ones you need.`
 
 const SUMMARY =
@@ -55,6 +55,10 @@ export function createLead({ team, plan, summarize, ask, messages, signal, onMem
     let answer = ''
     let shown = 0
     for await (const part of follow(first)) {
+      if (part.action) {
+        yield part
+        continue
+      }
       if (typeof part !== 'string') {
         // A new message from the lead; the previous one, even if it resembled a plan, is no longer one.
         if (answer.length > shown && !part.steered) yield answer.slice(shown)
@@ -144,6 +148,7 @@ export function createLead({ team, plan, summarize, ask, messages, signal, onMem
 export async function run(member, talk, update) {
   let text = ''
   for await (const part of talk) {
+    if (part.action) continue
     if (typeof part === 'string') {
       text += part
       continue

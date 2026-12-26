@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BrowserEvent, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BrowserEvent, Dictation, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -154,6 +154,7 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
 export const getTokens = async (to?: Connection): Promise<Tokens> => (await call('/api/tokens', undefined, undefined, to)).json()
 /** Adds a token or changes the one with this id. Without `value` its text stays as it was. */
 export const saveToken = (token: Omit<Token, 'id' | 'at'> & { id?: string; value?: string; rev: number }, to?: Connection) => command<Tokens>('token-save', token, to)
+export const enterToken = (id: string, value: string, to?: Connection) => command('token-enter', { id, value }, to)
 export const removeToken = (id: string, rev: number, to?: Connection) => command<Tokens>('token-remove', { id, rev }, to)
 /** Deletes tokens that can no longer be opened. */
 export const resetTokens = (to?: Connection) => command<Tokens>('token-reset', {}, to)
@@ -178,6 +179,11 @@ export const removeAdapter = (id: string, to?: Connection) => command<Adapters>(
 export const signInAdapter = (id: string, to?: Connection) => command<{ url: string }>('adapter-sign-in', { id }, to)
 export const finishAdapter = (id: string, answer: string, to?: Connection) => command<Adapters>('adapter-finish', { id, answer }, to)
 
+export const getDictation = async (to?: Connection): Promise<Dictation> => (await call('/api/dictation', undefined, AbortSignal.timeout(PATIENCE), to)).json()
+export const saveDictation = (settings: { url: string; key: string; model: string; language: string }, to?: Connection) => command<Dictation>('dictation-save', settings, to)
+export const removeDictation = (to?: Connection) => command<Dictation>('dictation-remove', {}, to)
+export const transcribe = async (data: string, to?: Connection) => (await command<{ text: string }>('transcribe', { data }, to, 180_000)).text
+
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {
   const controller = new AbortController()
@@ -192,6 +198,14 @@ export async function command<T = object>(name: string, body: object, to?: Conne
 
 /** The original file of a PDF from a message. */
 export const getPdf = async (id: string, to?: Connection) => (await call(`/api/pdf/${encodeURIComponent(id)}`, undefined, undefined, to)).arrayBuffer()
+
+export async function getImage(id: string, signal = AbortSignal.timeout(PATIENCE), to?: Connection) {
+  const response = await call(`/api/image/${encodeURIComponent(id)}`, undefined, signal, to)
+  const data = await response.arrayBuffer().catch(() => {
+    throw new ApiError(t('Could not connect to the server. Try again in a moment.'))
+  })
+  return { type: response.headers.get('content-type') || 'image/png', data }
+}
 
 /** The contents of an agent's file. */
 export const fetchFile = (agent: string, id: string, to?: Connection) =>

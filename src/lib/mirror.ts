@@ -1,12 +1,12 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { AgentFile, Ask, Chat, HubEvent, Message, Status, Turn, Versioned } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, TaskReference, Turn, Versioned } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
-export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; error?: string }
+export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; error?: string }
 
 /** What the device remembers between runs. Without `store` this is data from before the shared server: so far only here. */
 export type Cache = {
@@ -28,6 +28,10 @@ type State = {
   turns: Record<string, Turn>
   layout: Versioned<unknown>
   asks: Ask[]
+  jobs: FlowJob[]
+  /** Tasks going on in other programs with coding agents. */
+  tasks: AdapterTask[]
+  references: TaskReference[]
   /** The agents' files; missing until the server sends them, and not kept on the device. */
   files?: Record<string, AgentFile[] | null>
   unsent: Unsent[]
@@ -65,6 +69,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     turns: {},
     layout: { rev: 0, data: cached.layout },
     asks: [],
+    jobs: [],
+    tasks: [],
+    references: [],
     unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
     status: cached.status ?? null,
     online: null,
@@ -91,9 +98,9 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const listener of listeners) listener()
   }
   function view() {
-    const { asks, files, status, online, loaded } = state
+    const { asks, jobs, tasks, references, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, files, status, online, loaded, ...boards.read() }
+    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -197,6 +204,9 @@ export async function openMirror(storage: Storage, to = api.here) {
       ...(event.turns && { turns }),
       ...(layout && edits.length === 0 && { layout }),
       ...(event.asks && { asks: event.asks }),
+      ...((event.jobs || event.store) && { jobs: event.jobs ?? [] }),
+      ...((event.tasks || event.store) && { tasks: event.tasks ?? [] }),
+      ...((event.references || event.store) && { references: event.references ?? [] }),
       ...(event.files && { files: event.store ? event.files : { ...state.files, ...event.files } }),
       ...(unsent.length < state.unsent.length && { unsent }),
       online: true,
@@ -258,11 +268,11 @@ export async function openMirror(storage: Storage, to = api.here) {
     set({ unsent: state.unsent.map((item) => (item.message.id === id ? { ...item, ...change } : item)) })
 
   /** Sends in order within a chat, so that a follow-up does not overtake the question. */
-  function post({ chat, agent, message, think }: Unsent) {
+  function post({ chat, agent, message, think, access }: Unsent) {
     const { id, text, files } = message
     const sent = (queues.get(chat) ?? Promise.resolve()).then(async () => {
       try {
-        await command('send', { chat, agent, message: { id, text, files }, think, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+        await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
         // Usually an event from the server has done this already; what remains here are messages that arrived twice.
         const unsent = state.unsent.filter((item) => !arrived(item, state.chats.find((one) => one.id === item.chat), state.turns[item.chat]))
         if (unsent.length < state.unsent.length) set({ unsent })
@@ -381,6 +391,11 @@ export async function openMirror(storage: Storage, to = api.here) {
       const chat = known(id)
       if (chat) await change(id, { ...chat, title }, 'rename', { title })
     },
+    async access(id: string, mode: Access) {
+      const chat = drafts.get(id) ?? known(id)
+      if (chat) await change(id, { ...chat, access: mode }, 'access', { mode })
+      else await command('access', { chat: id, mode })
+    },
     arrange(edit: Edit) {
       edits = [...edits, edit]
       set({})
@@ -406,10 +421,11 @@ function withUnsent({ chats, turns, unsent }: State) {
   if (unsent.length === 0) return { chats, turns }
   const all = new Map(chats.map((chat) => [chat.id, chat]))
   const busy = { ...turns }
-  for (const { chat: id, agent, message, error } of unsent) {
+  for (const { chat: id, agent, message, access, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
       title: titleOf(message),
+      ...(access && { access }),
     }
     const turn = busy[id]
     const shown: Message = error ? { ...message, delivery: 'failed' } : message

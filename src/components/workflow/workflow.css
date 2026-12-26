@@ -198,7 +198,7 @@
 .flow-crew > [aria-pressed='true'] { background: var(--firm); }
 .flow-crew > span { margin-left: 4px; color: var(--muted); font-size: var(--text-footnote); }
 .flow-said { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-:is(.flow-panel, .flow-result) .from-bot { max-width: 100%; user-select: text; }
+:is(.flow-panel, .flow-result) :is(.from-bot, .failed) { max-width: 100%; user-select: text; }
 .flow-panel .from-bot { border: 0; background: var(--paper); }
 .flow-panel small { color: var(--muted); }
 .ui-sheet:has(.flow-result) { width: min(640px, calc(100vw - 28px)); }

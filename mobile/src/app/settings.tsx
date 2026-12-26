@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import encodeQR from 'qr'
 import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
@@ -14,13 +14,15 @@ import { Accounts } from '../Accounts'
 import { Apps, Vault } from '../Access'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
-import { chooseLanguage, chooseLook, look, readLanguage } from '../look'
+import { Dictation } from '../Dictation'
+import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { Skills } from '../Skills'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Row } from '../ui/Row'
+import { Switch } from '../ui/Switch'
 
 export default function Settings() {
   const { page } = useLocalSearchParams<{ page?: string }>()
@@ -31,9 +33,11 @@ export default function Settings() {
     { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
     { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
+    { id: 'dictation', title: t('Dictation'), icon: 'mic', body: status.editable && status.dictation !== undefined && <Dictation status={status} /> },
     { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const
+  const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
   const current = pages.find(p => p.id === page && p.body)
   const provider = status.providers.find(p => p.id === status.provider)
   return <Panel title={current?.title ?? t('Settings')}>
@@ -56,6 +60,9 @@ export default function Settings() {
       <Group title={t('Language')}>
         {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }) =>
           <Row key={value} title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
+      </Group>
+      <Group title={t('Actions')}>
+        <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} />
       </Group>
     </>}
   </Panel>

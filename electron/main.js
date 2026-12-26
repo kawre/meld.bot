@@ -138,11 +138,12 @@ function openWindow(server, code) {
   return win
 }
 
-/** The app only needs copying to the clipboard, and the servers window needs the camera for QR codes. */
+/** The app only needs copying to the clipboard and the microphone for dictation, and the servers window needs the camera for QR codes. */
 const protect = (session) =>
-  session.setPermissionRequestHandler((_contents, permission, allow, { requestingUrl, mediaTypes }) =>
+  session.setPermissionRequestHandler((contents, permission, allow, { requestingUrl, mediaTypes }) =>
     allow(
       permission === 'clipboard-sanitized-write' ||
+      (permission === 'media' && contents === main?.webContents && mediaTypes?.join() === 'audio') ||
       (permission === 'media' && servers !== null && URL.parse(requestingUrl)?.host === servers.host && mediaTypes?.join() === 'video')))
 
 ipcMain.on('get-theme', (event) => {

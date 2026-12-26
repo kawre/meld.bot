@@ -2,7 +2,7 @@
 import { createAdapters } from '../core/adapters.js'
 import { createApps } from '../core/apps.js'
 import { createAsks } from '../core/asks.js'
-import { createChat, OWN_COMPUTER } from '../core/chat.js'
+import { createChat } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
 import { createFiles } from '../core/files.js'
 import { createFlows } from '../core/flows.js'
@@ -10,6 +10,7 @@ import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { createMemory } from '../core/memory.js'
 import { createPapers } from '../core/papers.js'
+import { createRecall } from '../core/recall.js'
 import { createScheduler } from '../core/scheduler.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
@@ -17,9 +18,12 @@ import { openAdapters } from './adapters.js'
 import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { createDevices } from './devices.js'
+import { openDictation } from './dictation.js'
 import { openShelf } from './files.js'
+import { openMedia, parseMaxBytes } from './media.js'
 import { createPdfReader } from './pdf.js'
 import { createComputerShelf, createPictures } from './pictures.js'
+import { createReturns } from './returns.js'
 import { createSettings } from './settings.js'
 import { createPipeline } from './pipeline.js'
 import { openStore } from './store.js'
@@ -36,7 +40,7 @@ import { createViewer } from './viewer.js'
  * @param {Record<string, string | undefined>} [options.env]
  * @param {() => object | undefined} [options.legacy]
  */
-export function createBackend({ folder, accounts, vault, env, legacy }) {
+export function createBackend({ folder, accounts, vault, env, legacy, address }) {
   const store = openStore(folder)
   const asks = createAsks()
   /** What an agent wants to do may contain a token it was given. */
@@ -49,6 +53,7 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
       }) : []
   const tools = createTools()
   const papers = createPapers({ store, reader: createPdfReader() })
+  const media = openMedia({ folder, store, maxBytes: parseMaxBytes(env?.MELDBOT_IMAGES_MAX_BYTES) })
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
   const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
@@ -65,25 +70,29 @@ export function createBackend({ folder, accounts, vault, env, legacy }) {
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
   // Only names, and a vault that is down must not hide the other settings.
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
-  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place })
+  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place, dictation: dictation.ready() })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, pipeline: createPipeline({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
   const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
   const links = openAdapters({ store, vault })
-  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store })
-  const chat = createChat({ providers, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, setting: computer ? OWN_COMPUTER : undefined, settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const dictation = openDictation({ store, vault, env })
+  const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
+  const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), papers })
+  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
   const memory = createMemory({ store, chat: () => chat, files })
-  const hub = createHub({ chat, store, asks, papers, files, pictures, flows, schedules, memory })
+  const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall })
   const devices = createDevices(store)
   return {
     hub,
     devices,
+    returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, files, vaulted, flows, schedules, devices, adapters: vault && links,
+      hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
+      modes: !computer,
     }),
     close() {
       adapters.close()

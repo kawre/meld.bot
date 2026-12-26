@@ -30,15 +30,15 @@ export function createAntigravity({
     install: 'https://antigravity.google/docs/getting-started/',
     note: computer
       ? "Replies use up your account's limits. The agent works on its own computer and does not ask for permission there."
-      : "Replies use up your account's limits. The agent asks for permission before running a command or writing a file, unless agy's rules allow it (by default: the temporary folder).",
+      : "Replies use up your account's limits. Without full access the agent asks for permission before running a command or writing a file, unless agy's rules allow it (by default: the temporary folder).",
     command,
     args,
     folder,
     ask,
     computer,
     picturesOf: pictures,
-    system: ({ agentCapabilities: can }, append) =>
-      can?._meta?.antigravity?.systemPrompt?.append ? { antigravity: { systemPrompt: { append } } } : undefined,
+    system: ({ agentCapabilities: can }, append, eager) =>
+      can?._meta?.antigravity?.systemPrompt?.append ? { antigravity: { systemPrompt: { append }, eagerMcpServers: eager } } : undefined,
     planOf: (session) => session._meta?.antigravity?.tier?.name,
   })
 

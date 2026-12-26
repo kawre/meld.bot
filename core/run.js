@@ -1,8 +1,12 @@
 import { createActions } from './actions.js'
+import { NEWS } from './background.js'
+import { forModel as withChoice, isOpen } from './choice.js'
 import { createEnding } from './ending.js'
+import { EDITOR } from './flow.js'
 import { forModel } from './pictures.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
+import { createTrail } from './trail.js'
 
 /** Small pieces are merged, because every change goes to all devices. */
 const PACE = 64
@@ -23,7 +27,7 @@ const TOGETHER = 1500
  * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, think, newId, now, onTitle, onNext, onReaction, onChange }) {
+export function startRun({ chat, id, agent, history, view = (messages) => ({ messages }), think, access, newId, now, onTitle, onNext, onReaction, onChange }) {
   const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
@@ -43,12 +47,20 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A late report must not bring a finished reply back.
     if (accepted && !over && !signal.aborted) refresh()
   }, now)
+  const record = createTrail({
+    now, hide,
+    report(deed) {
+      if (over || signal.aborted) return
+      timeline.act(deed)
+      if (accepted) refresh()
+    },
+  })
   /** @type {import('../src/types.ts').Turn['feelings']} */
   let feelings
   function reportFeeling(who, kind) {
     if (over || signal.aborted) return
     feelings = { ...feelings, [who]: { kind, at: now() } }
-    if (accepted) refresh()
+    if (accepted) publish()
   }
   /** @type {import('../src/types.ts').Turn['doing']} */
   let doing
@@ -73,6 +85,15 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     if (!timeline.react(who, emoji)) onReaction(prompt.id, who, emoji)
     else if (accepted) refresh()
   }
+  function reportChoice(choice) {
+    if (over || signal.aborted) return 'The reply has ended.'
+    if (prompt.by && ![NEWS, EDITOR].includes(prompt.by)) return 'Another agent asked for this reply, so the user is not here to pick. Decide yourself, or tell that agent what is missing.'
+    const all = [...earlier, ...timeline.tail]
+    if (all.some((message) => isOpen(message.choice))) return 'A choice already waits for the user. Only one can be open at a time, so end your reply now.'
+    if (timeline.tail.some(({ role, delivery }) => role === 'user' && !delivery)) return 'The user has just written something new. Read it first.'
+    timeline.choose(choice)
+    if (accepted) refresh()
+  }
   let accepted = false
   let lastShown = -Infinity
   let timer
@@ -94,7 +115,7 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
   // A failed follow-up is not an error: without a receipt the message becomes the next question.
   function deliver(message) {
     try {
-      chat.steer({ chat: id, message })
+      chat.steer({ chat: id, message: withChoice(message, [...earlier, ...timeline.tail]) })
     } catch {
       // As above.
     }
@@ -106,7 +127,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     const refused = ['setup', 'missing'].includes(error?.code)
     const { messages, missed } = hide(timeline.finish(error && { error: error.message, ...(refused && { refused }) }))
     if (!error) {
-      if (context && messages.length) messages[messages.length - 1] = { ...messages.at(-1), context }
+      const last = messages.findLastIndex(({ deeds }) => !deeds)
+      if (context && last >= 0) messages[last] = { ...messages[last], context }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
     }
@@ -119,8 +141,10 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
     // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
-      const messages = history.filter(({ text, files }) => text || files?.length).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
-      const reply = await chat.reply({ chat: id, agent, messages, think, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction })
+      const { opening, messages: recent } = view(history)
+      const said = recent.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
+      const messages = opening ? [{ role: 'assistant', text: opening, files: [] }, ...said] : said
+      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()
@@ -133,6 +157,8 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
         if (typeof value === 'string') {
           const text = ending.take(value)
           if (text) timeline.apply(text)
+        } else if (value.action) {
+          timeline.apply(value)
         } else {
           settle()
           timeline.apply(value)
@@ -162,10 +188,15 @@ export function startRun({ chat, id, agent, history, think, newId, now, onTitle,
       publish()
       if (accepted) deliver(message)
     },
-    /** Changes one message, also one from before this reply, because the reply ends by saving the whole chat. */
-    change(message, next) {
-      earlier = earlier.map((one) => (one.id === message ? next(one) : one))
-      timeline.change(message, next)
+    /** Changes messages, also those from before this reply, because the reply ends by saving the whole chat. */
+    change(next) {
+      earlier = earlier.map(next)
+      timeline.change(next)
+      publish()
+    },
+    show(pictures, caption = '', at) {
+      const list = Array.isArray(pictures) ? pictures : [pictures]
+      timeline.apply({ pictures: list, caption, at })
       publish()
     },
     /** Aborts and returns the chat with what has arrived so far. */

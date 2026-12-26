@@ -1,10 +1,12 @@
 import type { LanguageChoice } from './i18n/index.ts'
+import type { TaskStatus } from '../core/task-status.js'
 
 export type Attachment = {
   name: string
   kind: 'image' | 'text' | 'pdf'
   /** An image as a data URL, the content of a text file, or the id of a PDF kept on the server; empty while it is being read. */
   data: string
+  image?: string
   /** Size of a picture from an agent, so that its place is kept before it is drawn. */
   width?: number
   height?: number
@@ -12,7 +14,7 @@ export type Attachment = {
    * A picture from an agent that is not here yet; `data` is empty then. It is on its way, waits for the user's tap or did not load.
    * Only the server may use the address: a device loading it would show itself to a stranger's server.
    */
-  state?: 'loading' | 'waiting' | 'failed'
+  state?: 'loading' | 'waiting' | 'failed' | 'removed'
   url?: string
   /** How many pages a PDF has. */
   pages?: number
@@ -34,7 +36,8 @@ export type Message = {
   step?: boolean
   /** Who worked on the lead's reply. Does not go to the model. */
   team?: Member[]
-  context?: { provider: string; model: string; used: number; limit: number }
+  deeds?: Deed[]
+  context?: { provider: string; model: string; used: number; limit: number; exact?: string }
   /** Notice of a failed reply; does not go to the model. */
   error?: string
   /** A key or sign-in was missing, so only changing the settings will help. */
@@ -45,7 +48,18 @@ export type Message = {
   heard?: string
   /** What the app told the model beside these words; the chat does not show it. */
   note?: string
+  choice?: Choice
 }
+
+export type Choice = {
+  question: string
+  kind: 'one' | 'many' | 'confirm'
+  options: { label: string; description?: string; recommended?: true }[]
+  other?: true
+  answer?: ChoiceAnswer & { message: string }
+  closed?: true
+}
+export type ChoiceAnswer = { picked: number[]; other?: string }
 
 export type Member = {
   agent: import('./lib/agents').AgentId
@@ -88,6 +102,22 @@ export type Action = {
   at: number
 }
 
+export type Access = 'ask' | 'normal' | 'full'
+
+export type Deed = {
+  id: string
+  agent: import('./lib/agents').AgentId
+  kind: string
+  detail: string
+  state: 'waiting' | 'working' | 'done' | 'failed' | 'refused'
+  target?: import('./lib/agents').AgentId
+  at: number
+  ended?: number
+  input?: string
+  result?: string
+  cut?: boolean
+}
+
 /** Instructions for a particular task. `about` says when to use them. */
 export type Skill = { id: string; name: string; about: string; text: string }
 /** What applies to all agents. */
@@ -106,6 +136,13 @@ export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log
 export type AdapterKind = { id: string; name: string; about: string; example: string }
 /** A connected program. `asks` means that the user agrees to each task, and `until` is when the sign-in ends. */
 export type Adapter = { id: string; kind: string; name: string; address: string; agents: string[]; asks: boolean; state: 'new' | 'on' | 'expired'; until?: number }
+/** A task going on in such a program, started in `chat`. `number` is what the user and agents call it by. `waiting` is for the user, in that program. */
+export type AdapterTask = { id: string; chat: string; number?: number; title: string; program: string; waiting: boolean; status?: TaskStatus }
+export type TaskReference = {
+  number: number; title: string; program: string; kind?: string; project?: string; model?: string; chats: string[]
+  state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
+}
+export type Dictation = { url: string; model: string; language: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
 
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
@@ -125,7 +162,8 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
+export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
 
@@ -150,7 +188,11 @@ export type HubEvent = {
   workflows?: Workflow[]
   removedWorkflows?: string[]
   runs?: FlowRun[]
+  jobs?: FlowJob[]
   schedules?: Schedule[]
+  /** All tasks going on in other programs. Older servers do not send them. */
+  tasks?: AdapterTask[]
+  references?: TaskReference[]
   /** Every single change of a board since the last event, by workflow. Only for showing them one by one. */
   edits?: Record<string, FlowEdit[]>
   /** Files of the agents for whom something has changed; null when they cannot be read. */
@@ -186,6 +228,7 @@ export type Chat = {
   workflow?: string
   /** What the agent thinks the user may want to write next. */
   next?: string
+  access?: Access
   messages: Message[]
 }
 
@@ -254,6 +297,7 @@ export type Schedule = {
   by?: string
   on: boolean
   every: 'hour' | 'day'
+  hours?: number
   time: string
   days: number[]
   zone: string
@@ -284,6 +328,7 @@ export type Status = {
   schedules?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
+  modes?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
   /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
@@ -294,6 +339,7 @@ export type Status = {
   apps?: 'apart' | 'here' | 'off'
   /** Other programs with coding agents can be connected. Older servers do not send it. */
   adapters?: boolean
+  dictation?: boolean
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */
@@ -363,6 +409,8 @@ export type Field = {
   placeholder?: string
   /** The environment variable that sets the field on a server. */
   env?: string
+  /** The only values a `select` with a fixed list accepts. */
+  options?: string[]
   filled: boolean
   value: string
 }
