@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/kawre/meld.bot/compare/v1.25.0...v1.26.0) (2026-12-26)
+
+
+### Features
+
+* a list of the chat's tasks, and a view of only one task's messages ([#137](https://github.com/kawre/meld.bot/issues/137)) ([9486dab](https://github.com/kawre/meld.bot/commit/9486dabe86f9b4454620f1837e7f49b30960ada2))
+
 ## [1.25.0](https://github.com/kawre/meld.bot/compare/v1.24.0...v1.25.0) (2026-12-26)
 
 
