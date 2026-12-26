@@ -10,6 +10,7 @@ import { EDITOR } from '../../../core/flow'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { nameOfMode } from '../../../src/lib/access'
+import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Ask, Message } from '../../../src/types'
@@ -17,6 +18,7 @@ import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
 import { Browser } from '../Browser'
+import { ChatTasks, TaskBar } from '../ChatTasks'
 import { useConversations } from '../chats'
 import { Dock, type DockHandle, hasDraft } from '../Dock'
 import { Face } from '../Face'
@@ -62,8 +64,9 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
   const main = useConversations()
   const { server, picked, start } = main
-  const { workflows, runs, jobs, turns, tasks } = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
+  const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
   const { chats, active, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
+  const { workflows, runs, jobs, turns, tasks, references } = shared
   const [think, setThink] = useState(false)
   const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
@@ -91,6 +94,24 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const thread = useRef<ThreadHandle>(null)
   const dock = useRef<DockHandle>(null)
 
+  const [aside, setAside] = useState(false)
+  const [focus, setFocus] = useState<Focus | null>(null)
+  if (focus && focus.chat !== chat?.id) setFocus(null)
+  const { list: chatTasks, focused, messages: focusedMessages } = useChatTasks(shared, board ? null : chat, current, focus?.id, aside)
+  if (focus && !focused) setFocus(null)
+  const openTask = (id: string) => {
+    if (!chat || board) return
+    setAway(false)
+    setAside(false)
+    setFocus({ chat: chat.id, id })
+  }
+  const closeTask = () => {
+    setAway(false)
+    setFocus(null)
+  }
+  const openFlow = (id: string) => router.push({ pathname: '/workflows', params: { id } })
+  const top = use(HeaderHeightContext) ?? 0
+
   const stopped = useRef(false)
   const answering = useRef<string | null>(null)
   const chatId = chat?.id ?? null
@@ -117,10 +138,13 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
 
   // Changes go to the open chat, so another one shown for a moment offers none.
   const changes = !board && canEdit && chat === active
-    ? { edit: (message: Message, text: string) => edit(message, text, think), branch, continuesInCopy }
+    ? {
+      edit: (message: Message, text: string) => {
+        closeTask()
+        edit(message, text, think)
+      }, branch, continuesInCopy }
     : undefined
 
-  const [aside, setAside] = useState(false)
   const watch = () => {
     Keyboard.dismiss()
     setAside(true)
@@ -140,7 +164,13 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
         {chat ? (
-          <Thread key={chat.id} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} rise={rise} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} changes={changes} react={canReact && chat === active ? react : undefined} />
+          <HeaderHeightContext value={focused ? 0 : top}>
+            {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
+            <Thread key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
+              closeTask()
+              retry(think)
+            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} react={canReact && chat === active ? react : undefined} />
+          </HeaderHeightContext>
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -161,7 +191,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           suggestion={chat?.next}
           background={
             <>
-              {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={(id) => router.push({ pathname: '/workflows', params: { id } })} />}
+              {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={openFlow} onTask={openTask} />}
               {canSetAccess && access !== 'normal' && (
                 <Button kind="raised" size="small" icon="consent" label={t(nameOfMode(access))} about={t('Permissions in this chat: {mode}', { mode: t(nameOfMode(access)) })} style={styles.mode} onPress={settle} />
               )}
@@ -175,6 +205,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           onAgent={board && status?.editor ? () => router.push({ pathname: '/agent', params: { id: EDITOR } }) : board ? () => router.push({ pathname: '/agents', params: { workflow: own } }) : pickAgent}
           onSend={({ text, files }) => {
             haptics.sent()
+            closeTask()
             send(text.trim(), files, think, agent)
           }}
           onStop={() => {
@@ -194,6 +225,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
+        {!board && (status?.adapters || status?.workflows) && <ChatTasks tasks={chatTasks} focused={focused?.id} onOpen={openTask} />}
         {status?.desktop && <Button kind="raised" size="small" icon="computer" label={t('Show the whole computer')} style={styles.computer} onPress={() => {
           setAside(false)
           router.push('/computer')

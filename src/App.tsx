@@ -2,9 +2,10 @@ import { type ComponentProps, lazy, Suspense, useCallback, useEffect, useEffectE
 import { createPortal } from 'react-dom'
 import { AccessMode } from './components/AccessMode'
 import { Background } from './components/Background'
-import { Aside, AsideButton, AsideTabs } from './components/Aside'
+import { Aside, AsideButton, AsideTabs, type PanelView } from './components/Aside'
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
+import { ChatTasks, TaskBar } from './components/ChatTasks'
 import { ChatTitle } from './components/ChatTitle'
 import { Connections } from './components/Connections'
 import { Consent } from './components/Consent'
@@ -30,6 +31,7 @@ import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
 import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
+import { type Focus, useChatTasks } from './lib/chatTasks'
 import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
 import { saveTeam, setPassword } from './lib/api'
@@ -79,6 +81,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [pairing, setPairing] = useState(false)
   /** The message found in the search, in the chat opened from it. */
   const [goal, setGoal] = useState<string>()
+  const [focus, setFocus] = useState<Focus | null>(null)
   const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [setup, setSetup] = useState(false)
@@ -87,14 +90,15 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
   const { chats, active, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
-    useChats(mirror, { present: usePresent() && view === 'agents', onProblem, onRefused: () => openServerSettings('accounts') })
+    useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [sidebarAnim, setSidebarAnim] = useState(false)
   const [aside, setAside] = useStored('meldbot.aside', false)
-  const [panel, setPanel] = useStored<'browser' | 'files'>('meldbot.panel', 'browser')
-  const showFiles = Boolean(status?.files) && (panel === 'files' || !status?.browser)
+  const [panel, setPanel] = useStored<PanelView>('meldbot.panel', 'browser')
+  const panels: PanelView[] = [...(status?.adapters || status?.workflows ? ['tasks' as const] : []), ...(status?.browser ? ['browser' as const] : []), ...(status?.files ? ['files' as const] : [])]
+  const panelShown = panels.includes(panel) ? panel : panels.find((one) => one !== 'tasks') ?? panels[0]
   const [searching, setSearching] = useState(false)
   const { back, forward } = useTrail(chats, active?.id ?? null, open)
   const [technical, setTechnical] = useStored('meldbot.technical', false)
@@ -128,7 +132,18 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
   }
   const agent = active ? owner(active) : selected
-  const mentionable = useMemo(() => ({ chat: active?.id ?? '', references }), [active?.id, references])
+  if (focus && focus.chat !== active?.id) setFocus(null)
+  const { list: chatTasks, focused, messages: focusedMessages } = useChatTasks({ workflows, runs, jobs, turns, tasks, references }, active, turn, focus?.id, aside && panelShown === 'tasks')
+  if (focus && !focused) setFocus(null)
+  const activeId = active?.id
+  const openTask = useCallback((id: string, from?: string) => {
+    if (activeId) setFocus({ chat: activeId, id, from })
+  }, [activeId])
+  const mentionable = useMemo(() => ({ chat: activeId ?? '', references, focused: focused?.id, open: openTask }), [activeId, references, focused?.id, openTask])
+  function closeTask(from?: string) {
+    setGoal(from)
+    setFocus(null)
+  }
   /** The start screen is for an agent the user has not talked to yet. */
   const first = known && !active && !latest.has(agent)
 
@@ -205,7 +220,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   function go(id: string | null, who = LEAD) {
     setSidebarAnim(false)
     setView('agents')
-    setGoal(undefined)
+    closeTask()
     open(id)
     choose(who)
     if (narrow) setSidebar(false)
@@ -475,8 +490,15 @@ export function App({ mirror }: { mirror: Mirror }) {
             <Welcome agent={agent} />
           ) : known || active ? (
             <TaskReferences value={mentionable}>
-              <Thread key={active?.id ?? `new-${agent}`} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={goal} onRetry={() => retry(think)} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think)} react={canReact ? react : undefined}
-                changes={canEdit ? { edit: (message, text) => edit(message, text, think), branch, continuesInCopy } : undefined} />
+              {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
+              <Thread key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
+                if (focus) closeTask()
+                retry(think)
+              }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(() => focus && closeTask())} react={canReact ? react : undefined}
+                changes={canEdit ? { edit: (message, text) => {
+                  if (focus) closeTask()
+                  edit(message, text, think)
+                }, branch, continuesInCopy } : undefined} />
             </TaskReferences>
           ) : (
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
@@ -504,7 +526,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
-            <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} />
+            <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} onTask={openTask} />
             <Composer
               busy={Boolean(turn)}
               input={input}
@@ -522,6 +544,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                   openServerSettings('accounts')
                   return false
                 }
+                if (focus) closeTask()
                 send(text, files, think, agent)
                 return true
               }}
@@ -536,8 +559,17 @@ export function App({ mirror }: { mirror: Mirror }) {
         </main>
         {aside && !narrow && <PanelResize side="right" />}
         <Aside open={aside} narrow={narrow} onClose={closePanels}>
-          {status?.browser && status.files && <AsideTabs shown={panel} onPick={setPanel} />}
-          {showFiles
+          {panels.length > 1 && <AsideTabs views={panels} shown={panelShown} onPick={setPanel} />}
+          {panelShown === 'tasks' ? (
+            <ChatTasks
+              tasks={chatTasks}
+              focused={focused?.id}
+              onOpen={(id) => {
+                openTask(id)
+                if (narrow) closePanels()
+              }}
+            />
+          ) : panelShown === 'files'
             ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
             : <>
               {status?.desktop && <DesktopButton safe={status.safe} />}

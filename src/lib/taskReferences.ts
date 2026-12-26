@@ -6,7 +6,7 @@ import type { TaskReference } from '../types.ts'
 type Element = NonNullable<ExtraProps['node']>
 type Child = Element['children'][number]
 type Parent = { children: Child[] }
-export type Mentionable = { chat: string; references: TaskReference[] }
+export type Mentionable = { chat: string; references: TaskReference[]; focused?: string; open?(id: string, from?: string): void }
 
 export const TaskReferences = createContext<Mentionable>({ chat: '', references: [] })
 

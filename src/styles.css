@@ -107,7 +107,28 @@ ul { list-style: none; }
 /* The width does not follow the panel's, so nothing wraps anew while it slides out. */
 .aside-content { width: var(--aside, 300px); height: 100%; padding: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 
-.aside-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+.aside-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; }
+.aside-tabs .ui-button { gap: 5px; padding-inline: 8px; }
+
+.chat-tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.chat-tasks h2 { margin-bottom: 4px; padding-inline: 2px; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
+@media (min-width: 761px) { .chat-tasks ul { margin-inline: -8px; } }
+.chat-tasks .ui-row { padding-inline: 8px; font-size: var(--text-subheadline); }
+.chat-tasks .ui-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; overflow-wrap: anywhere; white-space: normal; }
+.chat-tasks p { padding-inline: 2px; color: var(--muted); font-size: var(--text-footnote); }
+@media (max-width: 760px) { .chat-tasks :is(h2, p) { padding-inline: 8px; } }
+.chat-task-sign { flex: none; display: grid; place-items: center; width: 18px; color: var(--muted); }
+.chat-task-sign[data-state='asking'] { color: var(--ink); }
+.chat-task-sign[data-state='failed'] { color: var(--error); }
+
+.task-bar { position: relative; z-index: 1; flex: none; padding-top: calc(var(--bar) + env(safe-area-inset-top) + 4px); }
+.task-bar-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 16px; background: var(--raised); }
+.task-bar-text { flex: 1 1 180px; min-width: 0; line-height: 1.35; }
+.task-bar-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-bar-text strong { font-size: var(--text-subheadline); font-weight: 600; }
+.task-bar-text small { color: var(--muted); font-size: var(--text-footnote); }
+.task-bar-actions { display: flex; gap: 4px; margin-left: auto; }
+.task-bar + .thread .messages { padding-top: 16px; }
 
 /* The files an agent keeps */
 .agent-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
@@ -534,6 +555,8 @@ ul { list-style: none; }
 .notice > .adapter-icon svg { width: 100%; height: 100%; }
 .notice > .adapter-icon:not([data-kind]) svg { padding: 3px; }
 .messages > .notice { align-self: center; max-width: min(100%, 560px); padding-inline: 14px; }
+.notice > .ui-press { min-width: 0; border-radius: 4px; color: inherit; text-align: left; overflow-wrap: anywhere; }
+@media (hover: hover) { .notice > .ui-press:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
 .notice.error { padding: 2px 14px; color: var(--error); }
 .failed { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(100% - 76px, 640px); }
 .failed > .from-bot { max-width: 100%; }
@@ -648,6 +671,7 @@ ul { list-style: none; }
 .row[data-step='true']:has(.reactions) + .row.assistant { margin-top: 0; }
 .row:has(.reactions) + .reply-seat { margin-top: 0; }
 .task-mention { padding: 1px 5px; border-radius: 6px; color: color-mix(in srgb, var(--meter) 65%, var(--ink)); background: color-mix(in srgb, var(--meter) 15%, transparent); font-weight: 500; white-space: nowrap; cursor: default; }
+.task-mention[role='button'] { cursor: pointer; }
 @media (hover: hover) { .task-mention:hover { background: color-mix(in srgb, var(--meter) 25%, transparent); } }
 .task-card { position: fixed; z-index: 6; inset: 0 auto auto 0; display: grid; gap: 4px; width: max-content; max-width: min(300px, 100vw - 16px); padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius-medium); color: var(--ink); background: var(--raised); box-shadow: var(--shadow-low); font-size: var(--text-footnote); line-height: 1.4; overflow-wrap: anywhere; }
 .task-card strong { margin-bottom: 2px; font-size: var(--text-subheadline); font-weight: 600; }

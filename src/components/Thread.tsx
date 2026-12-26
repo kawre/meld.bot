@@ -11,12 +11,15 @@ import { Round } from '../ui/Round'
 import { useRecent } from '../lib/useRecent'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
+import { Empty } from '../ui/Empty'
+import { Press } from '../ui/Press'
 import { Field } from '../ui/Field'
 import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
 import { isNotice, noticeIcon, noticeTask } from '../lib/background'
+import { taskId } from '../lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
@@ -71,12 +74,13 @@ type ThreadProps = {
   }
   /** A message found in the search: it is shown first. */
   goal?: string
+  only?: ReadonlySet<string>
   /** Puts the user's reaction on a message or takes it back. Missing when the server has no reactions. */
   react?(message: Message, emoji: string): void
   onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, react, onChoose: onAnswer }: ThreadProps) {
+export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
   // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
@@ -127,10 +131,12 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
-  const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
+  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
+  const rows = only ? all.filter(({ id }) => only.has(id)) : all
+  const ends = !only || Boolean(tail && only.has(tail.id))
   const { start, showOlder } = useRecent(rows, goal, fresh)
 
-  const { references } = useContext(TaskReferences)
+  const { references, open: openTask } = useContext(TaskReferences)
   const agents = useAgents()
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
@@ -259,7 +265,7 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
           {/* Every chat opens with the agent's words; they are not a part of what the model reads. */}
-          {start === 0 ? (
+          {start === 0 ? !only && (
             <div className="row assistant"><div className="from-bot"><p>{greeting}</p></div></div>
           ) : (
             <Button
@@ -273,6 +279,7 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
               }}
             />
           )}
+          {only && rows.length === 0 && <Empty icon="tasks" text={t('This chat has no messages about this task.')} />}
           {rows.slice(start).map((message, index) => {
             const before = rows[start + index - 1]?.at ?? 0
             const isLast = message === tail
@@ -287,7 +294,9 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
                   <p id={`message-${message.id}`} className="notice">
                     {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
                     <Icon name={noticeIcon(message)} size={14} />
-                    <span>{fromServer(message.text)}</span>
+                    {task && openTask && !only
+                      ? <Press onPress={() => openTask(taskId(task.number), message.id)}>{fromServer(message.text)}</Press>
+                      : <span>{fromServer(message.text)}</span>}
                   </p>
                 </Fragment>
               )
@@ -354,8 +363,8 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
-            {delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
-            {canRetry && tail && (
+            {ends && delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
+            {ends && canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />

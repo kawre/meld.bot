@@ -2,14 +2,18 @@ import { StyleSheet, View, type ViewStyle } from 'react-native'
 import { colors } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { Label } from './ui/Label'
+import { Press } from './ui/Press'
 
-export function Notice({ icon, text, bad, style }: { icon: IconName; text: string; bad?: boolean; style?: ViewStyle }) {
-  return (
-    <View style={[styles.notice, style]}>
+export function Notice({ icon, text, bad, style, onPress }: { icon: IconName; text: string; bad?: boolean; style?: ViewStyle; onPress?(): void }) {
+  const about = (
+    <>
       <Icon name={icon} size={13} color={bad ? colors.error : colors.muted} />
       <Label kind="footnote" muted style={[styles.text, bad && styles.bad]} accessibilityRole={bad ? 'alert' : undefined}>{text}</Label>
-    </View>
+    </>
   )
+  return onPress
+    ? <Press label={text} hitSlop={10} style={[styles.notice, style]} onPress={onPress}>{about}</Press>
+    : <View style={[styles.notice, style]}>{about}</View>
 }
 
 const styles = StyleSheet.create({

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n'
+import { taskId } from '../lib/chatTasks'
 import { TaskReferences, taskStates } from '../lib/taskReferences'
 import { useDismiss } from '../lib/useDismiss'
 import type { TaskReference } from '../types'
@@ -11,12 +12,13 @@ const OPENS = 120
 const CLOSES = 160
 
 export function TaskMention({ number, children }: { number: number; children?: ReactNode }) {
-  const task = useContext(TaskReferences).references.find((one) => one.number === number)
+  const { references, focused, open: show } = useContext(TaskReferences)
+  const task = references.find((one) => one.number === number)
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null)
   const card = useRef<HTMLSpanElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const id = useId()
+  const tip = useId()
 
   function turn(next: boolean, delay = 0) {
     clearTimeout(timer.current)
@@ -27,20 +29,32 @@ export function TaskMention({ number, children }: { number: number; children?: R
   useDismiss(open, card, () => turn(false))
 
   if (!task) return children
+  const id = taskId(number)
+  const opens = show && focused !== id
+  const go = (from: HTMLElement) => {
+    turn(!opens)
+    if (opens) show(id, from.closest('[id^="message-"]')?.id.slice('message-'.length))
+  }
   return (
     <span
       ref={anchor}
       className="task-mention"
       tabIndex={0}
-      aria-describedby={open ? id : undefined}
+      role={opens ? 'button' : undefined}
+      aria-describedby={open ? tip : undefined}
       onPointerEnter={({ pointerType }) => pointerType !== 'touch' && turn(true, OPENS)}
       onPointerLeave={({ pointerType }) => pointerType !== 'touch' && turn(false, CLOSES)}
       onFocus={() => turn(true)}
       onBlur={() => turn(false)}
-      onClick={() => turn(true)}
+      onClick={({ currentTarget }) => go(currentTarget)}
+      onKeyDown={(event) => {
+        if (!opens || !['Enter', ' '].includes(event.key)) return
+        event.preventDefault()
+        go(event.currentTarget)
+      }}
     >
       {children}
-      {open && <TaskCard id={id} task={task} anchor={anchor} card={card} onLeave={() => turn(false)} />}
+      {open && <TaskCard id={tip} task={task} anchor={anchor} card={card} onLeave={() => turn(false)} />}
     </span>
   )
 }

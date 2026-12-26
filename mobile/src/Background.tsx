@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { radius } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { backgroundOf, summaryOf } from '../../src/lib/background'
+import { taskId } from '../../src/lib/chatTasks'
 import type { AdapterTask, FlowJob, FlowRun, Turn, Workflow } from '../../src/types'
 import { backgroundFolded } from './look'
 import { colors } from './theme'
@@ -13,9 +14,9 @@ import { Press } from './ui/Press'
 
 const MAX_SHOWN = 4
 
-type Props = { workflows: Workflow[]; runs: FlowRun[]; jobs: FlowJob[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void }
+type Props = { workflows: Workflow[]; runs: FlowRun[]; jobs: FlowJob[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void; onTask(id: string): void }
 
-export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }: Props) {
+export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen, onTask }: Props) {
   const folded = useSyncExternalStore(backgroundFolded.subscribe, backgroundFolded.read)
   const all = backgroundOf(workflows, runs, turns, tasks, chat, jobs)
   if (all.length === 0) return null
@@ -36,7 +37,7 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }
           ) : <Label kind="footnote" muted style={styles.text}>{t('Running in the background')}</Label>}
           <Icon name={folded ? 'chevronUp' : 'chevronDown'} size={12} color={colors.muted} />
         </Press>
-        {!folded && all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, state, icon }) => {
+        {!folded && all.slice(0, MAX_SHOWN).map(({ id, workflow, number, name, step, progress, state, icon }) => {
           const asking = state === 'asking'
           const label = [name, step, progress].filter(Boolean).join('. ')
           const about = (
@@ -49,8 +50,8 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }
               <Label kind="footnote" muted={!asking}>{progress}</Label>
             </>
           )
-          return workflow ? (
-            <Press key={id} label={label} style={styles.line} onPress={() => onOpen(workflow)}>
+          return workflow || number ? (
+            <Press key={id} label={label} style={styles.line} onPress={() => (workflow ? onOpen(workflow) : number && onTask(taskId(number)))}>
               {about}
               <Icon name="chevronRight" size={12} color={colors.muted} />
             </Press>

@@ -8,7 +8,7 @@ import { statusOf } from './activity.ts'
 import { inLine, progress } from './schedules.ts'
 
 type State = 'asking' | 'working' | 'waiting' | 'done' | 'failed'
-export type BackgroundTask = { id: string; workflow?: string; name: string; step?: string; progress: string; state: State; icon?: StatusIcon }
+export type BackgroundTask = { id: string; workflow?: string; number?: number; name: string; step?: string; progress: string; state: State; icon?: StatusIcon }
 
 const statuses = {
   investigating: { icon: 'search', label: 'Investigating', state: 'working' },
@@ -41,7 +41,7 @@ export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Reco
   const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting, status }) => {
     const now = waiting ? 'waiting_user' : status
     const known = now && statuses[now]
-    return { id, name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), state: known ? known.state : 'working' as const, ...(known && { icon: known.icon }) }
+    return { id, ...(number && { number }), name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), state: known ? known.state : 'working' as const, ...(known && { icon: known.icon }) }
   })
   const building = workflows.filter(({ id }) => own.some(({ workflow, run }) => workflow === id && !run)).flatMap(({ id, name, chat }) => {
     const turn = turns[chat]

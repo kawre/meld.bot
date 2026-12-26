@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { t } from '../i18n'
 import { backgroundOf, summaryOf } from '../lib/background'
+import { taskId } from '../lib/chatTasks'
 import { useStored } from '../lib/useStored'
 import type { AdapterTask, FlowJob, FlowRun, Turn, Workflow } from '../types'
 import { Icon } from '../ui/Icon'
@@ -9,9 +10,9 @@ import { Spinner } from '../ui/Spinner'
 
 const MAX_SHOWN = 4
 
-type Props = { workflows: Workflow[]; runs: FlowRun[]; jobs: FlowJob[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void }
+type Props = { workflows: Workflow[]; runs: FlowRun[]; jobs: FlowJob[]; turns: Record<string, Turn>; tasks: AdapterTask[]; chat?: string; onOpen(workflow: string): void; onTask(id: string): void }
 
-export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }: Props) {
+export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen, onTask }: Props) {
   const [folded, setFolded] = useStored('meldbot.backgroundFolded', false)
   const list = useId()
   const all = backgroundOf(workflows, runs, turns, tasks, chat, jobs)
@@ -32,7 +33,7 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }
         <Icon name={folded ? 'chevronUp' : 'chevronDown'} size={14} />
       </Press>
       <ul id={list} hidden={folded}>
-        {all.slice(0, MAX_SHOWN).map(({ id, workflow, name, step, progress, state, icon }) => {
+        {all.slice(0, MAX_SHOWN).map(({ id, workflow, number, name, step, progress, state, icon }) => {
           const about = (
             <>
               <span className="background-sign">{icon ? <Icon name={icon} size={16} /> : state === 'asking' ? <Icon name="question" size={16} /> : <Spinner />}</span>
@@ -43,8 +44,8 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen }
           )
           return (
             <li key={id} data-asking={state === 'asking'}>
-              {workflow ? (
-                <Press className="background-line" onPress={() => onOpen(workflow)}>
+              {workflow || number ? (
+                <Press className="background-line" onPress={() => (workflow ? onOpen(workflow) : number && onTask(taskId(number)))}>
                   {about}
                   <Icon name="chevronRight" size={14} />
                 </Press>

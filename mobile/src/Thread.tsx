@@ -6,14 +6,15 @@ import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
-import { isNotice, noticeIcon } from '../../src/lib/background'
+import { isNotice, noticeIcon, noticeTask } from '../../src/lib/background'
+import { taskId } from '../../src/lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
 import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
-import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
+import type { Chat, ChoiceAnswer, Member, Message, TaskReference, Turn } from '../../src/types'
 import { ask } from './ask'
 import { Choice } from './Choice'
 import { Companion } from './Companion'
@@ -52,6 +53,9 @@ type Props = {
   chat: Chat
   turn?: Turn
   line?: string
+  only?: ReadonlySet<string>
+  references?: TaskReference[]
+  onTask?(id: string): void
   /** Movement of the field and keyboard; missing in the list preview. */
   rise?: Rise
   ref?: Ref<ThreadHandle>
@@ -75,7 +79,7 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
+export function Thread({ chat, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
   const reacting = useRef(react)
   useEffect(() => {
     reacting.current = react
@@ -120,7 +124,10 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read), line)
+  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry: retriable, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read), line)
+  const rows = only ? all.filter(({ id }) => only.has(id)) : all
+  const ends = !only || Boolean(tail && only.has(tail.id))
+  const canRetry = ends && retriable
   const { start, showOlder } = useRecent(rows, fresh)
   const adding = useRef(false)
   const loadOlder = () => {
@@ -226,7 +233,10 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
   const retry = canRetry ? onRetry : undefined
   const failed = tail && (tail.error || tail.role === 'user')
   const draw = (item: Message, index: number) => {
-    if (isNotice(item)) return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} />
+    if (isNotice(item)) {
+      const task = onTask && !only && noticeTask(item, references)
+      return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} onPress={task ? () => onTask(taskId(task.number)) : undefined} />
+    }
     if (item.deeds) {
       return (
         <View style={joined(index) ? styles.near : styles.far}>
@@ -338,7 +348,7 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
             {failed && retry && (
               <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
             )}
-            {delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
+            {ends && delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
           </View>
         }
       />
