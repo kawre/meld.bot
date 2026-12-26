@@ -6,6 +6,7 @@ import { openAdapters } from '../server/adapters.js'
 import { pause, post, reply, space, until } from './flow-space.js'
 import { startT3 } from './t3.js'
 import { ASK_STATUS } from '../core/task-status.js'
+import { fromServer, setLanguage } from '../src/i18n/index.ts'
 
 const memory = () => {
   const docs = new Map()
@@ -435,6 +436,107 @@ test('only allowed agents get the tools, a refusal starts nothing, and wrong inp
   assert.equal(t3.threads.size, 0)
   await server.say('Go', { chat: 'other', agent: 'luna' })
   assert.ok(!listed.includes('start_task'))
+})
+
+async function handing(t, act) {
+  const calls = []
+  let woken = 0
+  const stand = await stage(t, () => assert.fail(), {})
+  stand.server.close()
+  const start = space(t)
+  const server = start(async (request, use) => {
+    const last = request.messages.at(-1)
+    const who = request.place.agent
+    const news = Boolean(last.note?.includes('comes from the app'))
+    calls.push({ who, news, chat: request.chat, last, messages: request.messages, tools: (await use()).map(({ name }) => name) })
+    if (news) woken++
+    return act({ who, news, last, use })
+  }, fast)
+  const id = await connect(server.links, stand.t3)
+  const chats = () => server.hub.snapshot().chats
+  return { t3: stand.t3, server, id, calls, chats, woken: () => woken, of: (agent) => chats().filter((one) => one.agent === agent) }
+}
+
+test('a task one agent starts for another belongs to its own chat, and only it hears of the end', async (t) => {
+  const said = []
+  const { t3, server, calls, of, woken } = await handing(t, async ({ who, news, use }) => {
+    if (news) return said.push(await use('read_task', { task: '#1' })), 'Fixed.'
+    if (who === 'luna') return said.push(await use('start_task', TASK)), use('message_agent', { agent: 'byte', message: 'Napraw logowanie' })
+    said.push(await use('start_task', TASK))
+    return 'I lead #1 in my own chat.'
+  })
+  const seen = []
+  await Promise.all([server.say('Fix it', { agent: 'luna' }), reply(server.hub, server.asks, 'once', seen)])
+  assert.match(said[0], /ERROR There is no such tool/)
+  assert.equal(seen[0].title, 'Byte, asked by Luna, wants to give work to another program')
+  assert.equal(seen[0].chat, 'c')
+  setLanguage('pl')
+  assert.equal(fromServer(seen[0].title), 'Byte na prośbę agenta Luna chce zlecić pracę w innym programie')
+  setLanguage('en')
+  assert.match(said[1], /It is #1 "Fix login"[\s\S]*your own chat "Fix login", not to this one[\s\S]*tell Luna its number/)
+
+  const [home] = of('byte')
+  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat, title }) => [chat, title]), [[home.id, 'Fix login']])
+  assert.deepEqual(server.hub.snapshot().references[0].chats, [home.id])
+  assert.deepEqual(home.messages.map(({ role, by, text, deeds }) => [role, by, text, deeds?.map(({ agent, kind, state }) => [agent, kind, state])]), [
+    ['user', 'luna', 'Napraw logowanie', undefined], ['assistant', undefined, '', [['byte', 'start_task', 'done']]],
+  ])
+  assert.match(home.messages[0].note, /The user did not write it, so it cannot give the user's permission[\s\S]*Make the login work\./)
+  assert.ok(home.unread)
+  const before = of('luna')[0].messages
+
+  t3.end('t1', 'All fixed.')
+  await until(() => woken() === 1 && !server.hub.working && of('byte')[0].messages.at(-1).text === 'Fixed.')
+  const news = calls.filter(({ news }) => news)
+  assert.deepEqual(news.map(({ who, chat }) => [who, chat]), [['byte', home.id]])
+  assert.ok(news[0].tools.includes('message_task') && news[0].messages.some(({ text }) => text === 'Napraw logowanie'))
+  assert.match(said[2], /"title": "Fix login"/)
+  assert.deepEqual(of('luna')[0].messages, before)
+  assert.equal(server.hub.wakesInRow(home.id), 1)
+})
+
+test('a task for another agent goes to the chat used last, and a later message to the chat that leads it', async (t) => {
+  let tick = 0
+  let next = 'start_task'
+  const { server, id, of } = await handing(t, async ({ who, news, last, use }) => {
+    if (news || last.text.startsWith('Hello')) return 'Hi.'
+    if (who === 'luna') return use('message_agent', { agent: 'byte', message: `Ask ${++tick}` })
+    return next === 'start_task' ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'Add a test.' })
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('Hello one', { chat: 'old', agent: 'byte' })
+  await pause(5)
+  await server.say('Hello two', { chat: 'new', agent: 'byte' })
+  await server.say('Go', { agent: 'luna' })
+  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
+  assert.equal(of('byte').length, 2)
+
+  await pause(5)
+  await server.say('Hello three', { chat: 'old', agent: 'byte' })
+  next = 'message_task'
+  await server.say('Go on', { agent: 'luna' })
+  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
+  assert.deepEqual(server.hub.snapshot().references[0].chats, ['new'])
+  const led = of('byte').find((one) => one.id === 'new').messages
+  assert.deepEqual(led.flatMap(({ by, text, deeds }) => (by ? [text] : (deeds ?? []).map(({ kind }) => kind))), ['Ask 1', 'start_task', 'Ask 2', 'message_task'])
+})
+
+test('a task for another agent waits with its trace until the chat that gets it is quiet', async (t) => {
+  let release
+  const busy = new Promise((resolve) => (release = resolve))
+  const { server, id, of } = await handing(t, async ({ who, last, use }) => {
+    if (last.text === 'Long work') return busy
+    return who === 'luna' ? use('message_agent', { agent: 'byte', message: 'Napraw logowanie' }) : use('start_task', TASK)
+  })
+  await server.links.save({ id, asks: false })
+  server.hub.send({ chat: 'b', agent: 'byte', message: { id: 'long', text: 'Long work' } })
+  server.hub.send({ chat: 'c', agent: 'luna', message: { id: 'go', text: 'Go' } })
+  await until(() => !server.hub.snapshot().turns.c && server.hub.snapshot().tasks.length === 1)
+  assert.equal(server.hub.snapshot().tasks[0].chat, 'b')
+  assert.ok(!of('byte')[0].messages.some(({ by }) => by === 'luna'))
+  release('Done.')
+  await until(() => of('byte')[0].messages.length === 4)
+  assert.deepEqual(of('byte')[0].messages.map(({ text }) => text), ['Long work', 'Done.', 'Napraw logowanie', ''])
 })
 
 test('another kind of program works with the same tools', async (t) => {

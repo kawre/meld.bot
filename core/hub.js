@@ -399,6 +399,19 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         })
       })
     },
+    handIn({ chat: id, by, text, note, deed }) {
+      inTurn(id, () => {
+        const chat = find(id)
+        if (chat) {
+          const at = now()
+          const asked = { id: newId(), role: 'user', by, text, note, at, delivery: 'received' }
+          const done = { id: newId(), role: 'assistant', text: '', at, deeds: [{ ...deed, id: newId(), agent: chat.agent, state: 'done', at, ended: at }] }
+          const messages = [...chat.messages, asked, done]
+          save({ ...chat, messages, updatedAt: at, ...unreadSince(chat, messages, asked.id) })
+        }
+        queueMicrotask(() => proceed(id))
+      })
+    },
     show({ chat: id, picture, pictures, caption = '', at = now() }) {
       const files = pictures ?? (picture ? [picture] : [])
       if (files.length === 0) return
@@ -416,7 +429,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     wakesInRow(id) {
       const { messages } = get(id)
       const last = messages.findLastIndex(({ role, by }) => role === 'user' && !by)
-      return messages.slice(last + 1).filter(({ role }) => role === 'user').length
+      return messages.slice(last + 1).filter(({ role, by }) => role === 'user' && [NEWS, EDITOR].includes(by)).length
     },
     /** `after` is the last message the user sees: two devices will not retry at once. */
     retry({ chat: id, after, think }) {

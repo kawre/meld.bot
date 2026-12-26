@@ -174,6 +174,8 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
     }
   }
 
+  const askedOf = (chain) => sent.findLast(({ agent, from, state }) => agent === chain.at(-1) && from === chain.at(-2) && state === 'working')?.task
+
   function readSkill(chain, { name }) {
     const skill = findSkill(skillsOf(chain.at(-1)), String(name ?? ''))
     if (!skill) throw refuse('You have no such skill.')
@@ -321,7 +323,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
         if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(chain, held, name, input, stop)
         if (tokens && name === REQUEST_TOKEN.name) return requestToken(chain, held, hide(Object(input)), stop)
         // Without tokens the agent has read: the user could not see them in what is sent.
-        if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), stop)
+        if (apart.some((tool) => tool.name === name)) return outside.call(chain, linked, name, hide(Object(input)), stop, askedOf(chain))
         // What the user is asked about is what gets saved, and a token one agent may read must not end up in the instructions of another.
         if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), stop)
         throw refuse('There is no such tool.')
