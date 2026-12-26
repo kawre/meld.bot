@@ -194,6 +194,10 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
+        {status?.desktop && <Button kind="raised" size="small" icon="computer" label={t('Show the whole computer')} style={styles.computer} onPress={() => {
+          setAside(false)
+          router.push('/computer')
+        }} />}
         {(status?.browser || !status?.files) && <Browser key={chatId} chat={chatId ?? undefined} open={aside} />}
         {status?.files === 'on' && <AgentFiles key={agent} agent={agent} />}
         {status?.files === 'off' && <Label muted>{t('Agents cannot keep files here, because nothing on this server would protect them from other agents.')}</Label>}
@@ -229,6 +233,7 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
 }
 
 const styles = StyleSheet.create({
+  computer: { alignSelf: 'flex-start', marginBottom: 12 },
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   mode: { alignSelf: 'flex-start', marginBottom: 6 },

@@ -11,6 +11,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import playwright from '@playwright/mcp'
 import { chromium } from 'playwright-core'
+import { createDesktop } from './desktop.js'
 import { sendFile } from './file.js'
 import { createScreens } from './screens.js'
 import { sendScript } from './script.js'
@@ -42,7 +43,7 @@ const shorten = (text) =>
 
 const shellEnv = {
   ...process.env,
-  DISPLAY: ':1',
+  DISPLAY: process.env.DESKTOP ?? ':1',
   ...(PROXY && {
     http_proxy: PROXY, https_proxy: PROXY, HTTP_PROXY: PROXY, HTTPS_PROXY: PROXY,
     no_proxy: 'localhost,127.0.0.1', NO_PROXY: 'localhost,127.0.0.1', NODE_USE_ENV_PROXY: '1',
@@ -84,8 +85,16 @@ function shell({ command, timeout }, gone) {
 
 const callers = new AsyncLocalStorage()
 const screens = createScreens({ cdp: CDP })
+const desktop = createDesktop({ env: shellEnv })
 const handoffs = createHandoffs()
 const browsing = new Set()
+const HUMAN_PATIENCE = 45_000
+const human = {
+  busy: 'The user is controlling this computer now, so browser tools are paused. Do not touch its screen or browser in any other way either. If your task needs the browser, tell the user that you are waiting until they give control back, and end your reply.',
+  shell: 'The user is controlling the screen of this computer now. Commands still work, but do not touch the screen, the browser or the files they may be using.',
+  back: 'The user controlled this computer since your last browser action and has given it back. Pages and tabs may have changed, so do not rely on earlier snapshots.',
+}
+const say = (result, text) => ({ ...result, content: [{ type: 'text', text }, ...result.content] })
 
 /** One session per answer. The browser is shared and keeps running, so tabs and logins survive. */
 async function openSession(place) {
@@ -111,7 +120,8 @@ async function openSession(place) {
     if ((content[0]?.text?.match(/^- \d+:/gm) ?? []).length >= MAX_TABS) await tabs('close', 0)
     await tabs('new')
   }
-  const verification = createVerification({ held: () => handoffs.held(place) })
+  let turns = desktop.turns()
+  const verification = createVerification({ held: () => handoffs.held(place) || desktop.held() })
   /** Tells the people watching which tab the agent is in. Only the driver knows, by the number on its list. */
   async function point(options) {
     try {
@@ -137,16 +147,25 @@ async function openSession(place) {
     try {
       let result
       const signal = callers.getStore()
+      if (!await desktop.free(HUMAN_PATIENCE, signal)) return message(human.busy)
+      const before = desktop.turns()
+      const changed = before !== turns
+      turns = before
       if (params.name === takeover.name) {
         const current = tab && await point({ signal, wait: false })
-        const status = await handoffs.start(place, current?.page, screen, signal)
+        let status = await handoffs.start(place, current?.page, screen, signal)
+        if (status === 'Expired' && desktop.turns() !== before && !signal?.aborted && !current.page.isClosed()) {
+          if (!await desktop.free(HUMAN_PATIENCE, signal)) return message(human.busy)
+          turns = desktop.turns()
+          status = 'Returned'
+        }
         if (status === 'Returned') {
           verification.returned(current.page)
           result = advise(message('Control returned. Read a fresh snapshot.'), await point({ signal }))
         } else result = message('No handoff completed. Stop and ask the user.')
       } else result = await act(params, signal)
       done = !result.isError
-      return result
+      return changed ? say(result, human.back) : result
     } finally {
       browsing.delete(owner)
       end(done)
@@ -179,8 +198,11 @@ async function openSession(place) {
 
   const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [SHELL, ...tools, takeover] }))
-  server.setRequestHandler(CallToolRequestSchema, ({ params }) =>
-    params.name === SHELL.name ? shell(params.arguments ?? {}, callers.getStore()) : browse(params))
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    if (params.name !== SHELL.name) return browse(params)
+    const result = await shell(params.arguments ?? {}, callers.getStore())
+    return desktop.held() ? say(result, human.shell) : result
+  })
   async function close() {
     await browser.close().catch(() => {})
     await link?.close().catch(() => {})
@@ -191,11 +213,11 @@ async function openSession(place) {
 const sessions = new Map()
 
 /** Streams what happens on the agents' screens, one JSON object per line. */
-async function show(place, res) {
+async function show(watch, res) {
   const gone = new AbortController()
   res.on('close', () => gone.abort())
   res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
-  for await (const event of screens.watch(place, gone.signal)) {
+  for await (const event of watch(gone.signal)) {
     // The next picture is taken only when this one has left, so a slow connection gets fewer of them.
     if (!res.write(`${JSON.stringify(event)}\n`)) await once(res, 'drain', { signal: gone.signal }).catch(() => {})
   }
@@ -206,7 +228,7 @@ async function handle(req, res) {
   if (req.url === '/health') return res.writeHead(200).end('ok')
   const { pathname, searchParams } = new URL(req.url, 'http://computer')
   // Pages opened in the browser can reach this port too; only the Meldbot server uses this name and sends no Origin.
-  if (!['/mcp', '/watch', '/control', '/file', '/script'].includes(pathname) || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
+  if (!['/mcp', '/watch', '/control', '/desktop', '/file', '/script'].includes(pathname) || req.headers.host !== ALLOWED_HOST || req.headers.origin) return res.writeHead(403).end()
   const place = { chat: searchParams.get('chat') ?? '', agent: searchParams.get('agent') ?? undefined }
   if (pathname === '/control') {
     if (req.method !== 'POST') return res.writeHead(405).end()
@@ -216,9 +238,13 @@ async function handle(req, res) {
     })
     return res.writeHead(ok ? 204 : 409).end()
   }
+  if (pathname === '/desktop') {
+    if (req.method === 'GET') return show(desktop.watch, res)
+    return req.method === 'POST' ? desktop.receive(req, res) : res.writeHead(405).end()
+  }
   if (pathname === '/file') return req.method === 'GET' ? sendFile(searchParams.get('path'), res) : res.writeHead(405).end()
   if (pathname === '/script') return req.method === 'POST' ? sendScript(req, res, { cwd: HOME, env: shellEnv }) : res.writeHead(405).end()
-  if (pathname === '/watch') return req.method === 'GET' ? show(place, res) : res.writeHead(405).end()
+  if (pathname === '/watch') return req.method === 'GET' ? show((gone) => screens.watch(place, gone), res) : res.writeHead(405).end()
   const id = req.headers['mcp-session-id']
   let session = sessions.get(id)
   if (id && !session) return res.writeHead(404).end()

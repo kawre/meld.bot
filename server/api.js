@@ -44,7 +44,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
+    ({ ...chat.status(), name: os.hostname(), editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens
@@ -112,6 +112,9 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
       return view.control(body)
+    }, 'desktop-input'(body, { safe = true }) {
+      if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
+      return view.input(body)
     } }),
     ...(updates && { update() {
       if (!updates.available()) throw new ChatError('missing', 'This server cannot update itself.')
@@ -207,8 +210,8 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
         if (name === 'adapters' && adapters) return json(adapters.show())
         if (name === 'dictation' && dictation) return json(dictation.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
-        if (name === 'browser' && view) {
-          const open = signal => relay(view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
+        if ((name === 'browser' || name === 'desktop') && view) {
+          const open = signal => relay(name === 'desktop' ? view.desktop : view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
           return current && devices ? await devices.connect(current, false, open) : await open()
         }
       }

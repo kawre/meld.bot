@@ -120,6 +120,7 @@ function Screens() {
           scrollEdgeEffects: { top: 'soft' },
         }}
       />
+      <Stack.Screen name="computer" />
       <Stack.Screen name="agents" options={sheet} />
       {/* A longer form, so it is tall from the start; on iPhone dragging down closes it too. */}
       <Stack.Screen name="agent" options={{ presentation: 'modal', animation: isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />

@@ -153,6 +153,19 @@ ul { list-style: none; }
 .browser-large { flex: 1; min-height: 0; padding: 0 22px 22px; overflow: auto; }
 .browser-large img { margin: auto; border-radius: var(--radius-small); }
 
+.desktop-button { margin-bottom: 12px; }
+.desktop { display: grid; gap: 10px; min-height: 0; padding: 0 22px 22px; font-size: var(--text-footnote); }
+.desktop > p { color: var(--muted); }
+.desktop-modes { display: flex; gap: 4px; }
+.desktop-screen { display: grid; place-items: center; min-height: 160px; border-radius: var(--radius-small); background: var(--raised); overflow: hidden; }
+.desktop-screen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.desktop-screen img { display: block; max-width: 100%; max-height: calc(100dvh - 230px); user-select: none; }
+.desktop-screen[data-active='true'] { box-shadow: 0 0 0 2px var(--accent); }
+.desktop-screen[data-active='true'] img { cursor: crosshair; touch-action: none; }
+.desktop-keys { display: none; flex-wrap: wrap; align-items: center; gap: 6px; }
+.desktop-keys .ui-input { flex: 1 0 calc(100% - 100px); min-width: 0; }
+@media (pointer: coarse) { .desktop-keys { display: flex; } }
+
 /* Agent card */
 .island {
   --island-width: min(296px, 100cqw - 16px);
