@@ -4,6 +4,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
 import path from 'node:path'
+import { MEMORY_FILE } from '../core/files.js'
 import { ChatError } from '../core/ports.js'
 
 const DOC = 'files'
@@ -13,6 +14,12 @@ const TAG = 16
 const AGENT = /^[a-z][a-z0-9]{0,30}(-[a-z0-9]{1,30})?$/
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/
 const BLOB = /^[0-9a-f]{32}$/
+
+/** The memory was called memory.md before. A file the user added under that name is theirs, and an existing new memory is never replaced. The new name is saved with the next change. */
+function renameMemory(list) {
+  if (list.some(({ name }) => name.toLowerCase() === MEMORY_FILE)) return list
+  return list.map((one) => (one.by === 'agent' && one.name.toLowerCase() === 'memory.md' ? { ...one, name: MEMORY_FILE } : one))
+}
 
 /**
  * @param {object} options
@@ -108,7 +115,7 @@ export function openShelf({ folder, store, vault }) {
     let list = []
     if (names.includes(LIST)) {
       prepare(home)
-      list = JSON.parse(open(`${agent}/${LIST}`, readFileSync(path.join(home, LIST))).toString())
+      list = renameMemory(JSON.parse(open(`${agent}/${LIST}`, readFileSync(path.join(home, LIST))).toString()))
       // What an interrupted save left behind. Without a list we would not know what is needed, so then nothing is deleted.
       const needed = new Set([LIST, ...list.map(({ blob }) => blob)])
       for (const name of names) if (!needed.has(name) && BLOB.test(name.replace(/\.tmp$/, ''))) rmSync(path.join(home, name), { force: true })

@@ -90,7 +90,7 @@ function stage(t, { summarize, reply = () => 'Done.', limits = { delay: 10 }, on
   return { folder, vault, store, chat, files, memory, hub, summaryCalls, chatCalls, readMemory, close }
 }
 
-test('summarizes completed chats into memory.md, which devices do not list', async (t) => {
+test('summarizes completed chats into .memory.md, which devices do not list', async (t) => {
   const { hub, summaryCalls, readMemory } = stage(t, {
     reply: () => 'Got it, we will use TypeScript.',
     summarize: () => '## Preferences\n- Prefers TypeScript',
@@ -100,7 +100,7 @@ test('summarizes completed chats into memory.md, which devices do not list', asy
     if (event?.files) fileEvents.push(event.files)
   })
   hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Always use TypeScript in this repo.' } })
-  await until(() => summaryCalls.length === 1 && readMemory('byte') !== null, 'memory.md written')
+  await until(() => summaryCalls.length === 1 && readMemory('byte') !== null, '.memory.md written')
 
   assert.equal(readMemory('byte'), '## Preferences\n- Prefers TypeScript')
   assert.equal(summaryCalls[0].request.chat, '')
@@ -132,7 +132,7 @@ test('merges subsequent turns incrementally using only messages after the cursor
   assert.doesNotMatch(secondConversation, /I prefer dark mode/)
 })
 
-test('NO_CHANGE skips writing memory.md while still advancing the cursor', async (t) => {
+test('NO_CHANGE skips writing .memory.md while still advancing the cursor', async (t) => {
   const { hub, store, summaryCalls, readMemory } = stage(t, {
     reply: () => 'Hi there!',
     summarize: () => 'NO_CHANGE',
@@ -252,7 +252,7 @@ test('serializes concurrent chats for the same agent and skips writes if agent w
   assert.match(seenExisting[1], /Fact A/)
   assert.equal(readMemory('byte'), '## Facts\n- Fact A\n- Fact B')
 
-  // Custom agent removed mid-summarization must not get memory.md written.
+  // Custom agent removed mid-summarization must not get .memory.md written.
   chat.assign({ 'agent-temp123': { provider: 'a', model: '', custom: { name: 'Temp', role: 'Helper', shape: 'cloud', color: '#73B7FF' } } })
   let releaseRemoved
   const removedGate = new Promise((resolve) => (releaseRemoved = resolve))
@@ -273,7 +273,7 @@ test('serializes concurrent chats for the same agent and skips writes if agent w
   assert.equal(files.holds('agent-temp123'), false)
 })
 
-test('aborts cleanly on hub.close() without writing memory.md or advancing cursor', async (t) => {
+test('aborts cleanly on hub.close() without writing .memory.md or advancing cursor', async (t) => {
   let aborted = false
   const { folder, vault, hub, summaryCalls, close } = stage(t, {
     limits: { delay: 10 },
@@ -306,7 +306,7 @@ test('a note saved by the agent during the update stays, and the request has no 
     limits: { delay: 10 },
     reply: () => 'Sure.',
     summarize: () => {
-      box.files.call('byte', 'write_file', { name: 'memory.md', text: 'My own note' })
+      box.files.call('byte', 'write_file', { name: '.memory.md', text: 'My own note' })
       return '## Facts\n- From the summary'
     },
   })

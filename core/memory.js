@@ -1,4 +1,4 @@
-// Automatic, compact per-agent memory stored in the agent's private Files store as `memory.md`.
+// Automatic, compact per-agent memory stored in the agent's private Files store as `.memory.md`.
 // Updated quietly in the background after regular chats settle, so both chats and workflow steps
 // share durable facts without busting kept CLI sessions or cluttering the main chat.
 import { randomBytes } from 'node:crypto'
@@ -15,7 +15,7 @@ export const MEMORY_LIMITS = {
 }
 
 const INSTRUCTIONS = [
-  'You maintain a compact Markdown memory file (`memory.md`) for an AI assistant across conversations.',
+  'You maintain a compact Markdown memory file (`.memory.md`) for an AI assistant across conversations.',
   'Extract only durable facts worth remembering later: user preferences, decisions, ongoing projects, recurring context, names, and key outcomes.',
   'Merge new durable facts into the existing memory, updating or replacing any facts that are superseded, and drop transient chatter, one-off debugging logs, or duplicated points.',
   'Never record secrets, passwords, API keys, access codes, or tokens.',

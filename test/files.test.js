@@ -217,8 +217,8 @@ test('a link in place of a folder does not lead anywhere', (t) => {
 })
 
 test('names are safe on every system', () => {
-  for (const name of ['a.md', 'Zażółć – plan (2).txt'.normalize('NFD'), 'Makefile', 'console.log']) assert.equal(readName(name), name.normalize('NFC'))
-  const wrong = ['', '.', '..', '.env', 'a.', 'a ', ' a', 'a/b', 'a\\b', 'C:a', 'a:b', 'CON', 'con.txt', 'NUL .txt', 'com1.md', 'LPT\u00b9', 'a\0', 'a\nb', 'x\u202egnp.exe', 'a\u200b.md', '\ud800', 'a'.repeat(101), 7, null, {}]
+  for (const name of ['a.md', 'Zażółć – plan (2).txt'.normalize('NFD'), 'Makefile', 'console.log', '.memory.md', '.skills']) assert.equal(readName(name), name.normalize('NFC'))
+  const wrong = ['', '.', '..', '..a', '. a', '.a.', 'a.', 'a ', ' a', 'a/b', 'a\\b', 'C:a', 'a:b', 'CON', 'con.txt', 'NUL .txt', 'com1.md', 'LPT\u00b9', 'a\0', 'a\nb', 'x\u202egnp.exe', 'a\u200b.md', '\ud800', 'a'.repeat(101), 7, null, {}]
   for (const name of wrong) assert.throws(() => readName(name), { code: 'invalid' }, JSON.stringify(name))
 })
 
@@ -262,25 +262,46 @@ test('an agent with files is not removed, and a new one never inherits them', as
   assert.deepEqual(files.lists()['agent-abc123'], [])
 })
 
-test('memory.md is for the agent: the user does not see it, and it does not keep an agent from being removed', async (t) => {
+test('files with a dot at the start are for the agent: the user does not see them, and they do not keep an agent from being removed', async (t) => {
   const { chat, folder, files, work } = stage(t)
   const agent = 'agent-abc123'
   chat.assign({ [agent]: { provider: 'a', model: '', custom } })
-  assert.equal(files.add(agent, 'Memory.md', Buffer.from('mine')).name, 'Memory (2).md')
   await work(agent, async (use) => {
-    await use('write_file', { name: 'memory.md', text: 'likes plums' })
-    return use('write_file', { name: 'plan.md', text: 'x' })
+    for (const name of ['.memory.md', '.skills', 'plan.md']) await use('write_file', { name, text: `in ${name}` })
+    return 'ok'
   })
-  assert.deepEqual(files.lists()[agent].map(({ name }) => name), ['Memory (2).md', 'plan.md'])
+  assert.equal(files.add(agent, '.memory.md', Buffer.from('mine')).name, 'memory.md')
+  assert.equal(files.add(agent, '.env', Buffer.from('mine')).name, 'env')
+  assert.deepEqual(files.lists()[agent].map(({ name }) => name), ['plan.md', 'memory.md', 'env'])
   assert.throws(() => chat.assign({ [agent]: null }), { code: 'conflict' })
   files.clear(agent)
+  assert.deepEqual(files.lists()[agent], [])
   await work(agent, async (use) => {
-    assert.match(await use('list_files', {}), /^- memory\.md [^\n]*$/)
-    assert.equal(await use('read_file', { name: 'memory.md' }), 'likes plums')
+    assert.match(await use('list_files', {}), /^- \.memory\.md [^\n]*\n- \.skills [^\n]*$/)
+    assert.equal(await use('read_file', { name: '.memory.md' }), 'in .memory.md')
     return 'ok'
   })
   chat.assign({ [agent]: null })
   assert.deepEqual(readdirSync(path.join(folder, 'files', agent)), ['list'])
+})
+
+test('the memory saved under its old name moves to the new one, and nothing is lost', (t) => {
+  const one = stage(t)
+  const write = (agent, name) => one.files.call(agent, 'write_file', { name, text: `${name} of ${agent}` })
+  write('byte', 'Memory.md')
+  write('luna', 'memory.md')
+  write('luna', '.memory.md')
+  one.files.add('atlas', 'memory.md', Buffer.from('of the user'))
+  one.close()
+  const two = stage(t, one)
+  const texts = ({ files }, agent) => files.all(agent).map(({ id, name }) => [name, files.open(agent, id).data.toString()])
+  assert.deepEqual(texts(two, 'byte'), [['.memory.md', 'Memory.md of byte']])
+  assert.deepEqual(texts(two, 'luna'), [['memory.md', 'memory.md of luna'], ['.memory.md', '.memory.md of luna']])
+  assert.deepEqual(texts(two, 'atlas'), [['memory.md', 'of the user']])
+  assert.deepEqual(two.files.lists().byte, [])
+  two.files.call('byte', 'write_file', { name: '.memory.md', text: '\nmore', append: true })
+  two.close()
+  assert.deepEqual(texts(stage(t, one), 'byte'), [['.memory.md', 'Memory.md of byte\nmore']])
 })
 
 test('the user sees, adds, downloads and deletes files, and devices follow', async (t) => {
