@@ -222,7 +222,7 @@ test('signs outside the keyboard get keys of their own before the text is typed'
   assert.deepEqual(spareKeys(map), ['8', '200'])
   const calls = []
   let broken = false
-  const type = createKeyboard({ settle: 0, run: async (command, args, text) => {
+  const type = createKeyboard({ settle: 0, reuse: 0, run: async (command, args, text) => {
     if (args[0] === '-pke') return Buffer.from(map)
     if (broken) throw new Error('broken')
     calls.push(`${command} ${text.trim()}`)
@@ -235,10 +235,17 @@ test('signs outside the keyboard get keys of their own before the text is typed'
   await assert.rejects(type('\u{1f600}'))
   broken = false
   await type('\u{1f600}x\u20ac\u00e9')
+  await type('\u0416')
+  await type('\u{1f600}')
+  await type('\u0429')
+  await type('\u0429\u{1f600}\u0416\u00e9\u20ac')
   assert.deepEqual(calls, [
     'xdotool plain',
-    'xmodmap keycode 200 = U00E9\nkeycode 8 = U20AC', 'xdotool \u00e9a\u20ac\u00e9', 'xdotool \u20ac',
-    'xmodmap keycode 200 = U1F600', 'xdotool \u{1f600}x\u20ac', 'xmodmap keycode 8 = U00E9', 'xdotool \u00e9',
+    'xmodmap keycode 200 = U00E9 NoSymbol\nkeycode 8 = U20AC NoSymbol', 'xdotool \u00e9a\u20ac\u00e9', 'xdotool \u20ac',
+    'xmodmap keycode 200 = U00E9 U1F600', 'xdotool \u{1f600}x\u20ac\u00e9',
+    'xmodmap keycode 8 = U20AC U0416', 'xdotool \u0416', 'xdotool \u{1f600}',
+    'xmodmap keycode 8 = U0429 U0416', 'xdotool \u0429',
+    'xdotool \u0429\u{1f600}\u0416\u00e9', 'xmodmap keycode 8 = U20AC U0416', 'xdotool \u20ac',
   ])
   await assert.rejects(createKeyboard({ settle: 0, run: async () => Buffer.from('keycode 9 = Escape\n') })('\u00e9'), /no spare keys/)
 })
