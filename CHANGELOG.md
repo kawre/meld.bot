@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0](https://github.com/kawre/meld.bot/compare/v1.16.0...v1.17.0) (2026-12-26)
+
+
+### Features
+
+* a clearer subscriptions panel without the effort switch ([#114](https://github.com/kawre/meld.bot/issues/114)) ([4aa1230](https://github.com/kawre/meld.bot/commit/4aa1230fc3e3b84a5aa93d9f54b474002ca7b239))
+* task news in the chat shows the logo of the program it comes from ([#118](https://github.com/kawre/meld.bot/issues/118)) ([5af2720](https://github.com/kawre/meld.bot/commit/5af27203ffeeee849d442d08d6a546131947b263))
+
+
+### Bug Fixes
+
+* agents no longer repeat a picture's caption in the reply below it ([#116](https://github.com/kawre/meld.bot/issues/116)) ([1365ac0](https://github.com/kawre/meld.bot/commit/1365ac07b0d649112bf0a963a628ea06da25c91d))
+* square agents no longer look larger than the cloud next to them ([#115](https://github.com/kawre/meld.bot/issues/115)) ([6df0c3d](https://github.com/kawre/meld.bot/commit/6df0c3d1806c13b53d170fdf94eb1fe90bfebda5))
+
 ## [1.16.0](https://github.com/kawre/meld.bot/compare/v1.15.0...v1.16.0) (2026-12-25)
 
 
