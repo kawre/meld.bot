@@ -9,7 +9,7 @@ ARG UBLOCK=2026.1223.54
 ARG UBLOCK_SHA256=23786d6edc047dbb0705bfa23b1abaea564e0569baa8868599f858c35450ebb5
 RUN curl -fsSL --retry 3 -o /tmp/ublock.zip "https://github.com/uBlockOrigin/uBOL-home/releases/download/$UBLOCK/uBOLite_$UBLOCK.chromium.zip" \
  && echo "$UBLOCK_SHA256  /tmp/ublock.zip" | sha256sum -c - \
- && unzip -q /tmp/ublock.zip -d /opt/ublock && chmod -R a+rX /opt/ublock && rm /tmp/ublock.zip
+ && unzip -q /tmp/ublock.zip -d /opt/ublock && chown -R agent:agent /opt/ublock && rm /tmp/ublock.zip
 COPY policy.json /etc/chromium/policies/managed/meldbot.json
 WORKDIR /opt/computer
 COPY package.json npm-shrinkwrap.json ./
