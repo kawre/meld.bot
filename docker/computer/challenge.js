@@ -45,11 +45,10 @@ export function readPage() {
       return null;
     })();
     const turnstileField = !turnstilePassed && checkbox === null && has("input[name='cf-turnstile-response']");
-    const viewport = { width: innerWidth, height: innerHeight };
     const found = (vendor, kind, signal) =>
       kind === "block"
-        ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false, viewport }
-        : { vendor, kind, signal, checkbox, puzzle, turnstileField, viewport };
+        ? { vendor, kind, signal, checkbox: null, puzzle, turnstileField: false }
+        : { vendor, kind, signal, checkbox, puzzle, turnstileField };
 
     if ((has("#cf-error-details") || has(".cf-error-code")) && /blocked|error 10(0[0-9]|20)|access denied/i.test(text))
       return found("cloudflare", "block", "cloudflare-error-page");
@@ -97,5 +96,13 @@ export function readPage() {
     "textarea[name='g-recaptcha-response']",
     "textarea[name='h-captcha-response']",
   ].some((selector) => [...document.querySelectorAll(selector)].some((element) => (element.value || "").length > 0));
-  return { challenge, body: pageText, widget, passed, document: String(performance.timeOrigin) };
+  return {
+    challenge,
+    body: pageText,
+    widget,
+    passed,
+    loading: document.readyState === "loading",
+    viewport: { width: innerWidth, height: innerHeight },
+    document: String(performance.timeOrigin),
+  };
 }

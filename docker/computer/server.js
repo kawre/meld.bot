@@ -14,18 +14,14 @@ import { chromium } from 'playwright-core'
 import { sendFile } from './file.js'
 import { createScreens } from './screens.js'
 import { sendScript } from './script.js'
-import { advise, createHandoffs, inspectPage, takeover } from './handoff.js'
+import { createHandoffs, takeover } from './handoff.js'
+import { advise, createVerification } from './verification.js'
 
 const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0' } = process.env
 const MAX_TEXT = 20_000
 const MAX_OUTPUT = 4_000_000
 const IDLE = 30 * 60_000
 const MAX_TABS = 12
-const CHALLENGE_POLL_MS = 1_000
-const CHALLENGE_WAIT_MS = 15_000
-const CHALLENGE_CLICK_WAIT_MS = 6_000
-const TURNSTILE_SELF_PASS_MS = 3_000
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const SHELL = {
   name: 'shell',
   description:
@@ -101,7 +97,7 @@ async function openSession(place) {
     link = await chromium.connectOverCDP(CDP, { noDefaults: true })
     return link.contexts()[0]
   }
-  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files` }, connect)
+  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files`, capabilities: ['vision'] }, connect)
   const browser = new Client({ name: 'computer', version: '1.0.0' })
   await driver.connect(far)
   await browser.connect(near)
@@ -115,100 +111,18 @@ async function openSession(place) {
     if ((content[0]?.text?.match(/^- \d+:/gm) ?? []).length >= MAX_TABS) await tabs('close', 0)
     await tabs('new')
   }
-  let check = { document: '', waitedMs: 0, clicked: false, afterTakeover: false }
-  const stopped = (page, signal) => Boolean(signal?.aborted) || page.isClosed() || handoffs.held(place)
+  const verification = createVerification({ held: () => handoffs.held(place) })
   /** Tells the people watching which tab the agent is in. Only the driver knows, by the number on its list. */
-  async function point({ signal, manage = true } = {}) {
+  async function point(options) {
     try {
       const { content } = await tabs('list')
       const page = link.contexts()[0].pages()[content[0].text.match(/^- (\d+): \(current\)/m)[1]]
       const session = await page.context().newCDPSession(page)
       const { targetInfo } = await session.send('Target.getTargetInfo')
       await session.detach()
-      const sync = (current) => {
-        if (!current || current.document === check.document) return
-        check = { document: current.document, waitedMs: 0, clicked: false, afterTakeover: false }
-      }
-      const refresh = async () => {
-        const next = await inspectPage(page)
-        if (next) sync(next)
-        return next
-      }
-      let current = await refresh()
-      if (!current) return
-      let waited = false
-      let checkingExpired = false
-      const waitWhile = async (predicate, budget) => {
-        const started = Date.now()
-        while (current.detected && predicate(current.detected) && Date.now() - started < budget && !stopped(page, signal)) {
-          waited = true
-          await pause(Math.min(CHALLENGE_POLL_MS, budget - (Date.now() - started)))
-          if (stopped(page, signal)) break
-          const document = current.document
-          current = await refresh()
-          if (!current) return Date.now() - started
-          if (current.document !== document) {
-            sync(current)
-            break
-          }
-        }
-        return Date.now() - started
-      }
-      if (manage) {
-        if (current.detected?.kind === 'non-interactive') {
-          const budget = Math.max(0, CHALLENGE_WAIT_MS - check.waitedMs)
-          const document = current.document
-          const spent = await waitWhile((challenge) => challenge.kind === 'non-interactive', budget)
-          if (current.document === document && check.document === document) check.waitedMs += spent
-          if (current.detected?.kind === 'non-interactive' && CHALLENGE_WAIT_MS - check.waitedMs <= CHALLENGE_POLL_MS)
-            checkingExpired = true
-        }
-        if (
-          !current.detected &&
-          waited
-        ) {
-          if (check.afterTakeover) check.afterTakeover = false
-        } else if (
-          current.detected?.vendor === 'turnstile' &&
-          current.detected.checkbox &&
-          !current.detected.puzzle &&
-          !check.clicked &&
-          !check.afterTakeover &&
-          !stopped(page, signal)
-        ) {
-          const document = current.document
-          await waitWhile((challenge) => challenge.vendor === 'turnstile' && !challenge.puzzle, TURNSTILE_SELF_PASS_MS)
-          if (current.document === document) sync(current)
-        }
-        if (
-          current.detected?.checkbox &&
-          !current.detected.puzzle &&
-          current.detected.kind !== 'block' &&
-          !check.clicked &&
-          !check.afterTakeover &&
-          !stopped(page, signal)
-        ) {
-          check.clicked = true
-          try {
-            const { x, y } = current.detected.checkbox
-            await page.mouse.move(Math.max(0, x - 24), Math.max(0, y + 4))
-            await page.mouse.move(x, y)
-            await page.mouse.click(x, y, { delay: 40 })
-            await waitWhile((challenge) => challenge.kind !== 'block' && !challenge.puzzle, CHALLENGE_CLICK_WAIT_MS)
-          } catch {}
-        }
-      }
-      let state = current.state
-      let note
-      if (state === 'checking' && checkingExpired) state = 'needs-user'
-      if (check.afterTakeover && state && state !== 'blocked') {
-        state = 'blocked'
-        note = 'after-takeover'
-      } else if (state === 'needs-user' && check.clicked) note = 'click-failed'
-      else if (!state && waited) state = 'cleared'
-      if (!current.detected && state !== 'blocked' && check.afterTakeover) check.afterTakeover = false
-      screen.show(targetInfo.targetId, state === 'cleared' ? undefined : state)
-      return { page, state, note }
+      const verdict = await verification.settle(page, options)
+      screen.show(targetInfo.targetId, verdict?.shown)
+      return verdict && { page, ...verdict }
     } catch {
       // Nothing is open, or the page is just closing. The work itself must not suffer from it.
     }
@@ -224,12 +138,11 @@ async function openSession(place) {
       let result
       const signal = callers.getStore()
       if (params.name === takeover.name) {
-        const current = tab && await point({ signal, manage: false })
+        const current = tab && await point({ signal, wait: false })
         const status = await handoffs.start(place, current?.page, screen, signal)
         if (status === 'Returned') {
-          if (current?.state && current.state !== 'blocked') check.afterTakeover = true
-          const after = await point({ signal, manage: false })
-          result = advise(message('Control returned. Read a fresh snapshot.'), after?.state, after?.note)
+          verification.returned(current.page)
+          result = advise(message('Control returned. Read a fresh snapshot.'), await point({ signal }))
         } else result = message('No handoff completed. Stop and ask the user.')
       } else result = await act(params, signal)
       done = !result.isError
@@ -247,10 +160,21 @@ async function openSession(place) {
     if (params.name === 'browser_close') tab = undefined
     const result = await browser.callTool(params, undefined, { timeout: 120_000 })
     if (params.name !== 'browser_close') {
-      const current = await point({ signal })
-      return advise(result, current?.state, current?.note)
+      const verdict = await point({ signal, action: params })
+      if (verdict?.state !== 'cleared') return advise(result, verdict)
+      const fresh = await renew(params, result, verdict.page)
+      const next = fresh ? 'Continue with the last result below.' : 'Call browser_snapshot before you continue.'
+      return advise(fresh ?? result, { ...verdict, note: `${verdict.note} ${next}` })
     }
     return result
+  }
+  async function renew(params, result, page) {
+    await page.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {})
+    const again = ['browser_snapshot', 'browser_take_screenshot'].includes(params.name)
+    const fresh = await browser.callTool(again ? params : { name: 'browser_snapshot', arguments: {} }, undefined, { timeout: 30_000 }).catch(() => {})
+    if (!fresh || fresh.isError) return
+    const replaced = again || ['browser_navigate', 'browser_navigate_back'].includes(params.name)
+    return replaced ? fresh : { ...result, content: [...result.content, ...fresh.content] }
   }
 
   const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })
