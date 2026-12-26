@@ -15,16 +15,33 @@ export function toParts(messages, whole = true) {
     )
     parts.push({ text: `The chat so far:\n\n${lines.join('\n\n')}\n\nThe user's new message is at the end.` })
   }
-  for (const { name, kind, data, parts: pieces } of [...earlier, last].flatMap(({ files }) => files)) {
-    const image = kind === 'image' && toImage(data)
-    if (pieces) parts.push(...pieces.map((piece) => (piece.image ? toImage(piece.image) : piece)))
-    else if (image) parts.push(image)
-    else if (!['image', 'shown'].includes(kind)) parts.push({ text: `File "${name}":\n\n${data}` })
-  }
+  parts.push(...[...earlier, last].flatMap(({ files }) => files).flatMap(toFile))
   // What the app tells the model beside the user's words; the chat does not show it.
   if (last.note) parts.push({ text: last.note })
   if (last.text) parts.push({ text: last.text })
   return parts
+}
+
+export const LABELS =
+  'The message you get holds the whole chat with the user, oldest first. What follows "User:" was written by the user and what follows "You:" is what you answered before; files come before the message they belong to. Answer only the last message of the user, and never write these labels yourself.'
+
+export function toBlocks(messages, reminder) {
+  const turns = []
+  for (const { role, text, files, note } of messages) {
+    const names = files.map(({ name, kind }) => (kind === 'shown' ? `[you showed a picture: ${name}]` : `[file: ${name}]`))
+    const said = [...names, note, text].filter(Boolean).join('\n')
+    if (role === 'user') turns.push(...files.flatMap(toFile), { text: `User:\n${said}` })
+    else if (turns.at(-1)?.mine) turns.at(-1).text += `\n\n${said}`
+    else turns.push({ text: `You:\n${said}`, mine: true })
+  }
+  return [...(reminder ? [{ text: reminder }] : []), ...turns.map(({ mine: _, ...part }) => part)]
+}
+
+function toFile({ name, kind, data, parts }) {
+  if (parts) return parts.map((piece) => (piece.image ? toImage(piece.image) : piece))
+  const image = kind === 'image' && toImage(data)
+  if (image) return [image]
+  return ['image', 'shown'].includes(kind) ? [] : [{ text: `File "${name}":\n\n${data}` }]
 }
 
 function toImage(url) {

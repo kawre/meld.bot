@@ -7,7 +7,7 @@ import { ChatError } from '../core/ports.js'
 import { describeTool, inputOf, isRoutine, resultOf } from './actions.js'
 import { createConsent } from './consent.js'
 import { COMPUTER, computerOf, findCommand, killTree, output, run, shared, signedOut, TEAM } from './process.js'
-import { toParts } from './transcript.js'
+import { LABELS, toBlocks, toParts } from './transcript.js'
 
 const LOGIN = 'claude auth login'
 const models = [
@@ -34,12 +34,12 @@ const OPTIONS = [
 const TOOLS = 'TEAM_TOOLS'
 
 /** Search and commands on this computer, or work on the agents' separate computer. Only Meldbot's own tools need no request, because they ask by themselves. */
-function toolsFor(computer, team) {
+function toolsFor(computer, team, browser) {
   const servers = Object.entries({ [COMPUTER]: computer, [TEAM]: team && `\${${TOOLS}}` }).filter(([, url]) => url)
   return [
-    '--tools', computer ? 'WebSearch' : `WebSearch,${SHELL}`,
+    '--tools', computer ? `WebSearch${browser ? ',ToolSearch' : ''}` : `WebSearch,${SHELL}`,
     ...(team ? ['--allowedTools', `mcp__${TEAM}`] : []),
-    ...(servers.length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: Object.fromEntries(servers.map(([name, url]) => [name, { type: 'http', url }])) })] : []),
+    ...(servers.length > 0 ? ['--mcp-config', JSON.stringify({ mcpServers: Object.fromEntries(servers.map(([name, url]) => [name, { type: 'http', url, ...(name === TEAM && { alwaysLoad: true }) }])) })] : []),
   ]
 }
 
@@ -84,6 +84,7 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     id: 'claude',
     label: 'Claude',
     via: 'Claude Code',
+    rereads: true,
     login,
     install: 'https://code.claude.com/docs/en/setup',
     note: computer
@@ -114,14 +115,14 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onUsage, onAction, quiet }, { model, effort = 'low' }, signal) {
-      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : effort, '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
-      return answer(child, messages, createConsent(ask, guard), signal, onContext, onUsage, record, login, onAction, mark)
+    async reply({ place, messages, reminder, think, instructions, tools, guard, mark, onContext, onUsage, onAction, quiet }, { model, effort = 'low' }, signal) {
+      const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url, place?.browser !== false)), '--model', model, '--effort', think ? 'high' : effort, '--system-prompt', quiet ? instructions : `${instructions}\n${LABELS}`], tools && { [TOOLS]: tools.url })
+      return answer(child, quiet ? toParts(messages) : toBlocks(messages, reminder), createConsent(ask, guard), signal, onContext, onUsage, record, login, onAction, mark)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, onUsage, record, login, onAction, mark) {
+function answer(child, chat, consent, signal, onContext, onUsage, record, login, onAction, mark) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -149,15 +150,15 @@ function answer(child, messages, consent, signal, onContext, onUsage, record, lo
     const response = allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The user did not give permission.' }
     send({ type: 'control_response', response: { subtype: 'success', request_id: id, response } })
   }
-  const say = (messages, extra) => {
-    const content = toParts(messages).map(({ text, image }) =>
+  const say = (parts, extra) => {
+    const content = parts.map(({ text, image }) =>
       image
         ? { type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }
         : { type: 'text', text },
     )
     send({ type: 'user', message: { role: 'user', content }, ...extra })
   }
-  say(messages)
+  say(chat)
 
   async function* read() {
     let lastMessage
@@ -246,7 +247,7 @@ function answer(child, messages, consent, signal, onContext, onUsage, record, lo
       const uuid = randomUUID()
       const now = tools.size === 0
       waiting.set(uuid, { id: message.id, now })
-      say([message], { uuid, priority: now ? 'now' : 'next' })
+      say(toParts([message]), { uuid, priority: now ? 'now' : 'next' })
     },
   }
 }

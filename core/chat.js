@@ -327,9 +327,9 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
           // The ending comes last, because models follow the last instructions most closely.
           const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
           const recalled = outside?.recall(linked)
-          const said = recalled ? [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, recalled].filter(Boolean).join('\n\n') }] : messages
+          const said = recalled && !provider.rereads ? [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, recalled].filter(Boolean).join('\n\n') }] : messages
           // Other agents' words are among them, and a token one may read is not for the rest.
-          return provider.reply({ chat, place, messages: mask.hide(said), think: Boolean(think) || always, profile, instructions: full, tools, guard, mark, onContext, onUsage, onAction, onPicture: desk?.onPicture }, config, signal)
+          return provider.reply({ chat, place, messages: mask.hide(said), ...(recalled && provider.rereads && { reminder: mask.hide(recalled) }), think: Boolean(think) || always, profile, instructions: full, tools, guard, mark, onContext, onUsage, onAction, onPicture: desk?.onPicture }, config, signal)
         }
         // Notes about reactions speak to the agent the user talks to, not to its helpers.
         return createTalk(ask, chain.length > 1 ? messages.map(({ note, ...message }) => (message.role === 'user' ? message : { ...message, note })) : messages, stop)

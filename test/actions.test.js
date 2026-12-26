@@ -75,7 +75,7 @@ test("Claude may use Meldbot's tools without asking the program, and asks about 
   }
   const own = await flags()
   assert.equal(own('--allowedTools'), 'mcp__meldbot_team')
-  assert.deepEqual(JSON.parse(own('--mcp-config')), { mcpServers: { meldbot_team: { type: 'http', url: '${TEAM_TOOLS}' } } })
+  assert.deepEqual(JSON.parse(own('--mcp-config')), { mcpServers: { meldbot_team: { type: 'http', url: '${TEAM_TOOLS}', alwaysLoad: true } } })
   assert.equal(own('--address'), TOOLS, 'whoever knows the address can act as this agent, and anyone can read arguments')
   const separate = await flags({ computer: 'http://gateway:8931/mcp' })
   assert.equal(separate('--allowedTools'), 'mcp__meldbot_team')
