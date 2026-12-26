@@ -2,6 +2,7 @@
 # Screen, browser and tools of the agents' computer.
 set -u
 export DISPLAY=:1
+if [ -n "${ON_DEMAND:-}" ]; then exec node /opt/computer/server.js; fi
 profile="$HOME/.browser"
 # Left behind when the container is killed; the browser would think it is still open elsewhere.
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 "$profile"/Singleton*

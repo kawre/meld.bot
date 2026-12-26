@@ -3,26 +3,26 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import playwright from '@playwright/mcp'
-import { chromium } from 'playwright-core'
 import { createDesktop } from './desktop.js'
 import { sendFile } from './file.js'
+import { createPower, startMachine } from './power.js'
 import { createScreens } from './screens.js'
 import { sendScript } from './script.js'
 import { createHandoffs, takeover } from './handoff.js'
 import { advise, createVerification } from './verification.js'
 
-const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0' } = process.env
+const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0', ON_DEMAND, BROWSER_IDLE = 5 * 60_000 } = process.env
 const MAX_TEXT = 20_000
 const MAX_OUTPUT = 4_000_000
 const IDLE = 30 * 60_000
-const MAX_TABS = 12
+const MAX_TABS = ON_DEMAND ? 4 : 12
 const SHELL = {
   name: 'shell',
   description:
@@ -87,6 +87,15 @@ const callers = new AsyncLocalStorage()
 const screens = createScreens({ cdp: CDP })
 const desktop = createDesktop({ env: shellEnv })
 const handoffs = createHandoffs()
+const opened = new Set()
+const power = ON_DEMAND
+  ? createPower({
+      idle: Number(BROWSER_IDLE),
+      start: () => startMachine({ env: shellEnv, home: HOME, cdp: CDP, proxy: PROXY, tabs: MAX_TABS }),
+      onSleep: () => Promise.all([...opened].map((forget) => forget())),
+    })
+  : { wake: async () => {}, hold: () => () => {}, off: async () => {} }
+let listed
 const browsing = new Set()
 const HUMAN_PATIENCE = 45_000
 const human = {
@@ -98,19 +107,37 @@ const say = (result, text) => ({ ...result, content: [{ type: 'text', text }, ..
 
 /** One session per answer. The browser is shared and keeps running, so tabs and logins survive. */
 async function openSession(place) {
-  const [near, far] = InMemoryTransport.createLinkedPair()
   const screen = screens.open(place)
   let link
-  const connect = async () => {
-    await link?.close().catch(() => {})
-    link = await chromium.connectOverCDP(CDP, { noDefaults: true })
-    return link.contexts()[0]
+  let browser
+  let starting
+  const ready = () => (starting ??= (async () => {
+    const [{ default: playwright }, { chromium }] = await Promise.all([import('@playwright/mcp'), import('playwright-core')])
+    const connect = async () => {
+      await link?.close().catch(() => {})
+      link = await chromium.connectOverCDP(CDP, { noDefaults: true })
+      return link.contexts()[0]
+    }
+    const [near, far] = InMemoryTransport.createLinkedPair()
+    const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files`, capabilities: ['vision'] }, connect)
+    const client = new Client({ name: 'computer', version: '1.0.0' })
+    await driver.connect(far)
+    await client.connect(near)
+    browser = client
+  })().catch((error) => {
+    starting = undefined
+    throw error
+  }))
+  const tools = await (listed ??= readFile(new URL('tools.json', import.meta.url), 'utf8').then(JSON.parse, async () => {
+    await ready()
+    return (await browser.listTools()).tools
+  }))
+  async function forget() {
+    const old = [browser, link]
+    browser = link = starting = tab = undefined
+    for (const one of old) await one?.close().catch(() => {})
   }
-  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files`, capabilities: ['vision'] }, connect)
-  const browser = new Client({ name: 'computer', version: '1.0.0' })
-  await driver.connect(far)
-  await browser.connect(near)
-  const { tools } = await browser.listTools()
+  opened.add(forget)
 
   // Agents work at the same time, so each answer starts in a tab of its own. Older tabs stay for the next answer.
   let tab
@@ -143,11 +170,14 @@ async function openSession(place) {
     if (browsing.has(owner)) return message('Wait for the current browser action to finish.')
     browsing.add(owner)
     const end = screen.begin(params.name, params.arguments)
+    const letGo = power.hold()
     let done = false
     try {
       let result
       const signal = callers.getStore()
       if (!await desktop.free(HUMAN_PATIENCE, signal)) return message(human.busy)
+      await power.wake()
+      await ready()
       const before = desktop.turns()
       const changed = before !== turns
       turns = before
@@ -168,6 +198,7 @@ async function openSession(place) {
       return changed ? say(result, human.back) : result
     } finally {
       browsing.delete(owner)
+      letGo()
       end(done)
     }
   }
@@ -204,8 +235,8 @@ async function openSession(place) {
     return desktop.held() ? say(result, human.shell) : result
   })
   async function close() {
-    await browser.close().catch(() => {})
-    await link?.close().catch(() => {})
+    opened.delete(forget)
+    await forget()
   }
   return { server, close }
 }
@@ -215,7 +246,11 @@ const sessions = new Map()
 /** Streams what happens on the agents' screens, one JSON object per line. */
 async function show(watch, res) {
   const gone = new AbortController()
-  res.on('close', () => gone.abort())
+  const letGo = power.hold()
+  res.on('close', () => {
+    letGo()
+    gone.abort()
+  })
   res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' })
   for await (const event of watch(gone.signal)) {
     // The next picture is taken only when this one has left, so a slow connection gets fewer of them.
@@ -239,7 +274,10 @@ async function handle(req, res) {
     return res.writeHead(ok ? 204 : 409).end()
   }
   if (pathname === '/desktop') {
-    if (req.method === 'GET') return show(desktop.watch, res)
+    if (req.method === 'GET') {
+      await power.wake()
+      return show(desktop.watch, res)
+    }
     return req.method === 'POST' ? desktop.receive(req, res) : res.writeHead(405).end()
   }
   if (pathname === '/file') return req.method === 'GET' ? sendFile(searchParams.get('path'), res) : res.writeHead(405).end()
@@ -283,4 +321,4 @@ createServer((req, res) => {
     if (!res.headersSent) res.writeHead(500).end()
   })
 }).listen(PORT, BIND)
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit())
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => power.off().catch(console.error).finally(() => process.exit()))
