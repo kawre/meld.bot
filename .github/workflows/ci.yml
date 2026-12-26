@@ -122,7 +122,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: docker/computer/npm-shrinkwrap.json
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox scrot xdotool
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox scrot xdotool x11-xserver-utils
       - run: npm ci
       - run: node --test "*.test.js"
 

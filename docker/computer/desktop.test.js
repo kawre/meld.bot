@@ -82,11 +82,13 @@ test('the user takes the screen, types, and gives it back to an agent that waite
   await act({ action: 'click', x: 0.5, y: 0.6 })
   await act({ action: 'type', text: 'Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144 5€ {ok}\nnext' })
   await act({ action: 'key', key: 'Backspace' })
+  await act({ action: 'type', text: '\n\u0430\u0431\u0432\u0433\u0434\u0435\u0436\u0437\u0438\u0439\u043a\u043b\u043c\u043d\u043e\u043f\u0440\u0441\u0442\u0443 \u{1f600}' })
   assert.equal(done, false)
   await act({ action: 'release' })
   const text = await waiting
   assert.match(text, /has given it back/)
   assert.match(text, /Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144 5€ \{ok\}[\s\S]*nex/)
   assert.doesNotMatch(text, /next/)
+  assert.match(text, /\u0430\u0431\u0432\u0433\u0434\u0435\u0436\u0437\u0438\u0439\u043a\u043b\u043c\u043d\u043e\u043f\u0440\u0441\u0442\u0443 \u{1f600}/u)
   assert.doesNotMatch(await call('browser_snapshot'), /has given it back/)
 })

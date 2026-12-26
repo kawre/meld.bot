@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { commandOf, createDesktop } from '../docker/computer/desktop.js'
+import { createKeyboard, spareKeys } from '../docker/computer/keyboard.js'
 import { createApi } from '../server/api.js'
 import { createViewer } from '../server/viewer.js'
 import { sendDesktop, watchDesktop } from '../src/lib/api.ts'
@@ -29,9 +30,10 @@ function fake(options) {
   const calls = []
   const screen = { picture: 'one', broken: false }
   const desktop = createDesktop({
-    pace: 5, ...options,
+    pace: 5, settle: 0, ...options,
     run: async (command, args, text) => {
-      if (command !== 'xdotool') return Buffer.from(screen.picture)
+      if (command === 'xmodmap') return Buffer.from('keycode 8 =\nkeycode 9 = Escape\n')
+      if (command === 'bash') return Buffer.from(screen.picture)
       if (args[0] === 'getdisplaygeometry') return Buffer.from('1000 500\n')
       calls.push(text === undefined ? args.join(' ') : `${args.join(' ')}: ${text}`)
       if (screen.broken) throw new Error('broken')
@@ -50,7 +52,7 @@ test('only known input becomes a command for the screen', () => {
   assert.equal(args({ action: 'key', key: 'T', with: ['ctrl', 'shift', 'ctrl'] }), 'key --clearmodifiers ctrl+shift+t')
   assert.equal(args({ action: 'key', key: 'PageDown' }), 'key --clearmodifiers Next')
   assert.match(args({ action: 'drag', x: 0, y: 0, toX: 0.5, toY: 0.5 }), /^mousemove 0 0 mousedown 1 .*mousemove 500 250 sleep 0.02 mouseup 1$/)
-  assert.deepEqual(commandOf({ action: 'type', text: '--file /etc/passwd' }, size), { args: ['type', '--delay', '8', '--file', '-'], text: '--file /etc/passwd' })
+  assert.deepEqual(commandOf({ action: 'type', text: '--file /etc/passwd' }, size), { text: '--file /etc/passwd' })
   for (const input of [
     null, {}, { action: 'exec' }, { action: 'click', x: 1, y: 0 }, { action: 'click', x: '0', y: 0 }, { action: 'click', x: 0, y: 0, button: 'constructor' },
     { action: 'scroll', x: 0, y: 0, steps: 21 }, { action: 'scroll', x: 0, y: 0, steps: 0 }, { action: 'drag', x: 0, y: 0 },
@@ -129,10 +131,10 @@ test('the screen goes through the server, and control needs a secure connection'
   await assert.rejects(sendDesktop(PHONE, { action: 'take' }, to(false)), { code: 'forbidden' })
   await assert.rejects(sendDesktop(PHONE, { action: 'type', text: 'a' }, to(true)), { code: 'conflict' })
   await sendDesktop(PHONE, { action: 'take' }, to(true))
-  await sendDesktop(PHONE, { action: 'type', text: 'za\u017c\u00f3\u0142\u0107' }, to(true))
+  await sendDesktop(PHONE, { action: 'type', text: 'caf\u00e9' }, to(true))
   await assert.rejects(sendDesktop(PHONE, { action: 'type', text: 'x'.repeat(9000) }, to(true)), { code: 'invalid' })
   await assert.rejects(sendDesktop(PHONE, { action: 'key', key: 'x', with: 'no' }, to(true)), { code: 'invalid' })
-  assert.deepEqual(calls, ['type --delay 60 --file -: za\u017c\u00f3\u0142\u0107'])
+  assert.deepEqual(calls, ['type --delay 8 --file -: caf\u00e9'])
 })
 
 test('an older computer asks for an update, and one that is down says so', async (t) => {
@@ -213,4 +215,30 @@ test('a live view tells what went wrong and stops when left', async () => {
   assert.equal((await lost.promise).message, 'gone')
   leave()
   assert.deepEqual(seen, [1])
+})
+
+test('signs outside the keyboard get keys of their own before the text is typed', async () => {
+  const map = 'keycode   8 =\nkeycode   9 = Escape NoSymbol Escape\nkeycode 200 = XF86Launch1 NoSymbol\n'
+  assert.deepEqual(spareKeys(map), ['8', '200'])
+  const calls = []
+  let broken = false
+  const type = createKeyboard({ settle: 0, run: async (command, args, text) => {
+    if (args[0] === '-pke') return Buffer.from(map)
+    if (broken) throw new Error('broken')
+    calls.push(`${command} ${text.trim()}`)
+    return Buffer.alloc(0)
+  } })
+  await type('plain\n')
+  await type('\u00e9a\u20ac\u00e9')
+  await type('\u20ac')
+  broken = true
+  await assert.rejects(type('\u{1f600}'))
+  broken = false
+  await type('\u{1f600}x\u20ac\u00e9')
+  assert.deepEqual(calls, [
+    'xdotool plain',
+    'xmodmap keycode 200 = U00E9\nkeycode 8 = U20AC', 'xdotool \u00e9a\u20ac\u00e9', 'xdotool \u20ac',
+    'xmodmap keycode 200 = U1F600', 'xdotool \u{1f600}x\u20ac', 'xmodmap keycode 8 = U00E9', 'xdotool \u00e9',
+  ])
+  await assert.rejects(createKeyboard({ settle: 0, run: async () => Buffer.from('keycode 9 = Escape\n') })('\u00e9'), /no spare keys/)
 })

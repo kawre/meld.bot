@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
+import { createKeyboard } from './keyboard.js'
 
 const PACE = 300
 const PATIENCE = 10_000
@@ -8,8 +9,6 @@ const DEVICE = /^[A-Za-z0-9-]{8,64}$/
 const SHOT = 'set -o pipefail; scrot --silent --pointer --quality 60 --format jpg - | cat'
 const MAX_BODY = 8192
 const MAX_TEXT = 100
-const FAST = 8
-const SLOW = 60
 const MAX_STEPS = 20
 const BUTTONS = { left: 1, middle: 2, right: 3 }
 const MODIFIERS = new Set(['ctrl', 'alt', 'shift'])
@@ -34,8 +33,7 @@ export function commandOf(input, { width, height }) {
   const at = (left, top) => [String(Math.floor(left * width)), String(Math.floor(top * height))]
   if (action === 'type') {
     if (typeof text !== 'string' || !text || text.length > MAX_TEXT || text.includes('\0')) return
-    const delay = /^[\n\t\x20-\x7e]*$/.test(text) ? FAST : SLOW
-    return { args: ['type', '--delay', String(delay), '--file', '-'], text }
+    return { text }
   }
   if (action === 'key') {
     const key = keyOf(input)
@@ -65,10 +63,11 @@ function execute(env) {
   })
 }
 
-export function createDesktop({ env, pace = PACE, lease = LEASE, run = execute(env) }) {
+export function createDesktop({ env, pace = PACE, lease = LEASE, settle, run = execute(env) }) {
   let shot
   let size
   let last = Promise.resolve()
+  const type = createKeyboard({ run, settle })
   let holder = null
   let turns = 0
   let timer
@@ -121,7 +120,7 @@ export function createDesktop({ env, pace = PACE, lease = LEASE, run = execute(e
     const command = commandOf(input, size)
     if (!command) return false
     try {
-      await run('xdotool', command.args, command.text)
+      await (command.text ? type(command.text) : run('xdotool', command.args))
     } catch (error) {
       if (command.undo) await run('xdotool', command.undo).catch(() => {})
       throw error
