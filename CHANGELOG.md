@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/kawre/meld.bot/compare/v1.24.0...v1.25.0) (2026-12-26)
+
+
+### Features
+
+* long chats open fast, with older messages loaded on demand ([#134](https://github.com/kawre/meld.bot/issues/134)) ([48f5657](https://github.com/kawre/meld.bot/commit/48f5657b4477d2201f480e4a5a9213e254cbebc1))
+
 ## [1.24.0](https://github.com/kawre/meld.bot/compare/v1.23.0...v1.24.0) (2026-12-26)
 
 
