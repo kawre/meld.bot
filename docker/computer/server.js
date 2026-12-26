@@ -16,6 +16,7 @@ import { sendFile } from './file.js'
 import { createScreens } from './screens.js'
 import { sendScript } from './script.js'
 import { createHandoffs, takeover } from './handoff.js'
+import { COOKIE_NOTE, createCookies } from './cookies.js'
 import { advise, createVerification } from './verification.js'
 
 const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0' } = process.env
@@ -121,6 +122,7 @@ async function openSession(place) {
     await tabs('new')
   }
   let turns = desktop.turns()
+  const covered = createCookies()
   const verification = createVerification({ held: () => handoffs.held(place) || desktop.held() })
   /** Tells the people watching which tab the agent is in. Only the driver knows, by the number on its list. */
   async function point(options) {
@@ -180,6 +182,7 @@ async function openSession(place) {
     const result = await browser.callTool(params, undefined, { timeout: 120_000 })
     if (params.name !== 'browser_close') {
       const verdict = await point({ signal, action: params })
+      if (verdict && !verdict.state && await covered(verdict.page)) return say(result, COOKIE_NOTE)
       if (verdict?.state !== 'cleared') return advise(result, verdict)
       const fresh = await renew(params, result, verdict.page)
       const next = fresh ? 'Continue with the last result below.' : 'Call browser_snapshot before you continue.'
