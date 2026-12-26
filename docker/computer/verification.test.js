@@ -28,6 +28,17 @@ async function freePort() {
   }
 }
 
+const WINDOW = `<div style="position:fixed;left:0;right:0;bottom:0;height:300px;background:#fff"><p>We use cookies.</p><button onclick="this.getRootNode().host?.remove();this.parentElement.remove()">Reject all</button></div>`
+const COOKIES = {
+  '/cookies': `<title>Shop</title><h1>Offer</h1>${WINDOW}`,
+  '/cookies/shadow': `<title>Shop</title><h1>Offer</h1><div id="host"></div><script>host.attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(WINDOW)}</script>`,
+  '/cookies/frame': '<title>Shop</title><h1>Offer</h1><div style="position:fixed;inset:0"><iframe title="Cookie consent" style="position:absolute;top:30%;width:100%;height:50%" srcdoc="<button>Accept</button>"></iframe></div>',
+  '/cookies/closed': '<title>Shop</title><h1>Offer</h1><cookie-consent style="position:fixed;inset:0"></cookie-consent><script>document.querySelector("cookie-consent").attachShadow({ mode: "closed" }).innerHTML = "<button>Accept</button>"</script>',
+  '/cookies/open': `<title>Shop</title><h1>Offer</h1><cookie-window style="position:fixed;inset:0"></cookie-window><script>document.querySelector('cookie-window').attachShadow({ mode: 'open' }).innerHTML = '<div><p>We use cookies.</p><button>Accept</button></div>'</script>`,
+  '/cookies/none': `<title>Recipes</title><nav style="position:fixed;top:0;left:0;right:0;height:120px;background:#eee"><a href="/">Cookies</a> <a href="/allow">Allow</a> <button>Menu</button></nav>
+    <p style="margin-top:200px">We use cookies.</p><button>Accept</button><div hidden>${WINDOW}</div>`,
+}
+
 function serve({ url }, res) {
   visits[url] = (visits[url] ?? 0) + 1
   const first = visits[url] === 1
@@ -40,6 +51,7 @@ function serve({ url }, res) {
   if (url === '/turnstile') return res.end(`<title>Login</title><h1>Log in</h1><div id="host"></div><input type="hidden" name="cf-turnstile-response">
     <script>host.attachShadow({ mode: 'closed' }).innerHTML = '<iframe style="border:0" width="300" height="65" src="https://challenges.cloudflare.com/widget"></iframe>'</script>`)
   if (url === '/invisible') return res.end('<title>Login</title><h1>Log in</h1><input type="hidden" name="cf-turnstile-response">')
+  if (url.startsWith('/cookies')) return res.end(COOKIES[url])
   if (url === '/dialog') return res.end('<title>Dialog</title><button autofocus onclick="alert(1)">Go</button>')
   res.end('')
 }
@@ -107,6 +119,17 @@ test('in real Chrome', { concurrency: true, timeout: 60_000 }, async (t) => {
     }),
     t.test('an invisible Turnstile is not a check', async (t) => {
       assert.doesNotMatch(await (await agent(t, 'invisible')).open('/invisible'), /Browser verification/)
+    }),
+    t.test('a cookie window is closed for the user who watches, and the agent hears of it once', async (t) => {
+      const { call, open } = await agent(t, 'cookies')
+      const text = await open('/cookies')
+      assert.match(text, /cookie window covers/)
+      const page = await call('browser_snapshot')
+      assert.doesNotMatch(page, /cookie window covers/)
+      await call('browser_click', { target: page.match(/button "Reject all".*?\[ref=(\w+)\]/)[1], element: 'Reject all' })
+      assert.doesNotMatch(await call('browser_snapshot'), /Reject all/)
+      for (const path of ['shadow', 'open', 'closed', 'frame']) assert.match(await open(`/cookies/${path}`), /cookie window covers/, path)
+      assert.doesNotMatch(await open('/cookies/none'), /cookie window covers/)
     }),
     t.test('a dialog opened with a key can be closed', async (t) => {
       const { call, open } = await agent(t, 'dialog')

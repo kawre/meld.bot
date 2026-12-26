@@ -75,6 +75,22 @@ jobs:
           compose exec -T server node --input-type=module -e '
             const response = await fetch("http://gateway:8931/file?path=/home/agent/check.txt")
             if ((await response.text()).trim() !== "picture") process.exit(1)'
+      - name: The agents' browser blocks ads and cookie windows
+        run: |
+          sudo docker compose --project-directory "$FOLDER" exec -T -w /opt/computer computer node --input-type=module -e '
+            import { chromium } from "playwright-core"
+            const browser = await chromium.connectOverCDP("http://127.0.0.1:9222")
+            const page = await browser.contexts()[0].newPage()
+            await page.goto("chrome-extension://nemieokckcidjnllkdpegmoimmemfhhi/dashboard.html")
+            const wanted = ["ublock-filters", "easylist", "annoyances-cookies", "pol-0"]
+            let on = []
+            for (let i = 0; i < 30 && !wanted.every((id) => on.includes(id)); i++) {
+              await page.waitForTimeout(1000)
+              on = await page.evaluate(() => chrome.declarativeNetRequest.getEnabledRulesets())
+            }
+            console.log(on.join(" "))
+            await page.close()
+            process.exit(wanted.every((id) => on.includes(id)) ? 0 : 1)'
       - name: Agents cannot reach the vault or its key
         run: |
           compose() { sudo docker compose --project-directory "$FOLDER" "$@"; }

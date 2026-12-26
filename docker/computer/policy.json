@@ -1,0 +1,12 @@
+{
+  "3rdparty": {
+    "extensions": {
+      "nemieokckcidjnllkdpegmoimmemfhhi": {
+        "defaultFiltering": "optimal",
+        "disableFirstRunPage": true,
+        "showBlockedCount": false,
+        "rulesets": ["+default", "+annoyances-cookies", "+pol-0"]
+      }
+    }
+  }
+}

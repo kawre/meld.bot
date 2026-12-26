@@ -13,7 +13,7 @@ http_proxy="$PROXY" https_proxy="$PROXY" HTTP_PROXY="$PROXY" HTTPS_PROXY="$PROXY
 while true; do
   chromium --no-sandbox --test-type --remote-debugging-port=9222 --user-data-dir="$profile" \
     --proxy-server="$PROXY" --no-first-run --no-default-browser-check --password-store=basic \
-    --disable-background-networking --start-maximized about:blank >/dev/null 2>&1
+    --disable-background-networking --start-maximized --load-extension=/opt/ublock about:blank >/dev/null 2>&1
   sleep 1
 done &
 exec node /opt/computer/server.js

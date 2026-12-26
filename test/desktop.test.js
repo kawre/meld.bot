@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -215,6 +217,14 @@ test('a live view tells what went wrong and stops when left', async () => {
   assert.equal((await lost.promise).message, 'gone')
   leave()
   assert.deepEqual(seen, [1])
+})
+
+test('the settings of the ad blocker are for the folder it is loaded from', async () => {
+  const read = (name) => readFile(new URL(`../docker/computer/${name}`, import.meta.url), 'utf8')
+  const folder = (await read('start.sh')).match(/--load-extension=(\S+)/)[1]
+  const id = createHash('sha256').update(folder).digest('hex').slice(0, 32).replace(/./g, (digit) => 'abcdefghijklmnop'[parseInt(digit, 16)])
+  assert.deepEqual(Object.keys(JSON.parse(await read('policy.json'))['3rdparty'].extensions), [id])
+  assert.ok((await read('Dockerfile')).includes(` -d ${folder} `))
 })
 
 test('signs outside the keyboard get keys of their own before the text is typed', async () => {
