@@ -15,8 +15,9 @@ import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice, noticeIcon } from '../lib/background'
+import { isNotice, noticeIcon, noticeTask } from '../lib/background'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
+import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { captionOf } from '../lib/pictures'
@@ -112,6 +113,7 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
   const { name, color, greeting } = useAgent(agent)
   const { rows, tail, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical))
 
+  const { references } = useContext(TaskReferences)
   const agents = useAgents()
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
@@ -208,12 +210,16 @@ export function Thread({ chat, turn, onRetry, onPicture, changes, goal, react, o
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
-            if (isNotice(message)) return (
-              <p key={message.id} id={`message-${message.id}`} className="notice">
-                <Icon name={noticeIcon(message)} size={14} />
-                <span>{fromServer(message.text)}</span>
-              </p>
-            )
+            if (isNotice(message)) {
+              const task = noticeTask(message, references)
+              return (
+                <p key={message.id} id={`message-${message.id}`} className="notice">
+                  {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
+                  <Icon name={noticeIcon(message)} size={14} />
+                  <span>{fromServer(message.text)}</span>
+                </p>
+              )
+            }
             if (deeds) {
               return (
                 <Fragment key={message.id}>
