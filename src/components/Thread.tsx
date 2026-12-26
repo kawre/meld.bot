@@ -8,6 +8,7 @@ import { fromServer, locale, t, useLanguage } from '../i18n'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
+import { useRecent } from '../lib/useRecent'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -116,10 +117,18 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
     setAway(false)
     toEnd(panel)
   }
+
+  const anchor = useRef<{ row: HTMLElement; top: number } | null>(null)
+  function loadOlder() {
+    const row = column.current!.children[1] as HTMLElement
+    anchor.current = { row, top: row.offsetTop }
+    showOlder()
+  }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
   const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
+  const { start, showOlder } = useRecent(rows, goal, fresh)
 
   const { references } = useContext(TaskReferences)
   const agents = useAgents()
@@ -139,6 +148,15 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
       onPress={({ currentTarget }) => setPicking(picking?.id === message.id ? null : { id: message.id, from: currentTarget, touch: false })}
     />
   )
+
+  useLayoutEffect(() => {
+    const before = anchor.current
+    anchor.current = null
+    if (!before?.row.isConnected) return
+    const panel = scroller.current!
+    panel.scrollTop += before.row.offsetTop - before.top
+    seen.current = panel.scrollTop
+  }, [start])
 
   // When a bubble grows, keep the bottom in view unless the reader has scrolled back in the history.
   useLayoutEffect(() => {
@@ -236,13 +254,27 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, re
           else if (el.scrollTop < seen.current) pinned.current = false
           seen.current = el.scrollTop
           setAway(!pinned.current || (held.current && far))
+          if (start > 0 && el.scrollTop < el.clientHeight) loadOlder()
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
           {/* Every chat opens with the agent's words; they are not a part of what the model reads. */}
-          <div className="row assistant"><div className="from-bot"><p>{greeting}</p></div></div>
-          {rows.map((message, index) => {
-            const before = rows[index - 1]?.at ?? 0
+          {start === 0 ? (
+            <div className="row assistant"><div className="from-bot"><p>{greeting}</p></div></div>
+          ) : (
+            <Button
+              className="older"
+              kind="quiet"
+              size="tiny"
+              label={t('Show older messages')}
+              onPress={() => {
+                pinned.current = held.current = false
+                loadOlder()
+              }}
+            />
+          )}
+          {rows.slice(start).map((message, index) => {
+            const before = rows[start + index - 1]?.at ?? 0
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'

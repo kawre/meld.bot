@@ -11,6 +11,7 @@ import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
+import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../../src/types'
 import { ask } from './ask'
@@ -43,6 +44,7 @@ import type { Rise } from './useRise'
 
 /** After a break this long the chat gets a new timestamp. */
 const PAUSE = 3_600_000
+const KEEP_PLACE = { minIndexForVisible: 0 }
 
 export type ThreadHandle = { toEnd(): void }
 
@@ -119,6 +121,13 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
   const { rows, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read), line)
+  const { start, showOlder } = useRecent(rows, fresh)
+  const adding = useRef(false)
+  const loadOlder = () => {
+    if (start === 0 || adding.current) return
+    adding.current = true
+    showOlder()
+  }
   const agents = useAgents()
   const doing = turn && statusOf(turn, chat.agent ?? 'meldbot', (id) => agentOf(agents, id).name)
   const asked = rows.findLast(({ role }) => role === 'user')?.id
@@ -255,7 +264,8 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
   return (
     <Feelings value={turn?.feelings}>
       <FlatList
-        data={rows}
+        data={rows.slice(start)}
+        maintainVisibleContentPosition={KEEP_PLACE}
         CellRendererComponent={Cell}
         keyExtractor={({ id }) => id}
         renderScrollComponent={renderScroll}
@@ -278,14 +288,17 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
           holding.current = false
           pin(left.current < 24)
           onAway?.(left.current > 160)
+          loadOlder()
         }}
         onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
           left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
           if (left.current < 24) pin(true)
           onAway?.(!pinned.current && left.current > 160)
+          if (!pinned.current && !holding.current && contentOffset.y < layoutMeasurement.height) loadOlder()
         }}
         onContentSizeChange={(_, height) => {
           size.current.content = height
+          adding.current = false
           follow()
         }}
         onLayout={({ nativeEvent }) => {
@@ -295,9 +308,23 @@ export function Thread({ chat, turn, line, rise, ref, onAway, onRetry, onPicture
         renderItem={({ item, index }) => (
           <>
             {item.id === fresh && <NewLine />}
-            {draw(item, index)}
+            {draw(item, start + index)}
           </>
         )}
+        ListHeaderComponent={start > 0 ? (
+          <View style={styles.older}>
+            <Button
+              kind="quiet"
+              size="small"
+              label={t('Show older messages')}
+              onPress={() => {
+                holding.current = false
+                pin(false)
+                loadOlder()
+              }}
+            />
+          </View>
+        ) : undefined}
         ListFooterComponent={
           <View style={styles.seat}>
             <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
@@ -494,6 +521,7 @@ function Crew({ team, doing }: { team: Member[]; doing?: Turn['doing'] }) {
 const styles = StyleSheet.create({
   list: { flex: 1 },
   hidden: { opacity: 0 },
+  older: { alignItems: 'center' },
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },

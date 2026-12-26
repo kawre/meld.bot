@@ -20,6 +20,8 @@ You can react to any finished message with an emoji: with the smiley beside it, 
 
 A line marked "New" shows where the messages you have not seen yet begin, also when you looked away in the middle of a reply. If they do not fit on the screen, the chat opens at that line instead of at the end. The line goes away when you write something or come back to the chat later. What you read on one device is not new on the others.
 
+A long chat opens with its latest messages. The older ones load as you scroll up, or with "Show older messages" at the top.
+
 ## Skills and instructions
 
 Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
