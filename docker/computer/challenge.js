@@ -92,5 +92,10 @@ export function readPage() {
     ? [...body.querySelectorAll("iframe[title]")].some((frame) =>
         /captcha|security challenge/i.test(frame.title) && frame.offsetWidth > 100 && frame.offsetHeight > 40)
     : false;
-  return { challenge, body: pageText, widget };
+  const passed = [
+    "input[name='cf-turnstile-response']",
+    "textarea[name='g-recaptcha-response']",
+    "textarea[name='h-captcha-response']",
+  ].some((selector) => [...document.querySelectorAll(selector)].some((element) => (element.value || "").length > 0));
+  return { challenge, body: pageText, widget, passed, document: String(performance.timeOrigin) };
 }

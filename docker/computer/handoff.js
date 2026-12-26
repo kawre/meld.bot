@@ -23,22 +23,48 @@ function challengeState(challenge) {
   return Object.hasOwn(challengeStates, challenge.kind) ? challengeStates[challenge.kind] : undefined
 }
 
-export async function inspect(page) {
+function readChallenge(value) {
+  if (!value || typeof value !== 'object') return null
+  const state = challengeState(value)
+  if (!state || typeof value.vendor !== 'string' || typeof value.signal !== 'string') return null
+  const { x, y } = Object(value.checkbox)
+  return {
+    vendor: value.vendor,
+    kind: value.kind,
+    signal: value.signal,
+    checkbox: typeof x === 'number' && typeof y === 'number' && x >= 0 && y >= 0 ? { x, y } : null,
+    puzzle: value.puzzle === true,
+  }
+}
+
+export async function inspectPage(page, timeout = 1200) {
   try {
-    const { challenge, body, widget } = await page.evaluate(readPage, undefined, { timeout: 1200 })
-    return challengeState(challenge) ?? classify(body) ?? (widget && body.length < 1500 ? 'needs-user' : undefined)
+    const { challenge, body, widget, passed, document } = await page.evaluate(readPage, undefined, { timeout })
+    const detected = readChallenge(challenge)
+    const state = challengeState(detected) ??
+      (passed ? undefined : classify(body) ?? (widget && body.length < 1500 ? 'needs-user' : undefined))
+    return { detected, state, document }
   } catch {
     // A navigation may replace the document while we read it.
   }
 }
 
-const notes = {
-  blocked: 'Access denied. Report the block and stop. Do not retry.',
-  checking: 'Wait briefly, then read one new snapshot. Do not reload.',
-  'needs-user': 'Ask the user to open the Browser panel, then call browser_request_takeover for manual verification. Do not solve or reload.',
+export async function inspect(page) {
+  return (await inspectPage(page))?.state
 }
-export function advise(result, state) {
-  if (state) result.content.unshift({ type: 'text', text: `Browser verification (${state}): ${notes[state]}` })
+
+const notes = {
+  cleared: 'The security check passed while Meldbot waited. Continue with this snapshot.',
+  checking: 'The security check is still running. Do not reload or click it; read the page again after a moment.',
+  blocked: "The site's bot protection refuses this browser. Do not reload or retry; report it to the user.",
+  'needs-user': 'The site wants a security check. Take a screenshot and try to solve it yourself: pick its images, move its slider, or type the characters in its picture. Never type account data, a secret, or other text that the page asks for, and do not reload it or send it to a solver service. When it stays after 3 tries, a screenshot is refused, or you cannot see its picture, ask the user to open the Browser panel, then call browser_request_takeover. Do not solve or reload.',
+  'after-takeover': 'The user took over this tab, and the security check is still here: the site refuses this browser, often because of its network address. Do not reload, retry, or call browser_request_takeover for it again unless the user asks. In one plain sentence, tell the user that the site blocks this browser.',
+  'click-failed': 'The checkbox click did not pass the security check. Try to solve it from a screenshot: pick its images, move its slider, or type the characters in its picture. Never type account data, a secret, or other text that the page asks for, and do not reload it or send it to a solver service. When it stays after 3 tries, a screenshot is refused, or you cannot see its picture, ask the user to open the Browser panel, then call browser_request_takeover. Do not solve or reload.',
+}
+export function advise(result, state, noteKey) {
+  if (!state) return result
+  const note = notes[noteKey ?? state] ?? notes[state] ?? ''
+  result.content.unshift({ type: 'text', text: `Browser verification (${state}): ${note}` })
   return result
 }
 
