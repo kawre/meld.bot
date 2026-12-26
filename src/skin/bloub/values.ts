@@ -14,6 +14,8 @@ export const dress = ({ shape, color, expression }: Appearance) => ({
   expression: glances.find((id) => id === expression) ?? DEFAULT_EXPRESSION,
 })
 
+const LARGEST_OPTICAL_SIDE = 0.7
+
 // Bloub silhouettes share a pivot point but differ in size and outline center.
 // Computed once per shape, so eye movement does not change the scale.
 function avatarFit({ radii }: BotShape) {
@@ -27,7 +29,9 @@ function avatarFit({ radii }: BotShape) {
   const y = axis(Math.sin)
   // The longest side takes 82% of the box. Asymmetric shapes get slightly more room.
   const fraction = 0.82 - 0.17 * Math.hypot(x.center, y.center)
-  const unit = fraction / Math.max(x.span, y.span)
+  const wedge = Math.sin(2 * Math.PI / radii.length) / 2
+  const area = radii.reduce((sum, r, i) => sum + r * radii[(i + 1) % radii.length] * wedge, 0)
+  const unit = Math.min(fraction / Math.max(x.span, y.span), LARGEST_OPTICAL_SIDE / Math.sqrt(area))
   const scale = 2 * HALF_VIEWBOX * unit / BODY_RADIUS
   return { x: -x.center * unit, y: -y.center * unit, scale }
 }
