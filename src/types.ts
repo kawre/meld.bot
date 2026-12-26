@@ -234,6 +234,7 @@ export type Chat = {
   updatedAt: number
   /** The reply arrived while another chat was open. */
   unread?: boolean
+  unreadFrom?: string
   /** The workflow this chat stands beside; such a chat is not on the list of chats. */
   workflow?: string
   /** What the agent thinks the user may want to write next. */

@@ -196,14 +196,14 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (rows.has(id)) get(id)
     const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...(access && access !== 'normal' && { access }) }
     const messages = tell([...chat.messages.map(settle), next])
-    save({ ...heard(chat), messages, updatedAt: now() })
+    save({ ...heard(read(chat)), messages, updatedAt: now() })
     answer(id, messages, Boolean(think))
   }
 
   function answer(id, history, think) {
     memory?.cancel(id)
     let next
-    const { by } = history.at(-1)
+    const { id: asked, by } = history.at(-1)
     const lent = by !== undefined && by !== EDITOR && by !== NEWS
     const run = startRun({
       access() {
@@ -231,7 +231,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     void run.done.then((outcome) => {
       if (!outcome || runs.get(id) !== run) return
       const { messages, again } = outcome
-      const saved = finish(id, messages, !again, again ? undefined : next)
+      const saved = finish(id, messages, again ? {} : { asked, next })
       if (!again) {
         recall?.note(id)
         return memory?.note(get(id))
@@ -241,12 +241,12 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       answer(id, told, think)
     })
   }
-  function finish(id, messages, unread = false, next) {
+  function finish(id, messages, { asked, next } = {}) {
     runs.delete(id)
     turns.delete(id)
     touch('turns', id)
     const before = get(id)
-    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(unread && { unread }), ...(next && !isOpen(messages.at(-1)?.choice) && { next }) }
+    const chat = { ...before, messages: keepReactions(before.messages, messages), updatedAt: now(), ...(asked && unreadSince(before, messages, asked)), ...(next && !isOpen(messages.at(-1)?.choice) && { next }) }
     try {
       save(chat)
       if (coming[id]) {
@@ -409,7 +409,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         expect(id, { id: newId(), role: 'assistant', text, at, files })
         return run.show(files, text, at)
       }
-      save({ ...chat, messages: [...chat.messages, { id: newId(), role: 'assistant', text, at, files }], updatedAt: now(), unread: true })
+      const shown = { id: newId(), role: 'assistant', text, at, files }
+      const messages = [...chat.messages, shown]
+      save({ ...chat, messages, updatedAt: now(), ...unreadSince(chat, messages, shown.id) })
     },
     wakesInRow(id) {
       const { messages } = get(id)
@@ -423,7 +425,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const last = chat.messages.findLastIndex(({ role }) => role === 'user')
       if (last < 0) throw invalid()
       const messages = tell([...chat.messages.slice(0, last), ask(chat.messages[last])])
-      save({ ...heard(chat), messages })
+      save({ ...heard(read(chat)), messages })
       answer(id, messages, Boolean(think))
     },
     /**
@@ -446,7 +448,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const messages = tell([...reopen(chat.messages.slice(0, at)).map(shut), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
-      const { unread: ___, ...rest } = copy ? apart(heard(chat)) : heard(chat)
+      const rest = heard(read(copy ? apart(chat) : chat))
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
       if (copy) recall?.copy(id, copy)
       answer(copy ?? id, messages, Boolean(think))
@@ -455,7 +457,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     branch({ chat: id, after, copy }) {
       if (!ID.test(copy)) throw invalid()
       if (rows.has(copy)) return
-      const { unread: _, ...chat } = lessFree(apart(heard(get(id))))
+      const chat = lessFree(apart(heard(read(get(id)))))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
       save({ ...chat, id: copy, messages: reopen(chat.messages.slice(0, at + 1)), updatedAt: now() })
@@ -490,8 +492,8 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (mode !== modeOf(get(id))) save({ ...chat, ...(mode !== 'normal' && { access: mode }) })
     },
     read({ chat: id }) {
-      const { unread, ...chat } = get(id)
-      if (unread) save(chat)
+      const chat = get(id)
+      if (chat.unread) save(read(chat))
     },
     remove({ chat: id }) {
       if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
@@ -610,6 +612,14 @@ function checkMode(mode, before, safe) {
 }
 /** A suggestion holds only until the user says something. */
 const heard = ({ next: _, ...chat }) => chat
+const read = ({ unread: _, unreadFrom: __, ...chat }) => chat
+function unreadSince(before, messages, asked) {
+  const placeOf = (id) => messages.findIndex((message) => message.id === id)
+  const said = messages.findLastIndex(({ role, by }) => role === 'user' && !by)
+  const earlier = before.unread ? placeOf(before.unreadFrom) : -1
+  const from = messages[earlier > said ? earlier : Math.max(placeOf(asked), said + 1)]?.id
+  return { unread: true, ...(from && { unreadFrom: from }) }
+}
 /** A question asked again has no receipt yet. */
 const ask = ({ delivery: _, ...message }) => message
 
@@ -642,7 +652,7 @@ const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === J
 
 /** A chat from a device: only known fields are taken. */
 function readChat(raw, spare) {
-  const { id, agent, title, named, updatedAt, unread, messages } = raw ?? {}
+  const { id, agent, title, named, updatedAt, unread, unreadFrom, messages } = raw ?? {}
   if (!ID.test(id) || typeof title !== 'string' || !Array.isArray(messages)) throw invalid()
   const chat = {
     id,
@@ -650,7 +660,7 @@ function readChat(raw, spare) {
     title: title.slice(0, 80),
     ...(named === true && { named }),
     updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
-    ...(unread === true && { unread }),
+    ...(unread === true && { unread, ...(typeof unreadFrom === 'string' && { unreadFrom }) }),
     ...(raw.access === 'ask' && { access: 'ask' }),
     messages: messages.map(readSaved),
   }

@@ -112,6 +112,57 @@ test('two devices see the same, and either can add to the reply or stop it', asy
   assert.ok(model.talks.at(-1).signal.aborted)
 })
 
+test('the unread part starts at the first message nobody has read, until someone reads it or writes', async (t) => {
+  const space = temp(t)
+  const model = dictated()
+  const { hub, api } = serve(space, model)
+  network(t, api)
+  const phone = await device(space.use)
+  await until(() => phone.see().online)
+  const chat = () => hub.look('c')
+  const reply = async (text) => {
+    const count = model.talks.length
+    await until(() => model.talks.length === count && !model.talks[count - 1].ended && hub.working)
+    const talk = model.talks[count - 1]
+    talk.ended = true
+    talk.say(text)
+    talk.end()
+    await until(() => !hub.working)
+  }
+  const textAt = (id) => chat().messages.find((message) => message.id === id)?.text
+
+  hub.send({ chat: 'c', message: { id: 'q', text: 'Question' } })
+  await until(() => model.talks.length === 1)
+  assert.equal(chat().unread, undefined)
+  await reply('First')
+  assert.deepEqual([chat().unread, textAt(chat().unreadFrom)], [true, 'First'])
+
+  const woken = hub.wake({ chat: 'c', by: 'background', text: 'Task finished: x' })
+  await until(() => model.talks.length === 2)
+  await reply('Second')
+  await woken
+  assert.equal(textAt(chat().unreadFrom), 'First', 'a later reply does not move the start')
+  await until(() => phone.see().chats[0]?.unreadFrom === chat().unreadFrom)
+
+  hub.read({ chat: 'c' })
+  assert.deepEqual([chat().unread, chat().unreadFrom], [undefined, undefined])
+  const again = hub.wake({ chat: 'c', by: 'background', text: 'Task finished: y' })
+  await until(() => model.talks.length === 3)
+  await reply('Third')
+  await again
+  assert.equal(textAt(chat().unreadFrom), 'Task finished: y', 'the news that woke the agent is new too')
+
+  hub.send({ chat: 'c', message: { id: 'q2', text: 'Next' } })
+  assert.deepEqual([chat().unread, chat().unreadFrom], [undefined, undefined])
+  await until(() => model.talks.length === 4)
+  await reply('Fourth')
+  assert.equal(textAt(chat().unreadFrom), 'Fourth')
+
+  hub.read({ chat: 'c' })
+  hub.show({ chat: 'c', picture: { name: 'a.png', kind: 'image', data: 'x' }, caption: 'Look' })
+  assert.equal(textAt(chat().unreadFrom), 'Look')
+})
+
 test('a layout changed on two devices at once keeps both changes', async (t) => {
   const space = temp(t)
   network(t, serve(space).api)
