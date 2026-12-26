@@ -15,10 +15,10 @@ export const COMPUTER = 'meldbot_computer'
 export const TEAM = 'meldbot_team'
 
 /** The computer's address with whose work it is, so that the user can watch the right tab. */
-export function computerOf(address, { chat, agent } = {}) {
+export function computerOf(address, { chat, agent, browser } = {}) {
   if (!chat || !agent) return address
   const url = new URL(address)
-  url.search = new URLSearchParams({ chat, agent })
+  url.search = new URLSearchParams({ chat, agent, ...(browser === false && { tools: 'shell' }) })
   return url.href
 }
 

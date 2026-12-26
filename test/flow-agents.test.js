@@ -691,3 +691,76 @@ test('items that were done are not asked about again after a restart', async (t)
   await until(() => second.flows.runs[0].state !== 'working')
   assert.deepEqual([second.flows.runs[0].result, asked.sort()], ['3', ['1', '2', '3', '3']])
 })
+
+test('requests the editor has not started yet become one, and an answer in between says that more is coming', async (t) => {
+  let release
+  const woken = []
+  const answers = []
+  const { make, hub, calls } = space(t)(async (request, use) => {
+    if (isWoken(request)) {
+      woken.push(request.messages.at(-1).note)
+      return 'Told.'
+    }
+    if (!isEditor(request)) {
+      answers.push(await use('request_workflow_edit', { workflow: 'News', change: request.messages.at(-1).text }))
+      return 'Asked.'
+    }
+    await new Promise((resolve) => { release = resolve })
+    return 'ok'
+  })
+  await make([add('a'), link('start', 'a')])
+  const heard = () => calls.filter(isEditor).map(({ messages }) => messages.at(-1))
+  for (const [at, text] of ['weekends', 'noon', 'two'].entries()) {
+    hub.send({ chat: 'c', agent: 'byte', message: { id: text, text } })
+    await until(() => answers.length === at + 1 && !hub.snapshot().turns.c)
+  }
+  assert.match(answers[1], /got the request/)
+  assert.match(answers[2], /both together and answer once/)
+  release()
+  await until(() => heard().length === 2 && woken.length === 1)
+  assert.match(woken[0], /later request of yours[\s\S]*do not ask again/)
+  assert.equal(heard()[1].text, 'noon\n\ntwo')
+  assert.match(heard()[1].note, /2 requests[\s\S]*the later one counts/)
+  release()
+  await until(() => woken.length === 2)
+  assert.doesNotMatch(woken[1], /later request of yours/)
+  assert.equal(heard().length, 2)
+})
+
+test('the editor sees the beginning of a long result and reads the rest without a new try, and has fewer tries for a change', async (t) => {
+  const code = `from meldbot import *
+
+@step
+def many(input):
+    print("y" * 5000)
+    return ["x" * 100] * 200
+`
+  let result
+  let tries
+  const { hub, calls, say } = space(t)(async (_request, use) => {
+    if (!result) {
+      await use('write_file', { path: 'main.py', content: code })
+      result = [
+        await use('try_step', { step: 'many' }),
+        await use('read_try', { step: 'many', start: 3000 }),
+        await use('read_try', { step: 'other' }),
+        await use('edit_file', { path: 'main.py', old: '* 200', new: '* 100' }),
+      ]
+      return 'Built.'
+    }
+    tries = []
+    for (let left = 16; left > 0; left--) tries.push(await use('try_step', { step: 'many' }))
+    return 'Changed.'
+  }, { trusts: true, contained: true })
+  hub.addWorkflow({ id: 'w', name: 'News' })
+  await say('Build', { chat: 'flow-w' })
+  assert.match(result[0], /with 200 items[\s\S]*read_try with `start` 3000/)
+  assert.ok(result[0].length < 5200)
+  assert.match(result[1], /^Characters 3000 to 15000 of /)
+  assert.match(result[2], /ERROR You have not tried/)
+  assert.equal(result[3], 'Saved. The user sees it. The board is the same as before.')
+  assert.equal(calls[0].place.browser, false)
+  assert.match(calls[0].instructions, /no browser for you/)
+  await say('Change', { chat: 'flow-w' })
+  assert.deepEqual([tries.filter((one) => one.startsWith('ERROR')).length, tries.at(-1)], [1, 'ERROR No more tries in this reply.'])
+})

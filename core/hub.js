@@ -360,11 +360,11 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       say(id, { id: reply, role: 'user', text: wordsOf(choice, given), at: now() }, think, answered(message, { ...given, message: reply }))
     },
     /** Asks in the name of another agent and waits for the whole answer. */
-    request({ chat: id, ...message }) {
+    request({ chat: id, ...rest }, message = () => rest) {
       get(id)
       return new Promise((resolve, reject) => inTurn(id, () => {
         try {
-          const asked = post(id, message)
+          const asked = post(id, message())
           requests.set(id, (messages) => {
             const { text, error } = messages.slice(messages.findIndex((one) => one.id === asked) + 1).findLast(({ role, deeds }) => role === 'assistant' && !deeds) ?? { text: '', error: 'It was stopped.' }
             resolve({ text, ...(error && { error }) })

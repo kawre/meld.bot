@@ -22,9 +22,14 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
   const context = last?.context
   const usage = context?.provider === job.provider && context.model === job.model ? context : null
   const name = withVersion(label, usage?.exact)
-  const hint = usage
-    ? t('Context window after the last reply: {used} of {limit} tokens', { used: usage.used.toLocaleString(locale()), limit: usage.limit.toLocaleString(locale()) })
+  const number = (value: number) => value.toLocaleString(locale())
+  const spent = last?.spent
+  const window = usage
+    ? t('Context window after the last reply: {used} of {limit} tokens', { used: number(usage.used), limit: number(usage.limit) })
     : t('No context window data for this model in this chat')
+  const hint = spent
+    ? `${window}\n${t('The last reply used in all: {input} new tokens, {reused} read again from the cache and {output} written; calls of the model: {calls}', { input: number(spent.input + spent.saved), reused: number(spent.reused), output: number(spent.output), calls: number(spent.calls) })}`
+    : window
 
   return (
     <div className="model-info">

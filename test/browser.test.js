@@ -259,6 +259,7 @@ test('a server without a computer for the agents has no view', async (t) => {
 
 test('the tools\' address says whose work it is', () => {
   assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'a&b', agent: 'byte' }), 'http://gateway:8931/mcp?chat=a%26b&agent=byte')
+  assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'c', agent: 'editor', browser: false }), 'http://gateway:8931/mcp?chat=c&agent=editor&tools=shell')
   assert.equal(computerOf('http://gateway:8931/mcp', { chat: '', agent: 'byte' }), 'http://gateway:8931/mcp')
   assert.equal(computerOf('http://gateway:8931/mcp'), 'http://gateway:8931/mcp')
 })

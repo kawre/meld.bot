@@ -97,8 +97,22 @@ const human = {
 }
 const say = (result, text) => ({ ...result, content: [{ type: 'text', text }, ...result.content] })
 
+async function command(params) {
+  const result = await shell(params.arguments ?? {}, callers.getStore())
+  return desktop.held() ? say(result, human.shell) : result
+}
+
 /** One session per answer. The browser is shared and keeps running, so tabs and logins survive. */
-async function openSession(place) {
+async function openSession(place, bare) {
+  if (bare) {
+    const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [SHELL] }))
+    server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
+      if (params.name !== SHELL.name) throw new Error('There is no such tool.')
+      return command(params)
+    })
+    return { server, close: async () => {} }
+  }
   const [near, far] = InMemoryTransport.createLinkedPair()
   const screen = screens.open(place)
   let link
@@ -202,9 +216,7 @@ async function openSession(place) {
   const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })
   server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [SHELL, ...tools, takeover] }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    if (params.name !== SHELL.name) return browse(params)
-    const result = await shell(params.arguments ?? {}, callers.getStore())
-    return desktop.held() ? say(result, human.shell) : result
+    return params.name === SHELL.name ? command(params) : browse(params)
   })
   async function close() {
     await browser.close().catch(() => {})
@@ -252,7 +264,7 @@ async function handle(req, res) {
   let session = sessions.get(id)
   if (id && !session) return res.writeHead(404).end()
   if (!session) {
-    const { server, close } = await openSession(place)
+    const { server, close } = await openSession(place, searchParams.get('tools') === 'shell')
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       onsessioninitialized: (id) => sessions.set(id, session),
