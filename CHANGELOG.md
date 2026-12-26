@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/kawre/meld.bot/compare/v1.23.0...v1.24.0) (2026-12-26)
+
+
+### Features
+
+* chats with Claude use up far fewer limits ([#133](https://github.com/kawre/meld.bot/issues/133)) ([f162e27](https://github.com/kawre/meld.bot/commit/f162e278dd70828db9f3abf452ca91af1a215901))
+
 ## [1.23.0](https://github.com/kawre/meld.bot/compare/v1.22.0...v1.23.0) (2026-12-26)
 
 
