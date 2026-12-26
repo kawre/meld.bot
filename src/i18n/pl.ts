@@ -1024,6 +1024,7 @@ export const ui = {
   'Rename: {name}': 'Zmień nazwę: {name}',
   'Replies use up the limits of the chosen accounts. Meld Bot also uses the accounts of the agents it delegates work to.': 'Odpowiedzi zużywają limity wybranych kont. Meld Bot korzysta też z kont agentów, którym zleca pracę.',
   'Resets: {time}': 'Odnowienie: {time}',
+  'The mark shows how much time is left': 'Znacznik pokazuje, ile czasu zostało',
   Retry: 'Ponów',
   'Retry the reply': 'Ponów odpowiedź',
   'Run in a terminal:': 'Uruchom w terminalu:',
