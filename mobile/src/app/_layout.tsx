@@ -1,7 +1,7 @@
 import { getLocales } from 'expo-localization'
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { type ReactNode, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
@@ -11,8 +11,9 @@ import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
 import { servers, session, start } from '../connection'
-import { readLanguage } from '../look'
+import { notificationsOn, readLanguage } from '../look'
 import { Pair } from '../Pair'
+import { canPush, onTapped, register } from '../push'
 import type { Session } from '../session'
 import { colors, hasGlass, isIOS, scheme } from '../theme'
 
@@ -43,11 +44,21 @@ const sheet = {
 
 export default function Layout() {
   const opened = useSyncExternalStore(session.subscribe, session.read)
+  const [tapped, setTapped] = useState<string>()
   useEffect(() => {
-    void start()
+    const started = start()
+    const leave = onTapped(async ({ chat, place }) => {
+      await started
+      if (place && place !== servers.current().id && servers.all().some(({ id }) => id === place)) {
+        await servers.pick(place)
+        await session.open()
+      }
+      setTapped(chat)
+    })
     // The system drops a background app's connection, so we reconnect right after returning.
     const listener = AppState.addEventListener('change', (state) => void (state === 'active' ? session.wake() : session.flush()))
     return () => {
+      leave()
       listener.remove()
       void session.close()
     }
@@ -55,14 +66,14 @@ export default function Layout() {
   return (
     <Frame>
       {/* A new mirror is a new server, so nothing from the previous one may stay on the screen. */}
-      {opened ? <Main key={opened.visit} {...opened} /> : <Pair server={null} problem={null} onRetry={() => {}} />}
+      {opened ? <Main key={opened.visit} {...opened} tapped={tapped} onOpened={() => setTapped(undefined)} /> : <Pair server={null} problem={null} onRetry={() => {}} />}
       <ServersHost />
     </Frame>
   )
 }
 
-function Main({ server, mirror, connection }: Session) {
-  const { status, online } = useSyncExternalStore(mirror.subscribe, mirror.read)
+function Main({ server, mirror, connection, tapped, onOpened }: Session & { tapped?: string; onOpened(): void }) {
+  const { status, online, chats } = useSyncExternalStore(mirror.subscribe, mirror.read)
   // Before the first draw, so agents from another server do not flash.
   useLayoutEffect(() => {
     if (status) syncAgents(status)
@@ -73,6 +84,18 @@ function Main({ server, mirror, connection }: Session) {
   useEffect(() => {
     if (status?.locked && !server.locked && server.id === servers.current().id) void servers.lock()
   }, [status?.locked, server.locked, server.id])
+  const key = status?.push
+  useEffect(() => {
+    if (canPush && key && !server.locked && notificationsOn.read()) void register(server, connection).catch(() => {})
+  }, [key, server, connection])
+  const inside = Boolean(status && !status.locked && !server.locked)
+  const wanted = tapped ? chats.find(({ id }) => id === tapped) : undefined
+  useEffect(() => {
+    if (!inside || !tapped || (!wanted && !online)) return
+    if (wanted?.workflow) router.navigate({ pathname: '/workflows', params: { id: wanted.workflow } })
+    else if (wanted) router.navigate({ pathname: '/chat', params: { id: wanted.id } })
+    onOpened()
+  }, [inside, tapped, wanted?.id, online])
   if (server.locked) return <Pair server={server} problem="code" onRetry={() => {}} />
   // Anyone who has connected before sees their chats offline too.
   if (status && !status.locked) {

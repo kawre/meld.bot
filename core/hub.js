@@ -4,8 +4,10 @@ import { readMessages } from './chat.js'
 import { answered, isOpen, readAnswer, readSaved as readSavedChoice, reopen, shut, wordsOf } from './choice.js'
 import { readEmoji } from './emoji.js'
 import { NEWS } from './background.js'
+import { BUILT_IN } from './control.js'
 import { EDITOR } from './flow.js'
 import { isWider, MODES, modeOf } from './guard.js'
+import { createNotices } from './notices.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
@@ -34,7 +36,7 @@ const nameFrom = (title) => typeof title === 'string' && title.replace(/\s+/g, '
  * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters]
  * @param {ReturnType<import('./memory.js').createMemory>} [ports.memory]
  */
-export function createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall, newId = () => crypto.randomUUID(), now = Date.now }) {
+export function createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall, noticePause, newId = () => crypto.randomUUID(), now = Date.now }) {
   /** A deleted chat leaves a trace, so that it also disappears from devices that were off. */
   const rows = new Map()
   const runs = new Map()
@@ -111,7 +113,18 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (rest.files.size > 0) event.files = files.lists(rest.files)
     for (const listener of listeners) listener(event)
   }
-  asks.onChange = () => touch('asks')
+  const notices = createNotices({
+    find: (id) => find(id), asks, pause: noticePause,
+    nameOf: (agent) => chat.status().agents[agent]?.custom?.name ?? BUILT_IN[agent]?.[0] ?? 'Meldbot',
+    tell(notice) {
+      flush()
+      for (const listener of listeners) listener({ seq, notice })
+    },
+  })
+  asks.onChange = () => {
+    touch('asks')
+    notices.asked()
+  }
   if (files) files.onChange = (agent) => touch('files', agent)
   if (flows) flows.onChange = () => touch('flows')
   if (flowTools) flowTools.onChange = () => touch('jobs')
@@ -259,6 +272,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
     }
+    if (asked) notices.reply(id)
     const answered = requests.get(id)
     requests.delete(id)
     answered?.(chat.messages)
@@ -425,6 +439,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const shown = { id: newId(), role: 'assistant', text, at, files }
       const messages = [...chat.messages, shown]
       save({ ...chat, messages, updatedAt: now(), ...unreadSince(chat, messages, shown.id) })
+      notices.reply(id)
     },
     wakesInRow(id) {
       const { messages } = get(id)
@@ -508,6 +523,10 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const chat = get(id)
       if (chat.unread) save(read(chat))
     },
+    seen({ asks: ids }) {
+      if (!Array.isArray(ids)) throw invalid()
+      notices.seen(ids)
+    },
     remove({ chat: id }) {
       if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
       memory?.forget(id)
@@ -579,6 +598,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Aborts the work and saves what has been produced so far. */
     close() {
       closed = true
+      notices.close()
       memory?.close()
       recall?.close()
       schedules?.close()

@@ -38,6 +38,7 @@ export const COMMANDS = {
   edit: never("Rewrites the user's own words."),
   retry: never('Asks again as the user and replaces the last reply.'),
   read: never('Says what the user has seen.'),
+  seen: never('Says what the user has seen.'),
   react: never("The user's own reaction. An agent has its own tool, `react`, for the message it answers."),
   picture: never('Lets a picture from a stranger\'s site load, which only the user decides. An agent has its own tool, `show_image`.'),
   answer: never("Gives the user's permission."),
@@ -82,6 +83,8 @@ export const COMMANDS = {
   'adapter-finish': never('A setting: other programs with coding agents.'),
   'dictation-save': never('A setting: where the voice of the user is sent, and the key to it.'),
   'dictation-remove': never('A setting: where the voice of the user is sent, and the key to it.'),
+  'push-save': never('A setting: notifications on a device of the user.'),
+  'push-remove': never('A setting: notifications on a device of the user.'),
   transcribe: never('Only the user speaks to the message field.'),
 }
 

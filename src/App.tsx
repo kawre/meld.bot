@@ -42,6 +42,7 @@ import { isNewServer, shareAccounts } from './lib/setup'
 import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
+import { useNotifications } from './lib/useNotifications'
 import { useStored } from './lib/useStored'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
@@ -92,6 +93,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { chats, active, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
+  const notifications = useNotifications(mirror, status, onProblem)
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [sidebarAnim, setSidebarAnim] = useState(false)
@@ -111,7 +113,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, jobs, asks: everyAsk, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, jobs, asks: everyAsk, chats: everyChat, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   const [flowId, setFlowId] = useState('')
   const flow = view === 'workflows' ? workflows.find(({ id }) => id === flowId) : undefined
   const hasWorkflows = !status || Boolean(status.workflows)
@@ -233,6 +235,18 @@ export function App({ mirror }: { mirror: Mirror }) {
     setFlowTalk(false)
     if (narrow) setSidebar(false)
   }
+  const wanted = notifications.chat ? everyChat.find(({ id }) => id === notifications.chat) : undefined
+  const openWanted = useEffectEvent(() => {
+    if (wanted?.workflow) goToFlows(wanted.workflow)
+    else if (wanted) go(wanted.id, owner(wanted))
+    if (wanted) setSettings(null)
+    notifications.opened()
+  })
+  const reachable = begun && (Boolean(wanted) || (Boolean(notifications.chat) && online === true))
+  useEffect(() => {
+    if (reachable) openWanted()
+  }, [reachable, wanted?.id])
+
   function removeFlow(id: string) {
     if (flowId === id) setFlowId('')
     mirror.removeWorkflow(id).catch((error: Error) => onProblem(fromServer(error.message)))
@@ -321,7 +335,9 @@ export function App({ mirror }: { mirror: Mirror }) {
         setTheme(next)
         setDesktopTheme(undefined)
       }}
-      onLock={status?.protected ? () => {
+      notifications={notifications.setting}
+      onLock={status?.protected ? async () => {
+        await notifications.pause()
         setPassword('')
         setStatus({ ...status, ready: false, locked: true })
         closeSettings()

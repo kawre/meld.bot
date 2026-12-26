@@ -109,5 +109,5 @@ export function createDevices(store) {
     }
   }
 
-  return { authenticate, pair, hasPair, claimPair, enroll, touch, list, revoke, connect }
+  return { has: (id) => records.some((row) => row.id === id), authenticate, pair, hasPair, claimPair, enroll, touch, list, revoke, connect }
 }

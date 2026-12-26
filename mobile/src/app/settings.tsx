@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
 import encodeQR from 'qr'
+import { Alert } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
@@ -15,8 +16,9 @@ import { Apps, Vault } from '../Access'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
 import { Dictation } from '../Dictation'
-import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
+import { chooseLanguage, chooseLook, look, readLanguage, notificationsOn, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
+import { canPush, forget, turnOff, turnOn } from '../push'
 import { Skills } from '../Skills'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
@@ -49,9 +51,11 @@ export default function Settings() {
         {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
       </Group>
       {status.protected && <Action label={t('Lock on this device')} work={async () => {
+        await forget([server])
         await servers.lock()
         await session.open()
       }} />}
+      {canPush && status.push && <Notifications />}
       <Group title={t('Theme')}>
         <Label muted>{t('Changing the theme or language restarts the app.')}</Label>
         {(['dark', 'light', 'system'] as const).map(value => <Row key={value} title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
@@ -66,6 +70,26 @@ export default function Settings() {
       </Group>
     </>}
   </Panel>
+}
+
+function Notifications() {
+  const { connection, server } = useConversations()
+  const on = useSyncExternalStore(notificationsOn.subscribe, notificationsOn.read)
+  const [busy, setBusy] = useState(false)
+  async function toggle(next: boolean) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await (next ? turnOn(server, connection) : turnOff())
+    } catch (error) {
+      Alert.alert(t('Something went wrong'), (error as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <Group title={t('Notifications')}>
+    <Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
+  </Group>
 }
 
 function Instructions({ initial }: { initial: Shared }) {

@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict'
+import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import { createAsks } from '../core/asks.js'
+import { createChat } from '../core/chat.js'
+import { createHub } from '../core/hub.js'
+import { bodyOf, createNotices } from '../core/notices.js'
+import { createApi } from '../server/api.js'
+import { createDevices } from '../server/devices.js'
+import { createPush, encrypt } from '../server/push.js'
+import { openMirror } from '../src/lib/mirror.ts'
+
+const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
+async function until(ready) {
+  for (let left = 1000; !ready(); left--) {
+    assert.ok(left > 0, `timed out waiting for: ${ready}`)
+    await pause()
+  }
+}
+const words = { reply: 'New reply', failed: 'Failed', question: 'Asks', permission: 'Waits', token: 'Token' }
+
+function memoryStore() {
+  const rows = new Map()
+  const docs = new Map()
+  return { id: 'base', docs, readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row), readDoc: (name) => docs.get(name), writeDoc: (name, data) => void docs.set(name, structuredClone(data)), close() {} }
+}
+function serve(t, { reply = async function* () { yield 'Hello **there**' }, noticePause = 40 } = {}) {
+  const asks = createAsks()
+  const store = memoryStore()
+  const provider = { id: 'a', label: 'A', fields: [], reply: async (...args) => reply(...args) }
+  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
+  const hub = createHub({ chat, store, asks, noticePause })
+  t.after(() => hub.close())
+  const notices = []
+  hub.subscribe((event) => event?.notice && notices.push(event.notice))
+  const idle = (id = 'c') => until(() => hub.look(id) && !hub.titles().some((one) => one.id === id && one.working))
+  const send = (text = 'Hi', agent = 'luna') => hub.send({ chat: 'c', agent, message: { id: `m${text}`, text } })
+  return { hub, chat, asks, store, notices, send, idle }
+}
+
+test('a reply nobody has seen is announced once, with its text without marks', async (t) => {
+  const { notices, send, idle } = serve(t)
+  send()
+  await idle()
+  assert.deepEqual(notices, [])
+  await until(() => notices.length > 0)
+  await pause(80)
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Luna', chat: 'c', text: 'Hello there' }])
+})
+
+test('a chat read in the meantime, a deleted one and a stopped reply stay quiet', async (t) => {
+  const { hub, notices, send, idle } = serve(t)
+  send('one')
+  await idle()
+  hub.read({ chat: 'c' })
+  await pause(100)
+  send('two')
+  await idle()
+  hub.remove({ chat: 'c' })
+  await pause(100)
+  assert.deepEqual(notices, [])
+
+  const slow = serve(t, { reply: async function* (_request, _config, signal) { await new Promise((resolve) => signal.addEventListener('abort', resolve)) } })
+  slow.send()
+  await until(() => slow.hub.titles()[0]?.working)
+  slow.hub.stop({ chat: 'c' })
+  await pause(100)
+  assert.deepEqual(slow.notices, [])
+})
+
+test('a failed reply says so', async (t) => {
+  const { notices, send } = serve(t, { reply: async function* () { throw new Error('broken') } })
+  t.mock.method(console, 'error', () => {})
+  send()
+  await until(() => notices.length > 0)
+  assert.equal(notices[0].kind, 'failed')
+  assert.equal(bodyOf(notices[0], words), 'Failed')
+})
+
+test('a choice left open is announced as a question', async () => {
+  const choice = { question: 'Which one?', kind: 'one', options: [{ label: 'A' }, { label: 'B' }] }
+  const told = []
+  createNotices({ find: () => ({ unread: true, messages: [{ role: 'assistant', text: '', choice }] }), nameOf: () => 'Byte', asks: createAsks(), tell: (notice) => told.push(notice), pause: 1 }).reply('q')
+  await until(() => told.length > 0)
+  assert.deepEqual(told, [{ kind: 'question', title: 'Byte', chat: 'q', text: 'Which one?' }])
+  assert.equal(bodyOf(told[0], words), 'Which one?')
+})
+
+test('a picture without words is announced too', async (t) => {
+  const { hub, notices } = serve(t)
+  hub.create({ chat: 'q', agent: 'byte', title: 'Q' })
+  hub.show({ chat: 'q', picture: { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' } })
+  await until(() => notices.length > 0)
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Byte', chat: 'q' }])
+  assert.equal(bodyOf(notices[0], words), 'New reply')
+})
+
+test('a request is announced only while it waits and nobody looks at it', async (t) => {
+  const { hub, asks, notices } = serve(t)
+  const { signal } = new AbortController()
+  void asks.ask({ title: 'Answered', detail: '' }, signal)
+  hub.approve({ id: asks.list[0].id, answer: 'once' })
+  void asks.ask({ title: 'Seen', detail: '' }, signal)
+  hub.seen({ asks: [asks.list[0].id, 'unknown'] })
+  await pause(100)
+  assert.deepEqual(notices, [])
+  void asks.ask({ title: 'Token', detail: '', chat: 'c', enter: async () => {} }, signal)
+  await until(() => notices.length > 0)
+  await pause(80)
+  assert.deepEqual(notices, [{ kind: 'token', title: 'Meldbot', chat: 'c' }])
+  assert.throws(() => hub.seen({}), { code: 'invalid' })
+})
+
+test('a notice reaches a device only after the reply it is about', async (t) => {
+  const { hub, chat, send } = serve(t)
+  const api = createApi({ hub, chat })
+  t.mock.method(globalThis, 'fetch', (url, init) => api(new Request(new URL(url, 'http://localhost'), init)))
+  const mirror = await openMirror({ load: async () => ({}), save() {} })
+  t.after(() => mirror.close())
+  const heard = []
+  const leave = mirror.onNotice((notice) => heard.push([notice.kind, mirror.read().chats.length]))
+  mirror.start()
+  await until(() => mirror.read().online)
+  send()
+  await until(() => heard.length > 0)
+  assert.deepEqual(heard, [['reply', 1]])
+  leave()
+})
+
+test('Web Push encryption matches the example in RFC 8291', () => {
+  const body = encrypt('When I grow up, I want to be a watermelon', {
+    p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+  }, { salt: Buffer.from('DGv6ra1nlYgDCS1FRnbzlw', 'base64url'), secret: Buffer.from('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw', 'base64url') })
+  assert.equal(body.toString('base64url'), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN')
+})
+
+function browser(endpoint = 'https://push.example/one') {
+  const own = createECDH('prime256v1')
+  own.generateKeys()
+  const auth = Buffer.alloc(16, 7)
+  const derive = (key, salt, info, size) => Buffer.from(hkdfSync('sha256', key, salt, info, size))
+  return {
+    target: { kind: 'web', endpoint, p256dh: own.getPublicKey('base64url'), auth: auth.toString('base64url'), words },
+    open(body) {
+      const salt = body.subarray(0, 16)
+      const from = body.subarray(21, 86)
+      const shared = derive(own.computeSecret(from), auth, Buffer.concat([Buffer.from('WebPush: info\0'), own.getPublicKey(), from]), 32)
+      const opener = createDecipheriv('aes-128-gcm', derive(shared, salt, 'Content-Encoding: aes128gcm\0', 16), derive(shared, salt, 'Content-Encoding: nonce\0', 12))
+      opener.setAuthTag(body.subarray(-16))
+      const text = Buffer.concat([opener.update(body.subarray(86, -16)), opener.final()])
+      return JSON.parse(text.subarray(0, -1).toString())
+    },
+  }
+}
+function sender({ store = memoryStore(), status = 201, isKnown = () => true, allow = async () => '192.0.2.1', answer = { data: { status: 'ok' } } } = {}) {
+  const sent = []
+  const request = (options, onAnswer) => Object.assign(new EventEmitter(), {
+    end(body) {
+      sent.push({ ...options, body })
+      onAnswer({ statusCode: status, resume() {} })
+    },
+  })
+  const fetch = async (url, { body }) => {
+    sent.push({ url, body: JSON.parse(body) })
+    return Response.json(answer)
+  }
+  return { store, sent, push: createPush({ store, isKnown, allow, request, fetch, now: () => 1_000_000 }), count: () => store.docs.get('push').targets.length }
+}
+const notice = { kind: 'reply', title: 'Luna', chat: 'c', text: 'Secret words' }
+
+test('a browser gets the text encrypted, with a pass signed by the key of the server', async () => {
+  const { store, sent, push } = sender()
+  const { target, open } = browser()
+  push.save(target, 'd')
+  push.save(target, 'd')
+  await push.send(notice)
+  assert.equal(sent.length, 1)
+  const [{ host, servername, path, headers, body }] = sent
+  assert.deepEqual([host, servername, path, headers['content-encoding']], ['192.0.2.1', 'push.example', '/one', 'aes128gcm'])
+  assert.deepEqual(open(body), { title: 'Luna', body: 'Secret words', chat: 'c' })
+  const [, claims, signature, key] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(headers.authorization)
+  assert.equal(key, push.key)
+  assert.deepEqual(JSON.parse(Buffer.from(claims.split('.')[1], 'base64url')), { aud: 'https://push.example', exp: 1000 + 12 * 3600, sub: 'https://github.com/kawre/meld.bot' })
+  const point = Buffer.from(key, 'base64url')
+  const publicKey = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') } })
+  assert.ok(verify('sha256', Buffer.from(claims), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')))
+  assert.equal(sender({ store }).push.key, push.key)
+})
+
+test('a phone app gets no text of the reply, because others carry it', async () => {
+  const { sent, push, count } = sender({ answer: { data: { status: 'error', details: { error: 'DeviceNotRegistered' } } } })
+  push.save({ kind: 'expo', token: 'ExponentPushToken[abc-1]', place: 's1', words })
+  await push.send(notice)
+  assert.equal(sent[0].url, 'https://exp.host/--/api/v2/push/send')
+  assert.deepEqual([sent[0].body.title, sent[0].body.body, sent[0].body.data], ['Luna', 'New reply', { place: 's1', chat: 'c' }])
+  assert.doesNotMatch(JSON.stringify(sent), /Secret/)
+  assert.equal(count(), 0)
+})
+
+test('expired, revoked and removed devices get nothing more; one that fails does not hold up the others', async (t) => {
+  const expired = sender({ status: 410 })
+  expired.push.save(browser().target)
+  await expired.push.send(notice)
+  assert.equal(expired.count(), 0)
+
+  const revoked = sender({ isKnown: (id) => id !== 'gone' })
+  revoked.push.save(browser('https://push.example/gone').target, 'gone')
+  revoked.push.save(browser('https://push.example/kept').target, 'kept')
+  await revoked.push.send(notice)
+  assert.deepEqual(revoked.sent.map(({ path }) => path), ['/kept'])
+  assert.equal(revoked.count(), 1)
+  revoked.push.remove({ id: 'https://push.example/kept' })
+  assert.equal(revoked.count(), 0)
+
+  const errors = t.mock.method(console, 'error', () => {})
+  const mixed = sender({ allow: async (host) => {
+    if (host === 'inside.example') throw new Error('address not allowed')
+    return '192.0.2.1'
+  } })
+  mixed.push.save(browser('https://inside.example/x').target)
+  mixed.push.save(browser().target)
+  await mixed.push.send(notice)
+  assert.deepEqual(mixed.sent.map(({ servername }) => servername), ['push.example'])
+  assert.equal(mixed.count(), 2)
+  assert.doesNotMatch(String(errors.mock.calls[0].arguments[0]), /inside\.example|Secret/)
+})
+
+test('only real push addresses are accepted', () => {
+  const { push } = sender()
+  const { target } = browser()
+  for (const change of [{ endpoint: 'http://push.example/a' }, { endpoint: 'https://push.example:8443/a' }, { endpoint: 'https://a:b@push.example/' }, { endpoint: 5 }, { auth: 'AA' }, { p256dh: '' }, { kind: 'other' }, { words: {} }, { words: { ...words, reply: 'x'.repeat(101) } }, { kind: 'expo', token: 'x' }, { kind: 'expo', token: 'ExponentPushToken[a]', place: '' }]) {
+    assert.throws(() => push.save({ ...target, ...change }), { code: 'invalid' }, JSON.stringify(change))
+  }
+})
+
+test('the API saves a target together with the device that asked', async (t) => {
+  const { hub, chat, store } = serve(t)
+  const devices = createDevices(store)
+  const { push } = sender({ store })
+  const api = createApi({ hub, chat, devices, push })
+  const { id } = devices.enroll('Phone')
+  assert.ok(devices.has(id) && !devices.has('other'))
+  const post = (name, body) => api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), { device: id })
+  assert.equal((await (await api(new Request('http://localhost/api/status'))).json()).push, push.key)
+  assert.equal((await post('push-save', browser().target)).status, 200)
+  assert.equal(store.docs.get('push').targets[0].device, id)
+  assert.equal((await post('seen', { asks: [] })).status, 200)
+  assert.equal((await post('push-remove', { id: 'https://push.example/one' })).status, 200)
+  assert.equal(store.docs.get('push').targets.length, 0)
+})
+
+test('the service worker shows a notification, and a click opens the chat in the window that is already there', async () => {
+  const listeners = {}
+  const done = []
+  let pages = []
+  const self = {
+    addEventListener: (name, listener) => (listeners[name] = listener),
+    registration: { showNotification: async (title, options) => void done.push(['show', title, options.body, options.tag]) },
+    clients: { matchAll: async () => pages, openWindow: async (url) => void done.push(['open', url]) },
+  }
+  vm.runInNewContext(readFileSync(new URL('../public/push.js', import.meta.url), 'utf8'), { self, URL, encodeURIComponent })
+  const fire = (name, event) => new Promise((resolve) => listeners[name]({ ...event, waitUntil: resolve })).then((work) => work)
+  await fire('push', { data: { json: () => ({ title: 'Luna', body: 'Hi', chat: 'c 1' }) } })
+  const notification = { data: { chat: 'c 1' }, close: () => done.push(['close']) }
+  await fire('notificationclick', { notification })
+  pages = [{ url: 'https://chat.example/?x', postMessage: ({ openChat }) => done.push(['message', openChat]), focus: async () => void done.push(['focus']) }]
+  await fire('notificationclick', { notification })
+  assert.deepEqual(done, [['show', 'Luna', 'Hi', 'c 1'], ['close'], ['open', '/?chat=c%201'], ['close'], ['message', 'c 1'], ['focus']])
+})

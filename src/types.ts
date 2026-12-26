@@ -166,6 +166,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * With `once` it cannot be allowed until the reply ends.
  */
 export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
+export type Notice = { kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
@@ -187,6 +188,7 @@ export type HubEvent = {
   turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing']; writing?: boolean } & ({ from: number; tail: Message[] } | { more: string })) | null>
   layout?: Versioned<unknown>
   asks?: Ask[]
+  notice?: Notice
   /** Workflows and runs that have changed, or all of them in the first event. Older servers do not send them. */
   workflows?: Workflow[]
   removedWorkflows?: string[]
@@ -357,6 +359,7 @@ export type Status = {
   /** Other programs with coding agents can be connected. Older servers do not send it. */
   adapters?: boolean
   dictation?: boolean
+  push?: string
   /** Name of the computer the server runs on. */
   name?: string
   /** Version of the account settings. */
@@ -456,6 +459,8 @@ declare global {
       setLanguage?(language: LanguageChoice): void
       /** Flashes the taskbar icon when the window is in the background. */
       callUser?(): void
+      notify?(notice: { title: string; body: string; chat?: string }): void
+      onOpenChat?(listener: (chat?: string) => void): () => void
       /** The servers window: the list, adding a new one (`add`) or a new code for the open one (`renew`). This and the ones below are missing when the window knows just one server. */
       openServers?(why?: 'add' | 'renew'): void
       listServers?(): Promise<DesktopServer[]>

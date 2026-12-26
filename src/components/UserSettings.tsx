@@ -11,6 +11,7 @@ type Props = {
   onTheme(theme: Theme): void
   technical: boolean
   onTechnical(on: boolean): void
+  notifications?: { on: boolean; disabled: boolean; note: string; toggle(on: boolean): Promise<void> }
   /** Missing when the server needs no code. */
   onLock?(): void
   onClose(): void
@@ -25,7 +26,7 @@ const themes = [
 const choices = [{ value: 'system', name: '' }, ...languages] as const
 
 /** Things that concern only the person at this device. The rest is changed in the server settings. */
-export function UserSettings({ theme, onTheme, technical, onTechnical, onLock, onClose }: Props) {
+export function UserSettings({ theme, onTheme, technical, onTechnical, notifications, onLock, onClose }: Props) {
   const [language, setLanguage] = useState(readChoice)
   return (
     <Sheet title={t('User settings')} onClose={onClose}>
@@ -52,6 +53,7 @@ export function UserSettings({ theme, onTheme, technical, onTechnical, onLock, o
           ))}
         </div>
         <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} checked={technical} onChange={({ target }) => onTechnical(target.checked)} />
+        {notifications && <Switch label={t('Notifications')} note={notifications.note} checked={notifications.on} disabled={notifications.disabled} onChange={({ target }) => void notifications.toggle(target.checked)} />}
       </div>
       {onLock && (
         <div className="ui-sheet-actions">
