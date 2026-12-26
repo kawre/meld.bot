@@ -93,7 +93,7 @@ You can keep one chat with an agent for as long as you like. Each reply gets the
 
 ## Agents' files
 
-Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them. On the phone, "Download" opens the system share sheet. An agent with files can be removed only once they are deleted, so download the ones you need first.
+Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them. On the phone, "Download" opens the system share sheet. An agent with files can be removed only once they are deleted, so download the ones you need first. The list leaves out `memory.md`, where Meldbot keeps the agent's memory of past chats: "Delete all" does not touch it, and it goes away with the agent. To see, change or delete it, ask the agent.
 
 Only the agent itself and you can read them. An agent reaches its files only through its own tools, at a secret address that says whose files they are, and an agent asked by another one works with its own. They lie in `files/` next to the database, a folder for each agent, encrypted together with their names.
 

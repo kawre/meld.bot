@@ -262,6 +262,27 @@ test('an agent with files is not removed, and a new one never inherits them', as
   assert.deepEqual(files.lists()['agent-abc123'], [])
 })
 
+test('memory.md is for the agent: the user does not see it, and it does not keep an agent from being removed', async (t) => {
+  const { chat, folder, files, work } = stage(t)
+  const agent = 'agent-abc123'
+  chat.assign({ [agent]: { provider: 'a', model: '', custom } })
+  assert.equal(files.add(agent, 'Memory.md', Buffer.from('mine')).name, 'Memory (2).md')
+  await work(agent, async (use) => {
+    await use('write_file', { name: 'memory.md', text: 'likes plums' })
+    return use('write_file', { name: 'plan.md', text: 'x' })
+  })
+  assert.deepEqual(files.lists()[agent].map(({ name }) => name), ['Memory (2).md', 'plan.md'])
+  assert.throws(() => chat.assign({ [agent]: null }), { code: 'conflict' })
+  files.clear(agent)
+  await work(agent, async (use) => {
+    assert.match(await use('list_files', {}), /^- memory\.md [^\n]*$/)
+    assert.equal(await use('read_file', { name: 'memory.md' }), 'likes plums')
+    return 'ok'
+  })
+  chat.assign({ [agent]: null })
+  assert.deepEqual(readdirSync(path.join(folder, 'files', agent)), ['list'])
+})
+
 test('the user sees, adds, downloads and deletes files, and devices follow', async (t) => {
   const { api, hub, work } = stage(t)
   const events = []

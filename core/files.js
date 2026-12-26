@@ -3,6 +3,8 @@
 import { ChatError } from './ports.js'
 
 export const LIMITS = { name: 100, file: 3 * 1024 * 1024, all: 50 * 1024 * 1024, count: 100 }
+/** What Meldbot keeps in the agent's files for its memory. The agent uses it like any other file, but the user's list leaves it out. */
+export const MEMORY_FILE = 'memory.md'
 /** One reading fits in what the programs pass on to the model. */
 const PART = 30_000
 
@@ -44,7 +46,7 @@ const TOOLS = [
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 export const GUIDE =
-  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; memory.md, when it exists, sums up past conversations. Do not pass their contents to another agent unless the user asks for it.'
+  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; memory.md, when it exists, sums up past conversations and is hidden from the list the user sees. Do not pass their contents to another agent unless the user asks for it.'
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
@@ -70,6 +72,7 @@ function fitName(raw) {
 }
 /** Names that differ only in case are one file, as on most computers. */
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+const isShown = ({ name }) => !same(name, MEMORY_FILE)
 
 const starts = (data, ...bytes) => bytes.every((byte, at) => byte === null || data[at] === byte)
 function imageType(data) {
@@ -105,6 +108,16 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
   function own(agent) {
     if (!agents().includes(agent)) throw new ChatError('not-found', 'There is no such agent.')
     return shelf.list(agent)
+  }
+  /** Everything the agent has, also what the user does not see. Undefined when files cannot be opened here, null when the list is damaged. */
+  function all(agent) {
+    if (shelf.state() !== 'on') return undefined
+    try {
+      return shelf.list(agent)
+    } catch (error) {
+      console.error(error)
+      return null
+    }
   }
   function find(agent, id) {
     const file = own(agent).find((one) => one.id === id)
@@ -188,17 +201,15 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
     /** Lists for the user's devices: of the given agents, or of everyone. Null when a list is damaged. */
     lists(only) {
       if (shelf.state() !== 'on') return {}
-      return Object.fromEntries(agents().filter((agent) => !only || only.has(agent)).map((agent) => {
-        try {
-          return [agent, shelf.list(agent)]
-        } catch (error) {
-          console.error(error)
-          return [agent, null]
-        }
-      }))
+      return Object.fromEntries(agents().filter((agent) => !only || only.has(agent)).map((agent) => [agent, all(agent)?.filter(isShown) ?? null]))
     },
-    /** Works without the key too, so that an agent is never removed together with files nobody has looked at. */
-    holds: (agent) => shelf.holds(agent),
+    all,
+    /** Whether the user would lose files with this agent. Works without the key too, so that it is never removed together with files nobody has looked at. */
+    holds: (agent) => all(agent)?.some(isShown) ?? shelf.holds(agent),
+    /** Clears what a removed agent left. */
+    forget(agent) {
+      if (shelf.holds(agent)) shelf.remove(agent, shelf.list(agent).map(({ id }) => id))
+    },
 
     // For the user.
     open(agent, id) {
@@ -211,11 +222,11 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
       const files = own(agent)
       const [, stem, end] = /^(.+?)(\.[^.]*)?$/.exec(name)
       let free = name
-      for (let number = 2; files.some((file) => same(file.name, free)); number++) free = `${stem} (${number})${end ?? ''}`
+      for (let number = 2; same(free, MEMORY_FILE) || files.some((file) => same(file.name, free)); number++) free = `${stem} (${number})${end ?? ''}`
       return put(agent, free, data, 'user')
     },
     remove: (agent, id) => remove(agent, [find(agent, id)]),
-    clear: (agent) => remove(agent, own(agent)),
+    clear: (agent) => remove(agent, own(agent).filter(isShown)),
 
     // For the agent.
     tools: TOOLS,

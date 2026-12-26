@@ -2,8 +2,8 @@
 // Updated quietly in the background after regular chats settle, so both chats and workflow steps
 // share durable facts without busting kept CLI sessions or cluttering the main chat.
 import { randomBytes } from 'node:crypto'
+import { MEMORY_FILE } from './files.js'
 
-export const MEMORY_FILE = 'memory.md'
 export const MEMORY_LIMITS = {
   maxChars: 4_000,
   excerptChars: 12_000,
@@ -124,9 +124,8 @@ export function createMemory({ store, chat, files, limits: extra }) {
   }
 
   function readExisting(agent) {
-    if (!files || files.state() !== 'on') return null
-    const list = files.lists(new Set([agent]))[agent]
-    if (!Array.isArray(list)) return null
+    const list = files?.all(agent)
+    if (!list) return null
     const entry = list.find((one) => one.name.toLowerCase() === MEMORY_FILE)
     if (!entry) return ''
     if (entry.kind !== 'text') return null

@@ -5,9 +5,9 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
-import { createFiles } from '../core/files.js'
+import { createFiles, MEMORY_FILE } from '../core/files.js'
 import { createHub } from '../core/hub.js'
-import { createMemory, MEMORY_FILE, normalizeMemory } from '../core/memory.js'
+import { createMemory, normalizeMemory } from '../core/memory.js'
 import { openShelf } from '../server/files.js'
 import { createSettings } from '../server/settings.js'
 import { openStore } from '../server/store.js'
@@ -84,13 +84,13 @@ function stage(t, { summarize, reply = () => 'Done.', limits = { delay: 10 }, on
   }
   t.after(close)
   const readMemory = (agent) => {
-    const entry = files.lists(new Set([agent]))[agent]?.find((one) => one.name === MEMORY_FILE)
+    const entry = files.all(agent)?.find((one) => one.name === MEMORY_FILE)
     return entry ? files.open(agent, entry.id).data.toString('utf8') : null
   }
   return { folder, vault, store, chat, files, memory, hub, summaryCalls, chatCalls, readMemory, close }
 }
 
-test('summarizes completed chats into memory.md and emits SSE file updates', async (t) => {
+test('summarizes completed chats into memory.md, which devices do not list', async (t) => {
   const { hub, summaryCalls, readMemory } = stage(t, {
     reply: () => 'Got it, we will use TypeScript.',
     summarize: () => '## Preferences\n- Prefers TypeScript',
@@ -108,7 +108,9 @@ test('summarizes completed chats into memory.md and emits SSE file updates', asy
   assert.equal(summaryCalls[0].request.tools, undefined)
   assert.equal(summaryCalls[0].request.profile, 'byte-memory')
   assert.match(summaryCalls[0].request.messages[0].text, /Always use TypeScript/)
-  assert.ok(fileEvents.some((ev) => ev.byte?.some((file) => file.name === MEMORY_FILE)))
+  await pause()
+  assert.deepEqual(fileEvents.at(-1), { byte: [] })
+  assert.deepEqual(hub.snapshot().files.byte, [])
 })
 
 test('merges subsequent turns incrementally using only messages after the cursor', async (t) => {
