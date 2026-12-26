@@ -252,6 +252,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         return [agent, { provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes: text, skills: job.skills ? readSkills(job.skills) : skills, custom, rev: rev + 1 }]
       })
       settings.save({ ...settings.load(), agents: { ...settings.load().agents, ...Object.fromEntries(valid) } })
+      for (const [agent, job] of valid) if (!job) files?.forget(agent)
     },
 
     /** Instructions and skills for all agents. An omitted part stays unchanged. */

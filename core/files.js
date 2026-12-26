@@ -3,6 +3,8 @@
 import { ChatError } from './ports.js'
 
 export const LIMITS = { name: 100, file: 3 * 1024 * 1024, all: 50 * 1024 * 1024, count: 100 }
+/** Where Meldbot keeps the agent's memory. Files with a dot at the start are for agents and for Meldbot: the user's list leaves them out. */
+export const MEMORY_FILE = '.memory.md'
 /** One reading fits in what the programs pass on to the model. */
 const PART = 30_000
 
@@ -27,7 +29,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'A plain name with an extension, e.g. trip-plan.md. There are no folders.' },
+        name: { type: 'string', description: 'A plain name with an extension, e.g. trip-plan.md. There are no folders. A dot at the start hides the file from the user, so use it only for your own notes.' },
         text: { type: 'string', description: 'The whole contents, or with `append` or `find` only the new piece.' },
         append: { type: 'boolean', description: 'true adds the text at the end, without a new line of its own.' },
         find: { type: 'string', description: 'The passage to put `text` in place of, copied exactly. It must occur in the file once. Not together with `append`.' },
@@ -44,7 +46,7 @@ const TOOLS = [
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 export const GUIDE =
-  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; memory.md, when it exists, sums up past conversations. Do not pass their contents to another agent unless the user asks for it.'
+  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; .memory.md, when it exists, sums up past conversations. The user does not see files with a dot at the start of the name, so never keep results for them there. Do not pass their contents to another agent unless the user asks for it.'
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
@@ -56,12 +58,12 @@ const RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9\u00b9\u00b2\u
 const FORBIDDEN = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u
 export function readName(raw) {
   const name = typeof raw === 'string' ? raw.normalize('NFC') : ''
-  if (!name || name.length > LIMITS.name || FORBIDDEN.test(name) || /^[.\s]|[.\s]$/.test(name) || RESERVED.test(name)) {
+  if (!name || name.length > LIMITS.name || FORBIDDEN.test(name) || /^(\s|\.[.\s])|[.\s]$/.test(name) || RESERVED.test(name)) {
     throw invalid('This file name is not allowed. Use a plain name, without folders.')
   }
   return name
 }
-/** A name from the user's device, made to fit. */
+/** A name from the user's device, made to fit. Without a dot at the start, because the file would vanish from the user's list. */
 function fitName(raw) {
   const name = String(raw ?? '').normalize('NFC').replace(new RegExp(FORBIDDEN, 'gu'), '-').replace(/^[.\s]+|[.\s]+$/g, '')
   const dot = name.lastIndexOf('.')
@@ -70,6 +72,7 @@ function fitName(raw) {
 }
 /** Names that differ only in case are one file, as on most computers. */
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+const isShown = ({ name }) => !name.startsWith('.')
 
 const starts = (data, ...bytes) => bytes.every((byte, at) => byte === null || data[at] === byte)
 function imageType(data) {
@@ -105,6 +108,16 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
   function own(agent) {
     if (!agents().includes(agent)) throw new ChatError('not-found', 'There is no such agent.')
     return shelf.list(agent)
+  }
+  /** Everything the agent has, also what the user does not see. Undefined when files cannot be opened here, null when the list is damaged. */
+  function all(agent) {
+    if (shelf.state() !== 'on') return undefined
+    try {
+      return shelf.list(agent)
+    } catch (error) {
+      console.error(error)
+      return null
+    }
   }
   function find(agent, id) {
     const file = own(agent).find((one) => one.id === id)
@@ -188,17 +201,15 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
     /** Lists for the user's devices: of the given agents, or of everyone. Null when a list is damaged. */
     lists(only) {
       if (shelf.state() !== 'on') return {}
-      return Object.fromEntries(agents().filter((agent) => !only || only.has(agent)).map((agent) => {
-        try {
-          return [agent, shelf.list(agent)]
-        } catch (error) {
-          console.error(error)
-          return [agent, null]
-        }
-      }))
+      return Object.fromEntries(agents().filter((agent) => !only || only.has(agent)).map((agent) => [agent, all(agent)?.filter(isShown) ?? null]))
     },
-    /** Works without the key too, so that an agent is never removed together with files nobody has looked at. */
-    holds: (agent) => shelf.holds(agent),
+    all,
+    /** Whether the user would lose files with this agent. Works without the key too, so that it is never removed together with files nobody has looked at. */
+    holds: (agent) => all(agent)?.some(isShown) ?? shelf.holds(agent),
+    /** Clears what a removed agent left. */
+    forget(agent) {
+      if (shelf.holds(agent)) shelf.remove(agent, shelf.list(agent).map(({ id }) => id))
+    },
 
     // For the user.
     open(agent, id) {
@@ -215,7 +226,7 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
       return put(agent, free, data, 'user')
     },
     remove: (agent, id) => remove(agent, [find(agent, id)]),
-    clear: (agent) => remove(agent, own(agent)),
+    clear: (agent) => remove(agent, own(agent).filter(isShown)),
 
     // For the agent.
     tools: TOOLS,

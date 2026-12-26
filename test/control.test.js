@@ -351,7 +351,7 @@ test('an agent that changes itself finishes its reply, and the new instructions 
 
 test('an agent with private files is not removed, and the user is not even asked', async (t) => {
   let full = true
-  const { change, asks, seen, agent } = serve(t, { files: { state: () => 'off', holds: () => full } })
+  const { change, asks, seen, agent } = serve(t, { files: { state: () => 'off', holds: () => full, forget() {} } })
   await change({ action: 'create_agent', name: 'Spark', role: 'ideas' }, { answers: ['once'] })
   assert.match(await change({ action: 'remove_agent', agent: 'Spark' }), /ERROR Spark still has files\. .*Only the user can do that/)
   assert.deepEqual([seen.length, asks.list.length], [1, 0])

@@ -377,7 +377,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         return text
       }
       const inChat = () => hub().filesOf(chat).map((file, index) => ({ id: `chat-${index + 1}`, ...file }))
-      const inFolder = (agent) => (files?.lists(new Set([agent]))[agent] ?? []).map(({ id, name, kind, type }) => ({ id, name, kind, type, open: () => files.open(agent, id).data }))
+      const inFolder = (agent) => (files?.all(agent) ?? []).map(({ id, name, kind, type }) => ({ id, name, kind, type, open: () => files.open(agent, id).data }))
       const show = (list) => list.slice(-MAX_LISTED).map(({ id, name, kind }) => `${JSON.stringify(name)} (${id}, ${kind})`).join(', ') || 'none'
       function contentOf({ name, kind, type, data, image, open }) {
         const bytes = open?.()

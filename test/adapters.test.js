@@ -475,7 +475,7 @@ const calls = (t3, tool) => t3.calls.filter((call) => call.tool === tool).map(({
 test('files from the chat and of the agent go along with a task and a message', async (t) => {
   const said = []
   const own = [{ id: 'f1', name: 'Notes.md', kind: 'text', type: 'text/plain' }]
-  const files = { lists: (only) => (only.has('byte') ? { byte: own } : {}), open: () => ({ data: Buffer.from('own notes') }) }
+  const files = { all: (agent) => (agent === 'byte' ? own : []), open: () => ({ data: Buffer.from('own notes') }) }
   const papers = { file: (id) => Buffer.from(`pdf ${id}`) }
   let step = 0
   const { t3, server } = await stage(t, async (use) => {
