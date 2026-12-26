@@ -45,8 +45,9 @@ export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean,
   const view = replyView(chat, turn, phase, technical, line)
   const { receivedId } = view
   const seen = useRef(receivedId)
+  const hadTurn = useRef(false)
   useLayoutEffect(() => {
-    const fresh = receivedId && receivedId !== seen.current
+    const fresh = receivedId && receivedId !== seen.current && (turn || hadTurn.current)
     seen.current = receivedId
     if (!fresh || still) {
       setPhase(null)
@@ -60,5 +61,8 @@ export function useReplyView(chat: Chat, turn: Turn | undefined, still: boolean,
       clearTimeout(settle)
     }
   }, [receivedId, still])
+  useLayoutEffect(() => {
+    hadTurn.current = Boolean(turn)
+  }, [turn])
   return view
 }
