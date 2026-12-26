@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { replyView } from '../src/lib/useReplyView.ts'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { replyView, useReplyView } from '../src/lib/useReplyView.ts'
 
 const ask = { id: 'q', role: 'user', text: 'Plan for tomorrow?' }
 const heard = { ...ask, delivery: 'received' }
@@ -66,4 +68,42 @@ test('a stop or an error cuts the bow short and does not hide the last message',
   assert.equal(failed.working, false)
   assert.equal(failed.canRetry, true)
   assert.equal(failed.delivery, undefined)
+})
+
+async function watched(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  globalThis.window ??= { HTMLIFrameElement: class {} }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  const page = { nodeType: 9, addEventListener() {} }
+  const root = createRoot({ nodeType: 1, tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: page, addEventListener() {} })
+  t.after(() => act(() => root.unmount()))
+  let view
+  const Screen = ({ chat, turn }) => {
+    view = useReplyView(chat, turn, false)
+    return null
+  }
+  return {
+    show: (messages, turn) => act(() => root.render(createElement(Screen, { chat: { messages }, turn }))),
+    wait: (time) => act(() => t.mock.timers.tick(time)),
+    see: () => view,
+  }
+}
+
+test('a reply that ended while the app was closed shows at once, without the dots', async (t) => {
+  const { show, see } = await watched(t)
+  await show([ask])
+  await show([heard, answer])
+  assert.equal(see().working, false)
+  assert.deepEqual(see().rows, [heard, answer])
+})
+
+test('an instant reply to a message sent here plays the bow and the dots', async (t) => {
+  const { show, wait, see } = await watched(t)
+  await show([ask], { accepted: false, tail: [] })
+  await show([heard, answer])
+  assert.equal(see().beat, 'nod')
+  await wait(410)
+  assert.equal(see().beat, 'dots')
+  await wait(500)
+  assert.equal(see().working, false)
 })
