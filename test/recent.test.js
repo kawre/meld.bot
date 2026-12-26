@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PAGE, startOf } from '../src/lib/useRecent.ts'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { PAGE, startOf, useRecent } from '../src/lib/useRecent.ts'
 
 const chat = (count) => Array.from({ length: count }, (_, index) => ({ id: `m${index}` }))
 
@@ -23,4 +25,17 @@ test('a found message and the line of new ones are always shown, with what was b
 
 test('when the first shown message disappears, the end of the chat stays', () => {
   assert.equal(startOf(chat(500), 'gone'), 500 - PAGE)
+})
+
+test('older messages come a page at a time, down to the first one', () => {
+  const rows = chat(PAGE * 2 + 10)
+  const starts = []
+  function Thread() {
+    const { start, showOlder } = useRecent(rows)
+    if (starts.at(-1) !== start) starts.push(start)
+    if (start > 0) showOlder()
+    return createElement('p', null, rows[start].id)
+  }
+  assert.equal(renderToStaticMarkup(createElement(Thread)), '<p>m0</p>')
+  assert.deepEqual(starts, [PAGE + 10, 10, 0])
 })
