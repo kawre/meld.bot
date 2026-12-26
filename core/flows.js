@@ -389,7 +389,9 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
         run: ({ id, input, by }) => {
           if (!this.trusts(id)) throw new ChatError('conflict', 'The code has changed since you last ran it. Run it once yourself.')
           if ([...active.values()].some(({ plan, waits }) => waits && plan.id === id)) throw new ChatError('conflict', 'This workflow is already waiting in line.')
-          this.start({ id, run: newId(), input }, by)
+          const run = newId()
+          this.start({ id, run, input }, by)
+          return run
         },
       }
     },
