@@ -67,7 +67,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     const turn = turns.get(sessionId)
     const cancelled = { outcome: { outcome: 'cancelled' } }
     if (!turn || turn.signal.aborted) return cancelled
+    turn.pause()
     const { signal } = turn
+    if (signal.aborted) return cancelled
     const detail = toolCall?.rawInput ? JSON.stringify(toolCall.rawInput, null, 2) : ''
     // With a separate computer, the agent gets nothing on the one Meldbot runs on.
     const request = { title: `${label}: ${toolCall?.title ?? toolCall?.rawInput?.ToolName ?? 'unknown action'}`, detail }
@@ -127,6 +129,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   /**
    * ACP has no way to add a message midway, and a second prompt next to the first can hang the agent.
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
+   * A message being written is finished first, so that it is not cut off mid-sentence.
    */
   function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark) {
     const out = createChannel()
@@ -135,7 +138,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     let text = ''
     let part
     let open = true
-    const turn = { signal, tools: session.tools, blocked: false, refused: false, chose: false, consent: quiet ? async () => false : createConsent(ask, guard), report }
+    const turn = { signal, tools: session.tools, blocked: false, refused: false, chose: false, consent: quiet ? async () => false : createConsent(ask, guard), report, pause }
 
     const names = new Map()
     function tell(call, state) {
@@ -157,6 +160,11 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       log.push({ role: 'assistant', text })
       if (step) out.push({ step: true })
       text = ''
+    }
+    /** The message being written is whole, so a waiting follow-up can interrupt the work now. */
+    function pause() {
+      settle(true)
+      if (waiting.length > 0 && !turn.signal.aborted) cancel()
     }
     /** Shows what the agent has made since the last time. */
     const collect = async (patient) => {
@@ -211,16 +219,17 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     listeners.set(session.id, (update) => {
       // Text from before a tool call, and every earlier message, are progress notes.
       if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
-      if (update.sessionUpdate === 'tool_call') settle(true)
+      if (update.sessionUpdate === 'tool_call') pause()
       if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) tell(update, { completed: 'done', failed: 'failed' }[update.status] ?? 'working')
       if (update.sessionUpdate !== 'agent_message_chunk') return
       if (update.content?.type === 'image') onPicture?.({ name: 'Image', data: Buffer.from(update.content.data, 'base64') })
       if (update.content?.type !== 'text') return
       if (update.messageId !== part) {
-        settle(true)
+        pause()
         void collect()
       }
       part = update.messageId
+      if (turn.signal.aborted) return
       const added = text ? update.content.text : update.content.text.trimStart()
       if (!added) return
       text += added
@@ -243,7 +252,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       steer(message) {
         if (!open) return
         waiting.push(message)
-        cancel()
+        if (!text) cancel()
       },
     }
   }

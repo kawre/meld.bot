@@ -10,17 +10,6 @@ import { backgroundOf, isNotice, noticeIcon, summaryOf } from '../src/lib/backgr
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
 
-test('the reply counts as being written only when the last agent message is real reply text', () => {
-  const writing = (...tail) => statusOf({ accepted: true, tail }, 'meldbot', nameOf) === 'Writing the reply'
-  const says = (more) => ({ role: 'assistant', text: 'Hi', ...more })
-  assert.equal(writing(says()), true)
-  assert.equal(writing(says(), { role: 'user', text: 'Also this' }), true, 'a follow-up does not hide it')
-  assert.equal(writing(says({ step: true })), false)
-  assert.equal(writing(says({ team: [] })), false)
-  assert.equal(writing(says(), says({ text: '' })), false)
-  assert.equal(writing({ role: 'user', text: 'Hi' }), false)
-})
-
 test('there is always a status beside the dots, and the words of the agent come first', () => {
   const status = (turn) => statusOf({ accepted: true, tail: [], ...turn }, 'meldbot', nameOf)
   const asking = action('w', 'meldbot', { kind: 'agent', target: 'luna' })
@@ -29,7 +18,9 @@ test('there is always a status beside the dots, and the words of the agent come 
   assert.equal(status({ actions: [action('c', 'meldbot', { state: 'done' })] }), 'Thinking')
   assert.equal(status({ actions: [asking, action('c', 'luna')] }), 'Waiting for Luna')
   assert.equal(status({ actions: [action('c', 'meldbot'), action('s', 'meldbot', { kind: 'search' })] }), 'Searching the web')
-  assert.equal(status({ tail: [{ role: 'assistant', text: 'Hi' }] }), 'Writing the reply')
+  assert.equal(status({ writing: true }), 'Writing the reply')
+  assert.equal(status({ tail: [{ role: 'assistant', text: 'Hi' }] }), 'Thinking', 'a message in the chat is already whole')
+  assert.equal(status({ writing: true, actions: [action('c', 'meldbot')] }), 'Working on the computer')
   assert.equal(status({ doing: { meldbot: 'Comparing sources' }, actions: [asking] }), 'Comparing sources')
 })
 

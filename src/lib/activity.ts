@@ -73,11 +73,10 @@ const short: Record<string, Text> = {
 }
 export const nameDeed = ({ kind }: Pick<Deed, 'kind'>) => t(short[kind] ?? texts[kind] ?? short.tool)
 
-export function statusOf({ doing, actions, tail }: Turn, agent: AgentId, nameOf: (id?: string) => string) {
+export function statusOf({ doing, actions, writing }: Turn, agent: AgentId, nameOf: (id?: string) => string) {
   const told = doing?.[agent]
   if (told) return told
   const current = actions?.findLast((action) => action.agent === agent && action.state === 'working')
   if (current) return describeAction(current, nameOf)
-  const last = tail.findLast(({ role, deeds }) => role === 'assistant' && !deeds)
-  return last?.text && !last.step && !last.team ? t('Writing the reply') : t('Thinking')
+  return writing ? t('Writing the reply') : t('Thinking')
 }

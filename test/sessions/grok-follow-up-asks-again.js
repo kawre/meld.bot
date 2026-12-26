@@ -12,8 +12,14 @@ export default {
       return new Response(new ReadableStream({
         start(controller) {
           if (input.length === 1) {
-            controller.enqueue(say('Once upon a time a cat'))
+            controller.enqueue(say('Once upon a time'))
             signal.addEventListener('abort', () => controller.error(signal.reason))
+            setTimeout(() => {
+              if (signal.aborted) return
+              controller.enqueue(say(' a cat'))
+              controller.enqueue(event({ type: 'response.completed' }))
+              controller.close()
+            }, 150)
             return
           }
           const said = input.map(({ role, content }) => role + ':' + (content[0].text ?? content)).join(' | ')
@@ -26,7 +32,7 @@ export default {
   },
   async play(app) {
     app.ask('A story')
-    await app.sees('Once upon a time a cat')
+    await app.writes()
     app.steer('about a dog')
     await app.finished()
     assert.deepEqual(app.screen, ['> A story', 'Once upon a time a cat', '> about a dog', 'user:A story | assistant:Once upon a time a cat | user:about a dog'])

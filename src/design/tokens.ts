@@ -121,7 +121,9 @@ export const motion = {
   ease: [0.3, 0.8, 0.3, 1] as Curve,
   /** A new bubble in the chat. */
   open: { duration: 255, curve: [0.36, 0.05, 0.22, 1] as Curve },
-  /** The bubble grows along with the reply. */
+  /** A whole message from an agent. */
+  arrive: { duration: 380, rise: 10 },
+  /** The bubble grows, e.g. when a team card changes. */
   grow: { duration: 180 },
 }
 export const bezier = (curve: Curve) => `cubic-bezier(${curve.join(', ')})`

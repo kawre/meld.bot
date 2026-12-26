@@ -107,12 +107,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
     clearTimeout(timer)
     timer = undefined
     lastShown = performance.now()
-    onChange({ accepted, tail: hide(timeline.tail), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }) })
+    onChange({ accepted, tail: hide(timeline.whole), ...(timeline.writing && { writing: true }), ...(actions && { actions: hide(actions) }), ...(feelings && { feelings }), ...(doing && { doing: hide(doing) }) })
   }
   /** Shows the change right away or together with the next ones. */
-  function refresh() {
+  function refresh(wait = lastShown + PACE - performance.now()) {
     if (timer) return
-    const wait = lastShown + PACE - performance.now()
     if (wait <= 0) publish()
     else timer = setTimeout(publish, wait)
   }
@@ -161,6 +160,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
         const { done, value } = await Promise.race([parts.next(), stopped])
         if (signal.aborted) return null
         if (done) break
+        const { writing } = timeline
         if (typeof value === 'string') {
           const text = ending.take(value)
           if (text) timeline.apply(text)
@@ -172,7 +172,9 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
         }
         // The next thing it says is newer than its status.
         if (typeof value === 'string' && now() - since > TOGETHER) reportStatus(speaker, '')
-        refresh()
+        if (typeof value !== 'string') refresh()
+        // A message that arrives in one piece is shown at once, without announcing that it is being written.
+        else if (timeline.writing !== writing) refresh(PACE)
       }
       settle()
       return complete(timeline.answered ? undefined : new ChatError('model', 'The model returned no reply. Try again.'))

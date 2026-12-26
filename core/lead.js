@@ -61,7 +61,8 @@ export function createLead({ team, plan, summarize, ask, messages, signal, onMem
       }
       if (typeof part !== 'string') {
         // A new message from the lead; the previous one, even if it resembled a plan, is no longer one.
-        if (answer.length > shown && !part.steered) yield answer.slice(shown)
+        const rest = answer.slice(shown)
+        if (rest.trim() && !(part.steered && PLAN.test(rest))) yield rest
         answer = ''
         shown = 0
         yield part

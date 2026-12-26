@@ -406,7 +406,7 @@ test('the chat shows actions under readable names, long runs folded, and never a
   assert.deepEqual([foldAt(many.slice(0, 4)), foldAt(many), foldAt([deed('w', 'waiting'), ...many]), foldAt([...many, deed('w', 'working')])], [4, 10, 0, 10])
   const chat = { id: 'c', title: '', updatedAt: 1, messages: [rows[0], { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }, { id: '3', role: 'assistant', text: '', deeds: [deed('b')] }] }
   assert.equal(replyView(chat).canRetry, true)
-  assert.equal(statusOf({ accepted: true, tail: [{ id: '1', role: 'assistant', text: 'So' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }] }, 'byte', String), 'Writing the reply')
+  assert.equal(statusOf({ accepted: true, writing: true, tail: [{ id: '1', role: 'assistant', text: 'So' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }] }, 'byte', String), 'Writing the reply')
 })
 
 test('everything an agent can do has a name, an icon and a text in both languages', (t) => {
