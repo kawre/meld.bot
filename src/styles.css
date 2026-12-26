@@ -522,6 +522,7 @@ ul { list-style: none; }
   padding-top: calc(var(--bar) + env(safe-area-inset-top) + 8px);
   padding-bottom: calc(24px + var(--thread-overlap));
 }
+.messages > .older { align-self: center; }
 .stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); }
 .new-line { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-size: var(--text-caption2); font-weight: 600; line-height: 1; animation: new-line 0.3s ease-out; }
 .new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent); }
