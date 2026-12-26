@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.26.1](https://github.com/kawre/meld.bot/compare/v1.26.0...v1.26.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* hide system files of agents from the list of files ([#139](https://github.com/kawre/meld.bot/issues/139)) ([dce88b4](https://github.com/kawre/meld.bot/commit/dce88b4efc59bc518e86acf5b90458abda860f58))
+* results of scheduled workflows reach the chat they were set in ([#142](https://github.com/kawre/meld.bot/issues/142)) ([6f91af0](https://github.com/kawre/meld.bot/commit/6f91af079b3dbdb03efd16713218ebbfbfe2efc3))
+* the agent's logo no longer turns into dots when the app reopens ([#140](https://github.com/kawre/meld.bot/issues/140)) ([566c2d0](https://github.com/kawre/meld.bot/commit/566c2d0bc99962510236c21798175afb0a631a34))
+
 ## [1.26.0](https://github.com/kawre/meld.bot/compare/v1.25.0...v1.26.0) (2026-12-26)
 
 
