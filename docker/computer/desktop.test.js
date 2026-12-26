@@ -15,6 +15,7 @@ import { chromium } from 'playwright-core'
 import { createViewer } from '../../server/viewer.js'
 
 const PAGE = `<!doctype html><title>Page</title><style>body{margin:0}textarea{position:fixed;inset:0;width:100vw;height:100vh;font-size:30px}</style><textarea aria-label="Note" placeholder="Write"></textarea><script>new PerformanceObserver((list) => { if (list.getEntriesByName("first-contentful-paint").length) navigator.sendBeacon("/drawn") }).observe({ type: "paint", buffered: true })</script>`
+const MOVING = '<!doctype html><title>Moving</title><body style="font-size:90px"><script>setInterval(() => (document.body.textContent = performance.now()), 16)</script>'
 const DEVICE = 'device-0001'
 
 async function freePort() {
@@ -47,7 +48,7 @@ test('the user takes the screen, types, and gives it back to an agent that waite
   let drawn = false
   const site = createServer((req, res) => {
     if (req.url === '/drawn') drawn = true
-    res.setHeader('content-type', 'text/html').end(PAGE)
+    res.setHeader('content-type', 'text/html').end(req.url === '/moving' ? MOVING : PAGE)
   }).listen(0, '127.0.0.1')
   await once(site, 'listening')
   t.after(() => site.close())
@@ -70,10 +71,35 @@ test('the user takes the screen, types, and gives it back to an agent that waite
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp?chat=c&agent=a', address)))
   t.after(() => client.close())
   const call = async (name, args = {}) => (await client.callTool({ name, arguments: args })).content.map(({ text }) => text ?? '').join('\n')
-  const { desktop, input } = createViewer({ address })
+  const view = createViewer({ address })
+  const { desktop, input } = view
   const act = (one) => input({ ...one, device: DEVICE })
 
+  const mover = new Client({ name: 'mover', version: '1' })
+  await mover.connect(new StreamableHTTPClientTransport(new URL('/mcp?chat=m&agent=a', address)))
+  t.after(() => mover.close())
+  await mover.callTool({ name: 'browser_navigate', arguments: { url: `http://127.0.0.1:${site.address().port}/moving` } })
+  async function pictures(count) {
+    const stop = new AbortController()
+    const events = await view({ chat: 'm' }, stop.signal)
+    const seen = new Set()
+    let start
+    while (seen.size < count) {
+      const { image } = (await events.next()).value
+      if (image) seen.add(image)
+      start ??= performance.now()
+    }
+    const time = performance.now() - start
+    stop.abort()
+    await events.next().catch(() => {})
+    return time
+  }
+  const time = await pictures(16)
+  t.diagnostic(`${(15_000 / time).toFixed(1)} pictures a second`)
+  assert.ok(time < 5000, `15 new pictures took ${Math.round(time)} ms`)
+
   await call('browser_navigate', { url: `http://127.0.0.1:${site.address().port}/` })
+  await pictures(2)
   await assert.rejects(act({ action: 'click', x: 0.5, y: 0.6 }), { code: 'conflict' })
   await act({ action: 'take' })
   const gone = new AbortController()
