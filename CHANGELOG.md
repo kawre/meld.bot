@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/kawre/meld.bot/compare/v1.17.0...v1.18.0) (2026-12-26)
+
+
+### Features
+
+* agents wait for browser security checks and can pass simple ones ([#119](https://github.com/kawre/meld.bot/issues/119)) ([fd42807](https://github.com/kawre/meld.bot/commit/fd428075933ec4419a783ee40ff83bd4f85e419e))
+
 ## [1.17.0](https://github.com/kawre/meld.bot/compare/v1.16.0...v1.17.0) (2026-12-26)
 
 
