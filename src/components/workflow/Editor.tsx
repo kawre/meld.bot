@@ -224,7 +224,7 @@ function Owner({ workflow, onChange }: { workflow: Workflow; onChange(agent: str
       <Press label={label} title={label} aria-expanded={open} aria-haspopup="menu" onPress={() => setOpen(!open)}><Avatar agent={owner} size={28} glance="off" /></Press>
       {open && (
         <div className="ui-menu">
-          <p>{t('Only this agent and the lead can change it. Others can run it.')}</p>
+          <p>{t('Only this agent can see, change and run it.')}</p>
           {Object.entries(agents).map(([id, { name }]) => (
             <Row key={id} size="small" lead={<Avatar agent={id} size={22} glance="off" />} title={name} selected={id === owner} onPress={() => {
               setOpen(false)

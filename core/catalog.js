@@ -50,7 +50,7 @@ const FIXED = [
     value: ({ status: { editor, providers } }) => (editor ? `${providers.find(({ id }) => id === editor.provider)?.label ?? 'no account'}, model: ${editor.model || 'default'}` : 'this server has no workflows'),
   },
   {
-    name: 'Workflow schedule', does: 'Runs a workflow by itself, every hour or at a set time on chosen days. The user sets it on the board of each workflow, or asks an agent, which has the tool schedule_workflow.',
+    name: 'Workflow schedule', does: 'Runs a workflow by itself, every hour or at a set time on chosen days. The user sets it on the board of each workflow, or asks the agent that looks after it, which has the tool schedule_workflow.',
     where: ['Workflows', 'Schedule'],
     value: () => 'set separately for each workflow',
   },

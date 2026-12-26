@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { EDITOR } from '../../core/flow.js'
+import { EDITOR, ownerOf } from '../../core/flow.js'
 import { onLanguage, t, type Text } from '../i18n/index.ts'
 import type { Appearance } from '../skin/contract'
-import type { Status } from '../types'
+import type { Status, Workflow } from '../types'
 
 export type AgentId = string
 export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
@@ -111,4 +111,11 @@ const read = () => current
 export const useAgents = () => useSyncExternalStore(subscribe, read, read)
 /** The lead takes over the chats of a removed agent. */
 export const agentOf = (agents: Agents, id = LEAD) => (id === EDITOR ? editor : agents[id] ?? agents[LEAD])
+export function flowsByAgent(agents: Agents, workflows: Workflow[]): [agent: AgentId, workflows: Workflow[]][] {
+  const sorted = [...workflows].sort((a, b) => b.updatedAt - a.updatedAt)
+  return Object.keys(agents).flatMap((id) => {
+    const own = sorted.filter((flow) => ownerOf(flow, agents) === id)
+    return own.length > 0 ? [[id, own]] : []
+  })
+}
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

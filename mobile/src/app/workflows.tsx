@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
 import { LIMITS, ownerOf, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
-import { useAgents } from '../../../src/lib/agents'
+import { flowsByAgent, useAgents } from '../../../src/lib/agents'
 import { flowAsks } from '../../../src/lib/asks'
 import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, inLine, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
@@ -62,13 +62,14 @@ export default function Workflows() {
         note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')}
         trail={one.last && one.last.state !== 'started' ? <Icon name="warning" size={16} /> : undefined} onPress={() => open(one.id)} />)}
     </Group>}
-    {running.length + planned.length > 0 && <Label kind="headline" accessibilityRole="header">{t('All workflows')}</Label>}
     {loading && <Spinner size="large" label={t('Loading…')} />}
-    {[...workflows].sort((a, b) => b.updatedAt - a.updatedAt).map(f => {
-      const run = runs.findLast(r => r.workflow === f.id)
-      return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}
-        note={[t('Steps: {count}', { count: f.steps.length }), run && caption(run)].filter(Boolean).join(' · ')} onPress={() => open(f.id)} />
-    })}
+    {flowsByAgent(agents, workflows).map(([owner, flows]) => <Group key={owner} title={agents[owner].name}>
+      {flows.map(f => {
+        const run = runs.findLast(r => r.workflow === f.id)
+        return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}
+          note={[t('Steps: {count}', { count: f.steps.length }), run && caption(run)].filter(Boolean).join(' · ')} onPress={() => open(f.id)} />
+      })}
+    </Group>)}
   </Panel>
 }
 
@@ -121,7 +122,7 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
       </Group>)}
     </Group>}
     <Group title={t('Looked after by {name}', { name: agents[ownerOf(flow, agents)]?.name ?? '' })}>
-      <Label muted>{t('Only this agent and the lead can change it. Others can run it.')}</Label>
+      <Label muted>{t('Only this agent can see, change and run it.')}</Label>
       {Object.entries(agents).map(([id, a]) => <Row key={id} title={a.name} selected={ownerOf(flow, agents) === id} disabled={!online}
         onPress={() => void mirror.editWorkflow(flow.id, [{ op: 'own', agent: id }]).catch(() => {})} />)}
     </Group>
