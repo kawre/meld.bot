@@ -8,6 +8,7 @@ import { createChat } from '../core/chat.js'
 import { startRun } from '../core/run.js'
 import { createChatGPT } from '../providers/chatgpt.js'
 import { createAntigravity } from '../providers/antigravity.js'
+import { toBlocks } from '../providers/transcript.js'
 import { createClaude } from '../providers/claude.js'
 
 const node = () => process.execPath
@@ -148,7 +149,7 @@ const send = (m) => console.log(JSON.stringify(m))
 if (args.includes('auth')) send(args.includes('signed-out') ? { loggedIn: false } : { loggedIn: true, subscriptionType: 'pro', email: 'secret@example.com' })
 else require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
   const { content } = JSON.parse(line).message
-  const { text } = content.at(-1)
+  const text = content.at(-1).text.replace('User:\\n', '')
   if (text === 'wait') return setInterval(() => {}, 1000)
   if (text === 'crash') process.exit(1)
   if (text === 'quota') {
@@ -221,9 +222,32 @@ test("Claude: search and commands, without the user's settings", async (t) => {
   assert.deepEqual([value('--tools'), value('--setting-sources'), value('--model'), value('--effort')], [`WebSearch,${process.platform === 'win32' ? 'PowerShell' : 'Bash'}`, '', 'opus', 'low'])
   assert.ok(!args.includes('--allowedTools'), 'every tool asks, and Meldbot answers by the mode of the chat')
   assert.ok(args.includes('--strict-mcp-config') && args.includes('--no-session-persistence'))
-  assert.equal(value('--system-prompt'), 'Be "nice".')
-  assert.deepEqual(content.map(({ type }) => type), ['text', 'image', 'text'])
-  assert.deepEqual(content[1].source, { type: 'base64', media_type: 'image/png', data: 'AAAA' })
+  assert.match(value('--system-prompt'), /^Be "nice"\.\nThe message you get holds the whole chat/)
+  assert.deepEqual(content.map(({ type, text }) => text ?? type), ['image', 'User:\n[file: a.png]\none', 'You:\ntwo', 'User:\nthree'])
+  assert.deepEqual(content[0].source, { type: 'base64', media_type: 'image/png', data: 'AAAA' })
+})
+
+test('Claude: each message only adds to the end of what was sent before, so it can be read from the cache', () => {
+  const chat = [{ ...user('one', [image]), note: 'a note' }, bot('looking'), bot('two'), user('three'), bot('four'), user('five')]
+  const sent = [1, 4, 6].map((length) => toBlocks(chat.slice(0, length)))
+  assert.deepEqual(sent.map(({ length }) => length), [2, 4, 6])
+  assert.deepEqual(sent[1].slice(0, 2), sent[0])
+  assert.deepEqual(sent[2].slice(0, 4), sent[1])
+  assert.equal(sent[1][2].text, 'You:\nlooking\n\ntwo')
+  assert.deepEqual(toBlocks(chat, 'Task #1').slice(1), sent[2])
+})
+
+test('Claude: on a separate computer the browser tools wait until they are needed', async (t) => {
+  const provider = createClaude({ folder: temp(t), computer: 'http://gateway:8931/mcp', command: node, before: ['-e', CLAUDE, '--'] })
+  const ask = async (more) => {
+    let text = ''
+    for await (const part of await provider.reply({ messages: [user('one')], think: false, instructions: 'x', tools: { url: 'http://127.0.0.1:1/' }, ...more }, { model: 'opus' }, AbortSignal.timeout(5000))) text += part
+    const { args } = JSON.parse(text)
+    const value = (flag) => args[args.indexOf(flag) + 1]
+    return [value('--tools'), Object.values(JSON.parse(value('--mcp-config')).mcpServers).map(({ alwaysLoad }) => alwaysLoad)]
+  }
+  assert.deepEqual(await ask({ place: { chat: 'c', agent: 'a' } }), ['WebSearch,ToolSearch', [undefined, true]])
+  assert.deepEqual(await ask({ place: { chat: 'c', agent: 'editor', browser: false } }), ['WebSearch', [undefined, true]])
 })
 
 test('Claude: limit, signing out, crash and interruption', { timeout: 10_000 }, async (t) => {

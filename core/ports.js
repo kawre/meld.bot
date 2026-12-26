@@ -25,6 +25,7 @@
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
  * @property {{chat: string, agent: string, browser?: false}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching. Without `browser` the agent's computer offers only commands
  * @property {{role: 'user' | 'assistant', text: string, files: ChatFile[]}[]} messages
+ * @property {string} [reminder] what the app tells the model now about work elsewhere, only for a provider that `rereads`; for others it is in the note of the last message
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
  * @property {string} instructions
@@ -43,6 +44,7 @@
  * @property {string} id
  * @property {string} label
  * @property {Field[]} fields
+ * @property {boolean} [rereads] gets the whole chat anew with each message, so its beginning should stay the same
  * @property {string} [via] the program holding the user's account, e.g. Codex; missing means a provider that uses a key
  * @property {string} [login] the sign-in command of that program
  * @property {string} [install] its installation page

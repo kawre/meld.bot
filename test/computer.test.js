@@ -96,7 +96,7 @@ test('Claude with a separate computer has no commands on the server and no passw
       console.log(JSON.stringify({ type: 'result', subtype: 'success', result: JSON.stringify({ args: process.argv.slice(1), env }) }))
     })`))
   const after = (name) => result.args[result.args.indexOf(name) + 1]
-  assert.equal(after('--tools'), 'WebSearch')
+  assert.equal(after('--tools'), 'WebSearch,ToolSearch')
   assert.ok(!result.args.includes('--allowedTools'))
   assert.deepEqual(JSON.parse(after('--mcp-config')), { mcpServers: { meldbot_computer: { type: 'http', url: LABELLED } } })
   assert.deepEqual(result.env, [])

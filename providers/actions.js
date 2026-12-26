@@ -13,7 +13,7 @@ const short = (text) => (typeof text === 'string' ? redact(text.slice(0, MAX_REA
  * @returns {{kind: string, detail: string} | null} null for Meldbot's own tools, which report by themselves
  */
 export function describeTool(tool, input) {
-  if (tool.includes(TEAM)) return null
+  if (tool.includes(TEAM) || tool === 'ToolSearch') return null
   const name = tool.split('__').at(-1)
   const { command, query, url, element, startElement } = input ?? {}
   if (['shell', 'Bash', 'PowerShell'].includes(name)) return { kind: 'command', detail: short(command) }
