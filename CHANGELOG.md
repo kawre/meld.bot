@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.21.0](https://github.com/kawre/meld.bot/compare/v1.20.0...v1.21.0) (2026-12-26)
+
+
+### Features
+
+* a smoother and sharper live view of the agents' browser ([#125](https://github.com/kawre/meld.bot/issues/125)) ([57abec9](https://github.com/kawre/meld.bot/commit/57abec970e7197280808d4fc73df7967b9ac0bd3))
+* agents' browser blocks ads and gets rid of cookie windows ([#127](https://github.com/kawre/meld.bot/issues/127)) ([ad6a30c](https://github.com/kawre/meld.bot/commit/ad6a30c41754e389f28a7226c06925519cb1728e))
+
 ## [1.20.0](https://github.com/kawre/meld.bot/compare/v1.19.0...v1.20.0) (2026-12-26)
 
 
