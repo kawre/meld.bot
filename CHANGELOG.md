@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.27.0](https://github.com/kawre/meld.bot/compare/v1.26.1...v1.27.0) (2026-12-26)
+
+
+### Features
+
+* notifications about replies and requests that wait for you ([#146](https://github.com/kawre/meld.bot/issues/146)) ([005b266](https://github.com/kawre/meld.bot/commit/005b266af08b74fc00c1e2900803a42ec69ca237))
+* replies appear whole, and a follow-up no longer cuts them off ([#143](https://github.com/kawre/meld.bot/issues/143)) ([3dcba9e](https://github.com/kawre/meld.bot/commit/3dcba9ef1178463976b7d9e4386e6af308eec0c8))
+
+
+### Bug Fixes
+
+* a task started for another agent belongs to the chat of the agent leading it ([#144](https://github.com/kawre/meld.bot/issues/144)) ([602ef06](https://github.com/kawre/meld.bot/commit/602ef06d3101e621dc00d172df3b72ac04523ab7))
+
 ## [1.26.1](https://github.com/kawre/meld.bot/compare/v1.26.0...v1.26.1) (2026-12-26)
 
 
