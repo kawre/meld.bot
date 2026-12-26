@@ -414,3 +414,17 @@ test('Jelly and flat skins share saved shapes and keep their own rendering', asy
     for (const id of ids) assert.ok(pair.includes(`url(#${id})`))
   }
 })
+
+test('full shapes do not look larger than the cloud next to them', async () => {
+  const { from } = await load()
+  const { fits } = await from('skin/bloub/values.ts')
+  const { SHAPES, BODY_RADIUS, HALF_VIEWBOX } = await import('@meowsora/bloub')
+  const side = (name) => {
+    const { radii } = SHAPES.find(({ id }) => id === name)
+    const wedge = Math.sin(2 * Math.PI / radii.length) / 2
+    const area = radii.reduce((sum, r, i) => sum + r * radii[(i + 1) % radii.length] * wedge, 0)
+    return Math.sqrt(area) * fits.get(name).scale * BODY_RADIUS / (2 * HALF_VIEWBOX)
+  }
+  for (const { id } of SHAPES) assert.ok(side(id) <= side('cloud') * 1.1, `${id} looks too large`)
+  assert.ok(side('squircle') > side('cloud'))
+})
