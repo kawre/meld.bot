@@ -791,6 +791,7 @@ export const ui = {
   'The connection was interrupted. Meldbot on the server may be just starting.': 'Połączenie zostało przerwane. Być może Meldbot na serwerze właśnie się uruchamia.',
   'Choose another server': 'Wybierz inny serwer',
   Context: 'Kontekst',
+  'The last reply used in all: {input} new tokens, {reused} read again from the cache and {output} written; calls of the model: {calls}': 'Cała ostatnia odpowiedź zużyła: {input} nowych tokenów, {reused} odczytanych ponownie z pamięci podręcznej i {output} napisanych; wywołania modelu: {calls}',
   'Context window after the last reply: {used} of {limit} tokens': 'Okno kontekstu po ostatniej odpowiedzi: {used} z {limit} tokenów',
   'Context window usage': 'Zużycie okna kontekstu',
   Copied: 'Skopiowano',

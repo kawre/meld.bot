@@ -23,7 +23,7 @@
 /**
  * @typedef {object} ChatRequest
  * @property {string} chat chat id, for providers that remember the context; empty means a one-off question
- * @property {{chat: string, agent: string}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching
+ * @property {{chat: string, agent: string, browser?: false}} [place] the open chat and the agent working in it, also when `chat` is empty; labels the agent's browser for those watching. Without `browser` the agent's computer offers only commands
  * @property {{role: 'user' | 'assistant', text: string, files: ChatFile[]}[]} messages
  * @property {boolean} think
  * @property {string} profile name of the instruction set, safe as a folder name
@@ -33,6 +33,7 @@
  * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
  * @property {boolean} [quiet] a background request nobody watches: no search, commands, computer or permission requests
  * @property {(used: number, limit: number, exact?: string) => void} [onContext] State of the context window after the last call, and the exact model when the chosen one is only an alias.
+ * @property {(spent: import('../src/types.ts').Spent) => void} [onUsage] What the whole reply used up, all calls of the model together; not every provider knows it.
  */
 
 /**

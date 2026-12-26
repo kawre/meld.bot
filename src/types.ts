@@ -38,6 +38,7 @@ export type Message = {
   team?: Member[]
   deeds?: Deed[]
   context?: { provider: string; model: string; used: number; limit: number; exact?: string }
+  spent?: Spent
   /** Notice of a failed reply; does not go to the model. */
   error?: string
   /** A key or sign-in was missing, so only changing the settings will help. */
@@ -50,6 +51,8 @@ export type Message = {
   note?: string
   choice?: Choice
 }
+
+export type Spent = { calls: number; input: number; saved: number; reused: number; output: number }
 
 export type Choice = {
   question: string

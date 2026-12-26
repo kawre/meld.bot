@@ -39,6 +39,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
   function reportContext(value) {
     if (Number.isSafeInteger(value.used) && value.used >= 0 && Number.isSafeInteger(value.limit) && value.limit > 0) context = value
   }
+  /** @type {import('../src/types.ts').Spent | undefined} */
+  let spent
+  function reportUsage(part) {
+    spent = Object.fromEntries(['calls', 'input', 'saved', 'reused', 'output'].map((name) => [name, (spent?.[name] ?? 0) + (Number.isSafeInteger(part[name]) ? part[name] : 0)]))
+  }
   /** @type {import('./actions.js').Action[] | undefined} */
   let actions
   let over = false
@@ -126,9 +131,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
     const sent = { ...prompt, delivery: accepted ? 'received' : 'failed' }
     const refused = ['setup', 'missing'].includes(error?.code)
     const { messages, missed } = hide(timeline.finish(error && { error: error.message, ...(refused && { refused }) }))
+    if (error && spent) messages[messages.length - 1] = { ...messages.at(-1), spent }
     if (!error) {
       const last = messages.findLastIndex(({ deeds }) => !deeds)
       if (context && last >= 0) messages[last] = { ...messages[last], context }
+      if (spent && last >= 0) messages[last] = { ...messages[last], spent }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
     }
@@ -144,7 +151,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
       const { opening, messages: recent } = view(history)
       const said = recent.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
       const messages = opening ? [{ role: 'assistant', text: opening, files: [] }, ...said] : said
-      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
+      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()

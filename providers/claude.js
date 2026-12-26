@@ -114,14 +114,14 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
       return { plan: plan[0].toUpperCase() + plan.slice(1), fields: { model: { value: 'sonnet', options: models } } }
     },
 
-    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onAction, quiet }, { model, effort = 'low' }, signal) {
+    async reply({ place, messages, think, instructions, tools, guard, mark, onContext, onUsage, onAction, quiet }, { model, effort = 'low' }, signal) {
       const child = start([...OPTIONS, ...(quiet ? ['--tools', ''] : toolsFor(computer && computerOf(computer, place), tools?.url)), '--model', model, '--effort', think ? 'high' : effort, '--system-prompt', instructions], tools && { [TOOLS]: tools.url })
-      return answer(child, messages, createConsent(ask, guard), signal, onContext, record, login, onAction, mark)
+      return answer(child, messages, createConsent(ask, guard), signal, onContext, onUsage, record, login, onAction, mark)
     },
   }
 }
 
-function answer(child, messages, consent, signal, onContext, record, login, onAction, mark) {
+function answer(child, messages, consent, signal, onContext, onUsage, record, login, onAction, mark) {
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
@@ -161,6 +161,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
 
   async function* read() {
     let lastMessage
+    const calls = new Set()
     let result
     let problem
     let text = ''
@@ -176,6 +177,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
         const content = Array.isArray(event?.message?.content) ? event.message.content : []
         if (event?.type === 'assistant') {
           if (event.message?.usage) lastMessage = event.message
+          if (event.message?.id) calls.add(event.message.id)
           problem = event.error ?? problem
           for (const block of content) {
             // An interrupted reply arrives cut off mid-sentence, so we skip it.
@@ -220,6 +222,7 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
       signal.removeEventListener('abort', kill)
       kill()
     }
+    if (result?.modelUsage) onUsage?.(spentOf(result.modelUsage, calls.size))
     if (signal.aborted) return
     if (!result) throw new ChatError('model', 'Claude finished without a reply. Try again.')
     if (result.is_error || result.subtype !== 'success') {
@@ -246,6 +249,11 @@ function answer(child, messages, consent, signal, onContext, record, login, onAc
       say([message], { uuid, priority: now ? 'now' : 'next' })
     },
   }
+}
+
+function spentOf(models, calls) {
+  const sum = (field) => Object.values(models).reduce((all, model) => all + (model[field] ?? 0), 0)
+  return { calls, input: sum('inputTokens'), saved: sum('cacheCreationInputTokens'), reused: sum('cacheReadInputTokens'), output: sum('outputTokens') }
 }
 
 function parse(line) {

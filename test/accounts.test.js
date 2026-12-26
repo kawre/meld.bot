@@ -116,6 +116,7 @@ test('Claude tells the exact model behind the chosen alias', async (t) => {
     think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
   })
   const { messages } = await run.done
+  assert.deepEqual(messages.at(-1).spent, { calls: 1, input: 11, saved: 7, reused: 5, output: 3 })
   assert.deepEqual(messages.at(-1).context, { provider: 'claude', model: 'sonnet', used: 17, limit: 200000, exact: 'claude-sonnet-5-6' })
 })
 
@@ -157,8 +158,8 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
   }
   if (text === 'context') {
     const model = 'claude-sonnet-5-6'
-    send({ type: 'assistant', message: { model, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } } })
-    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 200000 } } })
+    send({ type: 'assistant', message: { id: 'm1', model, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } } })
+    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 200000, inputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 7, outputTokens: 2 }, helper: { inputTokens: 1, outputTokens: 1 } } })
   } else if (text === 'limit' || text === 'signed-out') {
     send({ type: 'assistant', error: text === 'limit' ? 'rate_limit' : 'authentication_failed' })
     send({ type: 'result', subtype: 'success', is_error: true, result: 'refusal' })
