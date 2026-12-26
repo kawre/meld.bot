@@ -106,12 +106,31 @@ jobs:
           files: coverage.lcov
           fail_ci_if_error: false
 
+  browser:
+    name: Browser
+    needs: changes
+    if: needs.changes.outputs.release_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docker/computer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: docker/computer/npm-shrinkwrap.json
+      - run: npm ci
+      - run: node --test "*.test.js"
+
   # The one check branch protection requires: every job above passed, or was
   # skipped for having nothing to check.
   ci:
     name: All checks
     if: always()
-    needs: [changes, test, coverage]
+    needs: [changes, test, coverage, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

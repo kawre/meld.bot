@@ -14,7 +14,8 @@ import { chromium } from 'playwright-core'
 import { sendFile } from './file.js'
 import { createScreens } from './screens.js'
 import { sendScript } from './script.js'
-import { advise, createHandoffs, inspect, takeover } from './handoff.js'
+import { createHandoffs, takeover } from './handoff.js'
+import { advise, createVerification } from './verification.js'
 
 const { HOME, PORT = 8931, PROXY = '', CDP = 'http://127.0.0.1:9222', ALLOWED_HOST = 'gateway:8931', BIND = '0.0.0.0' } = process.env
 const MAX_TEXT = 20_000
@@ -96,7 +97,7 @@ async function openSession(place) {
     link = await chromium.connectOverCDP(CDP, { noDefaults: true })
     return link.contexts()[0]
   }
-  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files` }, connect)
+  const driver = await playwright.createConnection({ browser: { cdpEndpoint: CDP }, outputDir: `${HOME}/browser-files`, capabilities: ['vision'] }, connect)
   const browser = new Client({ name: 'computer', version: '1.0.0' })
   await driver.connect(far)
   await browser.connect(near)
@@ -110,17 +111,18 @@ async function openSession(place) {
     if ((content[0]?.text?.match(/^- \d+:/gm) ?? []).length >= MAX_TABS) await tabs('close', 0)
     await tabs('new')
   }
+  const verification = createVerification({ held: () => handoffs.held(place) })
   /** Tells the people watching which tab the agent is in. Only the driver knows, by the number on its list. */
-  async function point() {
+  async function point(options) {
     try {
       const { content } = await tabs('list')
       const page = link.contexts()[0].pages()[content[0].text.match(/^- (\d+): \(current\)/m)[1]]
       const session = await page.context().newCDPSession(page)
       const { targetInfo } = await session.send('Target.getTargetInfo')
       await session.detach()
-      const state = await inspect(page)
-      screen.show(targetInfo.targetId, state)
-      return { page, state }
+      const verdict = await verification.settle(page, options)
+      screen.show(targetInfo.targetId, verdict?.shown)
+      return verdict && { page, ...verdict }
     } catch {
       // Nothing is open, or the page is just closing. The work itself must not suffer from it.
     }
@@ -134,12 +136,15 @@ async function openSession(place) {
     let done = false
     try {
       let result
+      const signal = callers.getStore()
       if (params.name === takeover.name) {
-        const current = tab && await point()
-        const status = await handoffs.start(place, current?.page, screen, callers.getStore())
-        if (status === 'Returned') await point()
-        result = message(status === 'Returned' ? 'Control returned. Read a fresh snapshot.' : 'No handoff completed. Stop and ask the user.')
-      } else result = await act(params)
+        const current = tab && await point({ signal, wait: false })
+        const status = await handoffs.start(place, current?.page, screen, signal)
+        if (status === 'Returned') {
+          verification.returned(current.page)
+          result = advise(message('Control returned. Read a fresh snapshot.'), await point({ signal }))
+        } else result = message('No handoff completed. Stop and ask the user.')
+      } else result = await act(params, signal)
       done = !result.isError
       return result
     } finally {
@@ -147,15 +152,29 @@ async function openSession(place) {
       end(done)
     }
   }
-  async function act(params) {
+  async function act(params, signal) {
     // Listing and choosing tabs means the agent wants an older one.
     if (params.name === 'browser_tabs') tab ??= Promise.resolve()
     await (tab ??= openTab())
     // Closing only lets go of the browser; coming back must not land in somebody else's tab.
     if (params.name === 'browser_close') tab = undefined
     const result = await browser.callTool(params, undefined, { timeout: 120_000 })
-    if (params.name !== 'browser_close') return advise(result, (await point())?.state)
+    if (params.name !== 'browser_close') {
+      const verdict = await point({ signal, action: params })
+      if (verdict?.state !== 'cleared') return advise(result, verdict)
+      const fresh = await renew(params, result, verdict.page)
+      const next = fresh ? 'Continue with the last result below.' : 'Call browser_snapshot before you continue.'
+      return advise(fresh ?? result, { ...verdict, note: `${verdict.note} ${next}` })
+    }
     return result
+  }
+  async function renew(params, result, page) {
+    await page.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {})
+    const again = ['browser_snapshot', 'browser_take_screenshot'].includes(params.name)
+    const fresh = await browser.callTool(again ? params : { name: 'browser_snapshot', arguments: {} }, undefined, { timeout: 30_000 }).catch(() => {})
+    if (!fresh || fresh.isError) return
+    const replaced = again || ['browser_navigate', 'browser_navigate_back'].includes(params.name)
+    return replaced ? fresh : { ...result, content: [...result.content, ...fresh.content] }
   }
 
   const server = new Server({ name: 'computer', version: '1.0.0' }, { capabilities: { tools: {} } })

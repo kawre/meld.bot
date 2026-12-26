@@ -265,7 +265,7 @@ Here the agents have a small computer of their own: Linux with a browser and a t
 
 Open the Browser panel beside the chat to see each agent's page and latest steps. Pictures are sent only while the panel is open. Typed text is omitted from the steps but may appear in the picture.
 
-When a site asks for verification, the agent can call `browser_request_takeover`. You have 45 seconds to enlarge the picture, click on the page and choose **Return control** (on a phone, close the enlarged view first). This requires a trusted connection. The agent should read the page again after you return control. Only clicks are supported. The computer and browser are shared with other agents, so keep secrets out of the session.
+When a site checks the browser, Meldbot waits for the check to pass and tells the agent when one click on a checkbox or a picture puzzle is left. When the agent cannot pass it, it can call `browser_request_takeover`. You have 45 seconds to enlarge the picture, click on the page and choose **Return control** (on a phone, close the enlarged view first). This requires a trusted connection. The agent should read the page again after you return control. Only clicks are supported. The computer and browser are shared with other agents, so keep secrets out of the session.
 
 ```
 You → server → gateway → computer

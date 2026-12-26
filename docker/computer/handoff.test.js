@@ -29,7 +29,7 @@ test('Chrome → MCP → viewer → manual click → agent snapshot', { timeout:
   const reserve = createServer()
   const debug = await listen(reserve)
   reserve.close()
-  const chrome = await chromium.launch({ channel: 'chrome', args: [`--remote-debugging-port=${debug}`] })
+  const chrome = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), args: [`--remote-debugging-port=${debug}`] })
   t.after(() => chrome.close())
   const temp = createServer()
   const tools = await listen(temp)

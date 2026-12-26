@@ -6,38 +6,6 @@ export const takeover = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 }
 
-// Only classify short interstitials. An article about CAPTCHAs is ordinary content.
-export function classify(body) {
-  const text = body.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim()
-  if (text.length > 1500) return
-  if (/^(?:403\s*)?(?:access denied|forbidden|you have been blocked|sorry, you have been blocked|odmowa dostepu)\b/i.test(text)) return 'blocked'
-  if (/verify (?:that )?you(?: are|'re) (?:a )?human|i.m not a robot|potwierdz,? ze jestes cz.owiekiem|nie jestem robotem|complete the captcha/i.test(text)) return 'needs-user'
-  if (/checking your browser|verifying you are human|sprawdzanie przegladarki/i.test(text)) return 'checking'
-}
-
-export async function inspect(page) {
-  try {
-    const { body, widget } = await page.locator('body').evaluate(el => ({
-      body: el.innerText.slice(0, 1501),
-      widget: [...el.querySelectorAll('iframe[title]')].some(frame =>
-        /captcha|security challenge/i.test(frame.title) && frame.offsetWidth > 100 && frame.offsetHeight > 40),
-    }), undefined, { timeout: 1200 })
-    return classify(body) ?? (widget && body.length < 1500 ? 'needs-user' : undefined)
-  } catch {
-    // A navigation may replace the document while we read it.
-  }
-}
-
-const notes = {
-  blocked: 'Access denied. Report the block and stop. Do not retry.',
-  checking: 'Wait briefly, then read one new snapshot. Do not reload.',
-  'needs-user': 'Ask the user to open the Browser panel, then call browser_request_takeover for manual verification. Do not solve or reload.',
-}
-export function advise(result, state) {
-  if (state) result.content.unshift({ type: 'text', text: `Browser verification (${state}): ${notes[state]}` })
-  return result
-}
-
 export function createHandoffs() {
   const active = new Map()
   const key = ({ chat, agent }) => JSON.stringify([chat, agent])
