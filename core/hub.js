@@ -631,10 +631,11 @@ function trim(before, chat) {
   return { ...chat, from, messages: chat.messages.slice(from) }
 }
 
-/** The smallest change: usually just a few words at the end of the last message. */
-function difference(before, { accepted, tail, actions, feelings, doing }) {
+/** The smallest change. */
+function difference(before, { accepted, tail, writing, actions, feelings, doing }) {
   const base = {
     accepted,
+    ...(writing !== before?.writing && { writing: Boolean(writing) }),
     ...(actions !== before?.actions && { actions: actions ?? [] }),
     ...(feelings !== before?.feelings && { feelings: feelings ?? {} }),
     ...(doing !== before?.doing && { doing: doing ?? {} }),

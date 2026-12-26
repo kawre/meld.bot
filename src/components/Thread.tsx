@@ -83,7 +83,7 @@ type ThreadProps = {
 export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
-  // Bubbles get a function that never changes, so they are not redrawn with every word of a reply.
+  // Bubbles get a function that never changes, so they are not redrawn with every change in a reply.
   const reacting = useRef(react)
   const choosing = useRef(onAnswer)
   useEffect(() => {
@@ -96,18 +96,19 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
   const column = useRef<HTMLDivElement>(null)
   const target = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
-  const held = useRef(false)
+  /** What stays at the top of the view: the line above new messages, or a reply longer than the view. */
+  const held = useRef<HTMLElement | null>(null)
   const divider = useRef<HTMLDivElement>(null)
   const onChoose = useCallback<ThreadProps['onChoose']>((...answer) => {
     pinned.current = true
-    held.current = false
+    held.current = null
     return choosing.current(...answer)
   }, [])
   const seen = useRef(0)
   const [away, setAway] = useState(false)
 
   function toEnd(panel: HTMLElement) {
-    const start = held.current && divider.current
+    const start = held.current?.isConnected && held.current
     panel.scrollTop = start
       ? Math.min(panel.scrollHeight, start.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - parseFloat(getComputedStyle(column.current!).paddingTop))
       : panel.scrollHeight
@@ -117,7 +118,7 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
   function jumpToLatest() {
     const panel = scroller.current!
     pinned.current = true
-    held.current = false
+    held.current = null
     setAway(false)
     toEnd(panel)
   }
@@ -190,10 +191,20 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
   }, [goal])
 
   const previous = useRef<{ id: string; height: number } | null>(null)
+  const known = useRef<Set<string>>(undefined)
+  const going = useRef(false)
   useLayoutEffect(() => {
     const bubble = target.current
     const row = bubble?.parentElement
     const panel = scroller.current!
+    const old = known.current
+    known.current = new Set(rows.map(({ id }) => id))
+    // The last message comes together with the end of the reply.
+    const live = Boolean(turn || beat || going.current)
+    going.current = Boolean(turn)
+    // Also above a follow-up that still waits.
+    const arrived = old && live ? rows.filter(({ id, role }) => role === 'assistant' && !old.has(id)) : []
+    const places = arrived.flatMap((message) => (message === tail ? row : document.getElementById(`message-${message.id}`)) ?? [])
     if (!bubble || !row || !tail) return
     const before = previous.current
     const added = before?.id !== tail.id
@@ -201,15 +212,26 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
     previous.current = { id: tail.id, height }
     if (added && tail.role === 'user') {
       pinned.current = true
-      held.current = false
+      held.current = null
     }
-    if (!still && (turn || beat || !added)) {
-      if (added) {
+    const reading = held.current
+    // A reply is read from its start, so one longer than the view stops there. The next one does not take it away.
+    if (places.length > 0 && pinned.current && (!reading?.isConnected || (reading !== divider.current && reading.firstElementChild!.clientHeight < panel.clientHeight))) held.current = places[0]
+    if (!still) {
+      for (const place of places) {
+        const timing = { duration: motion.arrive.duration, easing: bezier(motion.ease) }
+        place.animate([
+          { marginTop: '0px', height: '0px', clipPath: 'inset(0)' },
+          { marginTop: getComputedStyle(place).marginTop, height: place.offsetHeight + 'px', clipPath: 'inset(0)' },
+        ], timing)
+        place.firstElementChild!.animate([{ opacity: 0, transform: `translateY(${motion.arrive.rise}px)` }, { opacity: 1, transform: 'none' }], timing)
+      }
+      if (added && tail.role === 'user' && live) {
         row.animate([
           { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)' },
           { marginTop: getComputedStyle(row).marginTop, height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
         ], { duration: motion.open.duration, easing: bezier(motion.open.curve) })
-      } else if (tail.role === 'assistant' && before.height !== height) {
+      } else if (!added && tail.role === 'assistant' && before.height !== height) {
         const [growing] = row.getAnimations()
         const from = growing ? row.offsetHeight : before.height
         growing?.cancel()
@@ -228,7 +250,7 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
     const panel = scroller.current!
     const hold = () => {
       if (document.visibilityState !== 'visible' || !pinned.current) return
-      held.current = true
+      held.current = divider.current
       toEnd(panel)
       setAway(panel.scrollHeight - panel.scrollTop - panel.clientHeight >= 40)
     }
@@ -236,7 +258,7 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
     else if (opening || document.hasFocus()) hold()
     return () => {
       document.removeEventListener('visibilitychange', hold)
-      held.current = false
+      held.current = null
     }
   }, [fresh])
 
@@ -247,19 +269,22 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
         ref={scroller}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
-          if ((target as Element).closest('summary, .deeds-more')) pinned.current = held.current = false
+          if ((target as Element).closest('summary, .deeds-more')) {
+            pinned.current = false
+            held.current = null
+          }
         }}
         onScroll={({ currentTarget: el }) => {
           const far = el.scrollHeight - el.scrollTop - el.clientHeight >= 40
           if (held.current && Math.abs(el.scrollTop - seen.current) >= 1) {
-            held.current = false
+            held.current = null
             pinned.current = !far
           }
           // Only moving up is leaving the end. The chat growing or its window shrinking is not.
           if (!far) pinned.current = true
           else if (el.scrollTop < seen.current) pinned.current = false
           seen.current = el.scrollTop
-          setAway(!pinned.current || (held.current && far))
+          setAway(!pinned.current || (Boolean(held.current) && far))
           if (start > 0 && el.scrollTop < el.clientHeight) loadOlder()
         }}
       >
@@ -274,7 +299,8 @@ export function Thread({ chat, turn, line, onRetry, onPicture, changes, goal, on
               size="tiny"
               label={t('Show older messages')}
               onPress={() => {
-                pinned.current = held.current = false
+                pinned.current = false
+                held.current = null
                 loadOlder()
               }}
             />

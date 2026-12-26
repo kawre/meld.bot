@@ -98,8 +98,12 @@ test('two devices see the same, and either can add to the reply or stop it', asy
   say(phone.mirror, 'Question')
   await until(() => model.talks.length === 1 && pc.see().turns.c?.accepted)
   model.talks[0].say('One ')
+  await until(() => pc.see().turns.c.writing)
+  assert.deepEqual(pc.see().turns.c.tail, [], 'a message being written is not shown in pieces')
   model.talks[0].say('two')
+  model.talks[0].say({ step: true })
   await until(() => pc.see().turns.c.tail[0]?.text === 'One two')
+  assert.equal(pc.see().turns.c.writing, undefined)
   say(pc.mirror, 'Follow-up')
   await until(() => phone.see().turns.c.tail.at(-1).text === 'Follow-up')
   assert.deepEqual(phone.see().turns.c.tail, pc.see().turns.c.tail)
@@ -289,7 +293,7 @@ test('after a crash during a reply the chat says what happened and can be retrie
   await until(() => model.talks.length === 1)
   // Closing midway saves what has been produced so far.
   model.talks[0].say('Half')
-  await until(() => hub.snapshot().turns.c.tail.length === 1)
+  await until(() => hub.snapshot().turns.c.writing)
   hub.close()
   const again = openStore(space.folder)
   const { chat } = again.readChats()[0]
@@ -395,7 +399,7 @@ test('a command without a connection ends with a clear error', async (t) => {
   await assert.rejects(command('rename', { chat: 'a', title: 'b' }), { code: 'network', message: /connect/ })
 })
 
-test('a second device sees what the agent is doing until the reply ends, also while only text arrives', async (t) => {
+test('a second device sees what the agent is doing until the reply ends, and no pieces of the reply', async (t) => {
   const space = temp(t)
   const model = dictated()
   const { hub, api } = serve(space, model)
@@ -416,12 +420,16 @@ test('a second device sees what the agent is doing until the reply ends, also wh
 
   events.length = 0
   reply('One')
-  await until(() => pc.see().turns.c.tail[0]?.text === 'One')
-  reply(' two')
-  await until(() => pc.see().turns.c.tail[0]?.text === 'One two')
-  assert.ok(events.length > 0 && events.every((event) => !('actions' in event)), 'unchanged actions are not sent again')
+  await until(() => pc.see().turns.c.writing)
+  for (const piece of [' two', ' three', ' four']) {
+    reply(piece)
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  }
+  assert.equal(events.length, 1, 'more words change nothing on the devices')
+  assert.deepEqual(events[0], { accepted: true, writing: true, from: 0, tail: [] }, 'unchanged actions are not sent again')
   assert.deepEqual(shown(), [['command', 'ls', 'working']])
 
   end()
   await until(() => !pc.see().turns.c && !phone.see().turns.c)
+  assert.equal(phone.see().chats[0].messages.at(-1).text, 'One two three four')
 })

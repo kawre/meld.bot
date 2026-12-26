@@ -174,6 +174,8 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
     },
     /** Waits until text appears on the screen, the team's work included. */
     sees: (text) => until(() => JSON.stringify([app.messages, app.turn?.tail ?? []]).includes(text)),
+    /** Waits until the agent is in the middle of a message, which the user cannot see yet. */
+    writes: () => until(() => app.turn?.writing),
     /** Waits for the end of the reply, including the one to unread follow-ups. */
     finished: () => until(() => !app.turn),
     /** The chat in brief: `>` user, `~` progress note, `!` error, the rest are replies. */

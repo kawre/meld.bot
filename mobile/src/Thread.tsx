@@ -36,7 +36,7 @@ import { Notice } from './Notice'
 import { Pictures } from './Pictures'
 import { Pills, reactionMenu } from './Reactions'
 import { Receipt } from './Receipt'
-import { easeOut, opening } from './replyMotion'
+import { arriving, easeOut, opening } from './replyMotion'
 import { Scroller } from './Scroller'
 import type { ScrollHandle } from './scroller-types'
 import { stamp } from './summary'
@@ -45,6 +45,8 @@ import type { Rise } from './useRise'
 
 /** After a break this long the chat gets a new timestamp. */
 const PAUSE = 3_600_000
+/** A message this fresh still gets its entrance, in milliseconds. */
+const JUST_NOW = 1000
 const KEEP_PLACE = { minIndexForVisible: 0 }
 
 export type ThreadHandle = { toEnd(): void }
@@ -90,7 +92,7 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
   })
   const choose = useCallback((message: Message, answer: ChoiceAnswer, reply: string) => choosing.current?.(message, answer, reply) ?? Promise.resolve(), [])
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
-  // The rows get functions that never change, so they are not redrawn with every word of a reply.
+  // The rows get functions that never change, so they are not redrawn with every change in a reply.
   const latest = useRef(changes)
   useEffect(() => {
     latest.current = changes
@@ -129,6 +131,19 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
   const ends = !only || Boolean(tail && only.has(tail.id))
   const canRetry = ends && retriable
   const { start, showOlder } = useRecent(rows, fresh)
+  const known = useRef<Set<string>>(undefined)
+  /** When each message came during a reply. The list may draw it a moment later, and draws it anew after scrolling back. */
+  const arrivals = useRef(new Map<string, number>())
+  const going = useRef(false)
+  // The last message comes together with the end of the reply.
+  const live = Boolean(turn || beat || going.current)
+  const added = live ? rows.filter(({ id, role }) => (known.current ? !known.current.has(id) : role === 'user' && id === tail?.id)) : []
+  for (const { id } of added) if (!arrivals.current.has(id)) arrivals.current.set(id, Date.now())
+  const arrived = added.find(({ role, deeds }) => role === 'assistant' && !deeds)?.id
+  useLayoutEffect(() => {
+    known.current = new Set(rows.map(({ id }) => id))
+    going.current = Boolean(turn)
+  })
   const adding = useRef(false)
   const loadOlder = () => {
     if (start === 0 || adding.current) return
@@ -154,6 +169,13 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
     lineAt.current = undefined
     holding.current = Boolean(fresh) && pinned.current
   }, [fresh])
+  // A reply is read from its start, so one longer than the screen stops there.
+  useLayoutEffect(() => {
+    if (!arrived || !pinned.current) return
+    marked.current = arrived
+    lineAt.current = undefined
+    holding.current = true
+  }, [arrived])
 
   const floor = rise?.floor
   const follow = useCallback((animated = false) => {
@@ -207,6 +229,7 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
   useEffect(() => {
     if (first.current === asked) return
     first.current = asked
+    holding.current = false
     pin(true)
     follow(!still)
   }, [asked, follow, still])
@@ -254,7 +277,7 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
         message={item}
         onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
         pending={delivered === 'pending'}
-        animate={item === tail && Boolean(turn || beat) && !still}
+        animate={!still && Date.now() - (arrivals.current.get(item.id) ?? 0) < JUST_NOW}
         time={startsAt(index)}
         // Messages from the same person sit close together and turn their smaller corners towards each other.
         above={joined(index)}
@@ -453,23 +476,29 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
 })
 
 /**
- * The content is measured without clipping. As pieces arrive, only its window grows.
+ * The content is measured without clipping, and only its window grows. A message from an agent also fades in, rising a little.
  * The content lies outside the window's layout, because the phone would not measure it at all in a window of height 0.
  */
 function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
   const measured = useRef(0)
   const height = useSharedValue(0)
-  const scale = useSharedValue(0.9)
+  const scale = useSharedValue(mine ? 0.9 : 1)
+  const shown = useSharedValue(mine ? 1 : 0)
   const window = useAnimatedStyle(() => ({
     height: height.value,
     transform: [{ scale: scale.value }],
+  }))
+  const content = useAnimatedStyle(() => ({
+    opacity: shown.value,
+    transform: [{ translateY: (1 - shown.value) * motion.arrive.rise }],
   }))
 
   const resize = (next: number) => {
     if (measured.current === next) return
     if (!measured.current) {
-      height.value = withTiming(next, opening)
+      height.value = withTiming(next, mine ? opening : arriving)
       scale.value = withTiming(1, opening)
+      shown.value = withTiming(1, arriving)
     } else {
       height.value = mine ? next : withTiming(next, { duration: motion.grow.duration, easing: easeOut })
     }
@@ -478,9 +507,9 @@ function Reveal({ mine, children }: { mine: boolean; children: ReactNode }) {
 
   return (
     <Animated.View style={[styles.clip, mine ? styles.fromRight : styles.fromLeft, window]}>
-      <View style={styles.inner} onLayout={({ nativeEvent }) => resize(nativeEvent.layout.height)}>
+      <Animated.View style={[styles.inner, content]} onLayout={({ nativeEvent }) => resize(nativeEvent.layout.height)}>
         {children}
-      </View>
+      </Animated.View>
     </Animated.View>
   )
 }

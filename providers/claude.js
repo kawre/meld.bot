@@ -22,6 +22,8 @@ const OPTIONS = [
   '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
   // Confirms from which point the reply takes the added message into account.
   '--replay-user-messages',
+  // Tells when a message is being written, so that a follow-up does not cut it off.
+  '--include-partial-messages',
   '--permission-mode', 'default',
   // Permission requests arrive on stdout. The `ask` rule also covers commands Claude considers safe.
   // The process ends with the reply, so background commands would have no time to finish.
@@ -127,7 +129,7 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()
 
-  // Follow-ups sent but not yet read by Claude; `now` interrupts the writing.
+  // Follow-ups sent but not yet read by Claude; `now` interrupts the work.
   const waiting = new Map()
   // Searches in progress. While they last, a follow-up waits for their result so that it is not lost.
   const tools = new Map()
@@ -135,6 +137,8 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
   const questions = new Map()
   const interrupted = () => [...waiting.values()].some(({ now }) => now)
   let open = true
+  /** The text block Claude is on: `whole` once all of it has been written, although it has not arrived yet. */
+  let writing
 
   const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`)
   async function askUser({ request_id: id, request }) {
@@ -175,6 +179,11 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
         }
         if (event?.type === 'control_request') void askUser(event)
         if (event?.type === 'control_cancel_request') questions.get(event.request_id)?.abort()
+        if (event?.type === 'stream_event' && !event.parent_tool_use_id) {
+          const { type, content_block: block } = event.event ?? {}
+          if (type === 'content_block_start') writing = block?.type === 'text' ? { whole: false } : undefined
+          if (type === 'content_block_stop' && writing) writing.whole = true
+        }
         const content = Array.isArray(event?.message?.content) ? event.message.content : []
         if (event?.type === 'assistant') {
           if (event.message?.usage) lastMessage = event.message
@@ -182,7 +191,10 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
           problem = event.error ?? problem
           for (const block of content) {
             // An interrupted reply arrives cut off mid-sentence, so we skip it.
-            if (block.type === 'text' && !interrupted()) text += block.text
+            if (block.type === 'text') {
+              if (!interrupted() || writing?.whole) text += block.text
+              writing = undefined
+            }
             if (block.type !== 'tool_use') continue
             tools.set(block.id, block.name)
             const what = describeTool(block.name, block.input)
@@ -211,6 +223,7 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
         }
         if (event?.type === 'result') {
           tools.clear()
+          writing = undefined
           // An unread follow-up starts the next turn in the same process.
           if (waiting.size > 0 && !event.is_error && event.subtype === 'success') continue
           result = event
@@ -245,7 +258,7 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
     steer(message) {
       if (!open) return
       const uuid = randomUUID()
-      const now = tools.size === 0
+      const now = tools.size === 0 && !writing
       waiting.set(uuid, { id: message.id, now })
       say(toParts([message]), { uuid, priority: now ? 'now' : 'next' })
     },

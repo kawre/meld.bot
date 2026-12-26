@@ -2,7 +2,7 @@
 
 /**
  * A follow-up goes straight to the provider; if it cannot take it, we interrupt the reply
- * and ask again, with what was already said and the follow-up at the end.
+ * once the message being written is whole, and ask again, with what was already said and the follow-up at the end.
  * @param {(messages: object[], signal: AbortSignal) => Promise<import('./ports.js').Reply>} ask
  * @param {object[]} messages
  * @param {AbortSignal} signal
@@ -11,6 +11,7 @@ export function createTalk(ask, messages, signal) {
   let history = messages
   let reply = null
   let cut
+  let text = ''
   // Follow-ups waiting for the connection or for asking again.
   const waiting = []
 
@@ -24,7 +25,7 @@ export function createTalk(ask, messages, signal) {
   async function* parts() {
     for (;;) {
       const said = []
-      let text = ''
+      text = ''
       const settle = () => {
         if (text) said.push({ role: 'assistant', text, files: [] })
         text = ''
@@ -33,7 +34,10 @@ export function createTalk(ask, messages, signal) {
         if (!reply) await connect()
         for await (const part of reply) {
           if (typeof part === 'string') text += part
-          else if (!part.action) settle()
+          else if (!part.action) {
+            settle()
+            if (waiting.length > 0) cut.abort()
+          }
           yield part
         }
       } catch (error) {
@@ -58,7 +62,7 @@ export function createTalk(ask, messages, signal) {
     steer(message) {
       if (reply?.steer) return reply.steer(message)
       waiting.push(message)
-      if (reply) cut.abort()
+      if (reply && !text) cut.abort()
     },
     [Symbol.asyncIterator]: parts,
   }

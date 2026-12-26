@@ -66,6 +66,14 @@ export function createTimeline({ newId, now }) {
     get tail() {
       return tail
     },
+    /** Without the message still being written: people see each one only once it is whole. */
+    get whole() {
+      const open = current()
+      return open ? tail.filter((message) => message !== open) : tail
+    },
+    get writing() {
+      return Boolean(current())
+    },
     /** Whether there is a real reply yet, not just progress notes. A picture can be all of it. */
     get answered() {
       const last = tail.findLast((message) => !isWaiting(message) && !message.deeds)
