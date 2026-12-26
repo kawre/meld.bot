@@ -96,7 +96,7 @@ const SHOW_PICTURES = {
           required: ['id', 'caption'],
         },
       },
-      caption: { type: 'string', description: 'The text below the group, in the language of the chat: what the coding agent says about the pictures, put in your own words so that it fits what you talk about with the user.' },
+      caption: { type: 'string', description: 'One short sentence in the language of the chat that names what the group shows. The user reads it as a message right above your reply, so keep explanations, results and questions for the reply.' },
     },
     required: ['pictures', 'caption'],
   },
@@ -568,7 +568,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           })
           if (stop.aborted) throw refuse('The reply has ended.')
           hub().show({ chat, pictures, caption, at: now() })
-          return 'Shown.'
+          return 'Shown, with your caption as a message above your reply. Do not repeat it in the reply.'
         },
         async archive_task({ held, worker, who, input, stop }) {
           const id = readTask(input.task)
@@ -606,7 +606,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
   }
 }
 
-const UNSEEN = 'It sent pictures, which the user has not seen. Show them with show_task_pictures, by their ids, with its captions put into the language of this chat.'
+const UNSEEN = 'It sent pictures, which the user has not seen. Show them with show_task_pictures, by their ids, with short captions in the language of this chat. What else its captions say belongs in your reply.'
 const picturesOf = (jobs) => {
   const sent = jobs.flatMap(({ pictures = [] }) => pictures).filter((one) => one?.pictures)
   return sent.length > 0 ? `[Pictures it sent, in groups:]\n${sent.map((group) => JSON.stringify(group)).join('\n')}` : ''
