@@ -13,6 +13,7 @@ import { MarkFilter } from './components/Mark'
 import { Avatar } from './components/Agents'
 import { AgentFiles } from './components/AgentFiles'
 import { Browser } from './components/Browser'
+import { DesktopButton } from './components/Desktop'
 import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { ModelInfo } from './components/ModelInfo'
@@ -538,7 +539,10 @@ export function App({ mirror }: { mirror: Mirror }) {
           {status?.browser && status.files && <AsideTabs shown={panel} onPick={setPanel} />}
           {showFiles
             ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
-            : <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />}
+            : <>
+              {status?.desktop && <DesktopButton safe={status.safe} />}
+              <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
+            </>}
         </Aside>
         </>
         )}

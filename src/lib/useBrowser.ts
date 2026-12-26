@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react'
 import { t, type Text } from '../i18n/index.ts'
 import type { BrowserEvent, BrowserStep } from '../types.ts'
 import { type Connection, controlBrowser, watchBrowser } from './api.ts'
-
-const PAUSE = 2000
-/** The server speaks up every 15 s; a longer silence is a broken connection. */
-const SILENCE = 25_000
+import { followLive } from './live.ts'
 
 /** What the panel can say instead of the picture. */
 export const browserText = {
@@ -57,37 +54,15 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
 
   useEffect(() => {
     if (!chat || !on) return
-    let link: AbortController | undefined
-    let timer: ReturnType<typeof setTimeout>
-    let over = false
-    async function follow() {
-      const controller = new AbortController()
-      link = controller
-      let lastSign = Date.now()
-      const guard = setInterval(() => Date.now() - lastSign > SILENCE && controller.abort(), 5000)
-      try {
-        for await (const event of watchBrowser(chat!, picked, controller.signal, () => (lastSign = Date.now()), to)) {
-          if (over) return
-          setLost(false)
-          // Without a new picture the previous one still holds.
-          setView((before) => ({ ...event, image: event.image === undefined ? before?.image : event.image }))
-        }
-      } catch {
-        // Below we try again.
-      } finally {
-        clearInterval(guard)
-        controller.abort()
-      }
-      if (over) return
-      setLost(true)
-      timer = setTimeout(follow, PAUSE)
-    }
-    void follow()
-    return () => {
-      over = true
-      clearTimeout(timer)
-      link?.abort()
-    }
+    return followLive(
+      (signal, onSign) => watchBrowser(chat, picked, signal, onSign, to),
+      (event) => {
+        setLost(false)
+        // Without a new picture the previous one still holds.
+        setView((before) => ({ ...event, image: event.image === undefined ? before?.image : event.image }))
+      },
+      () => setLost(true),
+    )
   }, [chat, on, picked, to])
 
   const screens = view?.screens ?? []

@@ -7,7 +7,7 @@ profile="$HOME/.browser"
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 "$profile"/Singleton*
 Xvfb :1 -screen 0 1366x850x24 -nolisten tcp &
 until [ -S /tmp/.X11-unix/X1 ]; do sleep 0.1; done
-openbox &
+http_proxy="$PROXY" https_proxy="$PROXY" HTTP_PROXY="$PROXY" HTTPS_PROXY="$PROXY" openbox &
 
 # The container is the sandbox: the browser's own one needs privileges we do not want to grant.
 while true; do

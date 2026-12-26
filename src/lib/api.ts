@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BrowserEvent, Dictation, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -222,6 +222,10 @@ export function watchBrowser(chat: string, agent: string | undefined, signal: Ab
   const whose = agent ? `&agent=${encodeURIComponent(agent)}` : ''
   return follow<BrowserEvent>(`/api/browser?chat=${encodeURIComponent(chat)}${whose}`, signal, onSign, to)
 }
+
+export const watchDesktop = (signal: AbortSignal, onSign: () => void, to?: Connection) =>
+  follow<DesktopEvent>('/api/desktop', signal, onSign, to)
+export const sendDesktop = (device: string, input: DesktopInput, to?: Connection) => command('desktop-input', { ...input, device }, to)
 
 async function* follow<T>(path: string, signal: AbortSignal, onSign: () => void, to?: Connection): AsyncGenerator<T> {
   const response = await call(path, undefined, signal, to)

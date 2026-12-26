@@ -215,6 +215,16 @@ export type BrowserScreen = {
  */
 export type BrowserEvent = { agent: string | null; screens: BrowserScreen[]; image?: string | null }
 
+export type DesktopEvent = { holder: string | null; image?: string }
+export type DesktopInput =
+  | { action: 'take' | 'keep' | 'release' }
+  | { action: 'move'; x: number; y: number }
+  | { action: 'click'; x: number; y: number; button?: 'left' | 'middle' | 'right' }
+  | { action: 'drag'; x: number; y: number; toX: number; toY: number }
+  | { action: 'scroll'; x: number; y: number; steps: number }
+  | { action: 'type'; text: string }
+  | { action: 'key'; key: string; with?: ('ctrl' | 'alt' | 'shift')[] }
+
 export type Chat = {
   agent?: import('./lib/agents').AgentId
   id: string
@@ -323,6 +333,7 @@ export type Status = {
   safe: boolean
   /** Agents have a browser of their own that can be watched. Older servers do not send this. */
   browser?: boolean
+  desktop?: boolean
   /** The server has workflows. Older servers do not send this. */
   workflows?: boolean
   schedules?: boolean

@@ -34,6 +34,11 @@ function read(line) {
   }
 }
 
+const readPicture = (line) => {
+  const { image, holder } = Object(JSON.parse(line))
+  return { holder: typeof holder === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(holder) ? holder : null, ...(image && isPicture(image) && { image }) }
+}
+
 /**
  * @param {object} options
  * @param {string} options.address the tools of the agents' computer
@@ -49,6 +54,9 @@ export function createViewer({ address, fetch = globalThis.fetch }) {
     const url = new URL('/watch', address)
     url.searchParams.set('chat', chat)
     if (agent) url.searchParams.set('agent', agent)
+    return lines(await open(url, signal), read)
+  }
+  async function open(url, signal) {
     const late = new AbortController()
     const timer = setTimeout(() => late.abort(), PATIENCE)
     let response
@@ -62,9 +70,10 @@ export function createViewer({ address, fetch = globalThis.fetch }) {
     }
     if (!response?.ok || !response.body) {
       void response?.body?.cancel().catch(() => {})
+      if (response?.status === 403 && url.pathname === '/desktop') throw outdated()
       throw new ChatError('network', "The agents' computer is not responding. Try again in a moment.")
     }
-    return lines(response.body)
+    return response.body
   }
   view.control = async ({ chat, agent, token, action, x, y }) => {
     const url = new URL('/control', address)
@@ -79,10 +88,25 @@ export function createViewer({ address, fetch = globalThis.fetch }) {
     }
     throw new ChatError('invalid', 'Browser control is unavailable.')
   }
+  view.desktop = async (_place, signal) => lines(await open(new URL('/desktop', address), signal), readPicture)
+  view.input = async (input) => {
+    const response = await fetch(new URL('/desktop', address), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input),
+      signal: AbortSignal.timeout(PATIENCE), redirect: 'error',
+    }).catch(() => null)
+    await response?.body?.cancel().catch(() => {})
+    if (response?.ok) return
+    if (response?.status === 403) throw outdated()
+    if (response?.status === 409) throw new ChatError('conflict', 'You are not controlling the computer now.')
+    if (response?.status === 400 || response?.status === 413) throw new ChatError('invalid', 'Invalid data.')
+    throw new ChatError('network', "The agents' computer is not responding. Try again in a moment.")
+  }
   return view
 }
 
-async function* lines(body) {
+const outdated = () => new ChatError('missing', "The agents' computer is older than Meldbot and cannot show its screen yet. Update the whole server.")
+
+async function* lines(body, read) {
   const decoder = new TextDecoder()
   let pieces = []
   let size = 0
