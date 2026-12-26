@@ -147,7 +147,7 @@ test('staging multiple pictures in order and committing hands them to the agent,
   assert.equal(pictureMessages().length, 0, 'the words of the coding agent do not go to the chat by themselves')
 
   t3.end('t1', 'Fixed.')
-  await until(() => messages().at(-1).text === 'Shown.')
+  await until(() => messages().at(-1).text.startsWith('Shown, '))
   assert.equal(woken.length, 1)
   assert.match(woken[0].note, /the user has not seen[\s\S]*Fixed\.[\s\S]*Updated login flow screens/)
   assert.deepEqual(readHanded(woken[0])[0].pictures[0], { id: JSON.parse(s1Body).id, caption: 'First screen' })
@@ -276,7 +276,7 @@ test('only pictures sent to this chat can be shown, and one that was removed is 
   assert.match(said.shift(), /^ERROR There is no picture/)
   await stages.server.say('Show it', { agent: 'byte' })
   assert.ok(said.slice(0, 6).every((text) => text.startsWith('ERROR')), said.join())
-  assert.equal(said[6], 'Shown.')
+  assert.match(said[6], /^Shown, .*Do not repeat it in the reply\.$/)
   assert.deepEqual(pictureMessages().map(({ text, files }) => [text, files.map(({ image }) => image)]), [['Podpis', [ids[1]]]])
 })
 
