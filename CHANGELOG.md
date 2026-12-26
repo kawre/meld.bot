@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.22.0](https://github.com/kawre/meld.bot/compare/v1.21.0...v1.22.0) (2026-12-26)
+
+
+### Features
+
+* agents see and manage only their own workflows ([#128](https://github.com/kawre/meld.bot/issues/128)) ([aabfbe0](https://github.com/kawre/meld.bot/commit/aabfbe05b4ab69c3dc3a5c8e3364109d1facb992))
+* more tools on the agents' computer ([#130](https://github.com/kawre/meld.bot/issues/130)) ([5c9870a](https://github.com/kawre/meld.bot/commit/5c9870a72b194d3e9bdc441f00c5290340319496))
+
 ## [1.21.0](https://github.com/kawre/meld.bot/compare/v1.20.0...v1.21.0) (2026-12-26)
 
 
