@@ -3,10 +3,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { createKeyboard } from './keyboard.js'
 
 const PACE = 300
+const MOVING = 80
 const PATIENCE = 10_000
 const LEASE = 3 * 60_000
 const DEVICE = /^[A-Za-z0-9-]{8,64}$/
-const SHOT = 'set -o pipefail; scrot --silent --pointer --quality 60 --format jpg - | cat'
+const SHOT = 'set -o pipefail; scrot --silent --pointer --quality 75 --format jpg - | cat'
 const MAX_BODY = 8192
 const MAX_TEXT = 100
 const MAX_STEPS = 20
@@ -104,10 +105,11 @@ export function createDesktop({ env, pace = PACE, lease = LEASE, settle, run = e
     while (!gone.aborted) {
       const image = await shoot().catch(() => told)
       const now = holder
+      const moving = image !== told
       if (image !== told || now !== said) yield { holder: now, ...(image !== told && { image }) }
       told = image
       said = now
-      await wait(pace, undefined, { signal: gone }).catch(() => {})
+      await wait(moving ? Math.min(pace, MOVING) : pace, undefined, { signal: gone }).catch(() => {})
     }
   }
 
