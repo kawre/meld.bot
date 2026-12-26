@@ -498,7 +498,7 @@ test('a task one agent starts for another belongs to its own chat, and only it h
 test('a task for another agent goes to the chat used last, and a later message to the chat that leads it', async (t) => {
   let tick = 0
   let next = 'start_task'
-  const { server, id, of } = await handing(t, async ({ who, news, last, use }) => {
+  const { t3, server, id, of, woken } = await handing(t, async ({ who, news, last, use }) => {
     if (news || last.text.startsWith('Hello')) return 'Hi.'
     if (who === 'luna') return use('message_agent', { agent: 'byte', message: `Ask ${++tick}` })
     return next === 'start_task' ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'Add a test.' })
@@ -510,6 +510,8 @@ test('a task for another agent goes to the chat used last, and a later message t
   await server.say('Go', { agent: 'luna' })
   assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
   assert.equal(of('byte').length, 2)
+  t3.end('t1', 'Fixed.')
+  await until(() => woken() === 1 && !server.hub.working && server.hub.snapshot().tasks.length === 0)
 
   await pause(5)
   await server.say('Hello three', { chat: 'old', agent: 'byte' })
@@ -518,7 +520,7 @@ test('a task for another agent goes to the chat used last, and a later message t
   assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
   assert.deepEqual(server.hub.snapshot().references[0].chats, ['new'])
   const led = of('byte').find((one) => one.id === 'new').messages
-  assert.deepEqual(led.flatMap(({ by, text, deeds }) => (by ? [text] : (deeds ?? []).map(({ kind }) => kind))), ['Ask 1', 'start_task', 'Ask 2', 'message_task'])
+  assert.deepEqual(led.flatMap(({ by, text, deeds }) => (by ? [text] : (deeds ?? []).map(({ kind }) => kind))), ['Ask 1', 'start_task', 'Task finished: #1 Fix login', 'Ask 2', 'message_task'])
 })
 
 test('a task for another agent waits with its trace until the chat that gets it is quiet', async (t) => {
