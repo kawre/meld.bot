@@ -91,6 +91,20 @@ jobs:
             console.log(on.join(" "))
             await page.close()
             process.exit(wanted.every((id) => on.includes(id)) ? 0 : 1)'
+      - name: The agents' computer has its tools
+        run: |
+          sudo docker compose --project-directory "$FOLDER" exec -T computer bash -euc '
+            for tool in git gh rg fd jq sqlite3 ffmpeg magick tmux bc gcc g++ make uv uvx; do command -v "$tool"; done
+            cd "$(mktemp -d)"
+            echo "int main(void) { return 0; }" > check.c
+            gcc check.c -o check
+            ./check
+            magick -size 8x8 xc:red check.png
+            ffmpeg -v error -i check.png check.jpg
+            test -s check.jpg
+            export HTTPS_PROXY="$PROXY"
+            uv run --no-project --with six python -c "import six"'
+          sudo docker image ls meldbot/computer
       - name: Agents cannot reach the vault or its key
         run: |
           compose() { sudo docker compose --project-directory "$FOLDER" "$@"; }

@@ -27,7 +27,7 @@ const MAX_TABS = 12
 const SHELL = {
   name: 'shell',
   description:
-    'Runs a bash command on your own computer (Debian, no root), which is not the computer of the user, and returns its output with the errors and the exit code. Each call starts anew in the home folder: files there stay between answers, but `cd` and variables do not. Nobody can type into a command, so use options that ask nothing. Of an output over 20,000 characters you get only the start and the end, so filter it or save it to a file. Internet works over HTTP and HTTPS. To keep a program running after the call: setsid nohup ... >log 2>&1 &',
+    'Runs a bash command on your own computer (Debian, no root), which is not the computer of the user, and returns its output with the errors and the exit code. Each call starts anew in the home folder: files there stay between answers, but `cd` and variables do not. Nobody can type into a command, so use options that ask nothing. Of an output over 20,000 characters you get only the start and the end, so filter it or save it to a file. Internet works over HTTP and HTTPS. Among the tools are git, gh, rg, fd, jq, sqlite3, ffmpeg, ImageMagick, tmux, a C compiler, Node.js, Python and uv; you cannot install system packages, so get others with npm, uv or a download into the home folder. To keep a program running after the call: setsid nohup ... >log 2>&1 &',
   inputSchema: {
     type: 'object',
     properties: {
