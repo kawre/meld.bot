@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readPage } from './challenge.js'
 
 export const takeover = {
   name: 'browser_request_takeover',
@@ -15,14 +16,17 @@ export function classify(body) {
   if (/checking your browser|verifying you are human|sprawdzanie przegladarki/i.test(text)) return 'checking'
 }
 
+const challengeStates = { block: 'blocked', 'non-interactive': 'checking', interactive: 'needs-user' }
+
+function challengeState(challenge) {
+  if (!challenge || typeof challenge !== 'object') return
+  return Object.hasOwn(challengeStates, challenge.kind) ? challengeStates[challenge.kind] : undefined
+}
+
 export async function inspect(page) {
   try {
-    const { body, widget } = await page.locator('body').evaluate(el => ({
-      body: el.innerText.slice(0, 1501),
-      widget: [...el.querySelectorAll('iframe[title]')].some(frame =>
-        /captcha|security challenge/i.test(frame.title) && frame.offsetWidth > 100 && frame.offsetHeight > 40),
-    }), undefined, { timeout: 1200 })
-    return classify(body) ?? (widget && body.length < 1500 ? 'needs-user' : undefined)
+    const { challenge, body, widget } = await page.evaluate(readPage, undefined, { timeout: 1200 })
+    return challengeState(challenge) ?? classify(body) ?? (widget && body.length < 1500 ? 'needs-user' : undefined)
   } catch {
     // A navigation may replace the document while we read it.
   }
