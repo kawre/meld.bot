@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -13,15 +14,17 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { chromium } from 'playwright-core'
 import { createViewer } from '../../server/viewer.js'
 
-const PAGE = `<!doctype html><title>Page</title><style>body{margin:0}textarea{position:fixed;inset:0;width:100vw;height:100vh;font-size:30px}</style><textarea aria-label="Note"></textarea>`
+const PAGE = `<!doctype html><title>Page</title><style>body{margin:0}textarea{position:fixed;inset:0;width:100vw;height:100vh;font-size:30px}</style><textarea aria-label="Note" placeholder="Write"></textarea><script>new PerformanceObserver((list) => { if (list.getEntriesByName("first-contentful-paint").length) navigator.sendBeacon("/drawn") }).observe({ type: "paint", buffered: true })</script>`
 const DEVICE = 'device-0001'
 
 async function freePort() {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address()
-  server.close()
-  return port
+  for (;;) {
+    const port = randomInt(20_000, 32_000)
+    const server = createServer().listen(port, '127.0.0.1')
+    const free = await once(server, 'listening').then(() => true, () => false)
+    server.close()
+    if (free) return port
+  }
 }
 
 async function until(check) {
@@ -41,7 +44,11 @@ test('the user takes the screen, types, and gives it back to an agent that waite
   const env = { ...process.env, DISPLAY: display }
   const openbox = spawn('openbox', { env, stdio: 'ignore' })
   t.after(() => openbox.kill())
-  const site = createServer((_, res) => res.setHeader('content-type', 'text/html').end(PAGE)).listen(0, '127.0.0.1')
+  let drawn = false
+  const site = createServer((req, res) => {
+    if (req.url === '/drawn') drawn = true
+    res.setHeader('content-type', 'text/html').end(PAGE)
+  }).listen(0, '127.0.0.1')
   await once(site, 'listening')
   t.after(() => site.close())
   const [debug, port] = [await freePort(), await freePort()]
@@ -79,6 +86,7 @@ test('the user takes the screen, types, and gives it back to an agent that waite
   let done = false
   void waiting.then(() => (done = true))
   assert.match(await call('shell', { command: 'echo works' }), /user is controlling[\s\S]*works/)
+  await until(() => drawn)
   await act({ action: 'click', x: 0.5, y: 0.6 })
   await act({ action: 'type', text: 'Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144 5€ {ok}\nnext' })
   await act({ action: 'key', key: 'Backspace' })

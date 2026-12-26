@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -18,11 +19,13 @@ const visits = {}
 let site, chrome, child, home, origin, address
 
 async function freePort() {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address()
-  server.close()
-  return port
+  for (;;) {
+    const port = randomInt(20_000, 32_000)
+    const server = createServer().listen(port, '127.0.0.1')
+    const free = await once(server, 'listening').then(() => true, () => false)
+    server.close()
+    if (free) return port
+  }
 }
 
 function serve({ url }, res) {
@@ -84,8 +87,9 @@ test('in real Chrome', { concurrency: true, timeout: 60_000 }, async (t) => {
     ...['/reload', '/slow'].map((path) => t.test(`the agent gets the page behind the check: ${path}`, async (t) => {
       const text = await (await agent(t, path.slice(1))).open(path)
       assert.match(text, /\(cleared\)/)
-      assert.match(text, /REAL CONTENT/)
-      assert.doesNotMatch(text, /Just a moment/)
+      const [, page] = text.split('### Page\n')
+      assert.match(page, /REAL CONTENT/)
+      assert.doesNotMatch(page, /Just a moment/)
     })),
     t.test('a checkbox in a form waits for the agent, and its click gives the next page', async (t) => {
       const { call, open } = await agent(t, 'login')
