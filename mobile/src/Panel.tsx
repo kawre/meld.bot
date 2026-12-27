@@ -13,7 +13,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   return <>
     <Stack.Screen options={{ title }} />
     <KeyboardAwareScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" bottomOffset={24}
-      contentContainerStyle={{ padding: side, paddingBottom: 60, gap: 16 }}>
+      contentContainerStyle={{ padding: side, paddingBottom: 60, gap: 22 }}>
       {children}
     </KeyboardAwareScrollView>
   </>

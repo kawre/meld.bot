@@ -17,6 +17,6 @@ export function Sheet({ title, children }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  title: { paddingTop: 28, paddingBottom: 16, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
-  list: { paddingVertical: 8, gap: 4 },
+  title: { letterSpacing: -0.35, paddingTop: 24, paddingBottom: 18, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  list: { paddingVertical: 10, gap: 2 },
 })

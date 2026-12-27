@@ -4,6 +4,8 @@ import { t } from '../../src/i18n'
 import { nameOfEffort, useEffort } from '../../src/lib/useEffort'
 import { useConversations } from './chats'
 import { Problem } from './Panel'
+import { Icon } from './ui/Icon'
+import { colors } from './theme'
 import { Button } from './ui/Button'
 import { Card } from './ui/Card'
 import { Label } from './ui/Label'
@@ -19,7 +21,7 @@ export function EffortPicker({ providerId, think }: { providerId: string; think:
   const title = `${t('Effort')} · ${provider.label}`
   const name = nameOfEffort(think ? 'high' : field.value)
   return <>
-    <Button kind="quiet" size="small" label={`${t('Effort')} · ${name}`} about={`${title}: ${name}`}
+    <Button kind="quiet" size="medium" style={{ alignSelf: 'center' }} trail={<Icon name="chevronDown" size={13} color={colors.muted} />} label={`${t('Effort')} · ${name}`} about={`${title}: ${name}`}
       disabled={!online || !status?.editable} onPress={() => show(true)} />
     {shown && status?.editable && <Overlay style={{ justifyContent: 'center', padding: 24 }} onClose={() => show(false)}>
       <Card>

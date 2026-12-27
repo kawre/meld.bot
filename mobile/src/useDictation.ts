@@ -15,6 +15,7 @@ export function useDictation(onText: (text: string) => void) {
   const { connection } = useConversations()
   const { stream } = useAudioStream({ sampleRate: RATE, channels: 1, encoding: 'int16' })
   const [state, setState] = useState<State>('idle')
+  const [problem, setProblem] = useState('')
   const finish = useRef<(() => void) | null>(null)
   const present = useRef(true)
   useEffect(() => {
@@ -45,6 +46,7 @@ export function useDictation(onText: (text: string) => void) {
           })
         }
         if (!present.current) return null
+        setState('working')
         await stream.stopFileRecordingAsync()
         return await file.base64()
       } finally {
@@ -60,6 +62,7 @@ export function useDictation(onText: (text: string) => void) {
   }
 
   async function start() {
+    setProblem('')
     setState('starting')
     try {
       const { granted } = await requestRecordingPermissionsAsync()
@@ -74,19 +77,20 @@ export function useDictation(onText: (text: string) => void) {
         throw new Error(t('Dictation is unavailable right now'))
       })
       if (!data) return
-      setState('working')
       const text = await transcribe(data, connection)
       if (!present.current) return
       if (!text) throw new Error(t('No speech was recognized'))
       onText(text)
     } catch (error) {
-      if (present.current) Alert.alert(t('Dictation'), (error as Error).message)
+      if (present.current) setProblem((error as Error).message)
     } finally {
       if (present.current) setState('idle')
     }
   }
 
   return {
+    problem,
+    dismiss: () => setProblem(''),
     listening: state === 'listening',
     working: state === 'working',
     holding: state !== 'idle',

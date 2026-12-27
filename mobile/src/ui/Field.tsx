@@ -35,7 +35,7 @@ export function Field({ label, bare, code, above, multiline, style, ...rest }: P
 
 const styles = StyleSheet.create({
   text: { color: colors.ink, fontSize: type.body.fontSize },
-  box: { alignSelf: 'stretch', minHeight: control.large, paddingHorizontal: side, borderRadius: radius.medium, borderCurve: 'continuous', backgroundColor: colors.raised },
+  box: { alignSelf: 'stretch', minHeight: control.large, paddingHorizontal: side, borderRadius: radius.medium, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge, backgroundColor: colors.raised },
   area: { minHeight: 110, paddingVertical: 12, textAlignVertical: 'top' },
   group: { alignSelf: 'stretch', gap: 6 },
 })

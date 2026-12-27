@@ -274,5 +274,5 @@ const styles = StyleSheet.create({
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   mode: { alignSelf: 'flex-start', marginBottom: 6 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
-  name: { flexShrink: 1 },
+  name: { flexShrink: 1, fontWeight: '600', letterSpacing: -0.25 },
 })

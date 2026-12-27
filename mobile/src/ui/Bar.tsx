@@ -19,5 +19,5 @@ export function Bar({ title, left, right }: Props) {
 const styles = StyleSheet.create({
   root: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: round.float.box },
   end: { width: round.float.box },
-  title: { flex: 1, textAlign: 'center' },
+  title: { flex: 1, textAlign: 'center', letterSpacing: -0.3 },
 })
