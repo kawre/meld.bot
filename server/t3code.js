@@ -16,6 +16,9 @@ const MESSAGES = 12
 const MAX_TEXT = 20_000
 /** The longest wait T3 Code allows is 45 seconds. */
 const WAIT = 40_000
+const EFFORTS = ['reasoningEffort', 'effort', 'thought_level', 'variant']
+const UNSET = 't3:default'
+const NO_EFFORT = 'This model no longer has the chosen effort.'
 const PICTURES = ['image/gif', 'image/jpeg', 'image/png', 'image/webp']
 
 const STATES = {
@@ -24,6 +27,15 @@ const STATES = {
 const stateOf = (status) => STATES[status] ?? 'working'
 /** A provider and its model in one word, e.g. "codex/gpt-6-luna". */
 const modelOf = ({ providerInstanceId, model }) => (providerInstanceId && model ? `${providerInstanceId}/${model}` : undefined)
+
+function effortOf({ options = [] }) {
+  const option = EFFORTS.map((id) => options.find((one) => one.id === id)).find(Boolean)
+  const levels = (option?.values ?? []).filter((value) => typeof value === 'string' && value !== UNSET)
+  return levels.length > 0 ? { option: option.id, levels, ...(levels.includes(option.default) && { usual: option.default }) } : undefined
+}
+const optionsOf = (options) => (Array.isArray(options) ? Object.fromEntries(options.map(({ id, value }) => [id, value])) : { ...options })
+const modelsOf = ({ providers = [] }) => providers.filter(({ models, canRunChildTask }) => canRunChildTask !== false && models?.length > 0).flatMap(({ providerInstanceId, displayName, models }) =>
+  models.map((model) => ({ ...model, id: `${providerInstanceId}/${model.id}`, name: `${displayName ?? providerInstanceId}: ${model.label ?? model.id}` })))
 
 /** The messages of one run, or of the whole thread, with the latest status the agent gave since it was last written to. */
 function readItems(items, run) {
@@ -85,6 +97,25 @@ export function createT3Code() {
         return { ...page, items }
       }
 
+      async function findEffort(model, signal) {
+        for (const search of [undefined, model.slice(model.indexOf('/') + 1)]) {
+          const found = modelsOf(await client.call('orchestrator_capabilities', search ? { search } : {}, { signal })).find(({ id }) => id === model)
+          if (found) return effortOf(found)
+        }
+      }
+      async function readEffort(task, signal) {
+        const { modelSelection } = await client.call('t3_thread_configure', { threadId: task }, { signal })
+        const known = await findEffort(modelOf({ providerInstanceId: modelSelection.instanceId, model: modelSelection.model }), signal)
+        const set = known && optionsOf(modelSelection.options)[known.option]
+        const effort = set && set !== UNSET ? set : known?.usual
+        return { modelSelection, option: known?.option, efforts: known?.levels ?? [], ...(effort && { effort }) }
+      }
+      async function setEffort(task, effort, signal) {
+        const { modelSelection, option, efforts } = await readEffort(task, signal)
+        if (!efforts.includes(effort)) throw new ChatError('invalid', NO_EFFORT)
+        await submit('t3_thread_configure', { threadId: task, modelSelection: { ...modelSelection, options: { ...optionsOf(modelSelection.options), [option]: effort } } }, signal)
+      }
+
       async function projects(signal) {
         const found = []
         let cursor
@@ -106,35 +137,41 @@ export function createT3Code() {
 
       return {
         async places(signal) {
-          const [places, { providers = [] }] = await Promise.all([projects(signal), client.call('orchestrator_capabilities', {}, { signal })])
+          const [places, catalog] = await Promise.all([projects(signal), client.call('orchestrator_capabilities', {}, { signal })])
           return {
             places,
-            models: providers.filter(({ models, canRunChildTask }) => canRunChildTask !== false && models?.length > 0).flatMap(({ providerInstanceId, displayName, models }) =>
-              models.map(({ id, label }) => ({ id: `${providerInstanceId}/${id}`, name: `${displayName ?? providerInstanceId}: ${label ?? id}` }))),
+            models: modelsOf(catalog).map((model) => {
+              const effort = effortOf(model)
+              return { id: model.id, name: model.name, ...(effort && { efforts: effort.levels, ...(effort.usual && { effort: effort.usual }) }) }
+            }),
           }
         },
         async tasks({ place }, signal) {
           const { threads = [] } = await client.call('t3_thread_list', { ...(place ? { projectId: place } : { allProjects: true }), limit: TASKS }, { signal })
           return threads.map((thread) => ({ id: thread.threadId, title: thread.title, place: thread.projectId, state: thread.waitingForInput ? 'waiting' : stateOf(thread.status), model: modelOf(thread), ...(thread.settled && { archived: true }) }))
         },
-        async start({ place, title, text, model, base, files = [], request }, signal) {
+        async start({ place, title, text, model, effort, base, files = [], request }, signal) {
+          const known = effort && await findEffort(model, signal)
+          if (effort && !known?.levels.includes(effort)) throw new ChatError('invalid', NO_EFFORT)
           const attachments = await upload(files, signal)
           const at = model?.indexOf('/')
           const { threadId, runId } = await submit('t3_thread_launch', {
             projectId: place, title, message: text + ASK_STATUS, clientRequestId: request,
             ...(attachments.length > 0 && { attachments }),
-            ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1) } }),
+            ...(model && { modelSelection: { instanceId: model.slice(0, at), model: model.slice(at + 1), ...(effort && { options: { [known.option]: effort } }) } }),
             ...(base && { workspaceStrategy: { type: 'worktree', baseRef: base, startFromOrigin: base.startsWith('origin/') } }),
           }, signal)
           return { task: threadId, run: runId ?? undefined }
         },
-        async read({ task, run, after }, signal) {
+        async read({ task, run, after, effort }, signal) {
           const { thread, items, recentRuns = [] } = await readThread(task, run, signal)
+          const { efforts, effort: current } = effort ? await readEffort(task, signal) : {}
           const past = recentRuns.find(({ runId }) => runId === after)
           return {
             title: thread.title,
             state: thread.pendingRequestCount > 0 ? 'waiting' : stateOf(thread.status),
             model: modelOf(thread),
+            ...(efforts && { efforts, ...(current && { effort: current }) }),
             ...(thread.branch && { branch: thread.branch }),
             ...((thread.activeRunId || thread.pendingBackgroundTasks?.some(({ awaited }) => awaited)) && { goesOn: true }),
             ...(thread.latestRunId && { latest: thread.latestRunId }),
@@ -142,8 +179,9 @@ export function createT3Code() {
             ...readItems(items, run),
           }
         },
-        async send({ task, text, files = [], request }, signal) {
+        async send({ task, text, effort, files = [], request }, signal) {
           const attachments = await upload(files, signal)
+          if (effort) await setEffort(task, effort, signal)
           const message = text + ASK_STATUS
           const { runId } = attachments.length > 0
             ? await submit('t3_thread_send_attachments', { threadId: task, message, attachments, clientRequestId: request }, signal)

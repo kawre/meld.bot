@@ -121,6 +121,115 @@ test('an agent hands out a task after a yes, and is woken with the answer as mat
   await until(() => server.store.readDoc('adapter-tasks').length === 0)
 })
 
+const inside = (said) => JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1))
+
+test('a new task gets the effort under the name its provider uses, and the user sees it', async (t) => {
+  for (const [model, wanted, options, effort] of [
+    ['codex/gpt-x', 'high', { reasoningEffort: 'high' }, 'high'],
+    ['claudeAgent/sonnet-x', ' MAX ', { effort: 'max' }, 'max'],
+    ['opencode/some/variant', 'low', { variant: 'low' }, 'low'],
+  ]) {
+    const said = []
+    const { t3, server } = await stage(t, async (use) => {
+      said.push(await use('list_tasks', { models: true }), await use('start_task', { ...TASK, model, effort: wanted }))
+      return 'Started.'
+    })
+    const seen = []
+    await Promise.all([server.say('Fix it', { agent: 'byte' }), reply(server.hub, server.asks, 'once', seen)])
+    assert.deepEqual(inside(said[0]).models, [
+      { id: 'codex/gpt-x', name: 'Codex: gpt-x', efforts: ['low', 'medium', 'high'], effort: 'low' },
+      { id: 'claudeAgent/sonnet-x', name: 'Claude: Sonnet X', efforts: ['low', 'medium', 'high', 'max'], effort: 'medium' },
+      { id: 'opencode/some/plain', name: 'OpenCode: some/plain' },
+      { id: 'opencode/some/variant', name: 'OpenCode: some/variant', efforts: ['low', 'max'] },
+    ])
+    assert.equal(seen[0].changes.find(({ label }) => label === 'Effort').value, effort)
+    const at = model.indexOf('/')
+    assert.deepEqual(t3.calls.find(({ tool }) => tool === 't3_thread_launch').input.modelSelection, { instanceId: model.slice(0, at), model: model.slice(at + 1), options })
+    assert.ok(said[1].includes(`Its effort is "${effort}".`))
+  }
+})
+
+test('without an effort T3 Code decides, and the agent hears which default that is', async (t) => {
+  const said = []
+  const { t3, server, id } = await stage(t, async (use) => {
+    said.push(await use('start_task', { ...TASK, model: 'codex/gpt-x' }), await use('start_task', TASK), await use('start_task', { ...TASK, model: 'opencode/some/plain' }))
+    return 'Ok.'
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('Go', { agent: 'byte' })
+  assert.match(said[0], /Its effort is the default of the model, "low"\./)
+  assert.ok(!said[1].includes('effort') && !said[2].includes('effort'))
+  assert.deepEqual(t3.calls.filter(({ tool }) => tool === 't3_thread_launch').map(({ input }) => input.modelSelection), [{ instanceId: 'codex', model: 'gpt-x' }, undefined, { instanceId: 'opencode', model: 'some/plain' }])
+  assert.ok(!t3.calls.some(({ tool }) => tool === 't3_thread_configure'))
+})
+
+test('a wrong effort starts and sends nothing, and the agent hears what it can choose', async (t) => {
+  const said = []
+  const { t3, server, id } = await stage(t, async (use) => {
+    for (const change of [{ model: 'codex/gpt-x', effort: 'max' }, { effort: 'high' }, { model: 'opencode/some/plain', effort: 'high' }, { model: 'codex/gpt-x', effort: 5 }]) said.push(await use('start_task', { ...TASK, ...change }))
+    await use('start_task', TASK)
+    said.push(await use('message_task', { task: '#1', message: 'More.', effort: 'ultra' }))
+    return 'Ok.'
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('Go', { agent: 'byte' })
+  assert.match(said[0], /ERROR This model has no effort "max"\. It has: low, medium, high\./)
+  assert.match(said[1], /ERROR `effort` needs a `model` too/)
+  assert.match(said[2], /ERROR The effort of this model cannot be chosen/)
+  assert.match(said[3], /ERROR `effort` must be a text/)
+  assert.match(said[4], /ERROR This model has no effort "ultra"/)
+  assert.equal(t3.threads.size, 1)
+  assert.ok(!t3.calls.some(({ tool, input }) => tool === 't3_thread_send' || (tool === 't3_thread_configure' && input.modelSelection)))
+})
+
+test('a message can change the effort of a task, keeps its other options, and says when the change counts', async (t) => {
+  const said = []
+  let step = 0
+  const { t3, server, woken, id } = await stage(t, async (use) => {
+    if (++step === 1) await use('start_task', { ...TASK, model: 'codex/gpt-x' })
+    if (step === 2) said.push(await use('read_task', { task: '#1' }), await use('message_task', { task: '#1', message: 'Think.', effort: 'High' }), await use('read_task', { task: '#1' }))
+    if (step === 3) said.push(await use('message_task', { task: '#1', message: 'Again.', effort: 'medium' }), await use('message_task', { task: '#1', message: 'And more.' }))
+    return 'Ok.'
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('Start', { agent: 'byte' })
+  t3.threads.get('t1').selection = { instanceId: 'codex', model: 'gpt-x', options: { serviceTier: 'priority' } }
+  t3.end('t1', 'Done.')
+  await until(() => woken.length === 1 && !server.hub.snapshot().turns.c)
+  await server.links.save({ id, asks: true })
+  const seen = []
+  await Promise.all([server.say('Think harder', { agent: 'byte' }), reply(server.hub, server.asks, 'once', seen)])
+  assert.deepEqual(seen[0].changes.map(({ label, value }) => [label, value]), [['Program', 'T3 Code'], ['Title', '#1 Fix login'], ['Effort', 'high'], ['Message', 'Think.']])
+  assert.equal(inside(said[0]).effort, 'low')
+  assert.match(said[1], /Its effort is now "high"\./)
+  assert.equal(inside(said[2]).effort, 'high')
+  assert.deepEqual(t3.threads.get('t1').selection, { instanceId: 'codex', model: 'gpt-x', options: { serviceTier: 'priority', reasoningEffort: 'high' } })
+  const changing = t3.calls.filter(({ tool, input }) => tool === 't3_thread_send' || (tool === 't3_thread_configure' && input.modelSelection)).map(({ tool }) => tool)
+  assert.deepEqual(changing, ['t3_thread_configure', 't3_thread_send'], 'the level is set before the message starts a turn')
+
+  await server.links.save({ id, asks: false })
+  await server.say('Now less', { agent: 'byte' })
+  assert.match(said[3], /Its effort is now "medium", but the turn already going on.*keeps the earlier one/)
+  assert.ok(!said[4].includes('effort'))
+  assert.equal(t3.threads.get('t1').selection.options.reasoningEffort, 'medium')
+})
+
+test('a model T3 Code leaves out of its short list is searched for', async (t) => {
+  const said = []
+  let step = 0
+  const { t3, server, id } = await stage(t, async (use) => {
+    said.push(++step === 1 ? await use('start_task', TASK) : await use('message_task', { task: '#1', message: 'Think.', effort: 'high' }))
+    return 'Ok.'
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('Start', { agent: 'byte' })
+  t3.threads.get('t1').selection = { instanceId: 'codex', model: 'gpt-old' }
+  await server.say('Think', { agent: 'byte' })
+  assert.match(said[1], /Its effort is now "high"/)
+  assert.deepEqual(t3.threads.get('t1').selection, { instanceId: 'codex', model: 'gpt-old', options: { reasoningEffort: 'high' } })
+  assert.ok(t3.calls.some(({ tool, input }) => tool === 'orchestrator_capabilities' && input.search === 'gpt-old'))
+})
+
 test('without the question agents lead on their own: they read, correct and stop', async (t) => {
   const said = []
   let step = 0
