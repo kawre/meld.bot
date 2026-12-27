@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
-import { round, side } from '../../../src/design/tokens'
+import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { Field } from './Field'
 import { Glass } from './Glass'
@@ -14,13 +14,12 @@ type Props = { label: string; value: string; onChange(text: string): void; /** T
 
 /** A glass circle with a magnifier that stretches into a search field when tapped. */
 export function SearchField({ label, value, onChange, children }: Props) {
-  const [open, setOpen] = useState(false)
-  const { width } = useWindowDimensions()
-  const spread = useSharedValue(0)
+  const [open, setOpen] = useState(Boolean(value))
+  const [full, setFull] = useState(ROUND)
+  const spread = useSharedValue(value ? 1 : 0)
   useEffect(() => {
     spread.value = withSpring(open ? 1 : 0, { duration: 380, dampingRatio: 0.86 })
   }, [open])
-  const full = width - 2 * side
   const shape = useAnimatedStyle(() => ({ width: ROUND + (full - ROUND) * spread.value }))
   function close() {
     Keyboard.dismiss()
@@ -28,7 +27,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
     setOpen(false)
   }
   return (
-    <View style={styles.row} pointerEvents="box-none">
+    <View style={styles.row} onLayout={event => setFull(event.nativeEvent.layout.width)} pointerEvents="box-none">
       <View style={styles.rest} pointerEvents="box-none">{!open && children}</View>
       <Animated.View style={[styles.root, shape]}>
         <Glass style={styles.glass}>
@@ -67,7 +66,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
 
 const styles = StyleSheet.create({
   row: { height: ROUND, flexDirection: 'row' },
-  rest: { flex: 1 },
+  rest: { flex: 1, marginRight: ROUND + 10 },
   // The field stretches over the rest of the row, not next to it.
   root: { position: 'absolute', top: 0, right: 0, height: ROUND },
   glass: { flex: 1, flexDirection: 'row', overflow: 'hidden', borderRadius: ROUND / 2 },

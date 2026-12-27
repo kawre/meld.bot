@@ -43,7 +43,7 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
           <Label muted style={styles.role}>{greeting}</Label>
           <View style={styles.prompts}>
             {startersOf(prompts, status?.agents[agent]?.skills).map(([title, prompt]) => (
-              <Button key={title} kind="raised" size="medium" label={title} onPress={() => onPick(prompt)} />
+              <Button key={title} kind="soft" size="medium" label={title} onPress={() => onPick(prompt)} />
             ))}
           </View>
         </Animated.View>

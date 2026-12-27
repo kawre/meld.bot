@@ -1,5 +1,6 @@
 import { BODY_RADIUS, BotEngine, EXPRESSIONS, HALF_VIEWBOX, SHAPES } from '@meowsora/bloub'
 import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { fade } from '../../src/design/tokens'
 import { attended, directionTo, onAttend } from '../../src/lib/gaze'
 import { Dimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -9,6 +10,15 @@ import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
 import { eyeInk, gradients, shade, silhouette } from '../../src/skin/bloub/material'
+
+export function Portrait({ agent, size }: Pick<Props, 'agent' | 'size'>) {
+  const { color } = useAgent(agent)
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: fade(color, 0.18) }}>
+      <Face agent={agent} size={Math.round(size * 0.84)} variant="flat" />
+    </View>
+  )
+}
 
 const jelly = style === 'jelly'
 const BOX = HALF_VIEWBOX * 2

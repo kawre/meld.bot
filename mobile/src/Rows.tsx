@@ -1,9 +1,9 @@
 import { memo } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
 import type { Chat } from '../../src/types'
-import { Face } from './Face'
+import { Portrait } from './Face'
 import { Held } from './ui/Held'
 import type { HeldAction, HeldProps } from './ui/held-types'
 import { Icon } from './ui/Icon'
@@ -33,17 +33,23 @@ type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'>
 function Look({ agent, title, chat, text, lines = 1, unread, working }: LookProps) {
   const { name } = useAgent(agent)
   const time = chat && when(chat.updatedAt)
+  const stacked = useWindowDimensions().fontScale > 1.3
   return (
     <>
       {unread && <View style={styles.dot}><Dot color={colors.tint} /></View>}
-      <Face agent={agent} size={56} />
+      <Portrait agent={agent} size={54} />
       <View style={styles.body}>
-        <View style={styles.top}>
-          <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{title}</Label>
-          {time && <Label kind="footnote" muted>{time}</Label>}
-          <Icon name="chevronRight" size={12} color={colors.muted} />
+        <View style={stacked ? styles.stacked : styles.top}>
+          <Label kind="headline" numberOfLines={stacked ? 2 : 1} style={[!stacked && styles.title, unread && styles.strong]}>{title}</Label>
+          <View style={styles.metadata}>
+            {time && <Label kind="footnote" muted style={styles.time}>{time}</Label>}
+            <Icon name="chevronRight" size={12} color={colors.tertiary} bold />
+          </View>
         </View>
-        <Label kind="subheadline" muted={!unread} numberOfLines={lines} style={working && { color: colors.tint }}><Label kind="subheadline" muted style={styles.name}>{name} · </Label>{working ? `${t('working')}…` : text}</Label>
+        <Label kind="subheadline" muted numberOfLines={stacked ? 3 : lines} style={working && { color: colors.tint }}>
+          <Label kind="subheadline" muted={!unread} style={styles.name}>{name}</Label>
+          {working ? ` · ${t('working')}…` : text ? ` · ${text}` : ''}
+        </Label>
       </View>
     </>
   )
@@ -79,11 +85,14 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
 })
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 16, minHeight: 84, backgroundColor: colors.paper },
-  dot: { position: 'absolute', left: 5 },
-  body: { flex: 1, gap: 3, marginLeft: 9, paddingVertical: 12, minHeight: 84, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  title: { flex: 1, fontWeight: '600', letterSpacing: -0.35 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 22, paddingRight: 18, backgroundColor: colors.canvas },
+  dot: { position: 'absolute', left: 7 },
+  body: { flex: 1, gap: 4, marginLeft: 13, paddingVertical: 13, minHeight: 84, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stacked: { gap: 3 },
+  metadata: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  time: { fontVariant: ['tabular-nums'] },
+  title: { flex: 1 },
   name: { fontWeight: '500' },
   strong: { fontWeight: '700' },
 })

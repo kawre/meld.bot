@@ -4,7 +4,7 @@ import { side } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
-import { Face } from '../Face'
+import { Portrait } from '../Face'
 import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
@@ -18,7 +18,7 @@ export default function Filter() {
   const row = (agent: string | undefined, name: string) => (
     <Row
       key={agent ?? 'everyone'}
-      lead={<View style={styles.face}>{agent ? <Face agent={agent} size={46} /> : <Icon name="chats" size={22} color={colors.muted} />}</View>}
+      lead={<View style={styles.face}>{agent ? <Portrait agent={agent} size={46} /> : <Icon name="chats" size={22} color={colors.muted} />}</View>}
       title={name}
       selected={filter.agent === agent}
       onPress={() => {

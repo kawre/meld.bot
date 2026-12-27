@@ -9,7 +9,7 @@ import { ask } from '../../ask'
 import { chatsOf, useConversations } from '../../chats'
 import { Crew, newGroupId } from '../../crew/Crew'
 import { haptics } from '../../haptics'
-import { Bar } from '../../ui/Bar'
+import { Heading } from '../../ui/Heading'
 import type { HeldAction } from '../../ui/held-types'
 import { Page } from '../../ui/Page'
 import { Round } from '../../ui/Round'
@@ -93,11 +93,10 @@ export default function List() {
   return (
     <Page
       bar={
-        <Bar
-          title={t('Agents')}
-          left={editing ? <Round icon="check" label={t('Done')} onPress={() => toggle(false)} /> : <Round icon="edit" label={t('Edit groups')} onPress={() => toggle(true)} />}
-          right={!editing && status?.editable && <Round icon="add" label={t('New agent')} onPress={() => router.push('/agent')} />}
-        />
+        <Heading title={t('Agents')} fixed>
+          {editing ? <Round kind="strong" size="float" icon="check" label={t('Done')} onPress={() => toggle(false)} /> : <Round icon="edit" label={t('Edit groups')} onPress={() => toggle(true)} />}
+          {!editing && status?.editable && <Round kind="strong" size="float" icon="add" label={t('New agent')} onPress={() => router.push('/agent')} />}
+        </Heading>
       }
     >
       <Crew layout={layout} change={change} editing={editing} stateOf={stateOf} working={working} agentActions={agentActions} groupActions={groupActions} />

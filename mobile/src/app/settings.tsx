@@ -11,18 +11,19 @@ import { describeDevice, useDevices } from '../../../src/lib/useDevices'
 import { isEncrypted, summaryOf } from '../../../src/lib/server'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
 import type { Shared } from '../../../src/types'
+import { AppearancePicker } from '../AppearancePicker'
 import { Accounts } from '../Accounts'
 import { Apps, Vault } from '../Access'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
 import { Dictation } from '../Dictation'
-import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
+import { chooseLanguage, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
 import { Skills } from '../Skills'
 import { colors } from '../theme'
 import { Card } from '../ui/Card'
-import { Icon } from '../ui/Icon'
+import { Badge, Disclosure } from '../ui/Badge'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Row } from '../ui/Row'
@@ -32,6 +33,7 @@ export default function Settings() {
   const { page } = useLocalSearchParams<{ page?: string }>()
   const { status, online, server } = useConversations()
   const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
+  const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
   if (!status) return null
   const pages = [
     { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
@@ -42,7 +44,6 @@ export default function Settings() {
     { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const
-  const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
   const serverPage = page === 'server'
   const current = pages.find(p => p.id === page && p.body)
   const provider = status.providers.find(p => p.id === status.provider)
@@ -53,24 +54,16 @@ export default function Settings() {
         <Label kind="subheadline" muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
         <Card>
-          {pages.filter(p => p.body).map((p, index) => <Row separated={index > 0} key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+          {pages.filter(p => p.body).map((p, index) => <Row separated={index > 0} key={p.id} size="medium" lead={<Badge icon={p.icon} />} title={p.title} trail={<Disclosure />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
         </Card>
       </Group>
     </> : <>
       <Card>
-        <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
+        <Row lead={<Badge icon="serverSettings" />} trail={<Disclosure />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
       </Card>
-      {status.protected && <Action label={t('Lock on this device')} work={async () => {
-        await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
-        await servers.lock()
-        await session.open()
-      }} />}
       {canPush && status.push && <Notifications />}
       <Group title={t('Theme')}>
-        <Card>
-          {(['dark', 'light', 'system'] as const).map((value, index) => <Row separated={index > 0} key={value} size="medium" title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
-            selected={look === value} onPress={() => void chooseLook(value)} />)}
-        </Card>
+        <AppearancePicker />
       </Group>
       <Group title={t('Language')}>
         <Card>
@@ -79,9 +72,16 @@ export default function Settings() {
         </Card>
         <Label kind="footnote" muted style={{ marginHorizontal: 14 }}>{t('Changing the theme or language restarts the app.')}</Label>
       </Group>
-      <Group title={t('Actions')}>
-        <Card><View style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} /></View></Card>
-      </Group>
+      <Card>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} />
+        </View>
+      </Card>
+      {status.protected && <Action label={t('Lock on this device')} work={async () => {
+        await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
+        await servers.lock()
+        await session.open()
+      }} />}
     </>}
   </Panel>
 }
@@ -97,7 +97,11 @@ function Notifications() {
     }
   }
   return <>
-    <Card><View style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} /></View></Card>
+    <Card>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        <Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
+      </View>
+    </Card>
     <Problem message={pendingMessage()} />
   </>
 }

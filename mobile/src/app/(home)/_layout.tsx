@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { t } from '../../../../src/i18n'
 import { unledAsks } from '../../../../src/lib/asks'
 import { useConversations } from '../../chats'
-import { colors } from '../../theme'
+import { colors, isIOS } from '../../theme'
 import { SteadyTop } from '../../ui/insets'
 import { useConsent } from '../../useConsent'
 
@@ -29,15 +29,15 @@ export default function Home() {
       >
         {/* The icons are from Lucide, as on the computer. */}
         <Trigger name="index">
-          <Trigger.Icon src={require('../../../assets/tabs/agents.png')} renderingMode="template" />
+          {isIOS ? <Trigger.Icon sf={{ default: 'person.2', selected: 'person.2.fill' }} /> : <Trigger.Icon src={require('../../../assets/tabs/agents.png')} renderingMode="template" />}
           <Trigger.Label>{t('Agents')}</Trigger.Label>
         </Trigger>
         <Trigger name="chats">
-          <Trigger.Icon src={require('../../../assets/tabs/chats.png')} renderingMode="template" />
+          {isIOS ? <Trigger.Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} /> : <Trigger.Icon src={require('../../../assets/tabs/chats.png')} renderingMode="template" />}
           <Trigger.Label>{t('Chats')}</Trigger.Label>
         </Trigger>
         <Trigger name="servers">
-          <Trigger.Icon src={require('../../../assets/tabs/servers.png')} renderingMode="template" />
+          {isIOS ? <Trigger.Icon sf={{ default: 'cloud', selected: 'cloud.fill' }} /> : <Trigger.Icon src={require('../../../assets/tabs/servers.png')} renderingMode="template" />}
           <Trigger.Label>{t('Servers')}</Trigger.Label>
         </Trigger>
       </NativeTabs>

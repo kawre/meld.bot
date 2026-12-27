@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { t } from '../../../src/i18n'
 import { useAgents } from '../../../src/lib/agents'
 import { useConversations } from '../chats'
-import { Face } from '../Face'
+import { Portrait } from '../Face'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 
@@ -16,7 +16,7 @@ export default function Agents() {
       {Object.entries(agents).map(([id, { name, role }]) => (
         <Row
           key={id}
-          lead={<Face agent={id} size={46} />}
+          lead={<Portrait agent={id} size={46} />}
           title={name}
           note={role}
           onPress={() => {

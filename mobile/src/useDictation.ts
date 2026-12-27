@@ -7,13 +7,18 @@ import { t } from '../../src/i18n'
 import { transcribe } from '../../src/lib/api'
 import { RATE } from '../../src/lib/wav'
 import { useConversations } from './chats'
+import { levelOf } from './level'
 import { haptics } from './haptics'
 
 type State = 'idle' | 'starting' | 'listening' | 'working'
 
 export function useDictation(onText: (text: string) => void) {
   const { connection } = useConversations()
-  const { stream } = useAudioStream({ sampleRate: RATE, channels: 1, encoding: 'int16' })
+  const peak = useRef(0)
+  const { stream } = useAudioStream({
+    sampleRate: RATE, channels: 1, encoding: 'int16',
+    onBuffer: ({ data }) => { peak.current = Math.max(peak.current, levelOf(data)) },
+  })
   const [state, setState] = useState<State>('idle')
   const [problem, setProblem] = useState('')
   const finish = useRef<(() => void) | null>(null)
@@ -31,6 +36,7 @@ export function useDictation(onText: (text: string) => void) {
   }, [])
 
   async function record() {
+    peak.current = 0
     await stream.start()
     try {
       const { uri } = await stream.startFileRecordingAsync({ format: 'wav' })
@@ -89,6 +95,7 @@ export function useDictation(onText: (text: string) => void) {
   }
 
   return {
+    peak,
     problem,
     dismiss: () => setProblem(''),
     listening: state === 'listening',

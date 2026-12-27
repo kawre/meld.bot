@@ -25,7 +25,7 @@ import { Face } from '../Face'
 import { Button } from '../ui/Button'
 import { Glass } from '../ui/Glass'
 import { haptics } from '../haptics'
-import { symbolOf } from '../ui/Icon'
+import { Icon, symbolOf } from '../ui/Icon'
 import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Label } from '../ui/Label'
@@ -246,7 +246,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
 /** The bar has no background, so the chat fades out beneath it towards the top; on iOS 26 the system also blurs it. */
 function Fade() {
   const height = use(HeaderHeightContext) ?? 0
-  return <Shade height={height + 20} />
+  return <Shade canvas height={height + 20} />
 }
 
 /** A capsule with the agent in the navigation bar; tapping it opens a sheet with the chat's actions and agent editing. */
@@ -260,9 +260,10 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
   return (
     <Press label={t(chat ? '{name}, chat and agent settings' : '{name}, agent settings', { name })} hitSlop={8} feedback="glass" onPress={edit}>
       <Glass style={{ ...styles.title, ...(agent === EDITOR && { paddingLeft: 16 }), maxWidth: width - 150 }}>
-        {agent !== EDITOR && <Face agent={agent} size={26} variant="flat" />}
+        {agent !== EDITOR && <Face agent={agent} size={34} variant="flat" />}
         {/* The navigation bar does not grow, so, like the system, it limits text enlargement. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
+        <Icon name="chevronDown" size={11} fixed color={colors.muted} />
       </Glass>
     </Press>
   )
@@ -270,9 +271,9 @@ function Title({ agent, chat }: { agent: string; chat: string | null }) {
 
 const styles = StyleSheet.create({
   computer: { alignSelf: 'flex-start', marginBottom: 12 },
-  root: { flex: 1, backgroundColor: colors.paper },
+  root: { flex: 1, backgroundColor: colors.canvas },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   mode: { alignSelf: 'flex-start', marginBottom: 6 },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 12, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
   name: { flexShrink: 1, fontWeight: '600', letterSpacing: -0.25 },
 })

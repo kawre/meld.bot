@@ -2,13 +2,15 @@ import { useReducedMotion } from 'react-native-reanimated'
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
-import { ActivityIndicator, Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
+import { ActionSheetIOS, ActivityIndicator, Alert, Keyboard, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fromServer, t } from '../../../src/i18n'
 import { CODE_COMMAND } from '../../../src/lib/server'
 import { useAddressCheck } from '../../../src/lib/useAddressCheck'
 import { Card } from '../ui/Card'
+import { Badge, Disclosure } from '../ui/Badge'
+import { Heading } from '../ui/Heading'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -22,7 +24,7 @@ import { forget } from '../push'
 import { Round } from '../ui/Round'
 import { type Found, type Server, titleOf } from '../servers'
 import { colors, isIOS } from '../theme'
-import { radius, side } from '../../../src/design/tokens'
+import { fade, side } from '../../../src/design/tokens'
 import { Row } from '../ui/Row'
 import { onOpenServers, type Reason } from './open'
 import { askCamera, Scanner } from './Scanner'
@@ -79,6 +81,7 @@ type FlowProps = {
   ref?: Ref<FlowHandle>
   /** Distance from the top of the screen. */
   top: number
+  online?: boolean | null
   renew?: string
   add?: boolean
   /** Only in the sheet; a tab cannot be closed. */
@@ -89,7 +92,8 @@ type FlowProps = {
 }
 
 /** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
-export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: FlowProps) {
+export function ServersFlow({ ref, top, online, renew, add, onClose, onLeave, onPair }: FlowProps) {
+  const still = useReducedMotion()
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew || add ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
@@ -236,18 +240,12 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
-      <View style={[styles.bar, onClose && styles.modalBar]}>
+      {back && <View style={styles.bar}>
         <Bar
-          left={
-            back ? <Round icon="back" label={t('Back to the previous step')} onPress={back} />
-            : !onClose && <Round icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
-          }
-          right={
-            onClose ? <Round icon="close" label={t('Close')} onPress={onClose} />
-            : !back && <Round icon="add" label={t('Connect to another server')} disabled={busy} onPress={() => go({ name: 'address' })} />
-          }
+          left={<Round icon="back" label={t('Back to the previous step')} onPress={back} />}
+          right={onClose && <Round icon="close" label={t('Close')} onPress={onClose} />}
         />
-      </View>
+      </View>}
       <ScrollView
         style={styles.scroll}
         automaticallyAdjustKeyboardInsets
@@ -256,54 +254,78 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
         alwaysBounceVertical={false}
         contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}
       >
-        <Animated.View key={step.name} entering={FadeIn.duration(220)} style={styles.step}>
+        <Animated.View key={step.name} entering={still ? undefined : FadeIn.duration(180)} style={styles.step}>
           {step.name === 'list' && (
             <>
-              <Label kind="largeTitle" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>
+              <View style={styles.left}>
+                <Heading title={t('Servers')}>
+                  {onClose ? <Round icon="close" label={t('Close')} onPress={onClose} /> :
+                    <Round kind="strong" size="float" icon="add" label={t('Connect to another server')} disabled={busy} onPress={() => go({ name: 'address' })} />}
+                </Heading>
+              </View>
               {problem}
-              {list.length > 0 && <View style={styles.list}>
-                {list.map((server, index) => (
-                  <ServerRow
-                    key={server.id}
-                    server={server}
-                    first={index === 0}
-                    current={server.id === servers.current()?.id}
-                    onPick={() => pick(server)}
-                    onRename={() => askName(server)}
-                    onRemove={() => askRemove(server)}
-                  />
-                ))}
-              </View>}
-              <Label kind="footnote" muted style={[styles.left, { marginHorizontal: 12 }]}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
-              {(onPair || !onClose) && <Card>
-                {onPair && <Row icon="qr" title={t('Connect a device')} onPress={onPair} />}
-                {!onClose && <Row separated={!!onPair} icon="tool" title={t('Settings')} trail={<Icon name="chevronRight" size={14} color={colors.muted} />} onPress={() => router.push('/settings')} />}
-              </Card>}
+              <View style={styles.group}>
+                {list.length > 0 && <Card>
+                  {list.map((server, index) => (
+                    <ServerRow
+                      key={server.id}
+                      server={server}
+                      first={index === 0}
+                      current={server.id === servers.current()?.id}
+                      online={online}
+                      onPick={() => pick(server)}
+                      onRename={() => askName(server)}
+                      onRemove={() => askRemove(server)}
+                    />
+                  ))}
+                </Card>}
+                <Label kind="footnote" muted style={styles.note}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              </View>
+              <Card>
+                <Row size="medium" lead={<Badge icon="qr" />} title={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
+                {onPair && <Row separated size="medium" lead={<Badge icon="server" />} title={t('Connect a device')} trail={<Disclosure />} onPress={onPair} />}
+                {!onClose && <Row separated size="medium" lead={<Badge icon="settings" />} title={t('Settings')} trail={<Disclosure />} onPress={() => router.push('/settings')} />}
+              </Card>
               {/* In the tab, the button at the top does this. */}
               {onClose && <Button icon="add" label={t('Connect to another server')} onPress={() => go({ name: 'address' })} />}
             </>
           )}
           {step.name === 'address' && (
             <>
-              <Face size={84} />
+              <Face size={96} variant="flat" />
               <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Connect to a server')}</Label>
               {!step.full && <Label muted style={styles.center}>{t('The QR code holds the address and access code, so there is nothing to type.')}</Label>}
               <Button icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
-              <Label kind="subheadline" muted>{t('or')}</Label>
-              <Field
-                code
-                label={t('Server address')}
-                placeholder="meldbot.your-network.ts.net"
-                keyboardType="url"
-                value={address}
-                onChangeText={(text) => {
-                  setAddress(text)
-                  setCode('')
-                  setError('')
-                }}
-                onSubmitEditing={submitAddress}
-              />
-              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} editable={target.server !== undefined} style={!target.server && styles.locked} />
+              <View style={styles.or}>
+                <View style={styles.rule} />
+                <Label kind="footnote" muted>{t('or')}</Label>
+                <View style={styles.rule} />
+              </View>
+              <Card>
+                <View style={styles.entry}>
+                  <Icon name="server" color={colors.muted} size={20} />
+                  <Field
+                    bare
+                    style={styles.field}
+                    code
+                    label={t('Server address')}
+                    placeholder="meldbot.your-network.ts.net"
+                    keyboardType="url"
+                    value={address}
+                    onChangeText={(text) => {
+                      setAddress(text)
+                      setCode('')
+                      setError('')
+                    }}
+                    onSubmitEditing={submitAddress}
+                  />
+                </View>
+                <View style={styles.fieldLine} />
+                <View style={[styles.entry, !target.server && styles.locked]}>
+                  <Icon name="token" color={colors.muted} size={20} />
+                  <Field bare code style={styles.field} label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} editable={target.server !== undefined} />
+                </View>
+              </Card>
               {problem || (target.error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{fromServer(target.error)}</Label>)}
               {error === '' && !busy && (target.checking || target.server) && (
                 <View style={styles.connected} accessible accessibilityLiveRegion="polite">
@@ -373,20 +395,55 @@ function Hint() {
   </>
 }
 
-type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRename(): void; onRemove(): void }
+type RowProps = {
+  server: Server
+  first: boolean
+  current: boolean
+  online?: boolean | null
+  onPick(): void
+  onRename(): void
+  onRemove(): void
+}
 
-function ServerRow({ server, first, current, onPick, onRename, onRemove }: RowProps) {
+function ServerRow({ server, first, current, online, onPick, onRename, onRemove }: RowProps) {
   const name = titleOf(server)
+  const status = current && typeof online === 'boolean' ? t(online ? 'Connected' : 'No connection') : null
+  function manage() {
+    const rename = t('Rename server')
+    const remove = t('Remove from the list')
+    const cancel = t('Cancel')
+    if (isIOS) {
+      ActionSheetIOS.showActionSheetWithOptions({
+        title: name, message: server.url, options: [rename, remove, cancel], destructiveButtonIndex: 1, cancelButtonIndex: 2,
+      }, index => {
+        if (index === 0) onRename()
+        if (index === 1) onRemove()
+      })
+    } else {
+      Alert.alert(name, server.url, [
+        { text: rename, onPress: onRename },
+        { text: remove, style: 'destructive', onPress: onRemove },
+        { text: cancel, style: 'cancel' },
+      ])
+    }
+  }
   return (
     <View style={styles.row}>
       {!first && <View style={styles.line} />}
-      <Row icon="server" title={name} note={server.url} selected={current} style={styles.pick} onPress={onPick} />
-      <Round kind="plain" size="float" icon="info" label={t('Manage servers') + ', ' + name} style={styles.details}
-        onPress={() => Alert.alert(name, server.url, [
-          { text: t('Rename server'), onPress: onRename },
-          { text: t('Remove from the list'), style: 'destructive', onPress: onRemove },
-          { text: t('Cancel'), style: 'cancel' },
-        ])} />
+      <Row selected={current} label={[name, server.url, status].filter(Boolean).join(', ')} style={styles.pick} onPress={onPick}>
+        <View style={[styles.cloud, current && styles.active]}>
+          <Icon name="server" size={23} color={current ? colors.tint : colors.muted} fixed />
+        </View>
+        <View style={styles.identity}>
+          <Label kind="headline" numberOfLines={2}>{name}</Label>
+          {name !== server.url && <Label kind="footnote" muted numberOfLines={2}>{server.url}</Label>}
+          {status && <View style={styles.connected}>
+            <View style={[styles.dot, { backgroundColor: online ? colors.online : colors.error }]} />
+            <Label kind="footnote" muted>{status}</Label>
+          </View>}
+        </View>
+      </Row>
+      <Round kind="plain" size="float" icon="more" tint={colors.tint} label={t('Manage servers') + ', ' + name} style={styles.details} onPress={manage} />
     </View>
   )
 }
@@ -396,19 +453,28 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
   bar: { paddingHorizontal: side },
-  modalBar: { paddingBottom: 2 },
   scroll: { flex: 1 },
   content: { paddingTop: 6, paddingHorizontal: 20 },
-  step: { alignItems: 'center', gap: 14 },
+  step: { alignItems: 'center', gap: 18 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
-  locked: { opacity: 0.4 },
+  or: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
+  rule: { flex: 1, backgroundColor: colors.line, height: StyleSheet.hairlineWidth },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side },
+  field: { minHeight: 54, flex: 1, paddingVertical: 8 },
+  fieldLine: { marginLeft: side + 32, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  locked: { opacity: 0.55 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
-  list: { alignSelf: 'stretch', overflow: 'hidden', marginVertical: 4, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: colors.raised },
+  group: { alignSelf: 'stretch', gap: 9, marginBottom: 8 },
+  note: { marginHorizontal: 14 },
+  cloud: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
+  active: { backgroundColor: fade(colors.tint, 0.13) },
+  identity: { flex: 1, gap: 3 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  line: { position: 'absolute', top: 0, left: side + 32, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-  pick: { flex: 1, paddingLeft: side, paddingRight: 4, paddingVertical: 15 },
+  line: { position: 'absolute', top: 0, left: side + 56, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  pick: { flex: 1, paddingLeft: side, paddingRight: 6, paddingVertical: 16 },
   details: { marginRight: 8 },
 })

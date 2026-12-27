@@ -19,7 +19,7 @@ type Props = RowProps<IconName> & PressExtras & {
 export function Row({ title, note, icon, lead, trail, selected, size = 'large', separated, danger, children, style, ...rest }: Props) {
   return (
     <Press selected={selected} feedback="fill" style={[styles.row, { minHeight: row.phone[size] }, style]} {...rest}>
-      {separated && <View style={[styles.separator, { left: icon || lead ? side + 32 : side }]} />}
+      {separated && <View style={[styles.separator, { left: icon ? side + 32 : lead ? side + 42 : side }]} />}
       {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.tint} /> : lead}
       {children ?? (
         <View style={styles.text}>

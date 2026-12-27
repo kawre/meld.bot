@@ -23,7 +23,7 @@ import { Field, type FieldHandle } from './ui/Field'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { useDictationStatus } from '../../src/lib/useDictationStatus'
-import { Icon } from './ui/Icon'
+import { VoiceLevel } from './VoiceLevel'
 import { Label } from './ui/Label'
 import { colors, isIOS } from './theme'
 
@@ -79,11 +79,12 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const dictation = useDictation(onSpeech)
   const { message, elapsed } = useDictationStatus(dictation)
   const { fontScale } = useWindowDimensions()
-  const inlineSpeech = dictation.listening && !text && open && fontScale <= 1.4
+  const inlineSpeech = dictation.listening && !text && fontScale <= 1.2 && (open || !busy)
   const speech = message && <View pointerEvents="none" style={[styles.speech, inlineSpeech && styles.inline]}>
-    {elapsed !== '' && <View style={styles.recording}><Icon name="mic" size={16} color={colors.white} /></View>}
-    <Label accessibilityLiveRegion="polite" kind="subheadline" style={{ flex: 1 }}>{message}</Label>
-    {elapsed !== '' && <Label kind="headline" style={{ color: colors.error, fontVariant: ['tabular-nums'] }}>{elapsed}</Label>}
+    {dictation.listening && <View style={styles.recording} />}
+    <Label accessibilityLiveRegion="polite" kind="subheadline" style={styles.status}>{message}</Label>
+    {dictation.listening && <VoiceLevel peak={dictation.peak} />}
+    {elapsed !== '' && <Label kind="headline" style={styles.elapsed}>{elapsed}</Label>}
   </View>
   const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
@@ -199,17 +200,17 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
             <Button
               kind="soft"
               size="small"
-              lead={agent === EDITOR ? undefined : <Face agent={agent} size={28} />}
+              lead={agent === EDITOR ? undefined : <Face agent={agent} size={28} variant="flat" />}
               label={name}
               accessibilityHint={t(agent === EDITOR ? 'Pick a model' : 'Starts a chat with another agent')}
               hitSlop={4}
               onPress={onAgent}
             />
           </Animated.View>
-          {open && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
+          {open && <Round kind={think ? 'strong' : 'plain'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
           {canDictate && <Round
-            kind={dictation.listening ? 'strong' : 'soft'}
-            style={dictation.listening && { backgroundColor: colors.danger }}
+            kind={dictation.listening ? 'strong' : 'plain'}
+            style={dictation.listening && { backgroundColor: colors.recording }}
             icon={dictation.listening ? 'stop' : 'mic'}
             busy={dictation.holding && !dictation.listening}
             selected={dictation.listening}
@@ -234,11 +235,13 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
 const styles = StyleSheet.create({
   speech: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 9, marginBottom: 8, backgroundColor: colors.raised, borderRadius: 23, borderCurve: 'continuous' },
   inline: { ...StyleSheet.absoluteFill, marginBottom: 0, paddingVertical: 0, backgroundColor: 'transparent' },
-  recording: { alignItems: 'center', justifyContent: 'center', width: 30, height: 30, borderRadius: 15, backgroundColor: colors.danger },
+  recording: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.recording },
+  status: { flexShrink: 1, fontWeight: '500' },
+  elapsed: { color: colors.recording, fontVariant: ['tabular-nums'] },
   root: { paddingHorizontal: 12, paddingTop: 8 },
-  box: { borderCurve: 'continuous' },
+  box: { borderCurve: 'continuous', borderColor: colors.line, borderWidth: StyleSheet.hairlineWidth },
   files: { gap: 8, paddingHorizontal: 10, paddingTop: 10 },
-  input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
+  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   agent: { flex: 1, flexDirection: 'row' },
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { LIMITS } from '../../core/tokens'
 import { fromServer, t } from '../../src/i18n'
 import { enterToken } from '../../src/lib/api'
@@ -10,8 +10,8 @@ import { useConversations } from './chats'
 import { colors } from './theme'
 import { Problem } from './Panel'
 import { Button } from './ui/Button'
-import { Card } from './ui/Card'
 import { Field } from './ui/Field'
+import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 
 export function TokenRequest({ ask, onCancel }: { ask: Ask; onCancel(): void }) {
@@ -26,20 +26,31 @@ export function TokenRequest({ ask, onCancel }: { ask: Ask; onCancel(): void }) 
       setValue('')
     })
   }
-  return <Card>
-    <View style={{ padding: 16, gap: 12 }}>
-      <ScrollView style={{ maxHeight: 96 }}>
-        <Label kind="footnote" muted>{askTitle(ask)}</Label>
+  return (
+    <View style={styles.token}>
+      <ScrollView style={styles.summary} keyboardShouldPersistTaps="handled">
+        <View style={styles.key}>
+          <Icon name="token" size={16} color={colors.tint} />
+          <Label kind="footnote" style={{ color: colors.tint, flexShrink: 1 }}>{askTitle(ask)}</Label>
+        </View>
         <Label kind="headline">{fromServer(ask.title)}</Label>
-        <Label kind="footnote">{writeAsk(ask)}</Label>
+        <Label kind="footnote" muted>{writeAsk(ask)}</Label>
       </ScrollView>
-      <Field code secureTextEntry style={{ backgroundColor: colors.paper }} label={t('Token')} placeholder={t('Paste the token here')} maxLength={LIMITS.value}
+      <Field code secureTextEntry style={styles.input} label={t('Token')} placeholder={t('Paste the token here')} maxLength={LIMITS.value}
         editable={!busy} value={value} onChangeText={setValue} onSubmitEditing={save} />
       <Problem message={problem} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+      <View style={styles.actions}>
         <Button kind="quiet" size="medium" label={t('Cancel')} disabled={busy} onPress={onCancel} />
         <Button size="medium" label={t('Save in the vault')} disabled={!ready} busy={busy} onPress={save} />
       </View>
     </View>
-  </Card>
+  )
 }
+
+const styles = StyleSheet.create({
+  token: { padding: 16, gap: 12, marginBottom: 10, borderRadius: 22, borderCurve: 'continuous', backgroundColor: colors.incoming },
+  summary: { maxHeight: 96 },
+  key: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  input: { backgroundColor: colors.canvas, borderWidth: 0 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
+})

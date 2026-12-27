@@ -1,11 +1,12 @@
 import { router } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
-import { FlatList, View } from 'react-native'
+import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { t } from '../../../../src/i18n'
 import { agentOf, useAgents } from '../../../../src/lib/agents'
 import { chatsOf, useConversations } from '../../chats'
 import { waiting as needsAnswer } from '../../flow'
-import { Label } from '../../ui/Label'
+import { SearchField } from '../../ui/SearchField'
+import { Heading } from '../../ui/Heading'
 import { Icon } from '../../ui/Icon'
 import { Field } from '../../ui/Field'
 import { colors } from '../../theme'
@@ -22,29 +23,39 @@ export default function Chats() {
   const { runs } = useSyncExternalStore(mirror.subscribe, mirror.read)
   const waiting = runs.some(needsAnswer)
   const [query, setQuery] = useState('')
+  const { width, height } = useWindowDimensions()
+  const compact = height < 450 && width > 520
   const list = usePageList(false)
   const wanted = query.trim().toLocaleLowerCase()
   const has = (text: string) => text.toLocaleLowerCase().includes(wanted)
   // Someone may have removed the picked agent on another device.
   const agent = filter.agent && agents[filter.agent] ? filter.agent : undefined
   const narrowed = agent !== undefined || filter.unread
+  const filterButton = (
+    <Round kind={narrowed ? 'strong' : 'plain'} tint={narrowed ? colors.white : colors.tint} selected={narrowed}
+      size="float" icon="filter" label={t('Filter chats')} onPress={() => router.push('/filter')} />
+  )
+  const heading = (
+    <Heading title={t('Chats')} fixed={compact}>
+      {compact && filterButton}
+      {status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />}
+      <Round kind="strong" size="float" icon="newChat" label={t('New chat')} onPress={() => router.push('/agents')} />
+    </Heading>
+  )
   return (
-    <Page>
+    <Page canvas>
       <FlatList
         {...list}
         ListHeaderComponent={
-          <View style={{ paddingHorizontal: 18, gap: 12, paddingBottom: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Label accessibilityRole="header" kind="largeTitle" style={{ flex: 1 }}>{t('Chats')}</Label>
-              <Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />
-              {status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />}
-            </View>
-            <View style={{ backgroundColor: colors.fill, borderRadius: 15, paddingLeft: 12, gap: 8, flexDirection: 'row', alignItems: 'center' }}>
+          <View style={styles.header}>
+            {compact ? <SearchField label={t('Search chats')} value={query} onChange={setQuery}>{heading}</SearchField> : heading}
+            {!compact && <View style={styles.search}>
               <Icon name="search" color={colors.muted} size={18} />
-              <Field bare label={t('Search chats')} placeholder={t('Search')} value={query} onChangeText={setQuery}
-                autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={{ flex: 1, minHeight: 44, paddingVertical: 0 }} />
+              <Field bare label={t('Search chats')} placeholder={t('Search chats')} value={query} onChangeText={setQuery}
+                autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.field} />
               {!!query && <Round size="float" kind="plain" icon="close" label={t('Close search')} onPress={() => setQuery('')} />}
-            </View>
+              {filterButton}
+            </View>}
           </View>
         }
         data={(agent ? chatsOf(chats, agents, agent) : chats)
@@ -65,3 +76,9 @@ export default function Chats() {
     </Page>
   )
 }
+
+const styles = StyleSheet.create({
+  header: { paddingHorizontal: 20, gap: 16, paddingBottom: 8 },
+  search: { backgroundColor: colors.fill, borderRadius: 22, paddingLeft: 14, gap: 6, flexDirection: 'row', alignItems: 'center' },
+  field: { flex: 1, minHeight: 44, paddingVertical: 0, marginLeft: 2 },
+})

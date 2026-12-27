@@ -33,6 +33,6 @@ export default function History() {
 }
 
 const styles = StyleSheet.create({
-  list: { flex: 1, backgroundColor: colors.paper },
+  list: { flex: 1, backgroundColor: colors.canvas },
   content: { paddingVertical: 8 },
 })

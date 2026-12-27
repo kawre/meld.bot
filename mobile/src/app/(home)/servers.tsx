@@ -9,7 +9,7 @@ import { barGap, Page } from '../../ui/Page'
 /** The server list and connecting to a new one. After switching servers its agents show right away. */
 export default function Servers() {
   const { top } = useInsets()
-  const { status } = useConversations()
+  const { status, online } = useConversations()
   const flow = useRef<FlowHandle>(null)
   // The back button on Android first goes back a step in connecting.
   useFocusEffect(useCallback(() => {
@@ -20,6 +20,7 @@ export default function Servers() {
     <Page>
       <ServersFlow
         ref={flow}
+        online={online}
         top={top + barGap}
         onPair={status?.protected ? () => router.push({ pathname: '/settings', params: { page: 'devices' } }) : undefined}
         onLeave={() => router.navigate('/')}

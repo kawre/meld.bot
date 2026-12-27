@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import Svg, { Path } from 'react-native-svg'
 import { Browser } from './Browser'
 import { useChatBrowser } from '../../src/lib/useBrowser'
 import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
@@ -396,8 +397,16 @@ const NewLine = () => (
 )
 
 /** Bubble corners: the regular ones and those next to another message from the same person. */
-const ROUND = 21
-const TIGHT = 7
+const ROUND = 20
+const TIGHT = 8
+
+function Tail({ mine }: { mine: boolean }) {
+  return (
+    <Svg pointerEvents="none" width={19} height={18} style={[styles.tail, mine ? styles.tailRight : styles.tailLeft]}>
+      <Path fill={mine ? colors.mine : colors.incoming} d="M5 0 C5 9 5 14 0 17.5 C7 17.5 12 15 15 11 L19 5 L19 0 Z" />
+    </Svg>
+  )
+}
 
 type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
@@ -435,6 +444,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
           }]}
         />
       ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
+      {!tightBelow && !pending && <Tail mine />}
       {message.by && (
         <View style={styles.asker}>
           <Label kind="footnote" muted style={[styles.askerName, !pending && styles.sentText]}>{t('asked by {name}', { name: asker })}</Label>
@@ -445,6 +455,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     </>
   ) : (
     <>
+      {!tightBelow && !flat && !team && <Tail mine={false} />}
       {team && <Crew team={team} doing={doing} />}
       {text ? <Markdown text={text} /> : null}
       {flat ? failure : null}
@@ -569,7 +580,7 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   hidden: { opacity: 0 },
   older: { alignItems: 'center' },
-  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },
@@ -577,21 +588,24 @@ const styles = StyleSheet.create({
   fromLeft: { transformOrigin: 'left top' },
   fromRight: { transformOrigin: 'right top' },
   near: { paddingTop: 3 },
-  far: { paddingTop: 10 },
-  time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
+  far: { paddingTop: 12 },
+  time: { marginTop: 18, marginBottom: 6, fontWeight: '500', textAlign: 'center' },
   newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
   newRule: { flex: 1, height: 1, backgroundColor: colors.accent },
   newMark: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.accent },
   newText: { color: colors.onAccent, fontWeight: '600' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   pictureCaption: { marginTop: 6 },
-  bubble: { gap: 10, paddingHorizontal: 15, paddingVertical: 10, borderRadius: ROUND, borderCurve: 'continuous' },
+  tail: { position: 'absolute', bottom: 0 },
+  tailRight: { right: -5, transform: [{ scaleX: -1 }] },
+  tailLeft: { left: -5 },
+  bubble: { gap: 10, paddingHorizontal: 14, paddingVertical: 9, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },
   sentText: { color: colors.white },
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },
   delivered: { backgroundColor: colors.mine, borderColor: colors.mine },
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
-  bot: { maxWidth: '84%', backgroundColor: colors.raised },
+  bot: { maxWidth: '84%', backgroundColor: colors.incoming },
   error: { color: colors.error },
   flat: { maxWidth: '84%' },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },

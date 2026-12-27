@@ -1,10 +1,10 @@
 import { memo, type ReactNode } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
-import { dot, fade, radius, row, veil } from '../../../src/design/tokens'
+import { dot, radius, row } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import type { Chat } from '../../../src/types'
-import { Face } from '../Face'
+import { Face, Portrait } from '../Face'
 import { colors } from '../theme'
 import { Dot } from '../ui/Dot'
 import { Held } from '../ui/Held'
@@ -34,9 +34,9 @@ function AgentFace({ id, size, unread, lifted }: { id: string; size: number; unr
   const ring = { borderColor: lifted ? colors.raised : colors.paper }
   return (
     <View>
-      <Face agent={id} size={size} variant="flat" />
+      {size > 48 ? <Face agent={id} size={size} variant="flat" /> : <Portrait agent={id} size={size} />}
       {id === LEAD && <View style={[styles.star, ring]}><Icon name="star" size={10} color={colors.white} fixed /></View>}
-      {unread && <View style={[styles.dot, ring]}><Dot /></View>}
+      {unread && <View style={[styles.dot, ring]}><Dot color={colors.tint} /></View>}
     </View>
   )
 }
@@ -112,18 +112,18 @@ export const MovableRow = memo(function MovableRow({ place, actions, lifted, tra
 
 const styles = StyleSheet.create({
   tile: { width: '100%', alignItems: 'center', gap: 5, paddingVertical: 10, paddingHorizontal: 6, borderRadius: radius.large, borderCurve: 'continuous' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: row.phone.large, marginVertical: 1, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: row.phone.large, marginVertical: 1, paddingVertical: 10 },
   card: { marginHorizontal: MARGIN, paddingHorizontal: 12, borderRadius: radius.large, borderCurve: 'continuous' },
   movable: { paddingLeft: MARGIN + 12 },
   solid: { backgroundColor: colors.paper },
-  body: { flex: 1, gap: 4 },
+  body: { flex: 1, gap: 3 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stacked: { alignItems: 'flex-start', gap: 2 },
   name: { flexShrink: 1, fontWeight: '600', letterSpacing: -0.2 },
-  tileName: { maxWidth: '100%', fontWeight: '500' },
-  tag: { flexShrink: 1, maxWidth: '54%', paddingVertical: 2, paddingHorizontal: 7, borderRadius: 7, borderCurve: 'continuous', backgroundColor: fade(colors.ink, veil.hover) },
+  tileName: { maxWidth: '100%', fontWeight: '600' },
+  tag: { flexShrink: 1, maxWidth: '54%', paddingVertical: 1 },
   whole: { maxWidth: '100%' },
-  tagText: { color: fade(colors.ink, 0.78), fontWeight: '500' },
+  tagText: { color: colors.muted },
   star: {
     position: 'absolute',
     right: -3,
