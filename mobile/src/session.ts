@@ -43,7 +43,7 @@ export function createSession({ servers, cacheOf, fetch, clientName }: Options) 
       password: server.locked ? '' : await servers.codeOf(server.id),
       fetch,
       clientName,
-      onToken: (token) => { void servers.saveCode(server.id, token) },
+      onToken: (token) => { if (opened?.connection === connection) void servers.saveCode(server.id, token) },
     }
     const cache = cacheOf(server.id)
     const mirror = await openMirror(server.locked ? { load: async () => ({}), save() {} } : cache, connection)

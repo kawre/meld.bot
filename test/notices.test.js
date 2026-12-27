@@ -271,3 +271,14 @@ test('the service worker shows a notification, and a click opens the chat in the
   await fire('notificationclick', { notification })
   assert.deepEqual(done, [['show', 'Luna', 'Hi', 'c 1'], ['close'], ['open', '/?chat=c%201'], ['close'], ['message', 'c 1'], ['focus']])
 })
+
+test('a late expiry cannot remove a replacement registration', async () => {
+  for (const target of [browser().target, { kind: 'expo', token: 'ExponentPushToken[abc-1]', place: 's1', words }]) {
+    const { push, count } = sender({ status: 410, answer: { data: { details: { error: 'DeviceNotRegistered' } } } })
+    push.save(target, 'old')
+    const sending = push.send(notice)
+    push.save(target, 'new')
+    await sending
+    assert.equal(count(), 1)
+  }
+})

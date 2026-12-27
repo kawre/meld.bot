@@ -8,6 +8,7 @@ import { createHub } from '../core/hub.js'
 import { createGrok } from './grok.js'
 import { createApi, doorAt, guard, isPrivate, toMiddleware } from '../server/api.js'
 import { createDevices } from '../server/devices.js'
+import { getStatus } from '../src/lib/api.ts'
 import { createSettings, plainVault } from '../server/settings.js'
 
 const grok = { apiKey: 'xai-secret', baseUrl: 'https://api.example/v1', model: 'grok-test' }
@@ -337,4 +338,17 @@ test('disconnecting a device does not interrupt the reply', { timeout: 10_000 },
   assert.equal(chat.unread, true)
   server.closeAllConnections()
   server.close()
+})
+
+test('a rejected status request cannot erase a newer device token', async () => {
+  const changes = []
+  const connection = {
+    origin: '', password: 'mdb_old', onToken: token => changes.push(token),
+    fetch: async () => Response.json({ code: 'password' }, { status: 401 }),
+  }
+  const pending = getStatus(connection)
+  connection.password = 'mdb_new'
+  await pending
+  assert.equal(connection.password, 'mdb_new')
+  assert.deepEqual(changes, [])
 })

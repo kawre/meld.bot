@@ -60,12 +60,17 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
   }
   const drop = (id) => saved.targets.some((one) => one.id === id) && keep({ ...saved, targets: saved.targets.filter((one) => one.id !== id) })
 
+  function expire(target) {
+    if (saved.targets.includes(target)) drop(target.id)
+  }
+
   function passFor(origin) {
     const claims = [{ typ: 'JWT', alg: 'ES256' }, { aud: origin, exp: Math.floor(now() / 1000) + DAY / 2, sub: ABOUT }].map((part) => encode(JSON.stringify(part))).join('.')
     return `vapid t=${claims}.${encode(sign('sha256', Buffer.from(claims), { key: signer, dsaEncoding: 'ieee-p1363' }))}, k=${key}`
   }
 
-  async function sendWeb({ id, words, ...keys }, notice) {
+  async function sendWeb(target, notice) {
+    const { id, words, ...keys } = target
     const url = new URL(id)
     const body = encrypt(JSON.stringify({ title: notice.title, body: bodyOf(notice, words), chat: notice.chat }), keys)
     const signal = AbortSignal.timeout(PATIENCE)
@@ -79,11 +84,12 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
         resolve(answer.statusCode)
       }).on('error', reject).end(body)
     })
-    if (status === 404 || status === 410) drop(id)
+    if (status === 404 || status === 410) expire(target)
     else if (status >= 300) throw new Error(`status ${status}`)
   }
 
-  async function sendExpo({ id, words, place }, { kind, title, chat }) {
+  async function sendExpo(target, { kind, title, chat }) {
+    const { id, words, place } = target
     const response = await fetch(EXPO, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -92,7 +98,7 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
     })
     if (!response.ok) throw new Error(`status ${response.status}`)
     const { data } = await response.json()
-    if (data?.details?.error === 'DeviceNotRegistered') drop(id)
+    if (data?.details?.error === 'DeviceNotRegistered') expire(target)
     else if (data?.status === 'error') throw new Error(data.details?.error ?? 'refused')
   }
 

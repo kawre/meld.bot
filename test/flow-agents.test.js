@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { problems } from '../core/flow.js'
+import { askStep } from '../core/flow-run.js'
 import { ChatError } from '../core/ports.js'
 import { add, devices, isEditor, link, pause, post, reply, space, taskOf, until } from './flow-space.js'
 
@@ -820,4 +821,27 @@ def many(input):
   assert.match(calls[0].instructions, /no browser for you/)
   await say('Change', { chat: 'flow-w' })
   assert.deepEqual([tries.filter((one) => one.startsWith('ERROR')).length, tries.at(-1)], [1, 'ERROR No more tries in this reply.'])
+})
+
+test('a failed list item cancels its siblings and late replies cannot update progress', async () => {
+  const late = Promise.withResolvers()
+  const signals = []
+  const progress = []
+  const step = { id: 'rate', kind: 'agent', title: 'Rate' }
+  await assert.rejects(askStep({
+    plan: { steps: [step], links: [], code: { rate: { each: 'items' } } },
+    run: { steps: { items: { state: 'done', json: true, text: '[1,2,3,4]' } } },
+    step, newId: () => 'tag', signal: new AbortController().signal,
+    onPart: parts => progress.push({ ...parts }),
+    async ask(_, question, signal) {
+      signals.push(signal)
+      if (question.includes('Item 1 of 4')) throw new Error('failed item')
+      return late.promise
+    },
+  }), /failed item/)
+  assert.equal(signals.length, 3)
+  assert.ok(signals.every(signal => signal.aborted))
+  late.resolve({ text: 'late' })
+  await pause(0)
+  assert.deepEqual(progress, [{}])
 })

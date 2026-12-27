@@ -334,3 +334,9 @@ test('the inline browser starts expanded and waits for a live handoff before all
   renderToStaticMarkup(createElement(Preview, { active: true }))
   renderToStaticMarkup(createElement(Preview, { active: false }))
 })
+
+test('the preview limits every line even when several arrive together', async () => {
+  const view = createViewer({ address: 'https://computer.test', fetch: async () => new Response('{}\n' + ' '.repeat(8_000_001) + '{}\n') })
+  const events = await view({ chat: 'c' }, new AbortController().signal)
+  await assert.rejects(Array.fromAsync(events), /Too much data/)
+})

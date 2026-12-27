@@ -119,6 +119,7 @@ async function* lines(body, read) {
       const line = pieces.join('')
       pieces = [next]
       size = next.length
+      if (size > MAX_LINE) throw new Error("Too much data from the agents' computer")
       if (line) yield read(line)
     }
   }

@@ -136,8 +136,10 @@ function readShape(shape, text) {
 }
 
 /** Lets a model do a step: once, or once for every item of a list. `parts` are the items done before. */
-export async function askStep({ plan, run, step, ask, newId, signal, limits = RUN_LIMITS, parts = {}, onPart = () => {} }) {
+export async function askStep({ plan, run, step, ask, newId, signal: parent, limits = RUN_LIMITS, parts = {}, onPart = () => {} }) {
   const { each, returns } = plan.code?.[step.id] ?? {}
+  const failed = new AbortController()
+  const signal = each ? AbortSignal.any([parent, failed.signal]) : parent
   const notes = new Set()
   const logs = []
   async function one(item) {
@@ -145,6 +147,7 @@ export async function askStep({ plan, run, step, ask, newId, signal, limits = RU
     if (shortened) notes.add('Earlier results were too long together, so this step got only the beginning of each.')
     let wrong
     for (const again of [false, true]) {
+      signal.throwIfAborted()
       const { text, pictures, log } = await ask(step, again ? `${question}\n\nAn answer to this was refused, because ${wrong}. Reply only with JSON in the right shape.` : question, signal)
       if (pictures) notes.add(PICTURES)
       if (log) logs.push(log)
@@ -174,7 +177,7 @@ export async function askStep({ plan, run, step, ask, newId, signal, limits = RU
       try {
         done[at] = JSON.stringify(await one({ title: `Item ${at + 1} of ${items.length}`, text: typeof item === 'string' ? item : JSON.stringify(item, null, 1) }))
       } catch (error) {
-        left.length = 0
+        failed.abort()
         throw error
       }
       if (!signal.aborted) onPart({ ...done }, items.length)

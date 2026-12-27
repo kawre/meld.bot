@@ -79,9 +79,10 @@ export function createClient({ name, url, token }) {
     return answer
   }
   async function ask(method, params, options) {
+    const active = session
     const id = ++count
     const answer = await post({ id, method, params }, options)
-    if (answer.status === 404 && session?.id) return
+    if (answer.status === 404 && active?.id) return
     if (answer.status >= 500) throw silent(name)
     if (answer.status !== 200) throw odd(name)
     return { headers: answer.headers, ...answerIn(answer, id, name) }
@@ -110,9 +111,10 @@ export function createClient({ name, url, token }) {
     /** The data a tool returned. A refusal of the tool is an ordinary error, for the agent. */
     async call(tool, input, options) {
       await ready()
+      const current = opening
       let answer = await ask('tools/call', { name: tool, arguments: input }, options)
       if (!answer) {
-        opening = undefined
+        if (opening === current) opening = undefined
         await ready()
         answer = await ask('tools/call', { name: tool, arguments: input }, options)
       }
