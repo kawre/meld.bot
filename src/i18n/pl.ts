@@ -684,6 +684,7 @@ export const ui = {
   'Scroll down': 'Przewiń w dół',
   'Scroll up': 'Przewiń w górę',
   'Show older messages': 'Pokaż starsze wiadomości',
+  'Show newer messages': 'Pokaż nowsze wiadomości',
   'Show the whole computer': 'Pokaż cały komputer',
   "The agents' computer": 'Komputer agentów',
   "The screen of the agents' computer": 'Ekran komputera agentów',

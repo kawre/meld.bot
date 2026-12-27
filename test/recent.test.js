@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PAGE, startOf, useRecent } from '../src/lib/useRecent.ts'
+import { PAGE, startOf, useRecent, useThreadWindow } from '../src/lib/useRecent.ts'
 
 const chat = (count) => Array.from({ length: count }, (_, index) => ({ id: `m${index}` }))
 
@@ -38,4 +38,42 @@ test('older messages come a page at a time, down to the first one', () => {
   }
   assert.equal(renderToStaticMarkup(createElement(Thread)), '<p>m0</p>')
   assert.deepEqual(starts, [PAGE + 10, 10, 0])
+})
+
+test('old search hits stay bounded across paging, another search and a return to live messages', () => {
+  const rows = chat(100_000)
+  const windows = []
+  function Thread() {
+    const goal = windows.length < 4 ? 'm100' : 'm2'
+    const { start, end, showOlder, showNewer, showLatest } = useThreadWindow(rows, goal, 'm50000')
+    windows.push([start, end])
+    const action = [showOlder, showOlder, showNewer, showNewer, showLatest][windows.length - 1]
+    action?.()
+    return null
+  }
+  renderToStaticMarkup(createElement(Thread))
+  assert.deepEqual(windows, [[80, 120], [40, 120], [0, 80], [40, 120], [0, 40], [99960, 100000]])
+})
+
+test('paging uses filtered message IDs and keeps the overlap through the last partial page', () => {
+  const rows = chat(210).filter((_, i) => i % 2)
+  const windows = []
+  function Thread() {
+    const { start, end, showNewer } = useThreadWindow(rows, 'm1')
+    windows.push([rows[start].id, rows[end - 1].id])
+    if (end < rows.length) showNewer()
+    return null
+  }
+  renderToStaticMarkup(createElement(Thread))
+  assert.deepEqual(windows, [['m1', 'm79'], ['m1', 'm159'], ['m81', 'm209']])
+})
+
+test('a missing search hit falls back to unread context or the latest page', () => {
+  const rows = chat(1000)
+  function Thread({ fresh }) {
+    const { start, end } = useThreadWindow(rows, 'gone', fresh)
+    return `${start}-${end}`
+  }
+  assert.equal(renderToStaticMarkup(createElement(Thread)), '960-1000')
+  assert.equal(renderToStaticMarkup(createElement(Thread, { fresh: 'm100' })), '80-120')
 })

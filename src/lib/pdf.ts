@@ -11,8 +11,8 @@ const PATIENCE = 180_000
 export const isPdf = ({ type, name }: { type: string; name: string }) => type === 'application/pdf' || (!type && /\.pdf$/i.test(name))
 
 /** What the message field shows while the PDF is being read. */
-export const unread = (name: string): Attachment => ({ name, kind: 'pdf', data: '' })
-export const isUnread = ({ kind, data }: Attachment) => kind === 'pdf' && data === ''
+export const unread = (name: string): Attachment => ({ name, kind: 'pdf', data: '', pending: true })
+export const isUnread = ({ pending }: Attachment) => pending === true
 
 /** A PDF that waits in the message field for its password. The password goes to `unlock` and is kept nowhere. */
 export type Locked = Attachment & { unlock(password: string): void; problem?: string }
@@ -37,6 +37,28 @@ type Field = {
   /** The file does not stay in the field. */
   onRefuse(error: Error): void
   onWarn(name: string, warning: string): void
+}
+
+export type Picked = { name: string; read: () => Promise<Attachment> } | { pdf: { name: string; size: number }; encode: () => Promise<string> }
+
+export async function addAttachments(picked: Picked[], field: Field, to?: Connection) {
+  if (!picked.length) return
+  const cards = picked.map((item): Attachment => 'pdf' in item ? unread(item.pdf.name) : { name: item.name, kind: 'text', data: '', pending: true })
+  field.edit((files) => [...files, ...cards])
+  for (const [index, item] of picked.entries()) {
+    const card = cards[index]
+    if ('pdf' in item) {
+      await addPdf(item.pdf, item.encode, card, field, to)
+      continue
+    }
+    try {
+      const ready = await item.read()
+      field.edit((files) => files.map((file) => file === card ? ready : file))
+    } catch (error) {
+      field.edit((files) => files.filter((file) => file !== card))
+      field.onRefuse(error as Error)
+    }
+  }
 }
 
 /** After these the same file can still open, so its card stays and asks again. */

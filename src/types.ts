@@ -6,6 +6,7 @@ export type Attachment = {
   kind: 'image' | 'text' | 'pdf'
   /** An image as a data URL, the content of a text file, or the id of a PDF kept on the server; empty while it is being read. */
   data: string
+  pending?: true
   image?: string
   /** Size of a picture from an agent, so that its place is kept before it is drawn. */
   width?: number
