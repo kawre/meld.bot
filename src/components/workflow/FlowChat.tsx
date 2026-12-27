@@ -41,6 +41,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
           <Thread
             key={active?.id ?? 'new'}
             chat={{ ...(active ?? { id: '', title: '', updatedAt: 0, messages: [] }), agent: EDITOR }}
+            blocked={chat.blocked}
             turn={turn}
             line={line}
             onRetry={() => chat.retry(think)}

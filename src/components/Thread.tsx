@@ -63,6 +63,7 @@ type ThreadProps = {
   showBrowser?: boolean
   turn?: Turn
   line?: string
+  blocked?: { id: string; waiting: Set<string>; retry(): void; discard(): void }
   onRetry(): void
   /** Loads a picture that waits for the user. */
   onPicture(message: Message, index: number): Promise<unknown>
@@ -83,7 +84,7 @@ type ThreadProps = {
   onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
+export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
   const browser = useChatBrowser(turn?.actions)
 
   const [editing, setEditing] = useState<string | null>(null)
@@ -153,7 +154,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
   const doing = turn && statusOf(turn, agent, (id) => agentOf(agents, id).name)
   /** A finished bubble that the server already has. */
   const reactable = (message: Message) =>
-    Boolean(react && !message.choice && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
+    Boolean(react && !blocked?.waiting.has(message.id) && !message.choice && (message.text || message.files) && !turn?.tail.includes(message)) && !['pending', 'failed'].includes(deliveryOf(message) ?? '')
   const picked = picking && rows.find(({ id }) => id === picking.id)
   const reactButton = (message: Message) => (
     <Round
@@ -385,7 +386,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
                   {mine && message.text && (
                     <div className="actions">
                       {/* Until it arrives, the server has nothing to change. */}
-                      {changes && deliveryOf(message) !== 'pending' && deliveryOf(message) !== 'failed' && !turn?.tail.includes(message) && (
+                      {changes && !blocked?.waiting.has(message.id) && deliveryOf(message) !== 'pending' && deliveryOf(message) !== 'failed' && !turn?.tail.includes(message) && (
                         <Round icon="edit" label={t('Edit the message')} onPress={() => setEditing(message.id)} />
                       )}
                       <CopyButton text={message.text} />
@@ -394,9 +395,19 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
                   )}
                   {mine && !message.text && reactable(message) && <div className="actions">{reactButton(message)}</div>}
                 </div>
+                {mine && blocked?.id === message.id && (
+                  <div className="send-paused">
+                    <span role="alert">{t('Sending paused. Retry or discard this message to send later messages.')}</span>
+                    <Button size="small" label={t('Retry sending')} onPress={blocked.retry} />
+                    <Button size="small" kind="quiet" danger label={t('Discard message')} onPress={blocked.discard} />
+                  </div>
+                )}
               </Fragment>
             )
           })}
+          {blocked && !rows.slice(start, end).some(({ id }) => id === blocked.id) && (
+            <div role="alert">{t('Sending paused. Find the failed message in the full chat to retry or discard it.')}</div>
+          )}
           {more && <Button className="older" kind="quiet" size="tiny" label={t('Show newer messages')} onPress={() => loadPage(false)} />}
           {!more && showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} available />}
           {!more && <div className="reply-seat">
@@ -405,8 +416,8 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
-            {endsInChat && delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
-            {endsInChat && canRetry && tail && (
+            {endsInChat && !blocked && delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
+            {endsInChat && !blocked && canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
