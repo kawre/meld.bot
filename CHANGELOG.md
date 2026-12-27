@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.30.0](https://github.com/kawre/meld.bot/compare/v1.29.0...v1.30.0) (2026-12-27)
+
+
+### Features
+
+* bring mobile effort controls, token requests and settings in line with web ([#160](https://github.com/kawre/meld.bot/issues/160)) ([e4f33ab](https://github.com/kawre/meld.bot/commit/e4f33ab733501ca11957c32fe1ea4a09ef654180))
+* refine mobile layouts and dictation on mobile and desktop ([#164](https://github.com/kawre/meld.bot/issues/164)) ([43bb54b](https://github.com/kawre/meld.bot/commit/43bb54b3fb958c1638bfb93151ca55bbabf45ffe))
+* rename and remove servers from the desktop and phone apps ([#163](https://github.com/kawre/meld.bot/issues/163)) ([1eee7ad](https://github.com/kawre/meld.bot/commit/1eee7ad13f626d4c995ec8fab2b5dd753ebfeedb))
+
+
+### Bug Fixes
+
+* the phone app starts again ([#159](https://github.com/kawre/meld.bot/issues/159)) ([8982bc8](https://github.com/kawre/meld.bot/commit/8982bc82848a04d99989d7e17e9010d088614ef4))
+
 ## [1.29.0](https://github.com/kawre/meld.bot/compare/v1.28.1...v1.29.0) (2026-12-27)
 
 
