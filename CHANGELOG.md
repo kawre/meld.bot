@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.28.0](https://github.com/kawre/meld.bot/compare/v1.27.0...v1.28.0) (2026-12-27)
+
+
+### Features
+
+* show the live agent browser in chat ([#148](https://github.com/kawre/meld.bot/issues/148)) ([bf3c414](https://github.com/kawre/meld.bot/commit/bf3c414f75b616c0fd8166e668fbc2b0255715fc))
+
+
+### Bug Fixes
+
+* Gemini agents no longer lose Meldbot's tools between replies ([#150](https://github.com/kawre/meld.bot/issues/150)) ([09fa35e](https://github.com/kawre/meld.bot/commit/09fa35ea0d09b98efe7aa2337a034a8660907489))
+* prefer HTTPS for device pairing and server links ([#147](https://github.com/kawre/meld.bot/issues/147)) ([c7b49f7](https://github.com/kawre/meld.bot/commit/c7b49f7fdff2364384c203569ca9368da57f8659))
+
 ## [1.27.0](https://github.com/kawre/meld.bot/compare/v1.26.1...v1.27.0) (2026-12-26)
 
 
