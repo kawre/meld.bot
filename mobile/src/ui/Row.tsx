@@ -11,28 +11,30 @@ type Props = RowProps<IconName> & PressExtras & {
   disabled?: boolean
   /** `medium` in menus and pick lists, `large` with a face or a note. */
   size?: 'medium' | 'large'
+  separated?: boolean
   danger?: boolean
 }
 
 /** A clickable row of a list or menu. The selected one has a check mark. */
-export function Row({ title, note, icon, lead, trail, selected, size = 'large', danger, children, style, ...rest }: Props) {
+export function Row({ title, note, icon, lead, trail, selected, size = 'large', separated, danger, children, style, ...rest }: Props) {
   return (
     <Press selected={selected} feedback="fill" style={[styles.row, { minHeight: row.phone[size] }, style]} {...rest}>
-      {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.muted} /> : lead}
+      {separated && <View style={[styles.separator, { left: icon || lead ? side + 32 : side }]} />}
+      {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.tint} /> : lead}
       {children ?? (
         <View style={styles.text}>
-          <Label numberOfLines={2} style={[size === 'large' && styles.title, danger && { color: colors.danger }]}>{title}</Label>
+          <Label numberOfLines={2} style={danger && { color: colors.danger }}>{title}</Label>
           {note && <Label kind="subheadline" muted numberOfLines={2}>{note}</Label>}
         </View>
       )}
       {trail}
-      {selected && <Icon name="check" size={17} />}
+      {selected && <Icon name="check" size={17} color={colors.tint} bold />}
     </Press>
   )
 }
 
 const styles = StyleSheet.create({
+  separator: { position: 'absolute', top: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side, paddingVertical: 10 },
   text: { flex: 1, gap: 3 },
-  title: { fontWeight: '500' },
 })

@@ -20,7 +20,7 @@ export function Field({ label, bare, code, above, multiline, style, ...rest }: P
   const input = (
     <TextInput
       placeholderTextColor={colors.muted}
-      selectionColor={colors.ink}
+      selectionColor={colors.tint}
       keyboardAppearance={scheme}
       clearButtonMode={bare || multiline ? undefined : 'while-editing'}
       accessibilityLabel={label}

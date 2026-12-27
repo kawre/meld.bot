@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { interpolate, type SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { t } from '../../src/i18n'
@@ -23,6 +23,7 @@ import { Field, type FieldHandle } from './ui/Field'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { useDictationStatus } from '../../src/lib/useDictationStatus'
+import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { colors, isIOS } from './theme'
 
@@ -77,6 +78,13 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
   const dictation = useDictation(onSpeech)
   const { message, elapsed } = useDictationStatus(dictation)
+  const { fontScale } = useWindowDimensions()
+  const inlineSpeech = dictation.listening && !text && open && fontScale <= 1.4
+  const speech = message && <View pointerEvents="none" style={[styles.speech, inlineSpeech && styles.inline]}>
+    {elapsed !== '' && <View style={styles.recording}><Icon name="mic" size={16} color={colors.white} /></View>}
+    <Label accessibilityLiveRegion="polite" kind="subheadline" style={{ flex: 1 }}>{message}</Label>
+    {elapsed !== '' && <Label kind="headline" style={{ color: colors.error, fontVariant: ['tabular-nums'] }}>{elapsed}</Label>}
+  </View>
   const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
   const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
@@ -144,11 +152,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           <Label accessibilityRole="alert" kind="subheadline" style={{ flex: 1, color: colors.error }}>{dictation.problem}</Label>
           <Round kind="plain" icon="close" label={t('Close')} onPress={dictation.dismiss} />
         </View>}
-        {message && <View style={styles.speech}>
-          {elapsed !== '' && <View style={styles.recording} />}
-          <Label accessibilityLiveRegion="polite" kind="subheadline" style={{ flex: 1 }}>{message}</Label>
-          {elapsed !== '' && <Label muted kind="footnote" style={{ fontVariant: ['tabular-nums'] }}>{elapsed}</Label>}
-        </View>}
+        {!inlineSpeech && speech}
         {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>
           {choices.map(skill => <Button key={skill.id} kind="raised" size="medium" icon="skill" label={skill.name} onPress={() => onText(callOf(skill))} />)}
         </ScrollView>}
@@ -176,11 +180,13 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
               typed.current = height
               measured()
             }}
+            caretHidden={inlineSpeech}
             placeholder={message ? '' : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
           />
+          {inlineSpeech && speech}
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
           <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
@@ -203,7 +209,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           {open && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
           {canDictate && <Round
             kind={dictation.listening ? 'strong' : 'soft'}
-            style={dictation.listening && { backgroundColor: colors.error }}
+            style={dictation.listening && { backgroundColor: colors.danger }}
             icon={dictation.listening ? 'stop' : 'mic'}
             busy={dictation.holding && !dictation.listening}
             selected={dictation.listening}
@@ -212,7 +218,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
           {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
-          {(!busy || ready) && !hint && (open || !canDictate) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
+          {!dictation.holding && (!busy || ready) && !hint && (open || !canDictate) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
       <View onLayout={({ nativeEvent }) => {
@@ -226,8 +232,9 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
 }
 
 const styles = StyleSheet.create({
-  speech: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11, marginBottom: 6, backgroundColor: colors.raised, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
-  recording: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  speech: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 9, marginBottom: 8, backgroundColor: colors.raised, borderRadius: 23, borderCurve: 'continuous' },
+  inline: { ...StyleSheet.absoluteFill, marginBottom: 0, paddingVertical: 0, backgroundColor: 'transparent' },
+  recording: { alignItems: 'center', justifyContent: 'center', width: 30, height: 30, borderRadius: 15, backgroundColor: colors.danger },
   root: { paddingHorizontal: 12, paddingTop: 8 },
   box: { borderCurve: 'continuous' },
   files: { gap: 8, paddingHorizontal: 10, paddingTop: 10 },

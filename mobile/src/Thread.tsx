@@ -437,11 +437,11 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
       ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
       {message.by && (
         <View style={styles.asker}>
-          <Label kind="footnote" muted style={styles.askerName}>{t('asked by {name}', { name: asker })}</Label>
+          <Label kind="footnote" muted style={[styles.askerName, !pending && styles.sentText]}>{t('asked by {name}', { name: asker })}</Label>
           <Face agent={message.by} size={18} variant="flat" />
         </View>
       )}
-      <Label>{text}</Label>
+      <Label style={!pending && styles.sentText}>{text}</Label>
     </>
   ) : (
     <>
@@ -569,15 +569,15 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   hidden: { opacity: 0 },
   older: { alignItems: 'center' },
-  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  content: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 4 },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   clip: { overflow: 'hidden' },
   inner: { position: 'absolute', top: 0, left: 0, right: 0 },
   fromLeft: { transformOrigin: 'left top' },
   fromRight: { transformOrigin: 'right top' },
-  near: { paddingTop: 6 },
-  far: { paddingTop: 18 },
+  near: { paddingTop: 3 },
+  far: { paddingTop: 10 },
   time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
   newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
   newRule: { flex: 1, height: 1, backgroundColor: colors.accent },
@@ -585,12 +585,13 @@ const styles = StyleSheet.create({
   newText: { color: colors.onAccent, fontWeight: '600' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   pictureCaption: { marginTop: 6 },
-  bubble: { gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: ROUND, borderCurve: 'continuous' },
+  bubble: { gap: 10, paddingHorizontal: 15, paddingVertical: 10, borderRadius: ROUND, borderCurve: 'continuous' },
   mine: { maxWidth: '80%' },
+  sentText: { color: colors.white },
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },
   delivered: { backgroundColor: colors.mine, borderColor: colors.mine },
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
-  bot: { maxWidth: '84%', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised },
+  bot: { maxWidth: '84%', backgroundColor: colors.raised },
   error: { color: colors.error },
   flat: { maxWidth: '84%' },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },

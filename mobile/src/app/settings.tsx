@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
 import encodeQR from 'qr'
-import { Alert } from 'react-native'
+import { Alert, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
@@ -46,14 +46,14 @@ export default function Settings() {
   const serverPage = page === 'server'
   const current = pages.find(p => p.id === page && p.body)
   const provider = status.providers.find(p => p.id === status.provider)
-  return <Panel title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
+  return <Panel large={!page} title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
     {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
     {current ? current.body : serverPage ? <>
       <Group title={place}>
         <Label kind="subheadline" muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
         <Card>
-          {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+          {pages.filter(p => p.body).map((p, index) => <Row separated={index > 0} key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
         </Card>
       </Group>
     </> : <>
@@ -67,20 +67,20 @@ export default function Settings() {
       }} />}
       {canPush && status.push && <Notifications />}
       <Group title={t('Theme')}>
-        <Label kind="subheadline" muted>{t('Changing the theme or language restarts the app.')}</Label>
         <Card>
-          {(['dark', 'light', 'system'] as const).map(value => <Row key={value} size="medium" title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
+          {(['dark', 'light', 'system'] as const).map((value, index) => <Row separated={index > 0} key={value} size="medium" title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
             selected={look === value} onPress={() => void chooseLook(value)} />)}
         </Card>
       </Group>
       <Group title={t('Language')}>
         <Card>
-          {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }) =>
-            <Row key={value} size="medium" title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
+          {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }, index) =>
+            <Row separated={index > 0} key={value} size="medium" title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
         </Card>
+        <Label kind="footnote" muted style={{ marginHorizontal: 14 }}>{t('Changing the theme or language restarts the app.')}</Label>
       </Group>
       <Group title={t('Actions')}>
-        <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} />
+        <Card><View style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} /></View></Card>
       </Group>
     </>}
   </Panel>
@@ -96,10 +96,10 @@ function Notifications() {
       Alert.alert(t('Something went wrong'), pendingMessage() ?? (error as Error).message)
     }
   }
-  return <Group title={t('Notifications')}>
-    <Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
+  return <>
+    <Card><View style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} /></View></Card>
     <Problem message={pendingMessage()} />
-  </Group>
+  </>
 }
 
 function Instructions({ initial }: { initial: Shared }) {

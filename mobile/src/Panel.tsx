@@ -9,11 +9,11 @@ import { Button } from './ui/Button'
 import { Label } from './ui/Label'
 import { colors } from './theme'
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({ title, children, large = false }: { large?: boolean; title: string; children: ReactNode }) {
   return <>
-    <Stack.Screen options={{ title }} />
+    <Stack.Screen options={{ title, headerLargeTitleEnabled: large }} />
     <KeyboardAwareScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" bottomOffset={24}
-      contentContainerStyle={{ padding: side, paddingBottom: 60, gap: 22 }}>
+      contentContainerStyle={{ padding: side + 4, paddingBottom: 60, gap: 26 }}>
       {children}
     </KeyboardAwareScrollView>
   </>
@@ -21,7 +21,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return <View style={{ gap: 10 }}>
-    <Label kind="headline" accessibilityRole="header">{title}</Label>
+    <Label kind="footnote" muted style={{ marginHorizontal: 14, fontWeight: '600' }} accessibilityRole="header">{title}</Label>
     {children}
   </View>
 }

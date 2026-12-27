@@ -116,6 +116,7 @@ function Top({ title, busy, onSave }: { title: string; busy?: boolean; onSave?: 
   const { top } = useSafeAreaInsets()
   return (
     <View style={[styles.bar, { paddingTop: isIOS ? 16 : top + 8 }]}>
+      {isIOS && <View style={styles.grabber} />}
       <Bar
         title={title}
         left={<Round icon="close" label={t('Close')} onPress={close} />}
@@ -215,7 +216,8 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
-  bar: { paddingHorizontal: side, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  grabber: { position: 'absolute', top: 6, alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: colors.edge },
+  bar: { paddingHorizontal: side, paddingBottom: 8 },
   closed: { alignItems: 'center', gap: 14, padding: 24 },
   center: { textAlign: 'center' },
   content: { gap: 18, paddingTop: 8, paddingHorizontal: 24 },

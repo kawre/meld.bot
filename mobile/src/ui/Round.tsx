@@ -19,7 +19,7 @@ export function Round({ icon, label, kind = 'floating', size = kind === 'floatin
   const shape = { width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center' } as const
   if (kind === 'floating') {
     return (
-      <Press label={label} selected={marked} disabled={disabled} hitSlop={6} feedback="glass" style={style} {...rest}>
+      <Press label={label} selected={marked} disabled={disabled} hitSlop={Math.max(0, (44 - box) / 2)} feedback="glass" style={style} {...rest}>
         <Glass style={shape}>
           {size === 'float' ? <BarIcon name={icon} /> : <Icon name={icon} size={glyph} fixed />}
           {marked && <View style={styles.mark}><Dot /></View>}
@@ -28,15 +28,15 @@ export function Round({ icon, label, kind = 'floating', size = kind === 'floatin
     )
   }
   return (
-    <Press label={label} hitSlop={6} disabled={disabled || busy} busy={busy} style={[shape, styles[kind], style]} {...rest}>
-      {busy ? <Spinner /> : <Icon name={icon} size={glyph} color={kind === 'strong' ? colors.paper : kind === 'plain' ? colors.muted : colors.ink} bold={kind === 'strong'} />}
+    <Press label={label} hitSlop={Math.max(0, (44 - box) / 2)} disabled={disabled || busy} busy={busy} style={[shape, styles[kind], style]} {...rest}>
+      {busy ? <Spinner /> : <Icon name={icon} size={glyph} color={kind === 'strong' ? colors.white : kind === 'plain' ? colors.muted : colors.ink} bold={kind === 'strong'} />}
     </Press>
   )
 }
 
 const styles = StyleSheet.create({
   plain: {},
-  soft: { backgroundColor: fade(colors.ink, veil.firm) },
-  strong: { backgroundColor: colors.ink },
+  soft: { backgroundColor: fade(colors.ink, veil.soft) },
+  strong: { backgroundColor: colors.mine },
   mark: { position: 'absolute', top: 9, right: 9 },
 })

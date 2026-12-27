@@ -26,7 +26,7 @@ export const unstable_settings = { anchor: '(home)' }
 const base = scheme === 'dark' ? DarkTheme : DefaultTheme
 const theme = {
   ...base,
-  colors: { ...base.colors, background: colors.paper, card: colors.paper, text: colors.ink, border: colors.line, primary: colors.ink },
+  colors: { ...base.colors, background: colors.paper, card: colors.paper, text: colors.ink, border: colors.line, primary: colors.tint },
 }
 
 // Since iOS 26 the bar is glass by itself; earlier it gets the system blur, and content passes beneath it either way.

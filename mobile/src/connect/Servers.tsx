@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fromServer, t } from '../../../src/i18n'
 import { CODE_COMMAND } from '../../../src/lib/server'
 import { useAddressCheck } from '../../../src/lib/useAddressCheck'
+import { Card } from '../ui/Card'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
@@ -53,6 +54,7 @@ export function ServersHost() {
       }}
     >
       <View style={styles.sheet}>
+        {isIOS && <View style={styles.grabber} />}
         <ServersFlow
           key={visit.count}
           ref={flow}
@@ -236,7 +238,6 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
     <View style={[styles.flow, { paddingTop: top }]}>
       <View style={[styles.bar, onClose && styles.modalBar]}>
         <Bar
-          title={back || onClose ? undefined : t('Servers')}
           left={
             back ? <Round icon="back" label={t('Back to the previous step')} onPress={back} />
             : !onClose && <Round icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
@@ -258,12 +259,9 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
         <Animated.View key={step.name} entering={FadeIn.duration(220)} style={styles.step}>
           {step.name === 'list' && (
             <>
-              {onClose && <Label kind="title1" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>}
-              <Label muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
-              {onPair && <Button kind="raised" icon="qr" label={t('Connect a device')} onPress={onPair} />}
-              {!onClose && <Button kind="raised" icon="tool" label={t('Settings')} onPress={() => router.push('/settings')} />}
+              <Label kind="largeTitle" accessibilityRole="header" style={styles.left}>{t('Servers')}</Label>
               {problem}
-              <View style={styles.list}>
+              {list.length > 0 && <View style={styles.list}>
                 {list.map((server, index) => (
                   <ServerRow
                     key={server.id}
@@ -275,14 +273,19 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
                     onRemove={() => askRemove(server)}
                   />
                 ))}
-              </View>
+              </View>}
+              <Label kind="footnote" muted style={[styles.left, { marginHorizontal: 12 }]}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              {(onPair || !onClose) && <Card>
+                {onPair && <Row icon="qr" title={t('Connect a device')} onPress={onPair} />}
+                {!onClose && <Row separated={!!onPair} icon="tool" title={t('Settings')} trail={<Icon name="chevronRight" size={14} color={colors.muted} />} onPress={() => router.push('/settings')} />}
+              </Card>}
               {/* In the tab, the button at the top does this. */}
               {onClose && <Button icon="add" label={t('Connect to another server')} onPress={() => go({ name: 'address' })} />}
             </>
           )}
           {step.name === 'address' && (
             <>
-              <Face size={112} />
+              <Face size={84} />
               <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Connect to a server')}</Label>
               {!step.full && <Label muted style={styles.center}>{t('The QR code holds the address and access code, so there is nothing to type.')}</Label>}
               <Button icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
@@ -375,21 +378,27 @@ type RowProps = { server: Server; first: boolean; current: boolean; onPick(): vo
 function ServerRow({ server, first, current, onPick, onRename, onRemove }: RowProps) {
   const name = titleOf(server)
   return (
-    <View style={[styles.row, !first && styles.line]}>
+    <View style={styles.row}>
+      {!first && <View style={styles.line} />}
       <Row icon="server" title={name} note={server.url} selected={current} style={styles.pick} onPress={onPick} />
-      <Round kind="plain" icon="rename" label={t('Rename: {name}', { name })} onPress={onRename} />
-      <Round kind="plain" icon="remove" label={t('Remove from the list: {name}', { name })} style={styles.remove} onPress={onRemove} />
+      <Round kind="plain" size="float" icon="info" label={t('Manage servers') + ', ' + name} style={styles.details}
+        onPress={() => Alert.alert(name, server.url, [
+          { text: t('Rename server'), onPress: onRename },
+          { text: t('Remove from the list'), style: 'destructive', onPress: onRemove },
+          { text: t('Cancel'), style: 'cancel' },
+        ])} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
+  grabber: { position: 'absolute', top: 6, alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: colors.edge },
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
   bar: { paddingHorizontal: side },
-  modalBar: { paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  modalBar: { paddingBottom: 2 },
   scroll: { flex: 1 },
-  content: { paddingTop: 16, paddingHorizontal: 24 },
+  content: { paddingTop: 6, paddingHorizontal: 20 },
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
@@ -397,9 +406,9 @@ const styles = StyleSheet.create({
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
-  list: { alignSelf: 'stretch', overflow: 'hidden', marginVertical: 4, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: colors.raised },
+  list: { alignSelf: 'stretch', overflow: 'hidden', marginVertical: 4, borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: colors.raised },
   row: { flexDirection: 'row', alignItems: 'center' },
-  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
-  pick: { flex: 1, paddingHorizontal: side },
-  remove: { marginRight: 8 },
+  line: { position: 'absolute', top: 0, left: side + 32, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  pick: { flex: 1, paddingLeft: side, paddingRight: 4, paddingVertical: 15 },
+  details: { marginRight: 8 },
 })

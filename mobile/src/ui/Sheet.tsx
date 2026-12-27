@@ -10,13 +10,13 @@ export function Sheet({ title, children }: SheetProps) {
   const { bottom } = useSafeAreaInsets()
   return (
     <View style={{ paddingBottom: Math.max(bottom, 12) }}>
-      <Label kind="title3" accessibilityRole="header" style={styles.title}>{title}</Label>
+      <Label kind="headline" accessibilityRole="header" style={styles.title}>{title}</Label>
       <ScrollView contentContainerStyle={styles.list} style={{ maxHeight: height * 0.7 }} alwaysBounceVertical={false}>{children}</ScrollView>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  title: { letterSpacing: -0.35, paddingTop: 24, paddingBottom: 18, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  title: { textAlign: 'center', paddingTop: 26, paddingBottom: 16, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   list: { paddingVertical: 10, gap: 2 },
 })

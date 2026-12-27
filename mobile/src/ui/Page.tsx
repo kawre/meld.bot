@@ -27,11 +27,11 @@ export function Page({ children, bar }: Props) {
 }
 
 /** Shared settings of lists below the top row. The system keeps the content away from the bottom bar. */
-export function usePageList() {
+export function usePageList(withBar = true) {
   const { top } = useInsets()
   return {
     contentInsetAdjustmentBehavior: 'automatic',
-    contentContainerStyle: { paddingTop: listTop(top), paddingBottom: 8 },
+    contentContainerStyle: { paddingTop: listTop(top) - (withBar ? 0 : barHeight), paddingBottom: 8 },
   } as const
 }
 

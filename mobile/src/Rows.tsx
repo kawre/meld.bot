@@ -6,6 +6,7 @@ import type { Chat } from '../../src/types'
 import { Face } from './Face'
 import { Held } from './ui/Held'
 import type { HeldAction, HeldProps } from './ui/held-types'
+import { Icon } from './ui/Icon'
 import { Dot } from './ui/Dot'
 import { Label } from './ui/Label'
 import { preview, when } from './summary'
@@ -30,18 +31,19 @@ type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'>
 
 /** The shared look of rows: face, name with the time, and last message. */
 function Look({ agent, title, chat, text, lines = 1, unread, working }: LookProps) {
-  const { color } = useAgent(agent)
+  const { name } = useAgent(agent)
   const time = chat && when(chat.updatedAt)
   return (
     <>
-      {unread && <View style={styles.dot}><Dot color={color} /></View>}
-      <Face agent={agent} size={60} />
+      {unread && <View style={styles.dot}><Dot color={colors.tint} /></View>}
+      <Face agent={agent} size={56} />
       <View style={styles.body}>
         <View style={styles.top}>
           <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{title}</Label>
           {time && <Label kind="footnote" muted>{time}</Label>}
+          <Icon name="chevronRight" size={12} color={colors.muted} />
         </View>
-        <Label kind="subheadline" muted={!unread} numberOfLines={lines} style={working && { color }}>{working ? `${t('working')}…` : text}</Label>
+        <Label kind="subheadline" muted={!unread} numberOfLines={lines} style={working && { color: colors.tint }}><Label kind="subheadline" muted style={styles.name}>{name} · </Label>{working ? `${t('working')}…` : text}</Label>
       </View>
     </>
   )
@@ -77,10 +79,11 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
 })
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 10, backgroundColor: colors.paper },
-  dot: { position: 'absolute', left: 6 },
-  body: { flex: 1, gap: 4, marginLeft: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 15, paddingRight: 16, minHeight: 84, backgroundColor: colors.paper },
+  dot: { position: 'absolute', left: 5 },
+  body: { flex: 1, gap: 3, marginLeft: 9, paddingVertical: 12, minHeight: 84, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  title: { flex: 1, fontWeight: '500', letterSpacing: -0.2 },
+  title: { flex: 1, fontWeight: '600', letterSpacing: -0.35 },
+  name: { fontWeight: '500' },
   strong: { fontWeight: '700' },
 })

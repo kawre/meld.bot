@@ -20,11 +20,11 @@ export default function Home() {
   return (
     <SteadyTop>
       <NativeTabs
-        tintColor={colors.ink}
-        iconColor={colors.ink}
-        labelStyle={{ color: colors.ink }}
+        tintColor={colors.tint}
+        iconColor={{ default: colors.muted, selected: colors.tint }}
+        labelStyle={{ default: { color: colors.muted }, selected: { color: colors.tint } }}
         backgroundColor={colors.raised}
-        indicatorColor={colors.mine}
+        indicatorColor={colors.fill}
         labelVisibilityMode="labeled"
       >
         {/* The icons are from Lucide, as on the computer. */}

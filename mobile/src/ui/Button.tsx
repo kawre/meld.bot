@@ -10,7 +10,7 @@ const icons = { tiny: 13, small: 14, medium: 16, large: 19 }
 
 /** A button with a label. A large one takes the full width, smaller ones as much as the label. */
 export function Button({ label, about = label, icon, lead, trail, kind = 'strong', size = 'large', danger, busy, disabled, style, ...rest }: ButtonProps<IconName> & PressExtras & { danger?: boolean }) {
-  const color = danger ? colors.danger : kind === 'strong' ? colors.paper : colors.ink
+  const color = danger ? colors.danger : kind === 'strong' ? colors.white : kind === 'soft' ? colors.ink : colors.tint
   const height = control[size]
   const big = size === 'large'
   const around = big ? 24 : size === 'medium' ? 18 : 14
@@ -18,6 +18,7 @@ export function Button({ label, about = label, icon, lead, trail, kind = 'strong
     <Press
       label={about}
       busy={busy}
+      hitSlop={Math.max(0, (44 - height) / 2)}
       disabled={disabled || busy}
       style={[
         styles.button,
@@ -44,9 +45,9 @@ const styles = StyleSheet.create({
   led: { gap: 4 },
   label: { flexShrink: 1 },
   light: { fontWeight: '500' },
-  strong: { backgroundColor: colors.ink },
+  strong: { backgroundColor: colors.mine },
   raised: { backgroundColor: colors.raised },
   // It lies on glass, which is lighter than the regular background.
-  soft: { backgroundColor: fade(colors.ink, veil.firm) },
+  soft: { backgroundColor: fade(colors.ink, veil.soft) },
   quiet: {},
 })
