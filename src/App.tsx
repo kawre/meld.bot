@@ -90,7 +90,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('agents')
-  const { chats, active, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+  const { chats, active, blocked, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const notifications = useNotifications(mirror, status, onProblem)
@@ -507,7 +507,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           ) : known || active ? (
             <TaskReferences value={mentionable}>
               {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
-              <Thread showBrowser={status?.browser} key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
+              <Thread blocked={blocked} showBrowser={status?.browser} key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
                 if (focus) closeTask()
                 retry(think)
               }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(() => focus && closeTask())} react={canReact ? react : undefined}

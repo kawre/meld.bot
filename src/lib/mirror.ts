@@ -64,6 +64,12 @@ export async function openMirror(storage: Storage, to = api.here) {
   const cached = foreign ? {} : saved
   let store = cached.store
   let seq = cached.seq ?? 0
+  const restored = new Set<string>()
+  const pending = (cached.unsent ?? []).map((item) => {
+    if (restored.has(item.chat)) return { ...item, error: undefined }
+    restored.add(item.chat)
+    return { ...item, error: item.error || t('The message was not sent. Try again.') }
+  })
   let state: State = {
     chats: cached.chats ?? [],
     turns: {},
@@ -72,7 +78,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     jobs: [],
     tasks: [],
     references: [],
-    unsent: (cached.unsent ?? []).map((item) => ({ ...item, error: item.error ?? t('The message was not sent. Try again.') })),
+    unsent: pending,
     status: cached.status ?? null,
     online: null,
     loaded: cached.store !== undefined || Boolean(cached.chats?.length),
@@ -101,7 +107,7 @@ export async function openMirror(storage: Storage, to = api.here) {
   function view() {
     const { asks, jobs, tasks, references, files, status, online, loaded } = state
     const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
+    return { unsent: state.unsent, ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -198,6 +204,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     // During our own change, only the answer to it will bring the new layout.
     if (layout && edits.length > 0) later = layout
     const unsent = state.unsent.filter((item) => !arrived(item, chats.get(item.chat), turns[item.chat]))
+    const confirmed = state.unsent.filter((item) => item.error && !unsent.includes(item))
     boards.apply(event)
     seq = event.seq
     store = event.store ?? store
@@ -214,6 +221,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       online: true,
       loaded: true,
     })
+    for (const item of confirmed) drain(item.chat)
     if (event.notice) for (const listener of noticed) listener(event.notice)
     if (event.status && !event.store) void refresh().catch(() => {})
   }
@@ -267,21 +275,33 @@ export async function openMirror(storage: Storage, to = api.here) {
   // ── Messages on their way ──
 
   const queues = new Map<string, Promise<unknown>>()
-  const patch = (id: string, change: Partial<Unsent>) =>
-    set({ unsent: state.unsent.map((item) => (item.message.id === id ? { ...item, ...change } : item)) })
+  const submitted = new WeakSet<Unsent>()
 
   /** Sends in order within a chat, so that a follow-up does not overtake the question. */
-  function post({ chat, agent, message, think, access }: Unsent) {
-    const { id, text, files } = message
-    const sent = (queues.get(chat) ?? Promise.resolve()).then(async () => {
+  function drain(chat: string) {
+    if (queues.has(chat)) return
+    const sent = Promise.resolve().then(async () => {
       try {
-        await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-        // Usually an event from the server has done this already; what remains here are messages that arrived twice.
-        const unsent = state.unsent.filter((item) => !arrived(item, state.chats.find((one) => one.id === item.chat), state.turns[item.chat]))
-        if (unsent.length < state.unsent.length) set({ unsent })
-      } catch (error) {
-        patch(id, { error: (error as Error).message })
-        if ((error as api.ApiError).code === 'password') void refresh().catch(() => {})
+        while (!closed) {
+          const item = state.unsent.find((one) => one.chat === chat && !submitted.has(one))
+          if (!item || item.error) return
+          const { agent, message: { id, text, files }, think, access } = item
+          try {
+            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+            submitted.add(item)
+            // Usually an event from the server has done this already; what remains here are messages that arrived twice.
+            if (arrived(item, state.chats.find((one) => one.id === chat), state.turns[chat])) {
+              set({ unsent: state.unsent.filter((one) => one !== item) })
+            }
+          } catch (error) {
+            if ((error as api.ApiError).code === 'password') void refresh().catch(() => {})
+            if (!state.unsent.includes(item)) continue
+            const reason = (error as Error).message || t('The message was not sent. Try again.')
+            set({ unsent: state.unsent.map((one) => one === item ? { ...one, error: reason } : one) })
+          }
+        }
+      } finally {
+        queues.delete(chat)
       }
     })
     queues.set(chat, sent)
@@ -356,17 +376,22 @@ export async function openMirror(storage: Storage, to = api.here) {
     },
     refresh: () => refresh().then(() => wakeUp(), () => {}),
     send(item: Unsent) {
-      // Earlier failed ones go together with the new one, in the same order.
-      const failed = state.unsent.filter(({ chat, error }) => chat === item.chat && error)
-      set({ unsent: [...state.unsent.map((one) => (failed.includes(one) ? { ...one, error: undefined } : one)), item] })
-      for (const one of [...failed, item]) post(one)
+      set({ unsent: [...state.unsent, item] })
+      drain(item.chat)
     },
     /** Resends what did not arrive. Returns false when there was nothing. */
-    resend(chat: string) {
-      const failed = state.unsent.filter((item) => item.chat === chat && item.error)
-      set({ unsent: state.unsent.map((one) => (failed.includes(one) ? { ...one, error: undefined } : one)) })
-      failed.forEach(post)
-      return failed.length > 0
+    resend(chat: string, id?: string) {
+      const failed = state.unsent.find((one) => one.chat === chat && one.error)
+      if (!failed || (id && failed.message.id !== id)) return false
+      set({ unsent: state.unsent.map((one) => one === failed ? { ...one, error: undefined } : one) })
+      drain(chat)
+      return true
+    },
+    discard(chat: string, id: string) {
+      const failed = state.unsent.find((one) => one.chat === chat && one.error)
+      if (failed?.message.id !== id) return
+      set({ unsent: state.unsent.filter((one) => one !== failed) })
+      drain(chat)
     },
     /** Waits for messages on their way, so that a follow-up sent right before stopping does not start a new reply. */
     stop: (chat: string) => (queues.get(chat) ?? Promise.resolve()).then(() => command('stop', { chat })),
@@ -428,6 +453,7 @@ function withUnsent({ chats, turns, unsent }: State) {
   if (unsent.length === 0) return { chats, turns }
   const all = new Map(chats.map((chat) => [chat.id, chat]))
   const busy = { ...turns }
+  const paused = new Set<string>()
   for (const { chat: id, agent, message, access, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
@@ -435,6 +461,7 @@ function withUnsent({ chats, turns, unsent }: State) {
       ...(access && { access }),
     }
     const turn = busy[id]
+    if (error) paused.add(id)
     const shown: Message = error ? { ...message, delivery: 'failed' } : message
     if (turn) {
       busy[id] = { ...turn, tail: [...turn.tail, shown] }
@@ -445,7 +472,7 @@ function withUnsent({ chats, turns, unsent }: State) {
     // Another failed message does not repeat the notice.
     const before = error ? chat.messages.filter((one) => !one.id.endsWith('-error')) : chat.messages
     all.set(id, { ...chat, updatedAt: Math.max(chat.updatedAt, message.at ?? 0), messages: [...before, shown, ...problem] })
-    if (!error) busy[id] = { accepted: false, tail: [] }
+    if (!paused.has(id)) busy[id] = { accepted: false, tail: [] }
   }
   return { chats: [...all.values()], turns: busy }
 }

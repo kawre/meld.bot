@@ -25,11 +25,21 @@ type Options = {
 /** Chats from the shared server and what can be done with them. */
 export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }: Options) {
   const { command } = mirror
-  const { chats: all, turns, asks: everyAsk, jobs, files, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { chats: all, turns, unsent, asks: everyAsk, jobs, files, status, online, loaded } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
   const [activeId, setActiveId] = useState<string | null>(own ?? null)
   // The chat beside a board can be open, but it is not on the list.
   const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
   const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
+  const failed = unsent.find((item) => item.chat === activeId && item.error)
+  const blocked = failed && {
+    id: failed.message.id,
+    waiting: new Set(unsent.filter((item) => item.chat === failed.chat).map((item) => item.message.id)),
+    retry: () => {
+      asked.current = failed.chat
+      mirror.resend(failed.chat, failed.message.id)
+    },
+    discard: () => mirror.discard(failed.chat, failed.message.id),
+  }
   const [before, setReading] = useState(unopened)
   const reading = follow(before, { chat: activeId, present, online: online === true, chats: all, turns })
   if (reading !== before) setReading(reading)
@@ -124,7 +134,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   }
 
   return {
-    chats, active, line, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
+    chats, active, blocked, line, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
     access,
     setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
     canSetAccess: Boolean(status?.modes) && online !== false,
