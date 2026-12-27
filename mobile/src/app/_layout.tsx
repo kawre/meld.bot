@@ -44,7 +44,6 @@ const sheet = {
 } as const
 
 export default function Layout() {
-  const still = useReducedMotion()
   const opened = useSyncExternalStore(session.subscribe, session.read)
   const [tapped, setTapped] = useState<string>()
   useEffect(() => {
@@ -134,6 +133,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Screens() {
+  const still = useReducedMotion()
   return (
     <Stack screenOptions={{ ...header, headerShadowVisible: false, headerBackButtonDisplayMode: 'minimal' }}>
       {/* Only the back button reads the title. */}
