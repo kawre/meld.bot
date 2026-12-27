@@ -30,14 +30,16 @@ export function UserSettings({ theme, onTheme, technical, onTechnical, notificat
   const [language, setLanguage] = useState(readChoice)
   return (
     <Sheet title={t('User settings')} onClose={onClose}>
-      <div className="ui-sheet-content">
+      <div className="ui-sheet-content preferences">
         <p>{t('Only on this device.')}</p>
         <div className="themes" role="group" aria-label={t('Theme')}>
+          <strong>{t('Theme')}</strong>
           {themes.map(({ value, label, icon }) => (
-            <Button key={value} kind="quiet" size="tiny" icon={icon} label={t(label)} pressed={theme === value} onPress={() => onTheme(value)} />
+            <Button key={value} kind="quiet" size="tiny" className="theme-option" icon={icon} label={t(label)} pressed={theme === value} onPress={() => onTheme(value)} />
           ))}
         </div>
         <div className="themes" role="group" aria-label={t('Language')}>
+          <strong>{t('Language')}</strong>
           {choices.map(({ value, name }) => (
             <Button
               key={value}
@@ -57,7 +59,7 @@ export function UserSettings({ theme, onTheme, technical, onTechnical, notificat
       </div>
       {onLock && (
         <div className="ui-sheet-actions">
-          <Button label={t('Lock on this device')} onPress={onLock} />
+          <Button kind="soft" label={t('Lock on this device')} onPress={onLock} />
         </div>
       )}
     </Sheet>

@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated'
 import { File, Paths } from 'expo-file-system'
 import { shareAsync } from 'expo-sharing'
 import { useEffect, useState } from 'react'
@@ -23,6 +24,7 @@ const MAX_SHOWN = 50_000
 
 /** Files private to the selected agent, synchronized by the server. */
 export function AgentFiles({ agent }: { agent: string }) {
+  const still = useReducedMotion()
   const { files: all, online, mirror } = useConversations()
   const { name } = useAgent(agent)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -57,7 +59,7 @@ export function AgentFiles({ agent }: { agent: string }) {
         }} />
         {files.length > 1 && <Action danger disabled={!online} label={t('Delete all')} work={() => mirror.command('file-clear', { agent })} />}
       </>}
-      <Modal visible={Boolean(opened)} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpenId(null)}>
+      <Modal visible={Boolean(opened)} animationType={still ? 'none' : 'slide'} statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpenId(null)}>
         {opened && <FileView key={opened.id + opened.at} agent={agent} file={opened} onClose={() => setOpenId(null)} />}
       </Modal>
     </View>
@@ -93,7 +95,7 @@ function FileView({ agent, file, onClose }: { agent: string; file: AgentFile; on
   return (
     <View style={[styles.view, { paddingTop: top + 8 }]}>
       <Bar title={file.name} left={<Round icon="close" label={t('Close')} onPress={onClose} />} />
-      <ScrollView contentContainerStyle={{ padding: side, paddingBottom: bottom + side }}>
+      <ScrollView contentContainerStyle={{ gap: 16, padding: side, paddingBottom: bottom + side }}>
         <Action label={t('Download')} work={async () => {
           const bytes = await (await fetchFile(agent, file.id, connection)).arrayBuffer()
           const target = new File(Paths.cache, Date.now() + '-' + file.name.replace(/[^\p{L}\p{N} ._-]/gu, '_'))

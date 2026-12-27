@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { getImage } from '../../src/lib/api'
@@ -149,6 +150,7 @@ function PictureModal({ files, index, caption, onChange, onClose }: {
   onClose(): void
 }) {
   const window = useWindowDimensions()
+  const { top, bottom } = useSafeAreaInsets()
   const total = files.length
   const current = files[index] ?? files[0]
   const { state, retry } = usePicture(current, images)
@@ -157,16 +159,16 @@ function PictureModal({ files, index, caption, onChange, onClose }: {
   const showCaption = Boolean(caption && caption !== title)
 
   return (
-    <Overlay style={styles.large} onClose={onClose}>
+    <Overlay style={[styles.large, { paddingTop: top + 12, paddingBottom: bottom + 12 }]} onClose={onClose}>
       <View style={styles.modalBar}>
-        <Label kind="subheadline" style={styles.modalCount}>
+        <Label kind="subheadline" numberOfLines={2} style={styles.modalCount}>
           {total > 1 ? t('Image {current} of {total}', { current: index + 1, total }) : title}
         </Label>
         <Round kind="floating" size="medium" icon="close" label={t('Close')} onPress={onClose} />
       </View>
       <View style={styles.modalStage}>
         {state.status === 'ready' ? (
-          <Image source={{ uri: state.src }} resizeMode="contain" accessible accessibilityLabel={current.name} style={[styles.whole, whole]} />
+          <Image source={{ uri: state.src }} resizeMode="contain" accessible accessibilityLabel={current.name} style={[styles.whole, whole, { maxHeight: '100%' }]} />
         ) : state.status === 'removed' ? (
           <RemovedCard name={current.name} />
         ) : state.status === 'error' ? (
@@ -180,8 +182,12 @@ function PictureModal({ files, index, caption, onChange, onClose }: {
         )}
       </View>
       <View style={styles.modalFoot}>
-        {total > 1 && title ? <Label kind="subheadline" style={styles.centered}>{title}</Label> : null}
-        {showCaption ? <Label kind="footnote" muted style={styles.centered}>{caption}</Label> : null}
+        {(showCaption || (total > 1 && title)) ? (
+          <ScrollView style={{ maxHeight: window.height * 0.15 }} contentContainerStyle={styles.caption}>
+            {total > 1 && title ? <Label kind="subheadline" style={styles.centered}>{title}</Label> : null}
+            {showCaption ? <Label kind="footnote" muted style={styles.centered}>{caption}</Label> : null}
+          </ScrollView>
+        ) : null}
         {total > 1 && (
           <View style={styles.modalNav}>
             <Round kind="floating" size="medium" icon="chevronLeft" label={t('Previous image')} onPress={() => onChange(stepIndex(index, -1, total))} />
@@ -246,12 +252,13 @@ const styles = StyleSheet.create({
   removedCompact: { width: '100%', height: '100%', minHeight: 0, borderRadius: 0, borderWidth: 0 },
   centered: { textAlign: 'center' },
   whole: { borderRadius: radius.small, borderCurve: 'continuous', backgroundColor: colors.white },
-  large: { justifyContent: 'space-between', paddingHorizontal: side, paddingVertical: 48 },
+  large: { justifyContent: 'space-between', paddingHorizontal: side, backgroundColor: colors.paper },
+  caption: { gap: 6, paddingHorizontal: 8 },
   modalBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   modalCount: { flex: 1 },
   modalStage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   modalFoot: { alignItems: 'center', gap: 10 },
-  modalNav: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  modalNav: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 6, borderRadius: radius.card, backgroundColor: colors.raised },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.edge },
   dotActive: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.ink },

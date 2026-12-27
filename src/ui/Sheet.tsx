@@ -16,6 +16,15 @@ export function Sheet({ title, wide, onClose, children }: SheetProps & { onClose
     target.focus()
   }, [])
 
+  function dismiss() {
+    const element = dialog.current!
+    if (element.dataset.closing) return
+    element.dataset.closing = 'true'
+    const exit = element.getAnimations().find(animation => animation instanceof CSSAnimation && animation.animationName === 'sheet-out')
+    if (exit) void exit.finished.then(() => element.close(), () => element.close())
+    else element.close()
+  }
+
   return (
     <dialog
       ref={dialog}
@@ -25,12 +34,17 @@ export function Sheet({ title, wide, onClose, children }: SheetProps & { onClose
       aria-labelledby={id}
       // A window opened from inside this one reaches it here too.
       onClose={(event) => event.target === event.currentTarget && onClose()}
-      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return
+        event.preventDefault()
+        dismiss()
+      }}
+      onClick={(event) => event.target === event.currentTarget && dismiss()}
     >
       <div className="ui-sheet-body">
         <header>
           <h2 id={id}>{title}</h2>
-          <Round icon="close" label={t('Close')} onPress={onClose} />
+          <Round kind="soft" icon="close" label={t('Close')} onPress={dismiss} />
         </header>
         {children}
       </div>

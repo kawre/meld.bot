@@ -57,7 +57,7 @@ export function AccessMode({ mode, safe, onChange }: Props) {
       )}
       {asking && (
         <Sheet title={t('Turn on full access?')} onClose={() => setAsking(false)}>
-          <div className="ui-sheet-content">
+          <div className="ui-sheet-content access-warning">
             <p>{t('In this chat agents will run commands, use your apps and tokens, and change or delete things without asking you.')}</p>
             <p>{t('A page or a file can deceive an agent, so turn this on only for work you would let it do unwatched. You will still see every action in the chat, and you can go back at any time.')}</p>
           </div>

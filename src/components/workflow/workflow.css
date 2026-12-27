@@ -145,9 +145,9 @@
 .flow-state[data-state='failed'] > svg { color: var(--error); }
 .flow-state small { color: var(--muted); font-size: var(--text-footnote); font-weight: 400; font-variant-numeric: tabular-nums; }
 .flow-state .ui-button { min-height: 28px; }
-.flow-run { top: 44px; right: 0; width: min(300px, calc(100vw - 32px)); max-height: min(70vh, 560px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.flow-run { top: 44px; right: 0; width: min(340px, calc(100vw - 32px)); max-height: min(70dvh, 560px); padding: 10px; overscroll-behavior: contain; box-shadow: var(--shadow-high); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .flow-run > p { padding: 6px 10px 2px; color: var(--muted); font-size: var(--text-footnote); }
-.flow-run form { display: grid; gap: 10px; padding: 8px; }
+.flow-run form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 8px; }
 .flow-run :is(.ui-input, .ui-row-title), .flow-panel .ui-input { font-size: var(--text-subheadline); }
 .flow-schedule-area[data-on='true'] > .ui-round { color: var(--accent); }
 .flow-schedule form { gap: 14px; }
@@ -156,7 +156,7 @@
 .flow-days > * { min-height: 32px; border-radius: var(--radius-small); background: var(--soft); color: var(--muted); font-size: var(--text-footnote); }
 .flow-days > [aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 .flow-schedule-note { color: var(--muted); font-size: var(--text-footnote); }
-.flow-schedule-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.flow-schedule-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--edge); }
 .flow-run .ui-input { --field-line: var(--edge); border-radius: var(--radius-small); padding-inline: 12px; background: var(--paper); }
 .flow-run .ui-row-text > small { white-space: normal; }
 .flow-run .ui-row > small { color: var(--muted); }
@@ -204,7 +204,7 @@
 .ui-sheet:has(.flow-result) { width: min(640px, calc(100vw - 28px)); }
 .flow-result { justify-items: start; }
 .flow-result .from-bot { font-size: var(--text-body); }
-.flow-result-copy { padding: 0 22px 14px; }
+.flow-result-copy { display: flex; justify-content: flex-end; padding: 14px var(--gutter); border-top: 1px solid var(--line); background: var(--rail); }
 .ui-sheet .flow-result p { color: var(--ink); font-size: inherit; }
 
 /* An empty board */
