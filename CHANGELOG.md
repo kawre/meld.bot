@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.31.0](https://github.com/kawre/meld.bot/compare/v1.30.0...v1.31.0) (2026-12-27)
+
+
+### Features
+
+* let agents choose the effort of tasks in T3 Code ([#167](https://github.com/kawre/meld.bot/issues/167)) ([2da19e7](https://github.com/kawre/meld.bot/commit/2da19e73465e477b7fb2864af0a574255479ac0a))
+
+
+### Bug Fixes
+
+* handle stale sessions, failed workflow items and phone cache retries ([#165](https://github.com/kawre/meld.bot/issues/165)) ([d1f77c4](https://github.com/kawre/meld.bot/commit/d1f77c45a149f367733f8d666ea1f1f03526cbac))
+
 ## [1.30.0](https://github.com/kawre/meld.bot/compare/v1.29.0...v1.30.0) (2026-12-27)
 
 
