@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.29.0](https://github.com/kawre/meld.bot/compare/v1.28.1...v1.29.0) (2026-12-27)
+
+
+### Features
+
+* redesign dialogs and organize personal and server settings ([#153](https://github.com/kawre/meld.bot/issues/153)) ([ffae939](https://github.com/kawre/meld.bot/commit/ffae939f1dc988d963904cbf08eceb36025ae170))
+
+
+### Bug Fixes
+
+* bound long chat jumps and speed up task tracing ([#155](https://github.com/kawre/meld.bot/issues/155)) ([0d671b9](https://github.com/kawre/meld.bot/commit/0d671b9065d2214858a12a4effefd962a4b9b6b1))
+* pause queued chat messages after a send failure ([#156](https://github.com/kawre/meld.bot/issues/156)) ([86f5aca](https://github.com/kawre/meld.bot/commit/86f5acadc40807d9b68ada7cd9b28484d4f27fd1))
+* persist and retry push notification changes on reconnect ([#157](https://github.com/kawre/meld.bot/issues/157)) ([d86a29c](https://github.com/kawre/meld.bot/commit/d86a29c019eb5f024e51ab88679020d40e44dd49))
+* wait for all attachments before sending a message ([#154](https://github.com/kawre/meld.bot/issues/154)) ([e92f521](https://github.com/kawre/meld.bot/commit/e92f52144b092126772e29603633f0005c48c850))
+
 ## [1.28.1](https://github.com/kawre/meld.bot/compare/v1.28.0...v1.28.1) (2026-12-27)
 
 
