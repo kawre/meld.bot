@@ -189,7 +189,32 @@ test('members of the lead\'s team can message one another, and the lead only han
   assert.deepEqual(actions.map(({ agent, target, state }) => [agent, target, state]),
     [['meldbot', 'byte', 'working'], ['byte', 'luna', 'working'], ['byte', 'luna', 'done'], ['meldbot', 'byte', 'done']])
   assert.doesNotMatch(calls[0].instructions, /message_agent/)
-  assert.deepEqual((await rpc(calls[0].tools, 'tools/list')).status, 404, 'after the reply the address leads nowhere')
+  assert.match(await use(calls[0].tools, 'message_agent', { agent: 'luna', message: 'x' }), /^ERROR The reply has ended/)
+})
+
+test('between replies a program keeps its connection to the tools, but cannot use them', async (t) => {
+  const tools = createTools()
+  t.after(() => tools.close())
+  const used = []
+  const desk = (name) => ({ list: [{ name }], call: async (tool) => used.push(tool) && `${name} done` })
+  const notify = async ({ url }, method) => (await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', method }) })).status
+  const names = async (link) => (await rpc(link, 'tools/list')).tools.map(({ name }) => name)
+
+  const first = await tools.open('c|byte', desk('one'))
+  assert.equal(await use(first, 'one', {}), 'one done')
+  first.close()
+  assert.equal(await notify(first, 'notifications/roots/list_changed'), 202)
+  assert.equal((await rpc(first, 'initialize', { protocolVersion: '2025-06-18' })).protocolVersion, '2025-06-18')
+  assert.deepEqual(await rpc(first, 'ping'), {})
+  assert.deepEqual(await names(first), ['one'])
+  assert.match(await use(first, 'one', {}), /^ERROR The reply has ended/)
+  assert.deepEqual(used, ['one'])
+
+  const second = await tools.open('c|byte', desk('two'))
+  first.close()
+  assert.equal(second.url, first.url)
+  assert.deepEqual(await names(second), ['two'])
+  assert.equal(await use(second, 'two', {}), 'two done')
 })
 
 test('the tool server speaks the protocol, keeps the connection alive and lets no page in', async (t) => {

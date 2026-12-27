@@ -10,6 +10,15 @@ const MAX_BODY = 8 * 1024 * 1024
 /** A message to another agent can take minutes. A sign of life keeps the connection from being closed as dead. */
 const BEAT = 10_000
 
+const refuse = (text) => new Error(text)
+
+const resting = (list) => ({
+  list,
+  call: async () => {
+    throw refuse('The reply has ended.')
+  },
+})
+
 /** @returns {import('../core/ports.js').Tools & {close(): void}} */
 export function createTools({ beat = BEAT } = {}) {
   /** Kept for the life of the server, because a program with a session remembers the address. */
@@ -92,7 +101,7 @@ export function createTools({ beat = BEAT } = {}) {
       desks.set(token, desk)
       return {
         url: `http://127.0.0.1:${port}/${token}`,
-        close: () => void (desks.get(token) === desk && desks.delete(token)),
+        close: () => void (desks.get(token) === desk && desks.set(token, resting(desk.list))),
       }
     },
     close() {
