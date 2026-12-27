@@ -215,7 +215,7 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
-  bar: { paddingHorizontal: side, paddingBottom: 8 },
+  bar: { paddingHorizontal: side, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   closed: { alignItems: 'center', gap: 14, padding: 24 },
   center: { textAlign: 'center' },
   content: { gap: 18, paddingTop: 8, paddingHorizontal: 24 },

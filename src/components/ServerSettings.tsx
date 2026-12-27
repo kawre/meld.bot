@@ -6,7 +6,7 @@ import type { Account } from '../lib/useAccounts'
 import type { Status } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
-import type { IconName } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 import { AccountsSettings } from './AccountsSettings'
@@ -93,6 +93,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
               key={one.id}
               id={`${id}-${one.id}`}
               role="tab"
+              onFocus={event => event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' })}
               aria-selected={shown === one.id}
               aria-controls={`${id}-${one.id}-page`}
               tabIndex={shown === one.id ? 0 : -1}
@@ -108,6 +109,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
         {/* All pages stay mounted, so that switching keeps what was typed. */}
         {offered.map((one) => (
           <div key={one.id} className="settings-page" id={`${id}-${one.id}-page`} role="tabpanel" aria-labelledby={`${id}-${one.id}`} hidden={shown !== one.id}>
+            <h3>{t(one.label)}</h3>
             {content[one.id]()}
           </div>
         ))}
@@ -123,6 +125,7 @@ function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'onli
   return (
     <div className="ui-sheet-content">
       <div className="settings-server">
+        <Icon name="server" size={24} />
         <strong>{name}</strong>
         <small role="status">
           <Dot color={online ? 'var(--good)' : 'var(--error)'} />

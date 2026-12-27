@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated'
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { type Ref, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react'
@@ -26,6 +27,7 @@ import { askCamera, Scanner } from './Scanner'
 
 /** A sheet with servers for when there is no connection, and so no "Servers" tab either. */
 export function ServersHost() {
+  const still = useReducedMotion()
   const [open, setOpen] = useState(false)
   // The opening number: the sheet always starts from the beginning and does not vanish before the closing animation ends.
   const [visit, setVisit] = useState<{ count: number; reason: Reason }>({ count: 0, reason: {} })
@@ -39,7 +41,7 @@ export function ServersHost() {
   return (
     <Modal
       visible={open}
-      animationType="slide"
+      animationType={still ? 'none' : 'slide'}
       presentationStyle="pageSheet"
       allowSwipeDismissal
       statusBarTranslucent
@@ -215,7 +217,7 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
 
   return (
     <View style={[styles.flow, { paddingTop: top }]}>
-      <View style={styles.bar}>
+      <View style={[styles.bar, onClose && styles.modalBar]}>
         <Bar
           title={back || onClose ? undefined : t('Servers')}
           left={
@@ -365,6 +367,7 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.paper },
   flow: { flex: 1 },
   bar: { paddingHorizontal: side },
+  modalBar: { paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   scroll: { flex: 1 },
   content: { paddingTop: 16, paddingHorizontal: 24 },
   step: { alignItems: 'center', gap: 14 },

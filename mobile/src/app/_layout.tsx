@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated'
 import { getLocales } from 'expo-localization'
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -43,6 +44,7 @@ const sheet = {
 } as const
 
 export default function Layout() {
+  const still = useReducedMotion()
   const opened = useSyncExternalStore(session.subscribe, session.read)
   const [tapped, setTapped] = useState<string>()
   useEffect(() => {
@@ -144,10 +146,10 @@ function Screens() {
         }}
       />
       <Stack.Screen name="computer" />
-      <Stack.Screen name="agents" options={sheet} />
+      <Stack.Screen name="agents" options={still ? { ...sheet, animation: 'none' } : sheet} />
       {/* A longer form, so it is tall from the start; on iPhone dragging down closes it too. */}
-      <Stack.Screen name="agent" options={{ presentation: 'modal', animation: isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />
-      <Stack.Screen name="filter" options={sheet} />
+      <Stack.Screen name="agent" options={{ presentation: 'modal', animation: still ? 'none' : isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />
+      <Stack.Screen name="filter" options={still ? { ...sheet, animation: 'none' } : sheet} />
     </Stack>
   )
 }

@@ -39,7 +39,7 @@ function Menu({ actions, onClose }: { actions: HeldAction[]; onClose(): void }) 
   const [inner, setInner] = useState<HeldAction[] | null>(null)
   return (
     <Overlay style={styles.place} onClose={onClose} onBack={inner ? () => setInner(null) : onClose}>
-      <ScrollView style={styles.menu} contentContainerStyle={{ paddingTop: 10, paddingBottom: bottom + 10 }}>
+      <ScrollView style={styles.menu} contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 6, gap: 4, paddingBottom: bottom + 12 }}>
         {(inner ?? actions).map((action, index) => action.items && action.row ? (
           <View key={`${index}-${action.title}`} style={styles.row} accessibilityLabel={action.title}>
             {action.items.map((one) => !one.items && (
@@ -84,5 +84,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
   choice: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chosen: { backgroundColor: colors.active },
-  menu: { flexGrow: 0, maxHeight: '70%', borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: colors.raised },
+  menu: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge, flexGrow: 0, maxHeight: '70%', borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: colors.raised },
 })

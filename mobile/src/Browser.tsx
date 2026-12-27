@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated'
 import { useState, useSyncExternalStore } from 'react'
 import { AppState, Image, Modal, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -25,6 +26,7 @@ const isActive = () => AppState.currentState === 'active'
 
 /** The same live browser as in the panel on the computer. */
 export function Browser({ onDismiss, inline, chat, open }: { onDismiss?: () => void; inline?: Action; chat?: string; open: boolean }) {
+  const still = useReducedMotion()
   const { status, connection } = useConversations()
   const available = status?.browser ?? false
   const active = useSyncExternalStore(subscribe, isActive)
@@ -79,7 +81,7 @@ export function Browser({ onDismiss, inline, chat, open }: { onDismiss?: () => v
         {!inline && <View style={styles.steps}>
           {[...screen.steps].reverse().map((step, index) => <Step key={step.id} step={step} first={index === 0} />)}
         </View>}
-        <Modal visible={large && image !== null} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setLarge(false)}>
+        <Modal visible={large && image !== null} animationType={still ? 'none' : 'fade'} statusBarTranslucent navigationBarTranslucent onRequestClose={() => setLarge(false)}>
           <Large image={image} label={label} control={control} onClose={() => setLarge(false)} />
         </Modal>
       </>}
@@ -106,7 +108,7 @@ function Large({ image, label, onClose, control }: {
         const y = 1 - (nativeEvent.locationX - (width - h) / 2) / h
         if (x >= 0 && x < 1 && y >= 0 && y < 1) void control({ x, y })
       }} />}
-      <View style={[styles.close, { top: top + 8, right: right + 12 }]}>
+      <View style={[styles.close, { top: top + 8, right: right + 16 }]}>
         <Round icon="close" label={t('Close')} onPress={onClose} />
       </View>
     </View>

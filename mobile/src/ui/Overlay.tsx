@@ -1,3 +1,4 @@
+import { useReducedMotion } from 'react-native-reanimated'
 import type { ReactNode } from 'react'
 import { Modal, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native'
 import { scrim } from '../../../src/design/tokens'
@@ -14,8 +15,9 @@ type Props = {
 
 /** A dimmed screen under a menu or dialog; tapping outside closes it. */
 export function Overlay({ children, style, onClose, onBack = onClose }: Props) {
+  const still = useReducedMotion()
   return (
-    <Modal transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onBack}>
+    <Modal transparent animationType={still ? 'none' : 'fade'} statusBarTranslucent navigationBarTranslucent onRequestClose={onBack}>
       <Pressable accessibilityLabel={t('Close')} style={styles.shade} onPress={onClose} />
       <View style={[styles.content, style]} pointerEvents="box-none">{children}</View>
     </Modal>

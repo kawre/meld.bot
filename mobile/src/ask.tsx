@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { radius } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import type { Question } from './ask-types'
@@ -42,7 +42,7 @@ export function AskHost() {
   }
   return (
     <Overlay style={styles.place} onClose={cancel}>
-      <View style={styles.card}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.card} contentContainerStyle={styles.content}>
         <Label kind="title3">{question.title}</Label>
         {question.note && <Label kind="subheadline" muted>{question.note}</Label>}
         <Field
@@ -60,18 +60,19 @@ export function AskHost() {
         />
         <View style={styles.buttons}>
           <Button kind="quiet" size="medium" label={t('Cancel')} onPress={cancel} />
-          <Button kind="quiet" size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
+          <Button size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
         </View>
-      </View>
+      </ScrollView>
     </Overlay>
   )
 }
 
 const styles = StyleSheet.create({
   // High up, so the keyboard does not cover the field.
-  place: { alignItems: 'center', paddingTop: '40%', paddingHorizontal: 24 },
-  card: { width: '100%', maxWidth: 400, gap: 16, padding: 22, paddingBottom: 10, borderRadius: radius.card, backgroundColor: colors.raised },
-  input: { backgroundColor: colors.pressed },
+  place: { alignItems: 'center', paddingTop: '20%', paddingBottom: 20, paddingHorizontal: 20 },
+  card: { width: '100%', maxWidth: 400, flexGrow: 0, borderColor: colors.edge, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, backgroundColor: colors.raised },
+  content: { gap: 16, padding: 20 },
+  input: { backgroundColor: colors.paper },
   several: { maxHeight: 160 },
-  buttons: { flexDirection: 'row', justifyContent: 'flex-end' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge, justifyContent: 'flex-end' },
 })
