@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react'
 import { t, type Text } from '../i18n/index.ts'
-import type { BrowserEvent, BrowserStep } from '../types.ts'
+import type { Action, BrowserEvent, BrowserStep } from '../types.ts'
 import { type Connection, controlBrowser, watchBrowser } from './api.ts'
 import { followLive } from './live.ts'
+
+export function browserAction(actions?: Action[]) {
+  const working = actions?.findLast(action => action.kind === 'browser' && action.state === 'working')
+  const last = actions?.at(-1)
+  return working ?? (last?.kind === 'browser' && last.state === 'done' ? last : undefined)
+}
 
 /** What the panel can say instead of the picture. */
 export const browserText = {
@@ -46,14 +52,16 @@ export const isComing = (view: BrowserEvent | null | undefined) =>
  * The agents' browser in one chat, live. It is watched only while `on`, because the pictures cost data;
  * after that the last one stays. Give the component a `key` with the chat.
  */
-export function useBrowser(chat: string | undefined, on: boolean, to?: Connection) {
-  const [picked, pick] = useState<string>()
+export function useBrowser(chat: string | undefined, on: boolean, to?: Connection, inline?: Action) {
+  const [picked, pick] = useState(inline?.agent)
+  const [collapsed, collapse] = useState(false)
+  const watching = on && (!collapsed || inline?.state === 'working')
   const [view, setView] = useState<BrowserEvent | null>(null)
   const [lost, setLost] = useState(false)
   const [failure, setFailure] = useState<{ token: string; message: string }>()
 
   useEffect(() => {
-    if (!chat || !on) return
+    if (!chat || !watching) return
     return followLive(
       (signal, onSign) => watchBrowser(chat, picked, signal, onSign, to),
       (event) => {
@@ -63,11 +71,14 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
       },
       () => setLost(true),
     )
-  }, [chat, on, picked, to])
+  }, [chat, watching, picked, to])
 
   const screens = view?.screens ?? []
   const screen = screens.find(({ agent }) => agent === view?.agent)
   const token = !lost && on && screen?.control
+  useEffect(() => {
+    if (token) collapse(false)
+  }, [token])
   const control = token && screen && chat ? async (point?: { x: number; y: number }) => {
     setFailure(undefined)
     try {
@@ -84,5 +95,5 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
   const notice = token ? (failure?.token === token ? failure.message : t('Enlarge the page to click. Return control when done.'))
     : screen?.challenge && t(warnings[screen.challenge])
   const loading = Boolean(chat) && on && !lost && isComing(view)
-  return { screens, screen, loading, image: view?.image ? `data:image/jpeg;base64,${view.image}` : null, lost, pick, control, notice }
+  return { collapsed, collapse, screens, screen, loading, image: view?.image ? `data:image/jpeg;base64,${view.image}` : null, lost, pick, control, notice }
 }
