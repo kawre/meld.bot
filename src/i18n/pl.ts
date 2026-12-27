@@ -49,6 +49,7 @@ export const server = {
   'This address is from another sign-in. Start signing in again.': 'Ten adres pochodzi z innego logowania. Zacznij logowanie od nowa.',
   'Access was not given. Start signing in again.': 'Nie udzielono dostępu. Zacznij logowanie od nowa.',
   'The address was not accepted, because it works only for a minute. Start signing in again.': 'Adres nie został przyjęty, bo działa tylko przez minutę. Zacznij logowanie od nowa.',
+  'This model no longer has the chosen effort.': 'Ten model nie ma już wybranego poziomu wysiłku.',
   'This adapter no longer exists.': 'Tego adaptera już nie ma.',
   'There are too many adapters. Remove one first.': 'Adapterów jest za dużo. Najpierw usuń któryś.',
   'Enter the address of {name}, which starts with https://.': 'Podaj adres {name}, który zaczyna się od https://.',

@@ -16,9 +16,10 @@ export async function startT3() {
   }
   const tools = {
     t3_project_list: ({ cursor }) => (cursor ? { projects: [{ id: 'p2', title: 'Shop', workspaceRoot: '/code/shop' }], nextCursor: null } : { projects: [{ id: 'p1', title: 'Meldbot', workspaceRoot: '/code/meldbot' }], nextCursor: 1 }),
-    orchestrator_capabilities: () => ({ providers: [
-      { providerInstanceId: 'codex', displayName: 'Codex', canRunChildTask: true, models: [{ id: 'gpt-x' }] },
-      { providerInstanceId: 'claudeAgent', displayName: 'Claude', canRunChildTask: true, models: [{ id: 'sonnet-x', label: 'Sonnet X' }] },
+    orchestrator_capabilities: ({ search }) => ({ providers: [
+      { providerInstanceId: 'codex', displayName: 'Codex', canRunChildTask: true, models: [{ id: 'gpt-x', options: [{ id: 'reasoningEffort', values: ['low', 'medium', 'high'], default: 'low' }, { id: 'serviceTier', values: ['default', 'priority'], default: 'default' }] }, ...(search === 'gpt-old' ? [{ id: 'gpt-old', options: [{ id: 'reasoningEffort', values: ['low', 'high'], default: 'low' }] }] : [])] },
+      { providerInstanceId: 'claudeAgent', displayName: 'Claude', canRunChildTask: true, models: [{ id: 'sonnet-x', label: 'Sonnet X', options: [{ id: 'effort', values: ['low', 'medium', 'high', 'max'], default: 'medium' }] }] },
+      { providerInstanceId: 'opencode', displayName: 'OpenCode', canRunChildTask: true, models: [{ id: 'some/plain' }, { id: 'some/variant', options: [{ id: 'variant', values: ['t3:default', 'low', 'max'], default: 't3:default' }] }] },
       { providerInstanceId: 'off', displayName: 'Off', canRunChildTask: false, models: [{ id: 'z' }] },
     ] }),
     t3_attachment_prepare_upload({ upload }) {
@@ -28,10 +29,10 @@ export async function startT3() {
     },
     t3_thread_send_attachments: ({ threadId, message }) => tools.t3_thread_send({ threadId, message }),
     t3_thread_list: () => ({ threads: [...state.threads.values()].map(({ threadId, title, status, settled = false }) => ({ threadId, title, projectId: 'p1', status, settled, providerInstanceId: 'codex', model: 'gpt-x' })) }),
-    t3_thread_launch({ title, message, clientRequestId }) {
+    t3_thread_launch({ title, message, clientRequestId, modelSelection = { instanceId: 'codex', model: 'gpt-x' } }) {
       const same = [...state.threads.values()].find(({ request }) => request === clientRequestId)
       if (same) return { threadId: same.threadId, runId: same.run, status: 'starting' }
-      const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, runs: [`r${count}`], request: clientRequestId, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
+      const thread = { threadId: `t${++count}`, title, status: 'running', run: `r${count}`, runs: [`r${count}`], request: clientRequestId, selection: modelSelection, items: [{ type: 'user_message', text: message, runId: `r${count}` }], waiting: [] }
       state.threads.set(thread.threadId, thread)
       return { threadId: thread.threadId, runId: thread.run, status: 'starting' }
     },
@@ -41,6 +42,12 @@ export async function startT3() {
       const from = Math.max(0, end - limit)
       const items = all.slice(from, end)
       return { thread: { threadId, title, status, providerInstanceId: 'codex', model: 'gpt-x', branch: 't3/work', latestRunId: find(threadId).run, activeRunId: status === 'running' ? find(threadId).run : null, pendingBackgroundTasks: find(threadId).watching ? [{ kind: 'monitor', awaited: true }] : [], pendingRequestCount: find(threadId).permission ? 1 : 0 }, recentRuns: runs.map((runId, ordinal) => ({ runId, ordinal })).toReversed(), ...(from > 0 && { earlierPosition: from }), items }
+    },
+    t3_thread_configure({ threadId, modelSelection }) {
+      const thread = find(threadId)
+      if (!modelSelection) return { threadId, modelSelection: { ...thread.selection, ...(thread.selection.options && { options: Object.entries(thread.selection.options).map(([id, value]) => ({ id, value })) }) }, runtimeMode: 'full-access', interactionMode: 'default' }
+      thread.selection = modelSelection
+      return { sequence: ++count }
     },
     t3_thread_send({ threadId, message }) {
       const thread = find(threadId)

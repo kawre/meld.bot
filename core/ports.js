@@ -181,13 +181,13 @@
  * and a run is one of its answers. An error with the code `not-found` means the task is gone; after any other one it is asked again.
  * @typedef {'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived'} TaskState `waiting` is for the user, on the other side
  * @typedef {object} Worker
- * @property {(signal?: AbortSignal) => Promise<{places: {id: string, name: string, path?: string}[], models: {id: string, name: string}[]}>} places
+ * @property {(signal?: AbortSignal) => Promise<{places: {id: string, name: string, path?: string}[], models: {id: string, name: string, efforts?: string[], effort?: string}[]}>} places `efforts` are the levels of thinking a model has, and `effort` its default
  * @property {(what: {place?: string}, signal?: AbortSignal) => Promise<{id: string, title: string, place: string, state: TaskState, model?: string, archived?: boolean}[]>} tasks the latest first
- * @property {(what: {place: string, title: string, text: string, model?: string, base?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
+ * @property {(what: {place: string, title: string, text: string, model?: string, effort?: string, base?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} start
  *   `base` is the branch of a separate copy, and the same `request` never starts a second task
- * @property {(what: {task: string, run?: string, after?: string}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, branch?: string, goesOn?: boolean, latest?: string, later?: string[], status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
- *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run; `later` are the runs that came after `after`, the oldest first
- * @property {(what: {task: string, text: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send
+ * @property {(what: {task: string, run?: string, after?: string, effort?: boolean}, signal?: AbortSignal) => Promise<{title: string, state: TaskState, model?: string, efforts?: string[], effort?: string, branch?: string, goesOn?: boolean, latest?: string, later?: string[], status?: import('./task-status.js').TaskStatus, messages: {from: 'user' | 'agent', text: string}[]}>} read
+ *   `goesOn` when it will continue by itself although its answer has ended, and `latest` is its latest run; `later` are the runs that came after `after`, the oldest first; `efforts` and the current `effort` come only when asked for with `effort`
+ * @property {(what: {task: string, text: string, effort?: string, files?: SentFile[], request: string}, signal?: AbortSignal) => Promise<{task: string, run?: string}>} send `effort` stays for later messages and does not change an answer already being written
  * @property {(what: {task: string, run?: string}, signal?: AbortSignal) => Promise<{state: TaskState, status?: import('./task-status.js').TaskStatus}>} wait gives up after a while with `working`
  * @property {(what: {task: string}, signal?: AbortSignal) => Promise<void>} stop
  * @property {(what: {task: string, going: boolean}, signal?: AbortSignal) => Promise<void>} [archive] puts the task away without deleting it; only when `going` may it stop work that has not ended
