@@ -376,6 +376,10 @@ ul { list-style: none; }
 /* Message field */
 .dock { position: relative; z-index: 1; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
+.dictation-status { display: flex; align-items: center; gap: 9px; padding: 8px 12px 10px; color: var(--ink); font-size: var(--text-footnote); font-weight: 500; }
+.dictation-status > span[aria-hidden] { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.composer .dictation-toggle[aria-pressed='true'] { background: var(--error); color: var(--paper); }
+.dictation-status time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
 .dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }

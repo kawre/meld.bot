@@ -7,5 +7,5 @@ import { colors } from '../theme'
 export const Card = ({ children }: { children: ReactNode }) => <View style={styles.root}>{children}</View>
 
 const styles = StyleSheet.create({
-  root: { alignSelf: 'stretch', overflow: 'hidden', borderRadius: radius.large, borderCurve: 'continuous', backgroundColor: colors.raised },
+  root: { alignSelf: 'stretch', overflow: 'hidden', borderRadius: radius.large, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge, backgroundColor: colors.raised },
 })

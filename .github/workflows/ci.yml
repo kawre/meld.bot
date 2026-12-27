@@ -127,6 +127,14 @@ jobs:
       - run: npm run typecheck
         working-directory: mobile
 
+      - name: Compile Hermes bundles for iOS and Android
+        working-directory: mobile
+        run: |
+          for platform in ios android; do
+            npx expo export --platform "$platform" --output-dir "$RUNNER_TEMP/$platform"
+            find "$RUNNER_TEMP/$platform" -name '*.hbc' -size +0c | grep -q .
+          done
+
   browser:
     name: Browser
     needs: changes

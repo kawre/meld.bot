@@ -21,6 +21,8 @@ import { Action, Group, Panel, Problem } from '../Panel'
 import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
 import { Skills } from '../Skills'
 import { colors } from '../theme'
+import { Card } from '../ui/Card'
+import { Icon } from '../ui/Icon'
 import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Row } from '../ui/Row'
@@ -48,12 +50,16 @@ export default function Settings() {
     {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
     {current ? current.body : serverPage ? <>
       <Group title={place}>
-        <Label muted>{t('Everything here applies to all devices connected to this server.')}</Label>
+        <Label kind="subheadline" muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
-        {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+        <Card>
+          {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+        </Card>
       </Group>
     </> : <>
-      <Row icon="server" title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
+      <Card>
+        <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
+      </Card>
       {status.protected && <Action label={t('Lock on this device')} work={async () => {
         await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
         await servers.lock()
@@ -61,13 +67,17 @@ export default function Settings() {
       }} />}
       {canPush && status.push && <Notifications />}
       <Group title={t('Theme')}>
-        <Label muted>{t('Changing the theme or language restarts the app.')}</Label>
-        {(['dark', 'light', 'system'] as const).map(value => <Row key={value} title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
-          selected={look === value} onPress={() => void chooseLook(value)} />)}
+        <Label kind="subheadline" muted>{t('Changing the theme or language restarts the app.')}</Label>
+        <Card>
+          {(['dark', 'light', 'system'] as const).map(value => <Row key={value} size="medium" title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}
+            selected={look === value} onPress={() => void chooseLook(value)} />)}
+        </Card>
       </Group>
       <Group title={t('Language')}>
-        {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }) =>
-          <Row key={value} title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
+        <Card>
+          {[{ value: 'system' as const, name: t('System') }, ...languages].map(({ value, name }) =>
+            <Row key={value} size="medium" title={name} selected={readLanguage() === value} onPress={() => void chooseLanguage(value)} />)}
+        </Card>
       </Group>
       <Group title={t('Actions')}>
         <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} value={technical} onChange={technicalShown.set} />

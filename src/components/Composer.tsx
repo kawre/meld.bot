@@ -1,3 +1,4 @@
+import { useDictationStatus } from '../lib/useDictationStatus.ts'
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
@@ -94,8 +95,9 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice)
+  const { message, elapsed } = useDictationStatus(dictation)
   const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
-  const placeholder = dictation.listening ? t('Listening…') : dictation.working ? t('Turning speech into text…') : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+  const placeholder = message ? '' : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
   const measureLayout = useEffectEvent(() => {
     const row = rowRef.current
@@ -204,6 +206,11 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
+      {message && <div className="dictation-status">
+        {elapsed && <span aria-hidden="true" />}
+        <span role="status">{message}</span>
+        {elapsed && <time>{elapsed}</time>}
+      </div>}
       <div className="composer-row" ref={rowRef}>
         <div className="composer-start" ref={startRef}>
           <div className="menu-area" ref={menuArea}>
@@ -287,9 +294,10 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
           {dictation.supported && (
             <Round
               kind={dictation.listening ? 'strong' : 'soft'}
-              icon="mic"
+              className="dictation-toggle"
+              icon={dictation.listening ? 'stop' : 'mic'}
               label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
-              busy={dictation.working}
+              busy={dictation.holding && !dictation.listening}
               pressed={dictation.listening}
               onPress={dictation.toggle}
             />

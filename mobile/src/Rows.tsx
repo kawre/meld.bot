@@ -35,11 +35,11 @@ function Look({ agent, title, chat, text, lines = 1, unread, working }: LookProp
   return (
     <>
       {unread && <View style={styles.dot}><Dot color={color} /></View>}
-      <Face agent={agent} size={70} />
+      <Face agent={agent} size={60} />
       <View style={styles.body}>
         <View style={styles.top}>
           <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{title}</Label>
-          {time && <Label kind="subheadline" muted>{time}</Label>}
+          {time && <Label kind="footnote" muted>{time}</Label>}
         </View>
         <Label kind="subheadline" muted={!unread} numberOfLines={lines} style={working && { color }}>{working ? `${t('working')}…` : text}</Label>
       </View>
@@ -77,10 +77,10 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
 })
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 4, backgroundColor: colors.paper },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 10, backgroundColor: colors.paper },
   dot: { position: 'absolute', left: 6 },
-  body: { flex: 1, gap: 1, marginLeft: 4 },
+  body: { flex: 1, gap: 4, marginLeft: 8 },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  title: { flex: 1, fontWeight: '500' },
-  strong: { fontWeight: '600' },
+  title: { flex: 1, fontWeight: '500', letterSpacing: -0.2 },
+  strong: { fontWeight: '700' },
 })

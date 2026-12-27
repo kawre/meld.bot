@@ -21,7 +21,7 @@ export function Row({ title, note, icon, lead, trail, selected, size = 'large', 
       {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.muted} /> : lead}
       {children ?? (
         <View style={styles.text}>
-          <Label numberOfLines={note ? 1 : 2} style={[size === 'large' && styles.title, danger && { color: colors.danger }]}>{title}</Label>
+          <Label numberOfLines={2} style={[size === 'large' && styles.title, danger && { color: colors.danger }]}>{title}</Label>
           {note && <Label kind="subheadline" muted numberOfLines={2}>{note}</Label>}
         </View>
       )}
@@ -32,7 +32,7 @@ export function Row({ title, note, icon, lead, trail, selected, size = 'large', 
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side + 4, paddingVertical: 6 },
-  text: { flex: 1, gap: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side, paddingVertical: 10 },
+  text: { flex: 1, gap: 3 },
   title: { fontWeight: '500' },
 })
