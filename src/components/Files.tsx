@@ -24,7 +24,7 @@ export function Files({ files, onRemove }: { files: Attachment[]; onRemove?(inde
                     <img src={file.data} alt={file.name} />
                   </Press>
                 )
-              ) : file.kind === 'pdf' ? (
+              ) : file.kind === 'pdf' || file.pending ? (
                 <PdfCard file={file} />
               ) : (
                 <span>{file.name}</span>
