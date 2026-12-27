@@ -46,12 +46,13 @@ const sheet = {
 export default function Layout() {
   const still = useReducedMotion()
   const opened = useSyncExternalStore(session.subscribe, session.read)
+  const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [tapped, setTapped] = useState<string>()
   useEffect(() => {
     const started = start()
     const leave = onTapped(async ({ chat, place }) => {
       await started
-      if (place && place !== servers.current().id && servers.all().some(({ id }) => id === place)) {
+      if (place && place !== servers.current()?.id && servers.all().some(({ id }) => id === place)) {
         await servers.pick(place)
         await session.open()
       }
@@ -68,8 +69,9 @@ export default function Layout() {
   return (
     <Frame>
       {/* A new mirror is a new server, so nothing from the previous one may stay on the screen. */}
-      {opened ? <Main key={opened.visit} {...opened} tapped={tapped} onOpened={() => setTapped(undefined)} /> : <Pair server={null} problem={null} onRetry={() => {}} />}
+      {opened ? <Main key={opened.visit} {...opened} tapped={tapped} onOpened={() => setTapped(undefined)} /> : <Pair server={null} problem={list.length === 0 ? 'none' : null} onRetry={() => {}} />}
       <ServersHost />
+      <AskHost />
     </Frame>
   )
 }
@@ -84,7 +86,7 @@ function Main({ server, mirror, connection, tapped, onOpened }: Session & { tapp
     if (status?.name) void servers.rename(server.id, status.name)
   }, [status?.name, server.id])
   useEffect(() => {
-    if (status?.locked && !server.locked && server.id === servers.current().id) void servers.lock()
+    if (status?.locked && !server.locked && server.id === servers.current()?.id) void servers.lock()
   }, [status?.locked, server.locked, server.id])
   const key = status?.push
   useEffect(() => {
@@ -107,7 +109,6 @@ function Main({ server, mirror, connection, tapped, onOpened }: Session & { tapp
     return (
       <ChatsProvider server={server} mirror={mirror} connection={connection}>
         <Screens />
-        <AskHost />
       </ChatsProvider>
     )
   }

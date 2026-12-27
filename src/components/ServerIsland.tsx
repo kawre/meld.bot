@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { OWN, useDelays } from '../lib/useDelays'
 import { useIsland } from '../lib/useIsland'
+import { isHere, titleOf } from '../lib/useServers'
 import type { DesktopServer } from '../types'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
@@ -12,17 +12,14 @@ import { Row } from '../ui/Row'
 
 type Props = {
   name: string
+  /** All servers of the desktop app, with the open one. */
+  servers: DesktopServer[]
   online: boolean
   /** The server has a newer release to install. */
   update: boolean
   onServer(): void
   onUser(): void
 }
-
-/** The interface built into the app, not downloaded from a server. */
-const isHere = location.protocol === 'app:' || Boolean(window.desktop?.here)
-/** @param own how the server introduces itself; older versions do not */
-export const serverName = (own?: string) => (isHere ? t('This computer') : own || location.hostname)
 
 /** Signal-style bars and the response time. */
 function Signal({ delay }: { delay?: number | null }) {
@@ -42,19 +39,10 @@ function Signal({ delay }: { delay?: number | null }) {
 }
 
 /** The server icon at the bottom of the sidebar, which expands on hover into a panel with server switching and settings. */
-export function ServerIsland({ name, online, update, onServer, onUser }: Props) {
+export function ServerIsland({ name, servers, online, update, onServer, onUser }: Props) {
   const state = useIsland()
   const { open, close } = state
-  const [servers, setServers] = useState<DesktopServer[]>([])
   const { desktop } = window
-
-  useEffect(() => {
-    void desktop?.listServers?.().then(setServers)
-  }, [desktop, open])
-  useEffect(() => {
-    // The address alone is already on the list.
-    if (!isHere && name !== location.hostname) desktop?.nameServer?.(name)
-  }, [desktop, name])
 
   const others = servers.filter(({ current }) => !current)
   // This computer has no link to measure: the server runs in the same app.
@@ -93,7 +81,10 @@ export function ServerIsland({ name, online, update, onServer, onUser }: Props) 
             <div className="server-head">
               <span>{t('Servers')}</span>
               {desktop?.openServers && (
-                <Round size="small" icon="add" label={t('Add server')} onPress={then(() => desktop.openServers!('add'))} />
+                <div>
+                  {others.length > 0 && <Round size="small" icon="edit" label={t('Manage servers')} onPress={then(() => desktop.openServers!())} />}
+                  <Round size="small" icon="add" label={t('Add server')} onPress={then(() => desktop.openServers!('add'))} />
+                </div>
               )}
             </div>
           )}
@@ -101,7 +92,7 @@ export function ServerIsland({ name, online, update, onServer, onUser }: Props) 
             <Row
               key={server.id}
               icon={server.here ? 'computer' : 'server'}
-              title={server.here ? t('This computer') : server.name}
+              title={titleOf(server)}
               trail={<Signal delay={delays[server.id]} />}
               onPress={then(() => desktop!.pickServer!(server.id))}
             />

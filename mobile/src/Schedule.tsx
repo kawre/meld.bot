@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { LIMITS } from '../../core/flow'
 import { HOURS } from '../../core/schedule'
@@ -6,6 +6,7 @@ import { t } from '../../src/i18n'
 import { dayName, DAYS, newTiming, nextRun, readClock, type Timing, timingOf, toggleDay, trouble } from '../../src/lib/schedules'
 import type { Schedule, Workflow } from '../../src/types'
 import { useConversations } from './chats'
+import { servers } from './connection'
 import { Action, Group, Problem } from './Panel'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
@@ -15,7 +16,8 @@ import { Switch } from './ui/Switch'
 const line = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const
 
 export function ScheduleEditor({ flow, schedule }: { flow: Workflow; schedule?: Schedule }) {
-  const { mirror, status, online } = useConversations()
+  const { mirror, server, online } = useConversations()
+  const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
   const [draft, set] = useState<Timing>()
   const timing = draft ?? (schedule ? timingOf(schedule) : { ...newTiming(), on: false })
   const { on, every, hours = 1, time, days, zone, input } = timing
@@ -43,7 +45,7 @@ export function ScheduleEditor({ flow, schedule }: { flow: Workflow; schedule?: 
       </View>
       <Field above multiline label={flow.steps.find(s => s.kind === 'start')?.text || t('What to work on (optional)')} value={input} onChangeText={input => change({ input })} maxLength={LIMITS.input} />
       <Label kind="footnote" muted>
-        {t('It runs on {server}, only while Meldbot is working there.', { server: status?.name || t('the server') })}
+        {t('It runs on {server}, only while Meldbot is working there.', { server: place || t('the server') })}
         {zone !== newTiming().zone && ` ${t('Time zone: {zone}.', { zone })}`}
       </Label>
       <Action label={t('Save')} disabled={!online || !draft || days.length === 0} work={async () => {

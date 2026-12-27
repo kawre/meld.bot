@@ -1,6 +1,8 @@
 export type Reason = {
   /** Address of the open server that no longer accepts the saved code. */
   renew?: string
+  /** Straight to connecting a new one. */
+  add?: boolean
 }
 
 let show: (reason: Reason) => void = () => {}

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useEffectEvent, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { readQr } from '../../core/link.js'
 import { Avatar } from '../components/Agents'
 import { fromServer, t } from '../i18n'
@@ -7,14 +7,19 @@ import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 import { useAddressCheck } from '../lib/useAddressCheck'
 import { Command } from '../components/Command'
 import { NoDevices } from '../components/NoDevices'
 import { Scanner } from './Scanner'
-import { checkServer, connectTo, type Found, INSTALL, type List, listServers, pickServer, removeServer } from './servers'
+import { checkServer, connectTo, type Found, INSTALL, labelServer, type List, listServers, pickServer, removeServer, type Server } from './servers'
 
 type Step = { name: 'setup' } | { name: 'list' } | { name: 'add' } | { name: 'install' } | { name: 'address'; installed?: boolean } | { name: 'code'; server: Found; installed?: boolean } | { name: 'scan'; from: Step }
+
+const isLocal = ({ url }: Server) => url.startsWith('app:')
+const ownName = (server: Server) => (isLocal(server) ? t('This computer') : server.name)
+const titleOf = (server: Server) => server.label ?? ownName(server)
 
 /**
  * Adding a server: a command that installs Meldbot on it and shows a QR code, which gives the address and code.
@@ -27,6 +32,7 @@ export function Connect({ initial }: { initial: List }) {
   const [address, setAddress] = useState(initial.renew ? here.url : '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const [managed, setManaged] = useState<{ server: Server; action: 'rename' | 'remove' } | null>(null)
   const [error, setError] = useState(fromServer(initial.problem ?? ''))
 
   const target = useAddressCheck(address, step.name === 'address' && !busy, checkServer, (server) => server.code && setCode(server.code))
@@ -123,15 +129,28 @@ export function Connect({ initial }: { initial: List }) {
   }
 
   if (step.name === 'list') {
+    const manage = (server: Server, action: 'rename' | 'remove') => {
+      setError('')
+      setManaged({ server, action })
+    }
+    /** Closes the window only after the list has changed. */
+    const change = (job: () => Promise<unknown>, close: () => void) =>
+      run(async () => {
+        await job()
+        setList(await listServers())
+        close()
+      })
+    const dialog = { problem, busy, onClose: () => { setManaged(null); setError('') } }
     return (
       <Frame>
         <h1>{t('Servers')}</h1>
         <p>{t('Chats and agents are on the server. Each server has its own.')}</p>
-        {problem}
+        {!managed && problem}
         <ul className="servers">
-          {list.servers.map(({ id, name: own, url }) => {
-            const local = url.startsWith('app:')
-            const name = local ? t('This computer') : own
+          {list.servers.map((server) => {
+            const { id, url } = server
+            const local = isLocal(server)
+            const name = titleOf(server)
             return (
               <li key={id}>
                 <Row
@@ -142,22 +161,21 @@ export function Connect({ initial }: { initial: List }) {
                   trail={id === list.current && <Icon name="check" size={17} label={t('Open now')} />}
                   onPress={() => void run(() => pickServer(id))}
                 />
-                {!local && id !== list.current && (
-                  <Round
-                    icon="close"
-                    label={t('Remove from the list: {name}', { name })}
-                    hint={t('Remove from the list')}
-                    onPress={() => void run(async () => {
-                      await removeServer(id)
-                      setList(await listServers())
-                    })}
-                  />
+                <Round icon="rename" label={t('Rename: {name}', { name })} hint={t('Rename')} onPress={() => manage(server, 'rename')} />
+                {!local && (
+                  <Round icon="remove" label={t('Remove from the list: {name}', { name })} hint={t('Remove from the list')} onPress={() => manage(server, 'remove')} />
                 )}
               </li>
             )
           })}
         </ul>
         <Button icon="add" label={t('Add server')} onPress={() => go({ name: 'add' })} />
+        {managed?.action === 'rename' && (
+          <RenameServer {...dialog} server={managed.server} onSave={(name, close) => void change(() => labelServer(managed.server.id, name), close)} />
+        )}
+        {managed?.action === 'remove' && (
+          <RemoveServer {...dialog} server={managed.server} open={managed.server.id === list.current} onRemove={(close) => void change(() => removeServer(managed.server.id), close)} />
+        )}
       </Frame>
     )
   }
@@ -266,6 +284,56 @@ export function Connect({ initial }: { initial: List }) {
       </form>
       <NoDevices />
     </Frame>
+  )
+}
+
+type DialogProps = { server: Server; problem: ReactNode; busy: boolean; onClose(): void }
+
+/** Closes the window around the element, so focus goes back to where it was. */
+const closeAround = (element: HTMLElement | null) => element?.closest('dialog')?.close()
+
+function RenameServer({ server, problem, busy, onClose, onSave }: DialogProps & { onSave(name: string, close: () => void): void }) {
+  const form = useRef<HTMLFormElement>(null)
+  return (
+    <Sheet title={t('Rename server')} onClose={onClose}>
+      <form
+        ref={form}
+        className="ui-sheet-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSave(String(new FormData(event.currentTarget).get('name')), () => closeAround(form.current))
+        }}
+      >
+        <div className="ui-sheet-content">
+          <Field above name="name" label={t('Server name')} defaultValue={titleOf(server)} placeholder={ownName(server)} maxLength={60} autoComplete="off" data-autofocus onFocus={(event) => event.target.select()} />
+          <p>{t('Only this app shows this name. Leave the field empty to bring back the original one.')}</p>
+          {problem}
+        </div>
+        <div className="ui-sheet-actions">
+          <Button kind="soft" label={t('Cancel')} onPress={() => closeAround(form.current)} />
+          <Button submit label={t('Save')} busy={busy} />
+        </div>
+      </form>
+    </Sheet>
+  )
+}
+
+function RemoveServer({ server, open, problem, busy, onClose, onRemove }: DialogProps & { open: boolean; onRemove(close: () => void): void }) {
+  const content = useRef<HTMLDivElement>(null)
+  const close = () => closeAround(content.current)
+  return (
+    <Sheet title={t('Remove the server from the list?')} onClose={onClose}>
+      <div className="ui-sheet-content" ref={content}>
+        <strong>{titleOf(server)}</strong>
+        <p>{t('The access code and messages that have not been sent yet will be removed from this computer. The chats will stay on the server.')}</p>
+        {open && <p>{t('This server is open now. Meldbot will switch to this computer.')}</p>}
+        {problem}
+      </div>
+      <div className="ui-sheet-actions">
+        <Button kind="soft" label={t('Cancel')} data-autofocus onPress={close} />
+        <Button kind="soft" danger label={t('Remove')} busy={busy} onPress={() => onRemove(close)} />
+      </div>
+    </Sheet>
   )
 }
 

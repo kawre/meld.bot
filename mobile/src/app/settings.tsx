@@ -29,6 +29,7 @@ import { Switch } from '../ui/Switch'
 export default function Settings() {
   const { page } = useLocalSearchParams<{ page?: string }>()
   const { status, online, server } = useConversations()
+  const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
   if (!status) return null
   const pages = [
     { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
@@ -45,7 +46,7 @@ export default function Settings() {
   return <Panel title={current?.title ?? t('Settings')}>
     {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
     {current ? current.body : <>
-      <Group title={status.name || server.name}>
+      <Group title={place}>
         <Label muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
         {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
