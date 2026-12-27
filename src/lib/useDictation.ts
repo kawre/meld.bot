@@ -64,7 +64,10 @@ function useRecording(onText: Listener, onError: Listener) {
       const pieces: Blob[] = []
       const done = new Promise<Blob>((resolve, reject) => {
         engine.ondataavailable = ({ data }) => void pieces.push(data)
-        engine.onstop = () => resolve(new Blob(pieces, { type: engine.mimeType }))
+        engine.onstop = () => {
+          if (present.current) setState('working')
+          resolve(new Blob(pieces, { type: engine.mimeType }))
+        }
         engine.onerror = () => reject(new Error())
       })
       engine.start()
@@ -86,7 +89,6 @@ function useRecording(onText: Listener, onError: Listener) {
         throw new Error(reasonOf(error))
       })
       if (!wav) return
-      setState('working')
       const text = await transcribe(await encode(wav))
       if (!present.current) return
       if (text) onText(text)
@@ -128,7 +130,8 @@ function useRecognition(onText: Listener, onError: Listener) {
     }
     engine.onerror = ({ error }) => {
       if (error === 'not-allowed') onError(t('Allow microphone access in the browser settings'))
-      else if (error !== 'aborted' && error !== 'no-speech') onError(t('Dictation is unavailable right now'))
+      else if (error === 'no-speech') onError(t('No speech was recognized'))
+      else if (error !== 'aborted') onError(t('Dictation is unavailable right now'))
     }
     engine.onend = () => {
       current.current = null

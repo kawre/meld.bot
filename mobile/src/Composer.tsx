@@ -22,7 +22,9 @@ import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
-import { isIOS } from './theme'
+import { useDictationStatus } from '../../src/lib/useDictationStatus'
+import { Label } from './ui/Label'
+import { colors, isIOS } from './theme'
 
 /** The folded field has room for one line. */
 const short = (text: string) => (text.length > 26 ? `${text.slice(0, 25).trimEnd()}…` : text)
@@ -74,6 +76,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const own = status?.agents[agent ?? '']?.skills ?? []
   const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
   const dictation = useDictation(onSpeech)
+  const { message, elapsed } = useDictationStatus(dictation)
   const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
   const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
@@ -137,6 +140,15 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
         }}
       >
         {background}
+        {dictation.problem !== '' && <View style={styles.speech}>
+          <Label accessibilityRole="alert" kind="subheadline" style={{ flex: 1, color: colors.error }}>{dictation.problem}</Label>
+          <Round kind="plain" icon="close" label={t('Close')} onPress={dictation.dismiss} />
+        </View>}
+        {message && <View style={styles.speech}>
+          {elapsed !== '' && <View style={styles.recording} />}
+          <Label accessibilityLiveRegion="polite" kind="subheadline" style={{ flex: 1 }}>{message}</Label>
+          {elapsed !== '' && <Label muted kind="footnote" style={{ fontVariant: ['tabular-nums'] }}>{elapsed}</Label>}
+        </View>}
         {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.files}>
           {choices.map(skill => <Button key={skill.id} kind="raised" size="medium" icon="skill" label={skill.name} onPress={() => onText(callOf(skill))} />)}
         </ScrollView>}
@@ -164,7 +176,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
               typed.current = height
               measured()
             }}
-            placeholder={dictation.listening ? t('Listening…') : dictation.working ? t('One moment…') : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
+            placeholder={message ? '' : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
@@ -191,8 +203,9 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           {open && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t('Think longer')} onPress={onThink} />}
           {canDictate && <Round
             kind={dictation.listening ? 'strong' : 'soft'}
-            icon="mic"
-            busy={dictation.working}
+            style={dictation.listening && { backgroundColor: colors.error }}
+            icon={dictation.listening ? 'stop' : 'mic'}
+            busy={dictation.holding && !dictation.listening}
             selected={dictation.listening}
             label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
             onPress={dictation.toggle}
@@ -213,10 +226,12 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
 }
 
 const styles = StyleSheet.create({
-  root: { paddingHorizontal: 9, paddingTop: 8 },
+  speech: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 11, marginBottom: 6, backgroundColor: colors.raised, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
+  recording: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  root: { paddingHorizontal: 12, paddingTop: 8 },
   box: { borderCurve: 'continuous' },
   files: { gap: 8, paddingHorizontal: 10, paddingTop: 10 },
-  input: { maxHeight: 190, paddingHorizontal: 14, paddingTop: ABOVE, paddingBottom: BELOW },
+  input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   agent: { flex: 1, flexDirection: 'row' },
 })
