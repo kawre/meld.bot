@@ -11,6 +11,8 @@ import './workflow.css'
 type Props = {
   mirror: Mirror
   status: Status | null
+  /** The user's own name for the open server. */
+  server?: string
   loaded: boolean
   workflows: Workflow[]
   runs: FlowRun[]
@@ -33,13 +35,14 @@ type Props = {
 }
 
 /** Everything about workflows, loaded only when the user goes there. */
-export default function Workflows({ mirror, status, loaded, workflows, runs, edits, schedules, open, accounts, narrow, nav, chatOpen, onChat, onOpen, onRemove, asks, onAnswer, onNotice, onAccounts }: Props) {
+export default function Workflows({ mirror, status, server, loaded, workflows, runs, edits, schedules, open, accounts, narrow, nav, chatOpen, onChat, onOpen, onRemove, asks, onAnswer, onNotice, onAccounts }: Props) {
   if (open) {
     return (
       <Editor
         key={open.id}
         mirror={mirror}
         workflow={open}
+        server={server}
         runs={runs}
         edits={edits[open.id]}
         schedule={schedules.find(({ id }) => id === open.id)}

@@ -1,7 +1,14 @@
 import type { LanguageChoice } from '../i18n'
 import { fromServer } from '../i18n'
 
-export type Server = { id: string; name: string; url: string }
+export type Server = {
+  id: string
+  /** How the server introduces itself. */
+  name: string
+  /** The name given by the user. */
+  label?: string
+  url: string
+}
 export type List = {
   servers: Server[]
   current: string
@@ -45,4 +52,7 @@ export const checkServer = (address: string) => call<Found>('check', address)
 /** Checks the code, saves the server and opens it. */
 export const connectTo = (url: string, code: string) => call('connect', { url, code })
 export const pickServer = (id: string) => call('pick', id)
+/** Removing the open one switches the app to this computer. */
 export const removeServer = (id: string) => call('remove', id)
+/** An empty name brings back the server's own. */
+export const labelServer = (id: string, name: string) => call('label', { id, name })

@@ -335,7 +335,7 @@ test('the copy, change number and unsent messages are separate and survive a res
   await second.session.close()
 })
 
-test('removing a server deletes only its code and copy, and the open one cannot be removed', async (t) => {
+test('removing a server deletes only its code and copy', async (t) => {
   const net = network({ [VPS]: serve(t, 'vps', 'code-vps', [chatOf('shared', 'From the VPS', [{ ...image }])]).handle, [COMPUTER]: serve(t, 'computer', 'code-computer', [chatOf('shared', 'From the computer', [{ ...image }])]).handle })
   const device = phone(t, net, before([]))
   await device.servers.load()
@@ -345,7 +345,6 @@ test('removing a server deletes only its code and copy, and the open one cannot 
   await device.session.open()
   await until(() => device.see().online)
   const { id } = device.servers.current()
-  await assert.rejects(device.servers.remove(id), /server is open/)
   await device.servers.pick(HERE)
   await device.session.open()
   assert.equal(device.files.size, 2)
@@ -358,6 +357,53 @@ test('removing a server deletes only its code and copy, and the open one cannot 
   await device.session.close()
 })
 
+test('removing the open server opens the next one, and removing the last leaves none', async (t) => {
+  const vps = serve(t, 'vps', 'code-vps', [chatOf('v', 'From the VPS')])
+  const net = network({ [VPS]: vps.handle, [COMPUTER]: serve(t, 'computer', 'code-computer', [chatOf('k', 'From the computer')]).handle })
+  const device = phone(t, net, before([]))
+  await device.servers.load()
+  await device.servers.connect(VPS, 'code-vps')
+  await device.session.open()
+  await until(() => device.see().online)
+  const { id } = device.servers.current()
+  await device.session.remove(id)
+  assert.equal(device.session.read().server.id, HERE)
+  await until(() => device.see().online)
+  assert.deepEqual(textsOf(device.see().chats), ['From the computer'])
+  assert.deepEqual([...device.docs.keys()].filter((key) => key.includes(id)), [], 'the closed copy is not saved again')
+  assert.deepEqual([...device.secrets.keys()], ['meldbot.code'])
+  assert.deepEqual(vps.texts(), ['From the VPS'])
+
+  await device.session.remove(HERE)
+  assert.deepEqual([device.servers.all(), device.servers.current(), device.session.read()], [[], undefined, null])
+  const again = phone(t, net, device)
+  await again.servers.load()
+  await again.session.open()
+  assert.deepEqual([again.servers.all(), again.session.read()], [[], null])
+  await again.servers.connect(VPS, 'code-vps')
+  await again.session.open()
+  await until(() => again.see().online)
+  assert.deepEqual(textsOf(again.see().chats), ['From the VPS'])
+  await again.session.close()
+})
+
+test("the user's name for a server wins over its own and survives a restart", async (t) => {
+  const net = network({ [VPS]: serve(t, 'vps', 'code-vps').handle })
+  const first = phone(t, net)
+  await first.servers.load()
+  await first.servers.connect(VPS, 'code-vps')
+  const { id } = first.servers.current()
+  await first.servers.label(id, '  Home  ')
+  await first.servers.rename(id, 'vps-7')
+  await first.servers.connect(VPS, 'code-vps')
+  const second = phone(t, net, first)
+  await second.servers.load()
+  assert.equal(second.servers.titleOf(id), 'Home')
+  await second.servers.label(id, ' ')
+  assert.equal(second.servers.titleOf(id), 'vps-7')
+  assert.equal(second.servers.titleOf('gone'), '')
+})
+
 test('the server the app came from is like any other', async (t) => {
   const net = network({ [VPS]: serve(t, 'vps', 'code-vps').handle, [COMPUTER]: serve(t, 'computer', 'abcd-1', [chatOf('k', 'From the computer')]).handle })
   const first = phone(t, net)
@@ -365,7 +411,6 @@ test('the server the app came from is like any other', async (t) => {
   await first.session.open()
   await until(() => first.see().online)
   await first.servers.rename(HERE, 'LAPTOP')
-  await assert.rejects(first.servers.remove(HERE), /server is open/)
   await first.servers.connect(VPS, 'code-vps')
   await first.session.open()
 

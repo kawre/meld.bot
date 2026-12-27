@@ -19,7 +19,7 @@ import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
 import { ModelInfo } from './components/ModelInfo'
 import { Pairing } from './components/Pairing'
-import { ServerIsland, serverName } from './components/ServerIsland'
+import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Splash } from './components/Splash'
@@ -43,6 +43,7 @@ import { useChats, useLayout } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
 import { useNotifications } from './lib/useNotifications'
+import { useServers } from './lib/useServers'
 import { useStored } from './lib/useStored'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
@@ -93,6 +94,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { chats, active, blocked, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
+  const { servers, name: server, label: serverLabel } = useServers(status?.name)
   const notifications = useNotifications(mirror, status, online, onProblem)
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
@@ -328,7 +330,6 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (setupLeft) void finishSetup()
   }, [setupLeft, connected])
 
-  const server = serverName(status?.name)
   const closeSettings = () => setSettings(null)
   const dialog = settings === 'user' ? (
     <UserSettings
@@ -449,7 +450,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onCreate={status?.editable ? () => setTuning({}) : undefined}
               onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
               onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-              foot={<ServerIsland name={server} online={online !== false} update={updateOffered} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
+              foot={<ServerIsland name={server} servers={servers} online={online !== false} update={updateOffered} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
             />
             {sidebar && !narrow && <PanelResize side="left" />}
           </>
@@ -460,6 +461,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           <Workflows
             mirror={mirror}
             status={status}
+            server={serverLabel}
             loaded={online !== null}
             workflows={workflows}
             runs={runs}

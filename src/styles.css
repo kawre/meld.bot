@@ -1250,6 +1250,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .server-card .ui-row:is(:hover, :focus-visible) > svg { color: inherit; }
 .server-card .ui-row-title { font-weight: 400; }
 .server-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-top: 7px; padding: 5px 7px 0 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-caption1); font-weight: 500; }
+.server-head > div { display: flex; }
 .tip {
   position: fixed;
   z-index: 5;

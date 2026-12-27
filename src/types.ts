@@ -479,6 +479,8 @@ declare global {
 export type DesktopServer = {
   id: string
   name: string
+  /** The name given by the user. Older app versions do not have this. */
+  label?: string
   /** Built into this app. */
   here: boolean
   current: boolean

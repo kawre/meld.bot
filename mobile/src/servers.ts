@@ -1,8 +1,16 @@
 import type { createEntrance } from '../../core/entrance.js'
-import { t } from '../../src/i18n/index.ts'
 import { type Docs, HERE } from './cache.ts'
 
-export type Server = { id: string; name: string; url: string; locked?: boolean }
+export type Server = {
+  id: string
+  /** How the server introduces itself. */
+  name: string
+  /** The name given by the user, only on this phone. */
+  label?: string
+  url: string
+  locked?: boolean
+}
+export const titleOf = ({ label, name }: Server) => label ?? name
 /** The server we are connected to. */
 export type Found = Awaited<ReturnType<ReturnType<typeof createEntrance>['check']>>
 
@@ -34,11 +42,14 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
   const codes = new Map<string, string>()
 
   const all = () => saved.list
-  // The open server cannot be removed, so the list is never empty.
-  const current = () => saved.list.find(({ id }) => id === saved.current) ?? saved.list[0]
+  /** Missing once every server has been removed. */
+  const current = (): Server | undefined => saved.list.find(({ id }) => id === saved.current) ?? saved.list[0]
+  const notify = () => {
+    for (const listener of listeners) listener()
+  }
   async function save(next: typeof saved) {
     saved = next
-    for (const listener of listeners) listener()
+    notify()
     await docs.setItem(LIST, JSON.stringify(next)).catch(() => {})
   }
   const codeOf = async (id: string) => codes.get(id) ?? (await secrets.get(secretOf(id)).catch(() => null)) ?? ''
@@ -49,6 +60,10 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
 
   return {
     all, current, codeOf,
+    titleOf(id?: string) {
+      const server = saved.list.find((one) => one.id === id)
+      return server ? titleOf(server) : ''
+    },
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -64,6 +79,7 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
       const known = saved.list.find(({ id }) => id === HERE)
       if (known) saved = { ...saved, list: saved.list.map((server) => (server === known ? { ...known, url: first } : server)) }
       else if (!saved.gone) saved = { ...saved, list: [here, ...saved.list] }
+      notify()
       if (!scanned || known?.locked) return
       // Expo Go passes the same link on every opening, so only a new code selects this server.
       if (scanned === (await codeOf(HERE)) || scanned === (await secrets.get(SCANNED).catch(() => null))) return
@@ -91,13 +107,14 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
     },
     /** A locked server needs a successful sign-in before its offline copy can be opened. */
     async lock() {
-      const { id } = current()
+      const id = current()?.id
+      if (!id) return
       const next = { ...saved, list: saved.list.map(s => s.id === id ? { ...s, locked: true } : s) }
       await docs.setItem(LIST, JSON.stringify(next))
       saved = next
       codes.delete(id)
       await secrets.remove(secretOf(id)).catch(() => {})
-      for (const listener of listeners) listener()
+      notify()
     },
     pick: (id: string) => save({ ...saved, current: id }),
     /** The server says itself what it is called. */
@@ -106,10 +123,15 @@ export function createServers({ docs, secrets, entrance, origin: first, erase }:
         await save({ ...saved, list: saved.list.map((server) => (server.id === id ? { ...server, name } : server)) })
       }
     },
-    /** Disappears from the list along with its code and copy of chats. The chats stay on the server. */
+    /** The user's own name for a server. An empty one brings back the server's name. */
+    async label(id: string, text: string) {
+      const label = text.trim().slice(0, 60) || undefined
+      await save({ ...saved, list: saved.list.map((server) => (server.id === id ? { ...server, label } : server)) })
+    },
+    /** Disappears from the list along with its code and copy of chats. The chats stay on the server. The open one goes through the session. */
     async remove(id: string) {
-      if (id === current().id) throw new Error(t('This server is open. Pick another one first.'))
-      await save({ ...saved, list: saved.list.filter((server) => server.id !== id), gone: saved.gone || id === HERE })
+      const list = saved.list.filter((server) => server.id !== id)
+      await save({ current: saved.current === id ? (list[0]?.id ?? '') : saved.current, list, gone: saved.gone || id === HERE })
       await erase(id).catch(() => {})
       // Expo Go will pass the first server's code again on the next opening anyway; that is how we know it is an old link.
       if (id === HERE) return

@@ -8,6 +8,8 @@ export type Question = {
   /** A text of several lines; the system prompt on iPhone has only one. */
   multiline?: boolean
   secret?: boolean
+  /** An empty answer counts too. */
+  empty?: boolean
   onAnswer(text: string): void
   onCancel?(): void
 }

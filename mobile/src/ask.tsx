@@ -36,7 +36,7 @@ export function AskHost() {
     question.onCancel?.()
   }
   const save = () => {
-    if (!text.trim()) return
+    if (!text.trim() && !question.empty) return
     close()
     question.onAnswer(text.trim())
   }
@@ -60,7 +60,7 @@ export function AskHost() {
         />
         <View style={styles.buttons}>
           <Button kind="quiet" size="medium" label={t('Cancel')} onPress={cancel} />
-          <Button size="medium" label={question.action} disabled={!text.trim()} onPress={save} />
+          <Button size="medium" label={question.action} disabled={!text.trim() && !question.empty} onPress={save} />
         </View>
       </ScrollView>
     </Overlay>

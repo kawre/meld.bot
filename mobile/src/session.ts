@@ -34,6 +34,23 @@ export function createSession({ servers, cacheOf, fetch, clientName }: Options) 
   }
   const queue = (job: () => Promise<void>) => (turn = turn.catch(() => {}).then(job))
 
+  async function open() {
+    await leave()
+    const server = servers.current()
+    if (!server) return
+    const connection: Connection = {
+      origin: server.url,
+      password: server.locked ? '' : await servers.codeOf(server.id),
+      fetch,
+      clientName,
+      onToken: (token) => { void servers.saveCode(server.id, token) },
+    }
+    const cache = cacheOf(server.id)
+    const mirror = await openMirror(server.locked ? { load: async () => ({}), save() {} } : cache, connection)
+    if (!server.locked) mirror.start()
+    show({ visit: ++visits, server, mirror, cache, connection })
+  }
+
   return {
     read: (): Session | null => opened,
     subscribe(listener: () => void) {
@@ -41,20 +58,13 @@ export function createSession({ servers, cacheOf, fetch, clientName }: Options) 
       return () => void listeners.delete(listener)
     },
     /** Opens the picked server. Opens the same one afresh, e.g. with a new code. */
-    open: () => queue(async () => {
-      await leave()
-      const server = servers.current()
-      const connection: Connection = {
-        origin: server.url,
-        password: server.locked ? '' : await servers.codeOf(server.id),
-        fetch,
-        clientName,
-        onToken: (token) => { void servers.saveCode(server.id, token) },
-      }
-      const cache = cacheOf(server.id)
-      const mirror = await openMirror(server.locked ? { load: async () => ({}), save() {} } : cache, connection)
-      if (!server.locked) mirror.start()
-      show({ visit: ++visits, server, mirror, cache, connection })
+    open: () => queue(open),
+    /** Removes a server. The open one is left first, so it cannot save its copy again, and the next one from the list opens. */
+    remove: (id: string) => queue(async () => {
+      const isOpen = servers.current()?.id === id
+      if (isOpen) await leave().catch(() => {})
+      await servers.remove(id)
+      if (isOpen) await open()
     }),
     close: () => queue(leave),
     wake: () => opened?.mirror.wake(),

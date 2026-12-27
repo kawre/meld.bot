@@ -140,7 +140,7 @@ test('islands keep fixed content outside the button, and a closed card does not 
   const accounts = [{ provider: { id: 'claude', label: 'Claude' }, details: {} }]
   for (const [anchor, html] of [
     ['top-center', draw(Island, { agent: 'byte', status: null })],
-    ['bottom-left', draw(ServerIsland, { name: 'Ten komputer', online: true, update: false })],
+    ['bottom-left', draw(ServerIsland, { servers: [], name: 'Ten komputer', online: true, update: false })],
     ['top-right', draw(Titlebar, { accounts, narrow: false })],
   ]) {
     assert.ok(html.includes(`data-anchor="${anchor}"`))
@@ -153,7 +153,7 @@ test('islands keep fixed content outside the button, and a closed card does not 
 test('the server button says there is an update, not only with its border, and is quiet without a connection', async () => {
   const { from } = await load()
   const { ServerIsland } = await from('components/ServerIsland.tsx')
-  const button = (online, update) => draw(ServerIsland, { name: 'Home', online, update })
+  const button = (online, update) => draw(ServerIsland, { servers: [], name: 'Home', online, update })
   assert.match(button(true, true), /has-update.*aria-label="Server and settings: connected\. Update available".*ui-row-title">Update available</)
   for (const html of [button(true, false), button(false, true)]) assert.doesNotMatch(html, /has-update|Update available/)
 })

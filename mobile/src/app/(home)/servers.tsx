@@ -2,7 +2,6 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useRef } from 'react'
 import { BackHandler } from 'react-native'
 import { useConversations } from '../../chats'
-import { session } from '../../connection'
 import { type FlowHandle, ServersFlow } from '../../connect/Servers'
 import { useInsets } from '../../ui/insets'
 import { barGap, Page } from '../../ui/Page'
@@ -23,10 +22,7 @@ export default function Servers() {
         ref={flow}
         top={top + barGap}
         onPair={status?.protected ? () => router.push({ pathname: '/settings', params: { page: 'devices' } }) : undefined}
-        onOpen={() => {
-          router.navigate('/')
-          void session.open()
-        }}
+        onLeave={() => router.navigate('/')}
       />
     </Page>
   )

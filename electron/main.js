@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, Notification, protocol, session, shell } from 'electron'
+import { once } from 'node:events'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { coverLoading } from './connecting.js'
@@ -138,6 +139,13 @@ function openWindow(server, code) {
   return win
 }
 
+/** Deletes the sign-in and storage of a removed server, once its window can no longer write there. */
+async function forget(id) {
+  const gone = session.fromPartition(`persist:${id}`)
+  if (main?.webContents.session === gone) await once(main, 'closed')
+  await gone.clearStorageData()
+}
+
 /** The app only needs copying to the clipboard and the microphone for dictation, and the servers window needs the camera for QR codes. */
 const protect = (session) =>
   session.setPermissionRequestHandler((contents, permission, allow, { requestingUrl, mediaTypes }) =>
@@ -259,7 +267,7 @@ app.whenReady().then(async () => {
       hereUrl = devUrl
     }
     ;({ makeLink } = await import('../core/link.js'))
-    servers = (await import('./servers.js')).createServers({ onPick: openWindow, look, fresh, hereUrl })
+    servers = (await import('./servers.js')).createServers({ onPick: openWindow, onRemove: (id) => void forget(id).catch(() => {}), look, fresh, hereUrl })
     protocol.handle('app', (request) => {
       const { host } = new URL(request.url)
       if (host === servers.host) return servers.serve(request)

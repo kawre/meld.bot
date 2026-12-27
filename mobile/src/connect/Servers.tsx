@@ -11,6 +11,7 @@ import { useAddressCheck } from '../../../src/lib/useAddressCheck'
 import { Bar } from '../ui/Bar'
 import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
+import { ask } from '../ask'
 import { Face } from '../Face'
 import { Field } from '../ui/Field'
 import { haptics } from '../haptics'
@@ -18,7 +19,7 @@ import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
 import { forget } from '../push'
 import { Round } from '../ui/Round'
-import type { Found, Server } from '../servers'
+import { type Found, type Server, titleOf } from '../servers'
 import { colors, isIOS } from '../theme'
 import { radius, side } from '../../../src/design/tokens'
 import { Row } from '../ui/Row'
@@ -57,11 +58,9 @@ export function ServersHost() {
           ref={flow}
           top={isIOS ? 16 : top + 8}
           renew={open ? visit.reason.renew : undefined}
+          add={visit.reason.add}
           onClose={close}
-          onOpen={() => {
-            close()
-            void session.open()
-          }}
+          onLeave={close}
         />
       </View>
     </Modal>
@@ -79,17 +78,18 @@ type FlowProps = {
   /** Distance from the top of the screen. */
   top: number
   renew?: string
+  add?: boolean
   /** Only in the sheet; a tab cannot be closed. */
   onClose?(): void
-  /** A server has been picked and needs to be opened. */
-  onOpen(): void
+  /** Another server is about to open. */
+  onLeave(): void
   onPair?(): void
 }
 
 /** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
-export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowProps) {
+export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: FlowProps) {
   const list = useSyncExternalStore(servers.subscribe, servers.all)
-  const [step, setStep] = useState<Step>(renew ? { name: 'address' } : { name: 'list' })
+  const [step, setStep] = useState<Step>(renew || add ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -120,7 +120,8 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
   }
   function finish() {
     haptics.finished()
-    onOpen()
+    onLeave()
+    void session.open()
   }
 
   const check = (text: string, known = '') =>
@@ -183,21 +184,37 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
     setError(blocked ? t('The phone does not allow using the camera. Turn it on for Expo Go in the settings or enter the details by hand.') : t('Without camera access, enter the details by hand.'))
   }
   function pick({ id }: Server) {
-    if (id === servers.current().id) return onClose?.()
+    if (id === servers.current()?.id) return onClose?.()
     void run(async () => {
       await servers.pick(id)
       finish()
     })
   }
-  function askRemove({ id, name }: Server) {
-    Alert.alert(t('Remove the server from the list?'), `${name}\n\n${t('The access code and the copy of chats will be removed from the phone, including messages that have not arrived yet. The chats will stay on the server.')}`, [
+  function askName(server: Server) {
+    ask({
+      title: t('Rename server'),
+      note: t('Only this phone shows this name. Leave the field empty to bring back the original one.'),
+      action: t('Save'),
+      value: titleOf(server),
+      empty: true,
+      onAnswer: (text) => void servers.label(server.id, text),
+    })
+  }
+  function askRemove(server: Server) {
+    const { id } = server
+    const isOpen = id === servers.current()?.id
+    const next = list.find((one) => one.id !== id)
+    const after = next ? t('This server is open now. Meldbot will switch to {name}.', { name: titleOf(next) }) : t('This is the only server, so you will need to connect to one again.')
+    const effects = t('The access code and the copy of chats will be removed from the phone, including messages that have not arrived yet. The chats will stay on the server.')
+    Alert.alert(t('Remove the server from the list?'), [titleOf(server), effects, isOpen && after].filter(Boolean).join('\n\n'), [
       { text: t('Cancel'), style: 'cancel' },
       {
         text: t('Delete'),
         style: 'destructive',
         onPress: () => void run(async () => {
-          await forget(list.filter((server) => server.id === id))
-          await servers.remove(id)
+          await forget([server])
+          if (isOpen) onLeave()
+          await session.remove(id)
         }),
       },
     ])
@@ -252,8 +269,9 @@ export function ServersFlow({ ref, top, renew, onClose, onOpen, onPair }: FlowPr
                     key={server.id}
                     server={server}
                     first={index === 0}
-                    current={server.id === servers.current().id}
+                    current={server.id === servers.current()?.id}
                     onPick={() => pick(server)}
+                    onRename={() => askName(server)}
                     onRemove={() => askRemove(server)}
                   />
                 ))}
@@ -352,13 +370,15 @@ function Hint() {
   </>
 }
 
-type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRemove(): void }
+type RowProps = { server: Server; first: boolean; current: boolean; onPick(): void; onRename(): void; onRemove(): void }
 
-function ServerRow({ server: { id, name, url }, first, current, onPick, onRemove }: RowProps) {
+function ServerRow({ server, first, current, onPick, onRename, onRemove }: RowProps) {
+  const name = titleOf(server)
   return (
     <View style={[styles.row, !first && styles.line]}>
-      <Row icon="server" title={name} note={url} selected={current} style={styles.pick} onPress={onPick} />
-      {!current && <Round kind="plain" icon="close" label={t('Remove from the list: {name}', { name })} style={styles.remove} onPress={onRemove} />}
+      <Row icon="server" title={name} note={server.url} selected={current} style={styles.pick} onPress={onPick} />
+      <Round kind="plain" icon="rename" label={t('Rename: {name}', { name })} onPress={onRename} />
+      <Round kind="plain" icon="remove" label={t('Remove from the list: {name}', { name })} style={styles.remove} onPress={onRemove} />
     </View>
   )
 }

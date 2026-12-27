@@ -31,6 +31,7 @@ import { Switch } from '../ui/Switch'
 export default function Settings() {
   const { page } = useLocalSearchParams<{ page?: string }>()
   const { status, online, server } = useConversations()
+  const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
   if (!status) return null
   const pages = [
     { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
@@ -48,7 +49,7 @@ export default function Settings() {
   return <Panel title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
     {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
     {current ? current.body : serverPage ? <>
-      <Group title={status.name || server.name}>
+      <Group title={place}>
         <Label kind="subheadline" muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
         <Card>
@@ -57,7 +58,7 @@ export default function Settings() {
       </Group>
     </> : <>
       <Card>
-        <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={status.name || server.name} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
+        <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
       </Card>
       {status.protected && <Action label={t('Lock on this device')} work={async () => {
         await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
