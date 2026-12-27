@@ -30,24 +30,29 @@ export function useDictation(onText: (text: string) => void) {
     }
   }, [])
 
+  const active = () => present.current && AppState.currentState !== 'background'
+
   async function record() {
     await stream.start()
     try {
+      if (!active()) return null
       const { uri } = await stream.startFileRecordingAsync({ format: 'wav' })
       const file = new File(uri)
       let limit: ReturnType<typeof setTimeout> | undefined
       try {
-        if (present.current) {
-          await new Promise<void>((resolve) => {
-            finish.current = resolve
-            limit = setTimeout(resolve, LIMITS.seconds * 1000)
-            setState('listening')
-            haptics.lifted()
-          })
+        if (!active()) {
+          await stream.stopFileRecordingAsync()
+          return null
         }
-        if (!present.current) return null
-        setState('working')
+        await new Promise<void>((resolve) => {
+          finish.current = resolve
+          limit = setTimeout(resolve, LIMITS.seconds * 1000)
+          setState('listening')
+          haptics.lifted()
+        })
+        if (present.current) setState('working')
         await stream.stopFileRecordingAsync()
+        if (!present.current) return null
         return await file.base64()
       } finally {
         clearTimeout(limit)
@@ -66,6 +71,7 @@ export function useDictation(onText: (text: string) => void) {
     setState('starting')
     try {
       const { granted } = await requestRecordingPermissionsAsync()
+      if (!active()) return
       if (!granted) {
         Alert.alert(t('No microphone access'), t('Turn it on for Expo Go in the phone settings.'), [
           { text: t('Not now'), style: 'cancel' },
@@ -76,7 +82,7 @@ export function useDictation(onText: (text: string) => void) {
       const data = await record().catch(() => {
         throw new Error(t('Dictation is unavailable right now'))
       })
-      if (!data) return
+      if (!data || !present.current) return
       const text = await transcribe(data, connection)
       if (!present.current) return
       if (!text) throw new Error(t('No speech was recognized'))

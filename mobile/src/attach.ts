@@ -3,9 +3,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker'
 import { ActionSheetIOS, Alert, Linking } from 'react-native'
 import { t } from '../../src/i18n'
-import { addAttachments, isPdf, type Picked } from '../../src/lib/pdf'
+import { isPdf, type Picked } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
+import { selectAttachments } from './selection'
 import { isIOS, scheme } from './theme'
 
 // The same limits as on the computer (src/lib/files.ts).
@@ -88,10 +89,8 @@ const sources = [
 /** The system "what to add" sheet; puts the picked items into the draft it was opened from. */
 export function attach(change: (edit: (files: Attachment[]) => Attachment[]) => void) {
   const refuse = ({ message }: Error) => Alert.alert(t('The file was not added'), message)
-  function add(picked: Picked[]) {
-    return addAttachments(picked, { edit: change, onRefuse: refuse, onWarn: Alert.alert }, session.read()?.connection)
-  }
-  const run = (pick: () => Promise<Picked[]>) => void pick().then(add).catch(refuse)
+  const select = selectAttachments(session.read, { edit: change, onRefuse: refuse, onWarn: Alert.alert })
+  const run = (pick: () => Promise<Picked[]>) => void select(pick).catch(refuse)
   if (!isIOS) {
     Alert.alert(t('Add'), undefined, sources.map(({ title, pick }) => ({ text: t(title), onPress: () => run(pick) })), { cancelable: true })
     return

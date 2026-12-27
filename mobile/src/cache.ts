@@ -93,18 +93,18 @@ export function createCache(id: string, { docs, files }: { docs: Docs; files: Fi
     if (!waiting) return writing
     const { chats, unsent, ...meta } = waiting
     waiting = null
-    const before = new Map(saved.map((chat) => [chat.id, chat]))
-    const changed = chats.filter((chat) => before.get(chat.id) !== chat)
-    for (const { id } of chats) before.delete(id)
-    saved = chats
-    const gone = [...before.keys()]
-    const packed = {
-      ...meta,
-      unsent: unsent.map((item) => ({ ...item, message: pack(item.chat, [item.message])[0] })),
-    }
     return (writing = writing.then(async () => {
+      const before = new Map(saved.map((chat) => [chat.id, chat]))
+      const changed = chats.filter((chat) => before.get(chat.id) !== chat)
+      for (const { id } of chats) before.delete(id)
+      const gone = [...before.keys()]
+      const packed = {
+        ...meta,
+        unsent: unsent.map((item) => ({ ...item, message: pack(item.chat, [item.message])[0] })),
+      }
       if (changed.length > 0) await docs.multiSet(changed.map((chat) => [CHAT + chat.id, JSON.stringify({ ...chat, messages: pack(chat.id, chat.messages) })]))
       if (gone.length > 0) await docs.multiRemove(gone.map((id) => CHAT + id))
+      saved = chats
       for (const id of gone) forget([...root, id])
       await docs.setItem(META, JSON.stringify(packed))
     }).catch(() => {}))

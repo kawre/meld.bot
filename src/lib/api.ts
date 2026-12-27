@@ -101,11 +101,12 @@ export async function connectDevice(code: string, to: Connection = here, signal?
 }
 
 export async function getStatus(to: Connection = here, signal?: AbortSignal): Promise<Status> {
+  const password = to.password
   try {
     return await (await call('/api/status', undefined, signal, to)).json()
   } catch (error) {
     if (error instanceof ApiError && error.code === 'password') {
-      if (isDeviceToken(to.password)) {
+      if (password === to.password && isDeviceToken(password)) {
         to.password = ''
         to.onToken?.('')
       }

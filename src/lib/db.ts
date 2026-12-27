@@ -7,6 +7,7 @@ const DELAY = 400
 type Meta = Omit<Cache, 'chats'>
 let db: IDBDatabase | null = null
 let saved: Chat[] = []
+let unconfirmed = new Set<string>()
 
 const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -45,16 +46,28 @@ function oldLayout() {
 /** Saves only the differences, together with the number of the last change, so nothing is missing after a start. */
 function write({ chats, ...meta }: Cache) {
   if (!db) return
-  const before = new Map(saved.map((chat) => [chat.id, chat]))
+  const before = new Map<string, Chat | undefined>(saved.map((chat) => [chat.id, chat]))
+  for (const id of unconfirmed) before.set(id, undefined)
   const transaction = db.transaction(['chats', 'meta'], 'readwrite')
   const store = transaction.objectStore('chats')
+  const changed = new Set<string>()
   for (const chat of chats) {
-    if (before.get(chat.id) !== chat) store.put(chat)
+    if (before.get(chat.id) !== chat) {
+      store.put(chat)
+      changed.add(chat.id)
+    }
     before.delete(chat.id)
   }
-  for (const id of before.keys()) store.delete(id)
+  for (const id of before.keys()) {
+    store.delete(id)
+    changed.add(id)
+  }
   transaction.objectStore('meta').put(meta, 'meta')
   saved = chats
+  unconfirmed = changed
+  transaction.oncomplete = () => {
+    if (unconfirmed === changed) unconfirmed.clear()
+  }
 }
 
 let waiting: Cache | null = null

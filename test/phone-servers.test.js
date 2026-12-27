@@ -490,3 +490,33 @@ test('a layout changed right before switching to another server is saved on its 
   assert.deepEqual(computer.hub.snapshot().layout.data, ['a', 'b', 'c'])
   assert.equal(net.sent.filter(({ pathname }) => pathname === '/api/layout').length, 3)
 })
+
+test('a queued cache write retries chats that failed to reach storage', async () => {
+  const persisted = new Map()
+  let attempts = 0
+  const cache = createCache(HERE, { docs: {
+    async multiSet(entries) {
+      if (++attempts === 1) throw new Error('temporary failure')
+      for (const [key, value] of entries) persisted.set(key, JSON.parse(value))
+    },
+    async setItem(key, value) { persisted.set(key, JSON.parse(value)) },
+  } })
+  const chats = [chatOf('one', 'Hello')]
+  for (const seq of [1, 2]) {
+    cache.save({ chats, seq, unsent: [] })
+    void cache.flush()
+  }
+  await cache.flush()
+  assert.deepEqual(persisted.get('chat.one'), chats[0])
+  assert.equal(persisted.get('meta').seq, 2)
+})
+
+test('a closed phone session cannot clear the code saved by a later login', async t => {
+  const { servers, session } = phone(t, network({}))
+  await session.open()
+  const { connection } = session.read()
+  await session.close()
+  await servers.saveCode(HERE, 'mdb_new')
+  connection.onToken('')
+  assert.equal(await servers.codeOf(HERE), 'mdb_new')
+})
