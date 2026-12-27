@@ -15,6 +15,7 @@ import { createScheduler } from '../core/scheduler.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { openAdapters } from './adapters.js'
+import { serverOrigin } from './origin.js'
 import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { createDevices } from './devices.js'
@@ -94,6 +95,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
     ready: () => chat.status().ready,
     api: createApi({
       hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
+      serverUrl: serverOrigin(env ?? {}),
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
       modes: !computer,

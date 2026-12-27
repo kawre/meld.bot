@@ -26,8 +26,8 @@ export function readLink(text) {
     throw invalid('This does not look like a server address.')
   }
   if (url.username || url.password) throw invalid('This does not look like a server address.')
-  const [a, b] = url.hostname.split('.').map(Number)
-  const isSafe = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.ts.net') || (a === 100 && b >= 64 && b < 128)
+  const tailscaleIp = /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(url.hostname)
+  const isSafe = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.ts.net') || tailscaleIp
   if (url.protocol === 'http:' && !isSafe) throw invalid('Without HTTPS you can connect only through Tailscale. Enter an address starting with https://.')
   return { origins: named || !isSafe ? [url.origin] : [url.origin, `http://${url.host}`], code: readCode(url.hash) }
 }

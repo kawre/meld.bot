@@ -53,7 +53,7 @@ if [ -z "${MELDBOT_UNATTENDED:-}" ] && [ "$(value MELDBOT_URL)" = "http://$bind:
   [ -z "${MELDBOT_HTTPS:-}" ] || put MELDBOT_HTTPS "$MELDBOT_HTTPS"
   secure=
   if [ "$(value MELDBOT_HTTPS)" != 0 ]; then
-    secure=$("${as_root[@]}" bash docker/https.sh "$bind" "$(value MELDBOT_PORT)") || echo "Meldbot stays at $(value MELDBOT_URL), where browsers do not allow the microphone. Run this again to retry."
+    secure=$("${as_root[@]}" bash docker/https.sh "$bind" "$(value MELDBOT_PORT)") || echo "Meldbot stays at $(value MELDBOT_URL), where browsers do not allow notifications or the microphone. Run this again to retry."
   fi
   put MELDBOT_HTTPS_URL "$secure"
 fi

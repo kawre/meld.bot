@@ -94,7 +94,8 @@ export function useNotifications(mirror: Mirror, status: Status | null, onProble
     setting: status?.push ? {
       on,
       disabled: !supported || blocked,
-      note: !supported ? t('This browser cannot show them. The address must use HTTPS, and on an iPhone the app must first be added to the Home Screen.')
+      note: !window.desktop && !window.isSecureContext && status.httpsOrigin ? t('To enable notifications, open {address} and sign in again.', { address: status.httpsOrigin })
+        : !supported ? t('This browser cannot show them. The address must use HTTPS, and on an iPhone the app must first be added to the Home Screen.')
         : blocked ? t('Notifications are blocked. Allow them for this page in the browser settings.')
         : t('About replies you have not seen, questions and requests that wait for you.'),
       toggle,

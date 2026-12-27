@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { doorAt, guard, toMiddleware } from './api.js'
 import { createBackend } from './backend.js'
+import { serverOrigin } from './origin.js'
 import { CSP } from './csp.js'
 import { plainVault } from './settings.js'
 
@@ -22,7 +23,7 @@ if (password.length < 12) {
 
 let backend
 try {
-  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault, address: URL.parse(env.MELDBOT_URL)?.origin })
+  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault, address: serverOrigin(env) })
 } catch (error) {
   console.error(`Could not open the database: ${error.message}`)
   process.exit(1)
@@ -70,7 +71,7 @@ const server = createServer((req, res) => {
   res.setHeader('referrer-policy', 'no-referrer')
   void backend.returns(req, res, () => api(req, res, () => serveFile(req, res)))
 })
-server.listen(port, host, () => console.log(`Meldbot is running: http://${host}:${port}`))
+server.listen(port, host, () => console.log(`Meldbot is running: ${serverOrigin(env) ?? `http://${host}:${port}`}`))
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     backend.close()

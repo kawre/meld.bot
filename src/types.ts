@@ -359,6 +359,7 @@ export type Status = {
   /** Other programs with coding agents can be connected. Older servers do not send it. */
   adapters?: boolean
   dictation?: boolean
+  httpsOrigin?: string
   push?: string
   /** Name of the computer the server runs on. */
   name?: string

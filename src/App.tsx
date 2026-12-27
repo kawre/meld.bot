@@ -615,7 +615,7 @@ export function App({ mirror }: { mirror: Mirror }) {
       </div>
 
       {dialog}
-      {pairing && <Pairing devices={Boolean(status?.devices)} onClose={() => setPairing(false)} />}
+      {pairing && <Pairing origin={status?.httpsOrigin ?? location.origin} devices={Boolean(status?.devices)} onClose={() => setPairing(false)} />}
       {searching && (
         <ChatSearch
           chats={chats}
