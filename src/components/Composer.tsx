@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
 import { encode, readAttachment } from '../lib/files'
-import { addPdf, isPdf, isUnread, unread } from '../lib/pdf'
+import { addAttachments, isPdf, isUnread } from '../lib/pdf'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import { addSpoken } from '../lib/wav'
@@ -66,6 +66,11 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
 export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
+  const latestFiles = useRef(files)
+  function editFiles(change: (files: Attachment[]) => Attachment[]) {
+    latestFiles.current = change(latestFiles.current)
+    setFiles(latestFiles.current)
+  }
   const [menu, setMenu] = useState(false)
   const [stacked, setStacked] = useState(false)
   const { name, color } = useAgent(agent)
@@ -133,32 +138,23 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   }
 
   function submit() {
-    if (!canSend) return
+    if (!canSend || latestFiles.current !== files) return
     if (!onSend(text.trim(), files)) return
     if (dictation.listening) dictation.toggle()
     starter.current = ''
     setText('')
-    setFiles([])
+    editFiles(() => [])
   }
 
-  async function attach(list: File[]) {
+  function attach(list: File[]) {
     // A PDF shows right away, because reading it takes a moment.
-    const waiting = new Map(list.filter(isPdf).map((file) => [file, unread(file.name)]))
-    if (waiting.size > 0) setFiles((current) => [...current, ...waiting.values()])
-    const field = { edit: setFiles, onRefuse: ({ message }: Error) => onNotice(message), onWarn: (_: string, warning: string) => onNotice(warning) }
-    for (const file of list) {
-      const card = waiting.get(file)
-      if (card) {
-        await addPdf(file, () => encode(file), card, field)
-        continue
-      }
-      try {
-        const attachment = await readAttachment(file)
-        setFiles((current) => [...current, attachment])
-      } catch (error) {
-        onNotice((error as Error).message)
-      }
-    }
+    return addAttachments(list.map((file) => isPdf(file)
+      ? { pdf: file, encode: () => encode(file) }
+      : { name: file.name, read: () => readAttachment(file) }), {
+      edit: editFiles,
+      onRefuse: ({ message }) => onNotice(message),
+      onWarn: (_, warning) => onNotice(warning),
+    })
   }
 
   // Files can be dropped anywhere in the window.
@@ -206,7 +202,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
         />
       )}
       {files.length > 0 && (
-        <Files files={files} onRemove={(index) => setFiles(files.filter((_, i) => i !== index))} />
+        <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
       <div className="composer-row" ref={rowRef}>
         <div className="composer-start" ref={startRef}>

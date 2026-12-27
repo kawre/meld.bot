@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker'
 import { ActionSheetIOS, Alert, Linking } from 'react-native'
 import { t } from '../../src/i18n'
-import { addPdf, isPdf, unread } from '../../src/lib/pdf'
+import { addAttachments, isPdf, type Picked } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { session } from './connection'
 import { isIOS, scheme } from './theme'
@@ -12,8 +12,6 @@ import { isIOS, scheme } from './theme'
 const MAX_SIDE = 1600
 const MAX_TEXT = 400_000
 
-/** `pdf` shows right away, and only then goes to the server to be read. */
-type Picked = { file: Attachment; pdf?: File }
 type Picture = { uri: string; name: string; width?: number; height?: number }
 
 /** Shrinks an image and, along the way, turns HEIC from an iPhone into JPEG, which every model can read. */
@@ -41,21 +39,27 @@ async function takePhoto() {
     return []
   }
   const { assets } = await launchCameraAsync({ mediaTypes: 'images' })
-  return Promise.all((assets ?? []).map(async (asset): Promise<Picked> => ({ file: await shrink({ ...asset, name: `${t('Photo')}.jpg` }) })))
+  return (assets ?? []).map((asset): Picked => {
+    const name = `${t('Photo')}.jpg`
+    return { name, read: () => shrink({ ...asset, name }) }
+  })
 }
 
 async function pickPhotos() {
   const { assets } = await launchImageLibraryAsync({ mediaTypes: 'images', allowsMultipleSelection: true, selectionLimit: 5 })
-  return Promise.all((assets ?? []).map(async (asset): Promise<Picked> => ({ file: await shrink({ ...asset, name: asset.fileName ?? `${t('Photo')}.jpg` }) })))
+  return (assets ?? []).map((asset): Picked => {
+    const name = asset.fileName ?? `${t('Photo')}.jpg`
+    return { name, read: () => shrink({ ...asset, name }) }
+  })
 }
 
+/** `pdf` shows right away, and only then goes to the server to be read. */
 async function pickFiles() {
   const { canceled, result } = await File.pickFileAsync({ multipleFiles: true })
   if (canceled) return []
-  return Promise.all(result.map(async (file): Promise<Picked> => {
-    if (!isPdf(file)) return { file: await read(file) }
-    return { file: unread(file.name), pdf: file }
-  }))
+  return result.map((file): Picked => isPdf(file)
+    ? { pdf: file, encode: () => file.base64() }
+    : { name: file.name, read: () => read(file) })
 }
 
 /** Shrinks images and loads text files whole. The model cannot read anything else. */
@@ -85,11 +89,7 @@ const sources = [
 export function attach(change: (edit: (files: Attachment[]) => Attachment[]) => void) {
   const refuse = ({ message }: Error) => Alert.alert(t('The file was not added'), message)
   function add(picked: Picked[]) {
-    if (picked.length === 0) return
-    change((all) => [...all, ...picked.map(({ file }) => file)])
-    for (const { file, pdf } of picked) {
-      if (pdf) void addPdf(pdf, () => pdf.base64(), file, { edit: change, onRefuse: refuse, onWarn: Alert.alert }, session.read()?.connection)
-    }
+    return addAttachments(picked, { edit: change, onRefuse: refuse, onWarn: Alert.alert }, session.read()?.connection)
   }
   const run = (pick: () => Promise<Picked[]>) => void pick().then(add).catch(refuse)
   if (!isIOS) {

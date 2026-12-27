@@ -15,7 +15,7 @@ export function Files({ files, size, onRemove }: { files: Attachment[]; size: nu
     <View key={index}>
       {kind === 'image' ? (
         <Image source={{ uri: data }} accessible accessibilityLabel={name} style={[styles.item, { width: size, height: size }]} />
-      ) : kind === 'pdf' ? (
+      ) : kind === 'pdf' || file.pending ? (
         <PdfCard file={file} height={onRemove && size} removable={Boolean(onRemove)} />
       ) : (
         <View style={[styles.item, styles.file, onRemove && { height: size }]}>
