@@ -93,7 +93,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { chats, active, blocked, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
-  const notifications = useNotifications(mirror, status, onProblem)
+  const notifications = useNotifications(mirror, status, online, onProblem)
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [sidebarAnim, setSidebarAnim] = useState(false)
