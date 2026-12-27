@@ -36,7 +36,7 @@ test('without a given protocol the Tailscale network is tried over HTTP too', ()
 })
 
 test('the code never crosses an ordinary network in the clear', () => {
-  for (const address of ['http://192.168.1.9', 'http://chat.example.pl', 'http://100.128.0.1', 'http://ts.net.example.pl']) {
+  for (const address of ['http://192.168.1.9', 'http://chat.example.pl', 'http://100.128.0.1', 'http://100.64.example.com', 'http://ts.net.example.pl']) {
     assert.throws(() => readLink(address), /HTTPS/)
   }
   assert.deepEqual(readLink('192.168.1.9').origins, ['https://192.168.1.9'])

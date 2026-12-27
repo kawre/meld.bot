@@ -127,9 +127,10 @@ function Devices() {
 }
 
 function Pairing({ devices }: { devices: boolean }) {
-  const { connection, online } = useConversations()
+  const { connection, online, status } = useConversations()
   const [code, setCode] = useState('')
-  const { origin, password } = connection
+  const { password } = connection
+  const origin = status?.httpsOrigin ?? connection.origin
   if (!isEncrypted(origin)) return <Label>{t('This server works only on the home network. Connect another phone with the QR code from npm run phone.')}</Label>
   const issue = async () => {
     setCode(devices ? (await pairDevice(connection)).code : password)

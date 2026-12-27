@@ -1153,6 +1153,7 @@ export const ui = {
   'Unread only': 'Tylko nieprzeczytane',
   'Notifications': 'Powiadomienia',
   'About replies you have not seen, questions and requests that wait for you.': 'O odpowiedziach, których nie widzisz, pytaniach i prośbach, które na Ciebie czekają.',
+  'To enable notifications, open {address} and sign in again.': 'Aby włączyć powiadomienia, otwórz {address} i zaloguj się ponownie.',
   'This browser cannot show them. The address must use HTTPS, and on an iPhone the app must first be added to the Home Screen.': 'Ta przeglądarka nie może ich pokazywać. Adres musi używać HTTPS, a na iPhonie trzeba najpierw dodać aplikację do ekranu początkowego.',
   'Notifications are blocked. Allow them for this page in the browser settings.': 'Powiadomienia są zablokowane. Zezwól na nie dla tej strony w ustawieniach przeglądarki.',
   'Notifications are blocked. Allow them for Meldbot in the phone settings.': 'Powiadomienia są zablokowane. Zezwól na nie dla Meldbota w ustawieniach telefonu.',

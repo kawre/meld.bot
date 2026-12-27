@@ -74,3 +74,22 @@ test('the QR code leads to the HTTPS address when there is one', () => {
   assert.match(show({ MELDBOT_HTTPS_URL: 'https://home.tail1.ts.net:8444' }), /Server URL: https:\/\/home\.tail1\.ts\.net:8444\n/)
   assert.match(show({ MELDBOT_HTTPS_URL: '' }), /Server URL: http:\/\/100\.64\.0\.1:5173\n/)
 })
+
+test('pairing uses the configured HTTPS origin even on a direct HTTP connection', async () => {
+  const { serverOrigin } = await import('../server/origin.js')
+  const { createApi } = await import('../server/api.js')
+  const direct = 'http://100.64.0.1:5173'
+  const secure = 'https://home.tail1.ts.net:8443'
+  const status = async (env) => {
+    const api = createApi({ hub: {}, chat: { status: () => ({}) }, serverUrl: serverOrigin(env) })
+    const response = await api(new Request(direct + '/api/status', {
+      headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'wrong.example' },
+    }))
+    return (await response.json()).httpsOrigin
+  }
+  assert.equal(await status({ MELDBOT_URL: direct, MELDBOT_HTTPS_URL: secure + '/' }), secure)
+  assert.equal(await status({ MELDBOT_URL: 'chat.example/path' }), 'https://chat.example')
+  assert.equal(await status({ MELDBOT_URL: direct }), undefined)
+  assert.equal(await status({ MELDBOT_HTTPS_URL: 'https://user:pass@example.com' }), undefined)
+  assert.equal(await status({}), undefined)
+})

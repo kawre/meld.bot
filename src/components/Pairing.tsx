@@ -8,7 +8,7 @@ import { Sheet } from '../ui/Sheet'
 import { Spinner } from '../ui/Spinner'
 
 /** A QR code and a code to copy for another device. */
-export function Pairing({ devices, onClose }: { devices: boolean; onClose(): void }) {
+export function Pairing({ origin, devices, onClose }: { origin: string; devices: boolean; onClose(): void }) {
   const [code, setCode] = useState(devices ? '' : getPassword())
   const [busy, setBusy] = useState(devices)
   const [error, setError] = useState('')
@@ -42,13 +42,13 @@ export function Pairing({ devices, onClose }: { devices: boolean; onClose(): voi
         )}
         {code && (
           <>
-            <img alt={t('QR code for connecting')} src={`data:image/svg+xml,${encodeURIComponent(encodeQR(makeLink(location.origin, code), 'svg'))}`} />
+            <img alt={t('QR code for connecting')} src={`data:image/svg+xml,${encodeURIComponent(encodeQR(makeLink(origin, code), 'svg'))}`} />
             <p>{devices
               ? t("Scan it with your phone's camera or in Meldbot on another computer. This code works once and expires in 10 minutes.")
               : t("Scan it with your phone's camera or in Meldbot on another computer. It holds the address and access code, so there is nothing to type. Anyone with this code has access to all chats.")}</p>
             <dl>
               <dt>{t('Server URL')}</dt>
-              <dd>{location.origin}</dd>
+              <dd>{origin}</dd>
               <dt>{t('Access code')}</dt>
               <dd>{code}</dd>
             </dl>
