@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { selectAttachments } from '../mobile/src/selection.ts'
 import { addAttachments, isUnread } from '../src/lib/pdf.ts'
 
 function draft() {
@@ -56,4 +57,27 @@ test('a PDF in a mixed selection reserves its position and fails independently',
   await loading
   assert.deepEqual(field.files, [file])
   assert.deepEqual(field.errors, ['bad.pdf: failed'])
+})
+
+test('a phone file picker belongs to the visit that opened it', async () => {
+  const field = draft()
+  const selected = Promise.withResolvers()
+  const sent = []
+  const visit = origin => ({ connection: {
+    origin, password: '', fetch: async url => {
+      sent.push(url)
+      return Response.json({ id: 'pdf', pages: 1 })
+    },
+  } })
+  let current = visit('https://first.test')
+  const select = selectAttachments(() => current, field)
+  const pending = select(() => selected.promise)
+  current = visit('https://second.test')
+  const files = [{ pdf: { name: 'notes.pdf', size: 10 }, encode: async () => 'data' }]
+  selected.resolve(files)
+  await pending
+  assert.deepEqual(sent, [])
+  assert.deepEqual(field.files, [])
+  await selectAttachments(() => current, field)(async () => files)
+  assert.deepEqual(sent, ['https://second.test/api/read-pdf'])
 })
