@@ -16,9 +16,9 @@ import { Apps, Vault } from '../Access'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
 import { Dictation } from '../Dictation'
-import { chooseLanguage, chooseLook, look, readLanguage, notificationsOn, technicalShown } from '../look'
+import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
-import { canPush, forget, turnOff, turnOn } from '../push'
+import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
 import { Skills } from '../Skills'
 import { colors } from '../theme'
 import { Field } from '../ui/Field'
@@ -51,7 +51,7 @@ export default function Settings() {
         {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
       </Group>
       {status.protected && <Action label={t('Lock on this device')} work={async () => {
-        await forget([server])
+        await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
         await servers.lock()
         await session.open()
       }} />}
@@ -73,22 +73,18 @@ export default function Settings() {
 }
 
 function Notifications() {
-  const { connection, server } = useConversations()
-  const on = useSyncExternalStore(notificationsOn.subscribe, notificationsOn.read)
-  const [busy, setBusy] = useState(false)
+  const { server } = useConversations()
+  const { on } = useSyncExternalStore(push.subscribe, push.read)
   async function toggle(next: boolean) {
-    if (busy) return
-    setBusy(true)
     try {
-      await (next ? turnOn(server, connection) : turnOff())
+      await (next ? turnOn(server) : turnOff())
     } catch (error) {
-      Alert.alert(t('Something went wrong'), (error as Error).message)
-    } finally {
-      setBusy(false)
+      Alert.alert(t('Something went wrong'), pendingMessage() ?? (error as Error).message)
     }
   }
   return <Group title={t('Notifications')}>
     <Switch label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
+    <Problem message={pendingMessage()} />
   </Group>
 }
 
