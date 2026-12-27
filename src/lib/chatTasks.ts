@@ -71,18 +71,23 @@ export function traceTasks(messages: Message[], known: Known) {
   const found = new Map<string, Trace>()
   const add = (id: string, from: number, to: number, notice?: string) => {
     const one = found.get(id) ?? { messages: new Set(), last: -1 }
-    for (const message of messages.slice(from, to)) one.messages.add(message.id)
+    for (let at = from; at < to; at++) one.messages.add(messages[at].id)
     found.set(id, { ...one, last: to - 1, ...(notice && { notice }) })
   }
   for (let start = 0, end; start < messages.length; start = end) {
-    const next = messages.findIndex(({ role }, at) => at > start && role === 'user')
-    end = next < 0 ? messages.length : next
+    end = start + 1
+    while (end < messages.length && messages[end].role !== 'user') end++
     const first = messages[start]
     const told = isNotice(first)
     if (told) for (const id of ofNotice(first, known)) add(id, start, end, first.text)
+    const mentioned = new Set<string>()
     for (let at = told ? start + 1 : start; at < end; at++) {
-      for (const id of new Set(ofMessage(messages[at], known))) told ? add(id, at, at + 1) : add(id, start, end)
+      for (const id of ofMessage(messages[at], known)) {
+        if (told) add(id, at, at + 1)
+        else mentioned.add(id)
+      }
     }
+    for (const id of mentioned) add(id, start, end)
   }
   return found
 }

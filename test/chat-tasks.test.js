@@ -107,3 +107,19 @@ test('the chosen task brings its messages, also from the reply in progress and f
   assert.deepEqual(read(shared, chat, turn, undefined, false).list, [])
   assert.deepEqual(read(shared, null, undefined, 'task-3', true).list, [])
 })
+
+test('large histories inspect turn boundaries linearly and index repeated mentions once per turn', () => {
+  let reads = 0
+  const messages = Array.from({ length: 20_000 }, (_, i) => ({
+    id: String(i),
+    get role() {
+      reads++
+      return i % 2 ? 'assistant' : 'user'
+    },
+    text: i % 4 < 2 ? '#3' : 'Other',
+  }))
+  const trace = traceTasks(messages, known).get('task-3')
+  assert.equal(trace.messages.size, 10_000)
+  assert.equal(trace.last, 19_997)
+  assert.ok(reads < messages.length * 4)
+})

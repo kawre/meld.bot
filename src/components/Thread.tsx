@@ -10,7 +10,7 @@ import { fromServer, locale, t, useLanguage } from '../i18n'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
-import { useRecent } from '../lib/useRecent'
+import { useThreadWindow } from '../lib/useRecent'
 import { type Delivery, receiptText, useReplyView } from '../lib/useReplyView'
 import { Button } from '../ui/Button'
 import { Empty } from '../ui/Empty'
@@ -124,23 +124,29 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
     const panel = scroller.current!
     pinned.current = true
     held.current = null
+    showLatest()
     setAway(false)
     toEnd(panel)
   }
 
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null)
-  function loadOlder() {
-    const row = column.current!.children[1] as HTMLElement
+  function loadPage(older: boolean) {
+    pinned.current = false
+    held.current = null
+    const children = column.current!.children
+    const row = children[older ? 1 : children.length - 2] as HTMLElement
     anchor.current = { row, top: row.offsetTop }
-    showOlder()
+    if (older) showOlder()
+    else showNewer()
   }
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
   const { rows: all, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
   const rows = only ? all.filter(({ id }) => only.has(id)) : all
-  const ends = !only || Boolean(tail && only.has(tail.id))
-  const { start, showOlder } = useRecent(rows, goal, fresh)
+  const { start, end, showOlder, showNewer, showLatest } = useThreadWindow(rows, goal, fresh)
+  const more = end < rows.length
+  const endsInChat = !only || Boolean(tail && only.has(tail.id))
 
   const { references, open: openTask } = useContext(TaskReferences)
   const agents = useAgents()
@@ -164,11 +170,14 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
   useLayoutEffect(() => {
     const before = anchor.current
     anchor.current = null
-    if (!before?.row.isConnected) return
+    if (!before?.row.isConnected) {
+      if (pinned.current && !more) toEnd(scroller.current!)
+      return
+    }
     const panel = scroller.current!
     panel.scrollTop += before.row.offsetTop - before.top
     seen.current = panel.scrollTop
-  }, [start])
+  }, [start, end])
 
   // When a bubble grows, keep the bottom in view unless the reader has scrolled back in the history.
   useLayoutEffect(() => {
@@ -189,7 +198,9 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
     const row = goal && document.getElementById(`message-${goal}`)
     if (!row) return
     pinned.current = false
+    held.current = null
     row.scrollIntoView({ block: 'center' })
+    seen.current = scroller.current!.scrollTop
     row.setAttribute('data-found', 'true')
     const timer = setTimeout(() => row.removeAttribute('data-found'), 2400)
     return () => clearTimeout(timer)
@@ -210,6 +221,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
     // Also above a follow-up that still waits.
     const arrived = old && live ? rows.filter(({ id, role }) => role === 'assistant' && !old.has(id)) : []
     const places = arrived.flatMap((message) => (message === tail ? row : document.getElementById(`message-${message.id}`)) ?? [])
+    if (more && old && tail?.role === 'user' && !old.has(tail.id) && !isNotice(tail) && endsInChat) jumpToLatest()
     if (!bubble || !row || !tail) return
     const before = previous.current
     const added = before?.id !== tail.id
@@ -280,7 +292,8 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
           }
         }}
         onScroll={({ currentTarget: el }) => {
-          const far = el.scrollHeight - el.scrollTop - el.clientHeight >= 40
+          const up = el.scrollTop < seen.current
+          const far = more || el.scrollHeight - el.scrollTop - el.clientHeight >= 40
           if (held.current && Math.abs(el.scrollTop - seen.current) >= 1) {
             held.current = null
             pinned.current = !far
@@ -290,7 +303,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
           else if (el.scrollTop < seen.current) pinned.current = false
           seen.current = el.scrollTop
           setAway(!pinned.current || (Boolean(held.current) && far))
-          if (start > 0 && el.scrollTop < el.clientHeight) loadOlder()
+          if (up && start > 0 && el.scrollTop < el.clientHeight) loadPage(true)
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
@@ -303,15 +316,11 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
               kind="quiet"
               size="tiny"
               label={t('Show older messages')}
-              onPress={() => {
-                pinned.current = false
-                held.current = null
-                loadOlder()
-              }}
+              onPress={() => loadPage(true)}
             />
           )}
           {only && rows.length === 0 && <Empty icon="tasks" text={t('This chat has no messages about this task.')} />}
-          {rows.slice(start).map((message, index) => {
+          {rows.slice(start, end).map((message, index) => {
             const before = rows[start + index - 1]?.at ?? 0
             const isLast = message === tail
             const { deeds } = message
@@ -388,22 +397,23 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
               </Fragment>
             )
           })}
-          {showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} available />}
-          <div className="reply-seat">
+          {more && <Button className="older" kind="quiet" size="tiny" label={t('Show newer messages')} onPress={() => loadPage(false)} />}
+          {!more && showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} available />}
+          {!more && <div className="reply-seat">
             {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
             <span className="sr-only" role="status">
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>
             {working && doing && <small key={doing} className="doing" title={doing}>{doing}</small>}
-            {ends && delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
-            {ends && canRetry && tail && (
+            {endsInChat && delivery && tail && !isNotice(tail) && <Receipt status={delivery} />}
+            {endsInChat && canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
                 {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
       {picking && picked && reactable(picked) && (
@@ -417,7 +427,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
         />
       )}
       <div className="thread-end">
-        {away && (
+        {(more || away) && (
           <Round kind="floating" size="medium" icon="down" label={t('Scroll to the latest message')} onPress={jumpToLatest} />
         )}
       </div>
