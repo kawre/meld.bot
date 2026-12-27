@@ -42,7 +42,6 @@ function flag(name: string) {
 }
 
 export const technicalShown = flag('technical.txt')
-export const notificationsOn = flag('notifications.txt')
 export const backgroundFolded = flag('background-folded.txt')
 
 function read(): Theme {
