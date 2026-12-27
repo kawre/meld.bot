@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/kawre/meld.bot/compare/v1.28.0...v1.28.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* keep the chat browser visible until dismissed or closed ([#151](https://github.com/kawre/meld.bot/issues/151)) ([bec798a](https://github.com/kawre/meld.bot/commit/bec798ae093b4cfdca17d2392a7550b072ce230d))
+
 ## [1.28.0](https://github.com/kawre/meld.bot/compare/v1.27.0...v1.28.0) (2026-12-27)
 
 
