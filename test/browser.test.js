@@ -17,7 +17,7 @@ import { createApi, guard, toMiddleware } from '../server/api.js'
 import { createBackend } from '../server/backend.js'
 import { createViewer } from '../server/viewer.js'
 import { controlBrowser, watchBrowser } from '../src/lib/api.ts'
-import { browserAction, isComing, stepText, useBrowser } from '../src/lib/useBrowser.ts'
+import { nextPreview, useChatBrowser, isComing, stepText, useBrowser } from '../src/lib/useBrowser.ts'
 
 const JPEG = '/9j/4AAQ'
 
@@ -279,17 +279,47 @@ test('the panel waits for the first picture, but not when nobody has a browser o
   assert.equal(isComing({ agent: null, screens: [] }), false)
 })
 
-test('chat follows active browsers, keeps the last page between steps and leaves when work moves on', () => {
-  const first = { kind: 'browser', agent: 'byte', state: 'working' }
-  const second = { ...first, agent: 'luna' }
-  const done = { ...second, state: 'done' }
+test('chat keeps the browser through other tools, interruptions and reply completion until dismissed', () => {
+  const action = { id: '1', at: 1, kind: 'browser', agent: 'byte', state: 'working' }
+  const done = { ...action, state: 'done' }
   const command = { kind: 'command', state: 'working' }
-  assert.equal(browserAction(), undefined)
-  assert.equal(browserAction([first, second]), second)
-  assert.equal(browserAction([first, done, command]), first)
-  assert.equal(browserAction([done]), done)
-  assert.equal(browserAction([done, command]), undefined)
-  assert.equal(browserAction([{ ...first, state: 'failed' }]), undefined)
+  const active = nextPreview(undefined, [action])
+  assert.equal(active.action, action)
+  assert.equal(nextPreview(active, [action, command]), active)
+  assert.equal(nextPreview(active, [done, command]).action, done)
+  assert.equal(nextPreview(active, [command]), active)
+  assert.equal(nextPreview(active), active)
+  assert.equal(nextPreview(active, [{ ...action, state: 'failed' }]).action.agent, 'byte')
+  const dismissed = { ...active, dismissed: true }
+  assert.equal(nextPreview(dismissed, [done]), dismissed)
+  assert.equal(nextPreview(dismissed, [{ ...action, at: 2 }]).dismissed, undefined)
+  assert.equal(nextPreview(dismissed, [{ ...action, id: '2' }]).dismissed, undefined)
+  assert.equal(nextPreview(undefined, [{ ...action, state: 'failed' }]), undefined)
+  function Preview() {
+    const preview = useChatBrowser([action])
+    if (preview) preview.onDismiss()
+    return null
+  }
+  renderToStaticMarkup(createElement(Preview))
+})
+
+test('one missing tab listing does not interrupt a live picture', { timeout: 5000 }, async t => {
+  let calls = 0
+  const tabs = {
+    *[Symbol.iterator]() {
+      calls++
+      if (calls !== 2) yield ['one', calls === 1 ? 'First' : 'Updated']
+    },
+  }
+  const screens = createScreens({ cdp: await browser(t, tabs), pace: 5 })
+  const screen = screens.open({ chat: 'c', agent: 'byte' })
+  screen.show('one')
+  const events = screens.watch({ chat: 'c' }, new AbortController().signal)
+  assert.equal((await events.next()).value.image, JPEG + 'one')
+  const updated = (await events.next()).value
+  assert.equal(updated.screens[0].title, 'Updated')
+  assert.equal(updated.image, undefined)
+  await events.return()
 })
 
 test('the inline browser starts expanded and waits for a live handoff before allowing control', () => {

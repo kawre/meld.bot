@@ -4,10 +4,25 @@ import type { Action, BrowserEvent, BrowserStep } from '../types.ts'
 import { type Connection, controlBrowser, watchBrowser } from './api.ts'
 import { followLive } from './live.ts'
 
-export function browserAction(actions?: Action[]) {
-  const working = actions?.findLast(action => action.kind === 'browser' && action.state === 'working')
-  const last = actions?.at(-1)
-  return working ?? (last?.kind === 'browser' && last.state === 'done' ? last : undefined)
+type Preview = { action: Action; dismissed?: boolean }
+
+export function nextPreview(previous: Preview | undefined, actions?: Action[]): Preview | undefined {
+  const action = actions?.findLast(item => item.kind === 'browser')
+  if (!action) return previous
+  const same = previous && previous.action.id === action.id && previous.action.at === action.at && previous.action.agent === action.agent
+  if (same && (previous.dismissed || previous.action.state === action.state)) return previous
+  if (!same && action.state === 'failed') return previous
+  return { action }
+}
+
+export function useChatBrowser(actions?: Action[]) {
+  const [previous, setPreview] = useState<Preview>()
+  const preview = nextPreview(previous, actions)
+  if (previous !== preview) setPreview(preview)
+  return preview && !preview.dismissed ? {
+    inline: preview.action,
+    onDismiss: () => setPreview({ ...preview, dismissed: true }),
+  } : undefined
 }
 
 /** What the panel can say instead of the picture. */
@@ -55,13 +70,12 @@ export const isComing = (view: BrowserEvent | null | undefined) =>
 export function useBrowser(chat: string | undefined, on: boolean, to?: Connection, inline?: Action) {
   const [picked, pick] = useState(inline?.agent)
   const [collapsed, collapse] = useState(false)
-  const watching = on && (!collapsed || inline?.state === 'working')
   const [view, setView] = useState<BrowserEvent | null>(null)
   const [lost, setLost] = useState(false)
   const [failure, setFailure] = useState<{ token: string; message: string }>()
 
   useEffect(() => {
-    if (!chat || !watching) return
+    if (!chat || !on) return
     return followLive(
       (signal, onSign) => watchBrowser(chat, picked, signal, onSign, to),
       (event) => {
@@ -71,7 +85,7 @@ export function useBrowser(chat: string | undefined, on: boolean, to?: Connectio
       },
       () => setLost(true),
     )
-  }, [chat, watching, picked, to])
+  }, [chat, on, picked, to])
 
   const screens = view?.screens ?? []
   const screen = screens.find(({ agent }) => agent === view?.agent)

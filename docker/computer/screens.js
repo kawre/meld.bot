@@ -56,7 +56,7 @@ export function createScreens({ cdp, pace = PACE }) {
       return new Map(tabs.map((tab) => [tab.id, tab]))
     } catch {
       // The browser is just starting again.
-      return new Map()
+      return undefined
     }
   }
 
@@ -66,6 +66,7 @@ export function createScreens({ cdp, pace = PACE }) {
     let told
     let picture
     let tabs = new Map()
+    let missing
     let listed = -Infinity
     try {
       while (!gone.aborted) {
@@ -75,7 +76,14 @@ export function createScreens({ cdp, pace = PACE }) {
         // Agents working at the same time must not take the picture away from each other.
         agent ??= shown?.agent
         if (mine.length > 0 && (performance.now() - listed >= pace || !tabs.has(shown?.tab))) {
-          tabs = await listTabs()
+          const current = await listTabs()
+          if (!current || (shown?.tab && !current.has(shown.tab) && missing !== shown.tab)) {
+            missing = current && shown?.tab
+            await wait(pace, undefined, { signal: gone })
+            continue
+          }
+          missing = current.has(shown?.tab) ? undefined : shown?.tab
+          tabs = current
           listed = performance.now()
         }
 

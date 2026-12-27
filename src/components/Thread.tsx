@@ -1,6 +1,6 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Browser } from './Browser'
-import { browserAction } from '../lib/useBrowser'
+import { useChatBrowser } from '../lib/useBrowser'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
@@ -84,7 +84,7 @@ type ThreadProps = {
 }
 
 export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
-  const browser = showBrowser && browserAction(turn?.actions)
+  const browser = useChatBrowser(turn?.actions)
 
   const [editing, setEditing] = useState<string | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
@@ -388,7 +388,7 @@ export function Thread({ chat, showBrowser, turn, line, onRetry, onPicture, chan
               </Fragment>
             )
           })}
-          {browser && <Browser key={browser.agent} chat={chat.id} open inline={browser} available />}
+          {showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} available />}
           <div className="reply-seat">
             {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
             <span className="sr-only" role="status">

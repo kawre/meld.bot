@@ -7,12 +7,14 @@ import type { Action, BrowserStep } from '../types'
 import { Button } from '../ui/Button'
 import { Empty } from '../ui/Empty'
 import { Icon } from '../ui/Icon'
+import { Round } from '../ui/Round'
 import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
 import { Sheet } from '../ui/Sheet'
 import { Avatar } from './Agents'
 
 type Props = {
+  onDismiss?: () => void
   inline?: Action
   chat?: string
   /** The panel is open; a closed one does not download pictures. */
@@ -22,12 +24,12 @@ type Props = {
 }
 
 /** The enlarged picture accepts clicks only during a handoff. */
-export function Browser({ inline, chat, open, available }: Props) {
+export function Browser({ onDismiss, inline, chat, open, available }: Props) {
   const { collapsed, collapse, screens, screen, loading, image, lost, pick, control, notice } = useBrowser(chat, useVisible() && open && available, undefined, inline)
   const agents = useAgents()
   const [large, setLarge] = useState(false)
 
-  if (inline && (!screen || screen.agent !== inline.agent || (!screen.url && !image && inline.state !== 'working'))) return null
+  if (inline && (!screen || screen.agent !== inline.agent || (!screen.url && !image))) return null
   if (!screen && loading) return <div className="loading"><Spinner size="large" label={t('Loading…')} /></div>
   if (!screen) {
     return <Empty icon="computer" text={t(browserText[!available ? 'none' : lost ? 'lost' : 'idle'])} />
@@ -38,11 +40,14 @@ export function Browser({ inline, chat, open, available }: Props) {
   return (
     <section className={inline ? 'browser browser-inline' : 'browser'} aria-label={t('Browser')}>
       {inline && (
-        <Press className="browser-toggle" aria-expanded={!collapsed} onPress={() => collapse(!collapsed)}>
-          <Icon name="computer" size={18} />
-          <span>{name} · {control ? t('Waits for your help') : t('Browser')}</span>
-          <Icon name={collapsed ? 'chevronDown' : 'chevronUp'} size={16} />
-        </Press>
+        <div className="browser-header">
+          <Press className="browser-toggle" aria-expanded={!collapsed} onPress={() => collapse(!collapsed)}>
+            <Icon name="computer" size={18} />
+            <span>{name} · {control ? t('Waits for your help') : t('Browser')}</span>
+            <Icon name={collapsed ? 'chevronDown' : 'chevronUp'} size={16} />
+          </Press>
+          <Round icon="close" label={t('Close')} onPress={onDismiss} />
+        </div>
       )}
       {!collapsed && <>
         {!inline && screens.length > 1 && (

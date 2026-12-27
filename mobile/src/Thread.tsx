@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Browser } from './Browser'
-import { browserAction } from '../../src/lib/useBrowser'
+import { useChatBrowser } from '../../src/lib/useBrowser'
 import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
@@ -85,7 +85,7 @@ type Props = {
 }
 
 export function Thread({ chat, showBrowser, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
-  const browser = showBrowser && browserAction(turn?.actions)
+  const browser = useChatBrowser(turn?.actions)
 
   const reacting = useRef(react)
   useEffect(() => {
@@ -365,7 +365,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
         ) : undefined}
         ListFooterComponent={
           <>
-            {browser && <Browser key={browser.agent} chat={chat.id} open inline={browser} />}
+            {showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} />}
             <View style={styles.seat}>
               <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
                 {(working || chat.agent !== EDITOR) && <Companion agent={chat.agent} working={working} />}

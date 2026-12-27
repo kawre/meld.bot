@@ -195,6 +195,7 @@ async function openSession(place, bare) {
     // Closing only lets go of the browser; coming back must not land in somebody else's tab.
     if (params.name === 'browser_close') tab = undefined
     const result = await browser.callTool(params, undefined, { timeout: 120_000 })
+    if (params.name === 'browser_close' && !result.isError) screen.show('')
     if (params.name !== 'browser_close') {
       const verdict = await point({ signal, action: params })
       if (verdict && !verdict.state && await covered(verdict.page)) return say(result, COOKIE_NOTE)

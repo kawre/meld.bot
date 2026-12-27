@@ -24,7 +24,7 @@ const subscribe = (listener: () => void) => {
 const isActive = () => AppState.currentState === 'active'
 
 /** The same live browser as in the panel on the computer. */
-export function Browser({ inline, chat, open }: { inline?: Action; chat?: string; open: boolean }) {
+export function Browser({ onDismiss, inline, chat, open }: { onDismiss?: () => void; inline?: Action; chat?: string; open: boolean }) {
   const { status, connection } = useConversations()
   const available = status?.browser ?? false
   const active = useSyncExternalStore(subscribe, isActive)
@@ -32,7 +32,7 @@ export function Browser({ inline, chat, open }: { inline?: Action; chat?: string
   const agents = useAgents()
   const [large, setLarge] = useState(false)
 
-  if (inline && (!screen || screen.agent !== inline.agent || (!screen.url && !image && inline.state !== 'working'))) return null
+  if (inline && (!screen || screen.agent !== inline.agent || (!screen.url && !image))) return null
   if (!screen && loading) return <Spinner size="large" label={t('Loading…')} />
   if (!screen) return <Empty icon="computer" text={t(browserText[!available ? 'none' : lost ? 'lost' : 'idle'])} />
   const name = agentOf(agents, screen.agent).name
@@ -40,11 +40,14 @@ export function Browser({ inline, chat, open }: { inline?: Action; chat?: string
   return (
     <View style={styles.root}>
       {inline && (
-        <Press expanded={!collapsed} style={styles.toggle} onPress={() => collapse(!collapsed)}>
-          <Icon name="computer" size={18} color={colors.muted} />
-          <Label kind="subheadline" style={{ flex: 1 }} numberOfLines={1}>{name} · {control ? t('Waits for your help') : t('Browser')}</Label>
-          <Icon name={collapsed ? 'chevronDown' : 'chevronUp'} size={16} color={colors.muted} />
-        </Press>
+        <View style={styles.header}>
+          <Press expanded={!collapsed} style={styles.toggle} onPress={() => collapse(!collapsed)}>
+            <Icon name="computer" size={18} color={colors.muted} />
+            <Label kind="subheadline" style={{ flex: 1 }} numberOfLines={1}>{name} · {control ? t('Waits for your help') : t('Browser')}</Label>
+            <Icon name={collapsed ? 'chevronDown' : 'chevronUp'} size={16} color={colors.muted} />
+          </Press>
+          <Round icon="close" label={t('Close')} onPress={onDismiss} />
+        </View>
       )}
       {!collapsed && <>
         {!inline && screens.length > 1 && (
@@ -126,7 +129,8 @@ function Step({ step, first }: { step: BrowserStep; first: boolean }) {
 
 const styles = StyleSheet.create({
   root: { gap: 12 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
   fill: { flex: 1 },
   agents: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   agent: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: radius.medium },

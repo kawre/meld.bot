@@ -507,7 +507,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           ) : known || active ? (
             <TaskReferences value={mentionable}>
               {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
-              <Thread showBrowser={status?.browser && !(aside && panelShown === 'browser')} key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
+              <Thread showBrowser={status?.browser} key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
                 if (focus) closeTask()
                 retry(think)
               }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(() => focus && closeTask())} react={canReact ? react : undefined}
