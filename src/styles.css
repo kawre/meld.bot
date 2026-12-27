@@ -141,6 +141,9 @@ ul { list-style: none; }
 
 /* The agents' browser, live */
 .browser { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; font-size: var(--text-subheadline); }
+.browser-inline { width: min(100%, 480px); gap: 8px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.browser-toggle { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.browser-toggle span { flex: 1; text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .browser > p { color: var(--muted); font-size: var(--text-footnote); }
 .browser-agents { display: flex; flex-wrap: wrap; gap: 4px; }
 .browser-page {

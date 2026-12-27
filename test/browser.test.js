@@ -7,6 +7,8 @@ import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { createScreens } from '../docker/computer/screens.js'
 import { createHandoffs } from '../docker/computer/handoff.js'
 import { classify } from '../docker/computer/verification.js'
@@ -15,7 +17,7 @@ import { createApi, guard, toMiddleware } from '../server/api.js'
 import { createBackend } from '../server/backend.js'
 import { createViewer } from '../server/viewer.js'
 import { controlBrowser, watchBrowser } from '../src/lib/api.ts'
-import { isComing, stepText } from '../src/lib/useBrowser.ts'
+import { browserAction, isComing, stepText, useBrowser } from '../src/lib/useBrowser.ts'
 
 const JPEG = '/9j/4AAQ'
 
@@ -275,4 +277,30 @@ test('the panel waits for the first picture, but not when nobody has a browser o
   assert.equal(isComing({ agent: 'byte', screens }), true)
   assert.equal(isComing({ agent: 'byte', screens, image: null }), false)
   assert.equal(isComing({ agent: null, screens: [] }), false)
+})
+
+test('chat follows active browsers, keeps the last page between steps and leaves when work moves on', () => {
+  const first = { kind: 'browser', agent: 'byte', state: 'working' }
+  const second = { ...first, agent: 'luna' }
+  const done = { ...second, state: 'done' }
+  const command = { kind: 'command', state: 'working' }
+  assert.equal(browserAction(), undefined)
+  assert.equal(browserAction([first, second]), second)
+  assert.equal(browserAction([first, done, command]), first)
+  assert.equal(browserAction([done]), done)
+  assert.equal(browserAction([done, command]), undefined)
+  assert.equal(browserAction([{ ...first, state: 'failed' }]), undefined)
+})
+
+test('the inline browser starts expanded and waits for a live handoff before allowing control', () => {
+  function Preview({ active }) {
+    const view = useBrowser('chat', active, undefined, { kind: 'browser', agent: 'byte', state: 'working' })
+    assert.equal(view.collapsed, false)
+    assert.equal(view.loading, active)
+    assert.equal(view.image, null)
+    assert.equal(view.control, undefined)
+    return null
+  }
+  renderToStaticMarkup(createElement(Preview, { active: true }))
+  renderToStaticMarkup(createElement(Preview, { active: false }))
 })

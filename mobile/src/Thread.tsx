@@ -1,6 +1,8 @@
 import * as Clipboard from 'expo-clipboard'
 import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Browser } from './Browser'
+import { browserAction } from '../../src/lib/useBrowser'
 import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
@@ -53,6 +55,7 @@ export type ThreadHandle = { toEnd(): void }
 
 type Props = {
   chat: Chat
+  showBrowser?: boolean
   turn?: Turn
   line?: string
   only?: ReadonlySet<string>
@@ -81,7 +84,9 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
+export function Thread({ chat, showBrowser, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
+  const browser = showBrowser && browserAction(turn?.actions)
+
   const reacting = useRef(react)
   useEffect(() => {
     reacting.current = react
@@ -359,20 +364,23 @@ export function Thread({ chat, turn, line, only, references = [], onTask, rise, 
           </View>
         ) : undefined}
         ListFooterComponent={
-          <View style={styles.seat}>
-            <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
-              {(working || chat.agent !== EDITOR) && <Companion agent={chat.agent} working={working} />}
+          <>
+            {browser && <Browser key={browser.agent} chat={chat.id} open inline={browser} />}
+            <View style={styles.seat}>
+              <View accessible={Boolean(turn)} accessibilityLiveRegion="polite" accessibilityLabel={turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : undefined}>
+                {(working || chat.agent !== EDITOR) && <Companion agent={chat.agent} working={working} />}
+              </View>
+              {working && doing && (
+                <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(300)} style={styles.doing}>
+                  <Label kind="subheadline" muted numberOfLines={1}>{doing}</Label>
+                </Animated.View>
+              )}
+              {failed && retry && (
+                <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
+              )}
+              {ends && delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
             </View>
-            {working && doing && (
-              <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(300)} style={styles.doing}>
-                <Label kind="subheadline" muted numberOfLines={1}>{doing}</Label>
-              </Animated.View>
-            )}
-            {failed && retry && (
-              <Button kind="raised" size="small" icon="retry" label={t('Retry')} about={t('Retry the reply')} hitSlop={6} onPress={retry} />
-            )}
-            {ends && delivery && tail && !isNotice(tail) && <Receipt key={tail.id} status={delivery} color={color} />}
-          </View>
+          </>
         }
       />
     </Feelings>
