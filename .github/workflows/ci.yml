@@ -106,6 +106,27 @@ jobs:
           files: coverage.lcov
           fail_ci_if_error: false
 
+  mobile:
+    name: Mobile typecheck
+    needs: changes
+    if: needs.changes.outputs.release_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+      - run: npm run typecheck
+        working-directory: mobile
+
   browser:
     name: Browser
     needs: changes
@@ -131,7 +152,7 @@ jobs:
   ci:
     name: All checks
     if: always()
-    needs: [changes, test, coverage, browser]
+    needs: [changes, test, coverage, mobile, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -32,6 +32,7 @@ import { Label } from '../ui/Label'
 import { Shade } from '../ui/Shade'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, isIOS } from '../theme'
+import { TokenRequest } from '../TokenRequest'
 import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Welcome } from '../Welcome'
@@ -75,7 +76,9 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const current = chat === active ? turn : undefined
   const agent = board ? (status?.editor && EDITOR) || builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
   const { name } = useAgent(agent)
-  useConsent(!isPreview && chat === active ? asks : NONE, status?.safe ?? false, answer)
+  const waiting = !isPreview && chat === active ? asks : NONE
+  const token = status?.safe && waiting[0]?.secret ? waiting[0] : undefined
+  useConsent(token ? NONE : waiting, status?.safe ?? false, answer)
 
   useFocusEffect(useCallback(() => {
     if (board || isPreview || !(id || fresh)) return
@@ -191,6 +194,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           suggestion={chat?.next}
           background={
             <>
+              {token && <TokenRequest key={token.id} ask={token} onCancel={() => answer(token.id, false)} />}
               {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={openFlow} onTask={openTask} />}
               {canSetAccess && access !== 'normal' && (
                 <Button kind="raised" size="small" icon="consent" label={t(nameOfMode(access))} about={t('Permissions in this chat: {mode}', { mode: t(nameOfMode(access)) })} style={styles.mode} onPress={settle} />
