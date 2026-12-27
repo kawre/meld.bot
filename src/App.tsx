@@ -93,7 +93,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const { chats, active, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
-  const notifications = useNotifications(mirror, status, onProblem)
+  const notifications = useNotifications(mirror, status, online, onProblem)
   const [layout, setLayout] = useLayout(mirror, onProblem)
   const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
   const [sidebarAnim, setSidebarAnim] = useState(false)
@@ -142,6 +142,10 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (activeId) setFocus({ chat: activeId, id, from })
   }, [activeId])
   const mentionable = useMemo(() => ({ chat: activeId ?? '', references, focused: focused?.id, open: openTask }), [activeId, references, focused?.id, openTask])
+  function openSearch() {
+    setGoal(undefined)
+    setSearching(true)
+  }
   function closeTask(from?: string) {
     setGoal(from)
     setFocus(null)
@@ -403,7 +407,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           hasConnections={hasConnections}
           sidebar={sidebar}
           onSidebar={toggleSidebar}
-          onSearch={() => setSearching(true)}
+          onSearch={openSearch}
           back={view === 'agents' ? back : view === 'workflows' && flow ? () => setFlowId('') : () => openView('agents')}
           forward={view === 'agents' ? forward : undefined}
         >
@@ -428,7 +432,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           <>
             <Sidebar
               open={sidebar}
-              onSearch={() => setSearching(true)}
+              onSearch={openSearch}
               onWorkflows={hasWorkflows ? () => openView('workflows') : undefined}
               onConnections={hasConnections ? () => openView('connections') : undefined}
               narrow={narrow}

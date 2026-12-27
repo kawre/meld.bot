@@ -3,18 +3,18 @@ import { getLocales } from 'expo-localization'
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { AppState, StyleSheet } from 'react-native'
+import { Alert, AppState, StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
-import { pickLanguage, setLanguage } from '../../../src/i18n'
+import { pickLanguage, setLanguage, t } from '../../../src/i18n'
 import { syncAgents } from '../../../src/lib/agents'
 import { AskHost } from '../ask'
 import { ChatsProvider } from '../chats'
 import { ServersHost } from '../connect/Servers'
 import { servers, session, start } from '../connection'
-import { notificationsOn, readLanguage } from '../look'
+import { readLanguage } from '../look'
 import { Pair } from '../Pair'
-import { canPush, onTapped, register } from '../push'
+import { canPush, onTapped, pendingMessage, push } from '../push'
 import type { Session } from '../session'
 import { colors, hasGlass, isIOS, scheme } from '../theme'
 
@@ -88,8 +88,11 @@ function Main({ server, mirror, connection, tapped, onOpened }: Session & { tapp
   }, [status?.locked, server.locked, server.id])
   const key = status?.push
   useEffect(() => {
-    if (canPush && key && !server.locked && notificationsOn.read()) void register(server, connection).catch(() => {})
-  }, [key, server, connection])
+    if (!canPush || !online || status?.locked || server.locked) return
+    void push.reconnect(key ? server.id : undefined).catch(() => {
+      Alert.alert(t('Notifications'), pendingMessage() ?? t('Notification settings could not sync.'))
+    })
+  }, [online, key, status?.locked, server])
   const inside = Boolean(status && !status.locked && !server.locked)
   const wanted = tapped ? chats.find(({ id }) => id === tapped) : undefined
   useEffect(() => {
