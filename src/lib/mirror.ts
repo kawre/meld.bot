@@ -282,7 +282,7 @@ export async function openMirror(storage: Storage, to = api.here) {
     if (queues.has(chat)) return
     const sent = Promise.resolve().then(async () => {
       try {
-        while (!closed) {
+        while (true) {
           const item = state.unsent.find((one) => one.chat === chat && !submitted.has(one))
           if (!item || item.error) return
           const { agent, message: { id, text, files }, think, access } = item
