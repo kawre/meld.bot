@@ -10,10 +10,12 @@ const MAX_BODY = 8 * 1024 * 1024
 /** A message to another agent can take minutes. A sign of life keeps the connection from being closed as dead. */
 const BEAT = 10_000
 
+const refuse = (text) => new Error(text)
+
 const resting = (list) => ({
   list,
   call: async () => {
-    throw new Error('This reply has ended, so its tools no longer work.')
+    throw refuse('The reply has ended.')
   },
 })
 

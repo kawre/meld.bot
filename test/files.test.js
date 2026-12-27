@@ -131,14 +131,15 @@ test('no agent can list, read, change or delete the files of another, whatever n
   assert.throws(() => files.open('luna', id), { code: 'not-found' })
 })
 
-test('an agent asked by another works with its own files, and an address dies with the reply', async (t) => {
+test('an agent asked by another works with its own files, and an address opens no files after the reply', async (t) => {
   const { work, files } = stage(t)
   let address
   await work('byte', async (use) => {
     address = use.url
     return use('write_file', { name: 'a.md', text: 'of Byte' })
   })
-  assert.equal((await using({ url: address }).rpc('tools/list')).status, 404)
+  const late = await using({ url: address }).rpc('tools/call', { name: 'read_file', arguments: { name: 'a.md' } })
+  assert.deepEqual([late.isError, late.content[0].text], [true, 'The reply has ended.'])
   await work('byte', async (use, { place, tools }) => {
     if (place.agent === 'byte') {
       const reply = await use('message_agent', { agent: 'luna', message: 'Read a.md' })
