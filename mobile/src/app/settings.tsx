@@ -40,16 +40,19 @@ export default function Settings() {
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const
   const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
+  const serverPage = page === 'server'
   const current = pages.find(p => p.id === page && p.body)
   const provider = status.providers.find(p => p.id === status.provider)
-  return <Panel title={current?.title ?? t('Settings')}>
+  return <Panel title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
     {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
-    {current ? current.body : <>
+    {current ? current.body : serverPage ? <>
       <Group title={status.name || server.name}>
         <Label muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
         {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
       </Group>
+    </> : <>
+      <Row icon="server" title={t('Server settings')} note={status.name || server.name} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
       {status.protected && <Action label={t('Lock on this device')} work={async () => {
         await forget([server]).catch(error => Alert.alert(t('Notifications'), error.message))
         await servers.lock()

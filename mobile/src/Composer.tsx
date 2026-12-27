@@ -13,6 +13,7 @@ import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
 import { EDITOR } from '../../core/flow'
 import { useDictation } from './useDictation'
+import { EffortPicker } from './EffortPicker'
 import { Face } from './Face'
 import { Files } from './Files'
 import { LOCKED } from './PdfCard'
@@ -69,6 +70,7 @@ type Props = {
 export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onFiles, onAgent, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
+  const job = agent === EDITOR ? status?.editor : status?.agents[agent ?? '']
   const own = status?.agents[agent ?? '']?.skills ?? []
   const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
   const dictation = useDictation(onSpeech)
@@ -97,8 +99,9 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const strip = files.length > 0 ? STRIP + (files.some(isLocked) ? LOCKED : THUMB) : 0
   /** Height of what lies above the card; the chat makes room for it like for the thumbnails. */
   const over = useRef(0)
+  const footer = useRef(0)
   const measured = () => {
-    content.value = withTiming(typed.current + strip + over.current, GROW)
+    content.value = withTiming(typed.current + strip + over.current + footer.current, GROW)
   }
   useEffect(measured, [strip])
   useEffect(() => {
@@ -199,6 +202,12 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           {(!busy || ready) && !hint && (open || !canDictate) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
         </View>
       </Glass>
+      <View onLayout={({ nativeEvent }) => {
+        footer.current = Math.round(nativeEvent.layout.height)
+        measured()
+      }}>
+        {open && job?.provider && <EffortPicker key={job.provider} providerId={job.provider} think={think || Boolean(job.think)} />}
+      </View>
     </View>
   )
 }
