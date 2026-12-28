@@ -116,10 +116,11 @@
  */
 
 /**
- * The port that gives agents Meldbot's own tools. `key` says whose they are; the same key always has the same address.
+ * The port that gives agents Meldbot's own tools. `key` says whose they are; the same key keeps its address between replies,
+ * unless it has not been used for long. With `once` the address ends with the reply.
  * What `call` throws goes to the agent as the tool's error.
  * @typedef {object} Tools
- * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}}>}) => Promise<{url: string, close(): void}>} open
+ * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}}>}, options?: {once?: boolean}) => Promise<{url: string, close(): void}>} open
  */
 
 /** A file of an agent. `by` is who saved it last. @typedef {{id: string, name: string, size: number, kind: 'text' | 'image', type: string, at: number, by: 'agent' | 'user'}} FileEntry */

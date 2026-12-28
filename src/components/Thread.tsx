@@ -31,7 +31,7 @@ import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
-import { markMentions, TaskReferences } from '../lib/taskReferences'
+import { markMentions, mayMention, TaskReferences } from '../lib/taskReferences'
 import { TaskMention } from './TaskMention'
 
 const HOUR = 3600e3
@@ -604,7 +604,7 @@ const ProseWithMentions = memo(function ProseWithMentions({ text }: { text: stri
 
 /** Text from a model. */
 export const Prose = memo(function Prose({ text }: { text: string }) {
-  return text.includes('#') ? <ProseWithMentions text={text} /> : <PlainProse text={text} />
+  return mayMention(text) ? <ProseWithMentions text={text} /> : <PlainProse text={text} />
 })
 
 const states = { working: 'working', done: 'done', failed: 'failed' } as const

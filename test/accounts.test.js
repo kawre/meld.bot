@@ -276,7 +276,8 @@ test('Claude: limit, signing out, crash and interruption', { timeout: 10_000 }, 
   assert.equal(await read(provider, [user('wait')], { signal: stop.signal }), '')
 })
 
-test('createConnection recovers after a failed greet and ignores errors from onNotify', { timeout: 10_000 }, async (t) => {
+test('createConnection recovers after a failed greet and only logs errors from onNotify', { timeout: 10_000 }, async (t) => {
+  const logged = t.mock.method(console, 'error', () => {})
   let starts = 0
   let notified = 0
   const script = `
@@ -316,6 +317,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   assert.deepEqual(await link.call('echo', {}), { ok: true })
   assert.equal(starts, 2)
   assert.equal(notified, 1)
+  assert.deepEqual(logged.mock.calls.map(({ arguments: [error] }) => error.message), ['notify boom'])
 })
 
 test('Claude handles spawn errors cleanly without crashing', { timeout: 10_000 }, async (t) => {

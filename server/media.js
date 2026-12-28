@@ -144,7 +144,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
     maxBytes: limit,
     stats: () => ({ count: entries.size, bytes: totalBytes, maxBytes: limit }),
     has: (id) => ID.test(id) && entries.has(id),
-    meta: (id) => (ID.test(id) ? entries.get(id) ?? null : null),
+    meta: (id) => (ID.test(id) && entries.has(id) && existsSync(path.join(imagesDir, id)) ? entries.get(id) : null),
     stage(data) {
       prepare(stagingDir)
       const id = randomBytes(16).toString('hex')

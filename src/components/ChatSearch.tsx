@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { locale, t } from '../i18n'
 import { findChats } from '../lib/search'
 import { plainProblem } from '../lib/technical'
@@ -51,8 +51,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
   const [removed, setRemoved] = useState<Chat[]>([])
   const gone = removed.filter(({ id }) => !chats.some((chat) => chat.id === id))
   const needle = query.trim()
-  const deferredNeedle = useDeferredValue(needle)
-  const found = useMemo(() => findChats([...chats, ...gone], deferredNeedle), [chats, removed, deferredNeedle])
+  const found = useMemo(() => findChats([...chats, ...gone], needle), [chats, removed, needle])
 
   function pick(one?: (typeof found)[number]) {
     if (!one || gone.includes(one.chat)) return

@@ -94,7 +94,7 @@ export function createHost(options) {
       signal: req.signal,
     })
     // The port may already belong to an entirely different program.
-    if (!response.headers.has(DOOR)) throw new Error('Not Meldbot')
+    if (!response.headers.has(DOOR) || response.status === 401) throw new Error('Not Meldbot')
     return new Response(response.body, { status: response.status, headers: response.headers })
   }
 

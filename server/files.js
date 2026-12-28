@@ -151,7 +151,14 @@ export function openShelf({ folder, store, vault }) {
     read(agent, id) {
       const entry = entries(agent).find((one) => one.id === id)
       if (!entry) throw new ChatError('not-found', 'This file no longer exists.')
-      return open(`${agent}/${entry.blob}`, readFileSync(path.join(homeOf(agent), entry.blob)))
+      let sealed
+      try {
+        sealed = readFileSync(path.join(homeOf(agent), entry.blob))
+      } catch (error) {
+        if (error.code === 'ENOENT') throw new ChatError('not-found', 'This file no longer exists.')
+        throw error
+      }
+      return open(`${agent}/${entry.blob}`, sealed)
     },
     put(agent, entry, data) {
       const list = entries(agent)

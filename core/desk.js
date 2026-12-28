@@ -89,6 +89,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {object} options
  * @param {import('./ports.js').Tools} options.tools
  * @param {string} options.thread the open chat
+ * @param {boolean} [options.once] the question comes from outside a chat, so nobody returns to its tools
  * @param {string} options.lead the lead hands out work in its own way, so it does not message anyone
  * @param {Colleague[]} options.team agents ready to work
  * @param {(id: string) => string} options.nameOf
@@ -109,7 +110,7 @@ Reply to ${from}, not to the user, and give the whole result at once. If somethi
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing for a question outside a chat
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
+export function createDesk({ tools, thread, once, lead, team, nameOf, skillsOf, ask, messages, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   /** Messages between agents in this reply, as the user sees them. */
   const sent = []
   /** What one agent has already said to another, so that the next message continues it. */
@@ -354,7 +355,7 @@ export function createDesk({ tools, thread, lead, team, nameOf, skillsOf, ask, m
           throw error
         }
       }
-      const link = await tools.open(`${thread}|${chain.join('>')}`, { list, call })
+      const link = await tools.open(`${thread}|${chain.join('>')}`, { list, call }, { once })
       links.push(link)
       if (signal.aborted) end()
       return { url: link.url }

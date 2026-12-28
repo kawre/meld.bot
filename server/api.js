@@ -384,7 +384,7 @@ export const guard = (handle, { password, devices } = {}) => {
   const refuse = async (req) => (await inspect(req, false)).response
   const check = (req) => inspect(req, false)
   const guarded = async (req, door, checked) => {
-    const verified = checked && checked.auth !== 'pair' ? checked : await inspect(req, true)
+    const verified = checked && ['GET', 'HEAD'].includes(req.method) ? checked : await inspect(req, true)
     if (verified.response) return verified.response
     return handle(req, {
       ...door,

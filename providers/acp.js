@@ -279,7 +279,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
-      const fresh = !session || busy || session.profile !== profile || session.instructions !== instructions || session.link !== link || session.seen !== trace(messages.slice(0, -1))
+      const fresh = !session || busy || session.profile !== profile || session.instructions !== instructions || session.address !== tools?.url || session.link !== link || session.seen !== trace(messages.slice(0, -1))
       if (fresh) {
         if (session?.link === link && !busy) close(link, session.id)
         // Each role has its own instructions, even when tabs are opened in parallel.
@@ -295,7 +295,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         if (meta) rmSync(file, { force: true })
         else writeFileSync(file, text)
         const result = await open(link, cwd, servers, meta)
-        session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
+        session = { tools: servers.map(({ name }) => name), profile, instructions, address: tools?.url, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
           session.kept = true
           sessions.delete(chat)

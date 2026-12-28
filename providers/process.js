@@ -159,7 +159,9 @@ export function createConnection({ label, command, args, folder, greet, onNotify
       } else if (id === undefined) {
         try {
           onNotify(method, params)
-        } catch {}
+        } catch (error) {
+          console.error(error)
+        }
       } else {
         const answer = await onRequest(method, params).catch(() => undefined)
         send(answer ? { id, result: answer } : { id, error: { code: -32601, message: 'Method not found' } })

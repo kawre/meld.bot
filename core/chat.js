@@ -350,7 +350,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const gallery = pictures && { ...pictures, get free() { return pictures.free || guard.full } }
       const permit = guard.through(askUser ?? (async () => false))
       const desk = tools && createDesk({
-        files: cabinet, recall: older && thread ? recall?.open(thread) : undefined, pictures: gallery, onRecord: record, permit: (request, signal) => permit({ ...request, title: `${titleOf(request.agent)} ${request.title}`, agent: undefined }, signal), guard, app: together(app, board), outside, tools, thread: task?.id ?? thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        files: cabinet, recall: older && thread ? recall?.open(thread) : undefined, pictures: gallery, onRecord: record, permit: (request, signal) => permit({ ...request, title: `${titleOf(request.agent)} ${request.title}`, agent: undefined }, signal), guard, app: together(app, board), outside, tools, thread: task?.id ?? thread, once: !thread, team, skillsOf, signal, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice, tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
         lead: editing ? EDITOR : LEAD,
         nameOf,
         messages: history,

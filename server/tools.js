@@ -22,7 +22,7 @@ const resting = (list) => ({
 
 /** @returns {import('../core/ports.js').Tools & {close(): void}} */
 export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
-  /** Kept for the life of the server, because a program with a session remembers the address. */
+  /** Kept between replies, because a program with a session remembers the address. */
   const tokens = new Map()
   const desks = new Map()
   let listening = null
@@ -94,7 +94,7 @@ export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
   }
 
   return {
-    async open(key, desk) {
+    async open(key, desk, { once = false } = {}) {
       listening ??= listen()
       const { port } = (await listening).address()
       let token = tokens.get(key)
@@ -110,7 +110,12 @@ export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
       }
       return {
         url: `http://127.0.0.1:${port}/${token}`,
-        close: () => void (desks.get(token) === desk && desks.set(token, resting(desk.list))),
+        close() {
+          if (desks.get(token) !== desk) return
+          if (!once) return void desks.set(token, resting(desk.list))
+          desks.delete(token)
+          if (tokens.get(key) === token) tokens.delete(key)
+        },
       }
     },
     close() {

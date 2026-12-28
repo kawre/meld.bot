@@ -354,7 +354,7 @@ test('a rejected status request cannot erase a newer device token', async () => 
   assert.deepEqual(changes, [])
 })
 
-test('toMiddleware with guard authenticates a device once per request and keeps pairing code until handled', { timeout: 10_000 }, async (t) => {
+test('toMiddleware with guard authenticates a device once per read and keeps pairing code until handled', { timeout: 10_000 }, async (t) => {
   const store = memoryStore()
   const raw = createDevices(store)
   let authCalls = 0
@@ -420,4 +420,58 @@ test('createTools evicts oldest resting desks beyond maxDesks without dropping a
   assert.equal((await ping(first.url)).status, 404)
   assert.equal((await ping(second.url)).status, 200)
   assert.equal((await ping(third.url)).status, 200)
+  third.close()
+  const again = await tools.open('c1|a', desk)
+  assert.notEqual(again.url, first.url)
+  assert.equal((await ping(again.url)).status, 200)
+})
+
+test('createTools drops the address of a task when it ends, so tasks do not push out chats', async (t) => {
+  const tools = createTools({ maxDesks: 2 })
+  t.after(() => tools.close())
+  const desk = () => ({ list: [], call: async () => 'ok' })
+  const status = async ({ url }) => (await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) })).status
+  const chat = await tools.open('chat|a', desk())
+  chat.close()
+  for (let i = 0; i < 5; i++) {
+    const task = await tools.open(`task-${i}|a`, desk(), { once: true })
+    assert.equal(await status(task), 200)
+    task.close()
+    assert.equal(await status(task), 404)
+  }
+  assert.equal(await status(chat), 200)
+  assert.equal((await tools.open('chat|a', desk())).url, chat.url)
+
+  const early = await tools.open('shared|a', desk(), { once: true })
+  const late = await tools.open('shared|a', desk(), { once: true })
+  early.close()
+  assert.equal(await status(late), 200)
+})
+
+test('a device revoked while it sends a request gets nothing, not even a pairing code', { timeout: 10_000 }, async (t) => {
+  const devices = createDevices(memoryStore())
+  const { hub } = setup()
+  const server = createServer(toMiddleware(guard(createApi({ hub, chat: { status: () => ({}) }, devices }), { password: 'master-password', devices }))).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    hub.close()
+    server.closeAllConnections()
+    server.close()
+  })
+  const kept = devices.enroll('Laptop')
+  const lost = devices.enroll('Phone')
+  const authenticate = t.mock.method(devices, 'authenticate')
+  const pair = t.mock.method(devices, 'pair')
+  const req = request({
+    host: '127.0.0.1', port: server.address().port, method: 'POST', path: '/api/device-pair',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${lost.token}` },
+  })
+  req.write('{')
+  while (authenticate.mock.callCount() === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+  devices.revoke(kept.id, lost.id)
+  req.end('}')
+  const [response] = await once(req, 'response')
+  response.resume()
+  assert.equal(response.statusCode, 401)
+  assert.equal(pair.mock.callCount(), 0)
 })
