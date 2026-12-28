@@ -305,6 +305,7 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   let woken
   let early
   let listed
+  let described
   const { flows, asks, hub, calls, say } = space(t)(async (request, use) => {
     if (isEditor(request)) {
       await use('write_file', { path: 'main.py', content: 'from meldbot import *\nnews = agent("Find news", "Find it")\n' })
@@ -314,7 +315,9 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
       woken = request.messages.at(-1)
       return 'It is ready.'
     }
-    listed = (await use()).map(({ name }) => name)
+    const tools = await use()
+    listed = tools.map(({ name }) => name)
+    described = tools.find(({ name }) => name === 'create_workflow').description
     results.push(await use('create_workflow', { name: 'Morning news', goal: 'Find the news' }))
     early = await use('run_workflow', { workflow: 'Morning news' })
     return 'Told.'
@@ -322,6 +325,8 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   const seen = []
   await Promise.all([say('Make it', { agent: 'byte' }), reply(hub, asks, false, seen)])
   assert.ok(['create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit'].every((name) => listed.includes(name)))
+  assert.match(described, /repeated, regular or automatic, even when they call it a script/)
+  assert.match(described, /Do not write a script file .* unless they clearly say that they want a file to run outside Meldbot/)
   assert.deepEqual([seen[0].title, seen[0].once, seen[0].changes], ['Byte wants to create a workflow', true, [{ label: 'Workflow', value: 'Morning news' }, { label: 'What it should do', value: 'Find the news' }]])
   assert.match(results[0], /ERROR The user did not agree/)
   assert.deepEqual([flows.list.length, calls.filter(isEditor).length], [0, 0])
