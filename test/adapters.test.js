@@ -650,6 +650,34 @@ test('a task for another agent waits with its trace until the chat that gets it 
   assert.deepEqual(of('byte')[0].messages.map(({ text }) => text), ['Long work', 'Done.', 'Napraw logowanie', ''])
 })
 
+test('a long report leaves only its beginning and end in the chat, and read_task gives the whole of it', async (t) => {
+  const said = []
+  let step = 0
+  const { t3, server, woken, id } = await stage(t, async (use) => {
+    said.push(++step === 1 ? await use('start_task', TASK) : await use('read_task', { task: '#1' }))
+    return 'Ok.'
+  })
+  await server.links.save({ id, asks: false })
+  await server.say('One', { agent: 'byte' })
+  t3.threads.get('t1').items.push({ type: 'assistant_message', text: `OLDER ${'x'.repeat(18_000)}`, runId: 'earlier' })
+  const report = `It works. ${'y'.repeat(9_000)} THE MIDDLE ${'z'.repeat(9_000)} Not tested on iOS.`
+  t3.end('t1', report)
+  await until(() => woken.length === 1 && !server.hub.snapshot().turns.c)
+  const [{ note }] = woken
+  assert.ok(note.length < 6000)
+  assert.match(note, /Read it whole with read_task[\s\S]*It works\.[\s\S]* \[…\] [\s\S]*Not tested on iOS\./)
+  assert.doesNotMatch(note, /THE MIDDLE/)
+
+  await server.say('Two', { agent: 'byte' })
+  assert.ok(said[1].includes(report))
+  assert.match(said[1], /"earlier": "2 older messages left out"/)
+  assert.doesNotMatch(said[1], /OLDER|It was cut/)
+
+  t3.threads.get('t1').items = [{ type: 'assistant_message', text: 'Short.', runId: 'r1' }]
+  await server.say('Three', { agent: 'byte' })
+  assert.doesNotMatch(said[2], /left out/)
+})
+
 test('another kind of program works with the same tools', async (t) => {
   const done = []
   const kind = {
@@ -664,7 +692,7 @@ test('another kind of program works with the same tools', async (t) => {
   const woken = []
   const server = space(t)(async (request, use) => {
     const { note } = request.messages.at(-1)
-    if (note) return woken.push(note), 'Told.'
+    if (note.includes('comes from the app')) return woken.push(note), 'Told.'
     return use('start_task', TASK)
   }, { ...fast, kinds: [kind] })
   const { adapters: [{ id }] } = await server.links.save({ kind: 'mine', name: 'Runner', address: 'https://example.com' })
@@ -821,7 +849,7 @@ test('an agent remembers the tasks of a chat, also finished and after a restart,
     return 'Started.'
   }
   await server.say('Go', { agent: 'byte' })
-  assert.equal(notes[0], undefined, 'nothing to remember yet')
+  assert.doesNotMatch(notes[0], /last known state/, 'nothing to remember yet')
   t3.end('t1', 'Fixed.')
   t3.end('t2', 'Added.')
   await until(() => woken.length === 2 && !server.hub.snapshot().turns.c && server.store.readDoc('adapter-tasks').length === 0)
@@ -847,7 +875,7 @@ test('an agent remembers the tasks of a chat, also finished and after a restart,
   }
   const seen = []
   await Promise.all([next.say('Another chat', { chat: 'other', agent: 'byte' }), reply(next.hub, next.asks, 'once', seen)])
-  assert.equal(notes[2], undefined, 'another chat hears of its own tasks only')
+  assert.doesNotMatch(notes[2], /last known state/, 'another chat hears of its own tasks only')
   assert.match(said[1], /"number": "#2",\s+"id": "t2"/)
   assert.equal(seen[0].changes[1].value, '#2 Add tests')
   assert.match(said[2], /sent to #2/)

@@ -213,13 +213,13 @@ test('the model hears of a new reaction with the next message, once, and no repl
   say('Second')
   await answer(1)
   const note = '[The user reacted with 👍 to your message "The first answer"]'
-  assert.equal(talks[1].request.messages.at(-1).note, note)
+  assert.ok(talks[1].request.messages.at(-1).note.startsWith(`${note}\n\n[From Meldbot: today's date is `))
   assert.equal(talks[1].request.messages.at(-1).text, 'Second')
   assert.equal(saved().messages[2].text, 'Second')
 
   say('Third')
   await answer(2)
-  assert.equal(talks[2].request.messages.at(-1).note, undefined)
+  assert.doesNotMatch(talks[2].request.messages.at(-1).note, /reacted/)
   // The earlier note stays in the history for programs that read it anew each time.
   assert.equal(talks[2].request.messages[2].note, note)
 

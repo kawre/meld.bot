@@ -10,6 +10,8 @@ const MAX_BODY = 8 * 1024 * 1024
 /** A message to another agent can take minutes. A sign of life keeps the connection from being closed as dead. */
 const BEAT = 10_000
 
+const UP_FRONT = 'antigravity/alwaysLoad'
+
 const refuse = (text) => new Error(text)
 
 const resting = (list) => ({
@@ -36,7 +38,7 @@ export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
       }
     }
     if (method === 'ping') return {}
-    if (method === 'tools/list') return { tools: desk.list }
+    if (method === 'tools/list') return { tools: desk.list.map(({ rare, ...tool }) => (rare ? tool : { ...tool, _meta: { [UP_FRONT]: true } })) }
     if (method !== 'tools/call') return undefined
     try {
       const result = await desk.call(params?.name, params?.arguments ?? {}, stop)

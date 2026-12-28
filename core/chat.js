@@ -294,7 +294,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         const { provider, config, notes, think: always } = jobOf(who)
         const common = shared().notes
         const instructions = [
-          `${profileOf(who)} ${extra}\n${chain.length > 1 ? `${BRIEF} ` : task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting} Today's date: ${today}.`,
+          `${profileOf(who)} ${extra}\n${chain.length > 1 ? `${BRIEF} ` : task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,
@@ -329,13 +329,13 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
           const tools = desk && await desk.open(chain, held, linked)
           // The ending comes last, because models follow the last instructions most closely.
           const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
-          const recalled = outside?.recall(linked)
-          const said = recalled && !provider.rereads ? [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, recalled].filter(Boolean).join('\n\n') }] : messages
+          const reminder = [`[From Meldbot: today's date is ${today}.]`, outside?.recall(linked)].filter(Boolean).join('\n\n')
+          const said = provider.rereads ? messages : [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, reminder].filter(Boolean).join('\n\n') }]
           if (who === id && chain.length === 1 && reportPrompt) {
-            reportPrompt(measurePrompt({ instructions: recalled && provider.rereads ? `${full}\n${recalled}` : full, messages: said, older: Boolean(older) }))
+            reportPrompt(measurePrompt({ instructions: provider.rereads ? `${full}\n${reminder}` : full, messages: said, older: Boolean(older) }))
           }
           // Other agents' words are among them, and a token one may read is not for the rest.
-          return provider.reply({ chat, place, messages: mask.hide(said), ...(recalled && provider.rereads && { reminder: mask.hide(recalled) }), think: Boolean(think) || always, profile, instructions: full, tools, guard, mark, onContext, onUsage, onAction, onPicture: desk?.onPicture }, config, signal)
+          return provider.reply({ chat, place, messages: mask.hide(said), ...(provider.rereads && { reminder: mask.hide(reminder) }), think: Boolean(think) || always, profile, instructions: full, tools, guard, mark, onContext, onUsage, onAction, onPicture: desk?.onPicture }, config, signal)
         }
         // Notes about reactions speak to the agent the user talks to, not to its helpers.
         return createTalk(ask, chain.length > 1 ? messages.map(({ note, ...message }) => (message.role === 'user' ? message : { ...message, note })) : messages, stop)

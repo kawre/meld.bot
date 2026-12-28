@@ -25,7 +25,9 @@ test('the editor beside the board writes the code, tries it, and every change of
   let result
   let listed
   const { hub, flows, asks, calls, say } = space(t)(async (_request, use) => {
-    listed = (await use()).map(({ name }) => name)
+    const tools = await use()
+    listed = tools.map(({ name }) => name)
+    assert.ok(tools.every(({ _meta }) => _meta), 'the editor has all its tools from the start')
     result = [
       await use('read_workflow'),
       await use('write_file', { path: 'main.py', content: NEWS }),
@@ -363,6 +365,7 @@ test('an agent runs, schedules and changes a workflow it has just created in the
   })
   await Promise.all([say('Create it', { agent: 'byte' }), reply(hub, asks, 'once')])
   assert.match(result[0], /^Created the workflow "News"/)
+  assert.deepEqual(known.filter(({ name }) => /workflow/.test(name)).map(({ name, _meta }) => [name, _meta]), ['run_workflow', 'schedule_workflow', 'request_workflow_edit', 'create_workflow'].map((name) => [name, undefined]), 'their schemas are read only when needed')
   assert.match(result[1], /^The workflow "News" has no schedule/)
   assert.match(known.find(({ name }) => name === 'run_workflow').description, /One created later, also in this chat, works by its name right away/)
   await say('Turn it on', { agent: 'byte' })

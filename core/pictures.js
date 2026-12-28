@@ -135,6 +135,7 @@ export async function loadPicture(pictures, { name, url }, signal) {
 
 const describe = ({ free, shelves }) => ({
   name: 'show_image',
+  rare: true,
   description: [
     'Shows the user a picture in the chat, as a part of your reply. Use it when seeing really helps more than words, e.g. what a place, a plant, a product or a chart looks like; never as decoration.',
     `It is the only way: the app does not load pictures from Markdown. One reply can have at most ${LIMITS.count}.`,
