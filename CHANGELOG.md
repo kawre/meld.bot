@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.0](https://github.com/kawre/meld.bot/compare/v1.33.1...v1.34.0) (2026-12-28)
+
+
+### Features
+
+* show Markdown tables and code in scrollable chat cards ([#183](https://github.com/kawre/meld.bot/issues/183)) ([e61aced](https://github.com/kawre/meld.bot/commit/e61aceddf924df6f595ae720724ae493bb8cb4d4))
+
+
+### Bug Fixes
+
+* the window loads the new version by itself after a server update ([#182](https://github.com/kawre/meld.bot/issues/182)) ([1f6ceca](https://github.com/kawre/meld.bot/commit/1f6cecaa7c9b2403cdabfb2995e1ddb9939e37d8))
+
 ## [1.33.1](https://github.com/kawre/meld.bot/compare/v1.33.0...v1.33.1) (2026-12-28)
 
 
