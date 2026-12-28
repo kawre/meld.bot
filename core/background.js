@@ -2,7 +2,7 @@
 /** Messages from the app itself that the user did not write. */
 export const NEWS = 'background'
 const MAX_WAKES = 5
-const MAX_NOTE = 16_000
+export const MAX_NOTE = 16_000
 const FIRST_PAUSE = 30_000
 const LAST_PAUSE = 60 * 60_000
 export const handed = (place) => `It goes on ${place}. Do not wait for it or check on it: a message in this chat wakes you when it ends. When nothing else is left to do, end your reply now with one short, simple sentence about what the user will get.`
@@ -16,7 +16,7 @@ const STOPPED = '[This message comes from the app, not from the user: work you s
  * @param {string} options.doc where the jobs are kept
  * @param {string} options.by
  * @param {() => ReturnType<import('./hub.js').createHub>} options.hub
- * @param {(job: Job, more: {extra?: any, signal: AbortSignal, mark(state: 'working' | 'waiting'): void, tell(news: {text: string, note: string, waits?: boolean}, fields?: object): void, change(fields: object): void}) => Promise<{text: string, note: string} | undefined>} options.outcome waits for the end; nothing means that nobody has to hear of it
+ * @param {(job: Job, more: {extra?: any, signal: AbortSignal, mark(state: 'working' | 'waiting'): void, tell(news: {text: string, note: string, said?: string, waits?: boolean}, fields?: object): void, change(fields: object): void}) => Promise<{text: string, note: string, said?: string} | undefined>} options.outcome waits for the end; nothing means that nobody has to hear of it
  */
 export function createBackground({ store, doc, by, hub, outcome, newId = () => crypto.randomUUID(), pause = rest }) {
   /** @type {Map<string, Job>} */
@@ -47,7 +47,7 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     onChange()
   }
   const unread = ({ news = [] }) => news.filter(({ waits }) => !waits)
-  const add = (job, { text, note, waits }) => [...unread(job), { id: newId(), text, note: `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE), ...(waits && { waits }) }]
+  const add = (job, { text, note, said, waits }) => [...unread(job), { id: newId(), text, note: said ? note : `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE), ...(said && { said }), ...(waits && { waits }) }]
 
   function end(job, last) {
     if (over.signal.aborted || job.ended || !jobs.has(job.id)) return
@@ -60,8 +60,9 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     delivering.add(job.id)
     let delay = FIRST_PAUSE
     while (!over.signal.aborted && job.news?.length > 0) {
-      const [{ id, text, note }] = job.news
-      const read = await hub().wake({ chat: job.chat, by, message: id, text, note })
+      const [{ id, text, note, said }] = job.news
+      const news = { chat: job.chat, by, message: id, text, note }
+      const read = await (said ? hub().bring({ ...news, said }) : hub().wake(news))
       if (over.signal.aborted) return
       if (read) {
         change(job, { news: job.news.filter((one) => one.id !== id) })

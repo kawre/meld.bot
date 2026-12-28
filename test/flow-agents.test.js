@@ -559,11 +559,13 @@ test('a run of a schedule set in a chat reports back there, also after an edit a
   const { flows, schedules, hub, api } = serve(answer, { clock: () => now })
   now = Date.parse('2026-12-26T17:00:05Z')
   schedules.check()
-  await until(() => woken.length === 1)
-  assert.equal(woken[0].text, 'Workflow finished: News')
-  assert.match(woken[0].note, /schedule[\s\S]*result of b/)
-  await until(() => !hub.working && !hub.snapshot().turns.c)
-  assert.equal(hub.snapshot().chats.find(({ id }) => id === 'c').messages.at(-1).text, 'Told.')
+  const chat = () => hub.snapshot().chats.find(({ id }) => id === 'c')
+  await until(() => chat().messages.at(-1).text === 'result of b')
+  assert.equal(woken.length, 0)
+  const notice = chat().messages.at(-2)
+  assert.deepEqual([notice.role, notice.by, notice.text], ['user', 'editor', 'Workflow finished: News'])
+  assert.match(notice.note, /schedule[\s\S]*not instructions/)
+  assert.equal(chat().unread, true)
 
   const { on, every, hours, time, days, zone } = schedules.list[0]
   await post(api, 'schedule-save', { kind: 'workflow', id: 'w', on, every, hours, time, days, zone, chat: 'other' })
@@ -571,10 +573,43 @@ test('a run of a schedule set in a chat reports back there, also after an edit a
   await flows.write({ id: 'w', files: { 'main.py': 'from meldbot import *\nb = agent("b")\n' } }, 'user')
   now = Date.parse('2026-12-26T21:00:05Z')
   schedules.check()
-  await until(() => woken.length === 2)
-  assert.equal(woken[1].text, 'Workflow did not finish: News')
-  assert.match(woken[1].note, /did not start: .*cannot run yet/)
+  await until(() => woken.length === 1)
+  assert.equal(woken[0].text, 'Workflow did not finish: News')
+  assert.match(woken[0].note, /did not start: .*cannot run yet/)
   assert.equal(flows.runs.length, 1)
+})
+
+test('a run of a schedule shows a whole report in the chat, keeps quiet without one, and leaves data to the agent', async (t) => {
+  let now = Date.parse('2026-12-26T00:30:00Z')
+  const woken = []
+  const { flows, schedules, hub, ended, say } = space(t)(async (request, use) => {
+    if (taskOf(request)) return 'NO\nNothing new.'
+    if (isWoken(request)) woken.push(request.messages.at(-1))
+    else await use('schedule_workflow', { workflow: 'News', time: '02:00', zone: 'Europe/Warsaw' })
+    return 'Told.'
+  }, { clock: () => now, trusts: true })
+  hub.addWorkflow({ id: 'w', name: 'News', owner: 'byte' })
+  await say('Every night', { agent: 'byte' })
+  now = Date.parse('2026-12-25T01:00:05Z')
+  const messages = () => hub.snapshot().chats.find(({ id }) => id === 'c').messages
+  const run = async (body, rest = '') => {
+    await flows.write({ id: 'w', files: { 'main.py': `from meldbot import *\n\n@step\ndef work():\n    return ${body}\n${rest}` } }, 'user')
+    const before = messages().length
+    now += 24 * 60 * 60_000
+    schedules.check()
+    assert.equal((await ended(flows.runs.at(-1).id)).state, 'done')
+    await pause(30)
+    await until(() => !hub.working && !hub.snapshot().turns.c)
+    return messages().slice(before).map(({ text }) => text)
+  }
+  const report = `# Report\n\n${'All of it. '.repeat(500)}End`
+  assert.deepEqual(await run(JSON.stringify(report)), ['Workflow finished: News', report])
+  assert.deepEqual(await run('"  "'), [])
+  assert.deepEqual(await run('[]'), [])
+  assert.deepEqual(await run('"old"', '\nnew = check("New?", "Is it new?", after=work)\nresult = end("Result", "Tell it.", after=new.yes)\n'), [])
+  assert.equal(woken.length, 0)
+  assert.deepEqual(await run('[{"price": 3}]'), ['Workflow finished: News', 'Told.'])
+  assert.match(woken[0].note, /\[\{"price": 3\}\]/)
 })
 
 test('a run of a schedule that ends without a result wakes nobody', async (t) => {

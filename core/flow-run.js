@@ -242,7 +242,7 @@ export function startFlowRun({ plan, run, ask, runScript, readLog, queue, onChan
   function result() {
     const finished = plan.steps.filter(({ id }) => run.steps[id].state === 'done' && run.steps[id].text)
     const ends = finished.filter(({ kind }) => kind === 'end')
-    const last = ends.length > 0 ? ends : finished.filter(({ id, kind }) => kind !== 'start' && !plan.links.some(({ from, to }) => from === id && run.steps[to].state === 'done'))
+    const last = ends.length > 0 ? ends : finished.filter(({ id, kind }) => !['start', 'check'].includes(kind) && !plan.links.some(({ from, to }) => from === id && run.steps[to].state === 'done'))
     return last.length === 1 ? run.steps[last[0].id].text : last.map(({ id, title }) => `## ${title}\n\n${run.steps[id].text}`).join('\n\n')
   }
 

@@ -244,18 +244,23 @@ class Memory:
             raise ValueError('The memory of a workflow can hold at most 60,000 characters.')
         self.changes[name] = copy.deepcopy(value)
 
-    def fresh(self, items, key=None, name='seen'):
+    def fresh(self, items, key=None, name='seen', limit=None):
+        items = list(items)
         seen = self.get(name, [])
-        known, new = set(seen), []
+        known, new, later = set(seen), [], set()
         for item in items:
             one = key(item) if callable(key) else item[key] if key else item
             mark = hashlib.sha1(dumps(one, sort_keys=True).encode()).hexdigest()[:12]
-            if mark not in known:
+            if mark in known:
+                continue
+            if limit is not None and len(new) >= limit:
+                later.add(mark)
+            else:
                 known.add(mark)
                 seen.append(mark)
                 new.append(item)
         self.set(name, seen[-2000:])
-        print(f'{len(new)} of {len(list(items))} are new')
+        print(f'{len(new)} of {len(items)} are new' + (f', {len(later)} more wait for the next run' if later else ''))
         return new
 
 
