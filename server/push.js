@@ -72,7 +72,7 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
   async function sendWeb(target, notice) {
     const { id, words, ...keys } = target
     const url = new URL(id)
-    const body = encrypt(JSON.stringify({ title: notice.title, body: bodyOf(notice, words), chat: notice.chat }), keys)
+    const body = encrypt(JSON.stringify({ title: notice.title, body: bodyOf(notice, words), chat: notice.chat, face: notice.face }), keys)
     const signal = AbortSignal.timeout(PATIENCE)
     const host = await allow(url.hostname, 443)
     const status = await new Promise((resolve, reject) => {

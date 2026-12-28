@@ -36,6 +36,8 @@ Turn on **Notifications** in the user settings, on each device separately; they 
 - **Desktop app**: system notifications for the server open in the window, while the window is open, also minimized. On macOS they need a signed package.
 - **Phone app**: not in Expo Go. They need a build of your own: run `eas init` in `mobile/`, which adds the project ID, set `ios.bundleIdentifier` and `android.package` in `mobile/app.json`, add the credentials (`eas credentials`: an APNs key from a paid Apple Developer account for iPhone, an FCM V1 service account key for Android, together with `google-services.json` set as `android.googleServicesFile`), and make a new build with `eas build`. The setting shows only in such a build. These notifications go through Expo, Apple and Google, so they carry the name of the agent or workflow and a general sentence, never the text of a reply.
 
+Web and desktop notifications request the agent’s avatar. The browser or operating system decides where it appears and may keep the app icon, especially on macOS and iOS. Windows can show the app identity separately. If the agent is unknown or drawing fails, Meldbot uses its app icon. The native phone app keeps its usual icon.
+
 A device you revoke stops getting them, and so does one you lock while it is online. A run started on the board by hand, or scheduled only there, sends no notification when it ends or asks something on the board.
 
 ## Agents talking to each other

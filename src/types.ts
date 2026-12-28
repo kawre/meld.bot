@@ -185,7 +185,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * With `once` it cannot be allowed until the reply ends.
  */
 export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
-export type Notice = { kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
+export type Notice = { face?: import('./skin/contract').Appearance; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
@@ -480,7 +480,7 @@ declare global {
       setLanguage?(language: LanguageChoice): void
       /** Flashes the taskbar icon when the window is in the background. */
       callUser?(): void
-      notify?(notice: { title: string; body: string; chat?: string }): void
+      notify?(notice: { icon?: string; title: string; body: string; chat?: string }): void
       onOpenChat?(listener: (chat?: string) => void): () => void
       /** The servers window: the list, adding a new one (`add`) or a new code for the open one (`renew`). This and the ones below are missing when the window knows just one server. */
       openServers?(why?: 'add' | 'renew'): void

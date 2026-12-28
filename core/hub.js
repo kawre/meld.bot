@@ -7,6 +7,7 @@ import { NEWS } from './background.js'
 import { BUILT_IN } from './control.js'
 import { EDITOR } from './flow.js'
 import { isWider, MODES, modeOf } from './guard.js'
+import { noticeFace } from './appearance.js'
 import { createNotices } from './notices.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
 import { ChatError } from './ports.js'
@@ -117,6 +118,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     find: (id) => find(id), asks, pause: noticePause,
     nameOf: (agent) => chat.status().agents[agent]?.custom?.name ?? BUILT_IN[agent]?.[0] ?? 'Meldbot',
     tell(notice) {
+      const agent = find(notice.chat)?.agent
+      const face = agent && noticeFace(agent, chat.status().agents[agent]?.custom)
+      if (face) notice.face = face
       flush()
       for (const listener of listeners) listener({ seq, notice })
     },

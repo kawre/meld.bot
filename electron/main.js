@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, Notification, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, Notification, protocol, session, shell } from 'electron'
+import { desktopIcon } from './notification.js'
 import { once } from 'node:events'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -176,13 +177,13 @@ ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
 const notices = new Map()
-ipcMain.on('notify', (event, { title, body, chat } = {}) => {
+ipcMain.on('notify', (event, { title, body, chat, icon } = {}) => {
   const win = main
   if (!win || event.sender !== win.webContents || !Notification.isSupported()) return
   if (typeof title !== 'string' || typeof body !== 'string') return
   const key = typeof chat === 'string' ? chat : ''
   notices.get(key)?.close()
-  const notice = new Notification({ title: title.slice(0, 100), body: body.slice(0, 300), icon: path.join(import.meta.dirname, 'icon.png') })
+  const notice = new Notification({ title: title.slice(0, 100), body: body.slice(0, 300), icon: desktopIcon(icon, nativeImage) })
   const forget = () => notices.get(key) === notice && notices.delete(key)
   notices.set(key, notice)
   notice.on('close', forget)
