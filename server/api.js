@@ -42,9 +42,9 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), modes = true, logos = createLogos() }) {
+export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
+    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const tokens = vaulted?.tokens

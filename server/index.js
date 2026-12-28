@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { doorAt, guard, toMiddleware } from './api.js'
 import { createBackend } from './backend.js'
+import { readBuild } from './build.js'
 import { serverOrigin } from './origin.js'
 import { CSP } from './csp.js'
 import { plainVault } from './settings.js'
@@ -23,7 +24,7 @@ if (password.length < 12) {
 
 let backend
 try {
-  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault, address: serverOrigin(env) })
+  backend = createBackend({ folder: env.MELDBOT_DATA || path.join(root, 'data'), env, vault: plainVault, address: serverOrigin(env), build: () => readBuild(dist) })
 } catch (error) {
   console.error(`Could not open the database: ${error.message}`)
   process.exit(1)

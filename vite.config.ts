@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -27,12 +28,26 @@ const design = (): Plugin => ({
   load: (id) => (id === '\0virtual:design.css' ? toCss() : undefined),
 })
 
+const build = (): Plugin => ({
+  name: 'meldbot-build',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle, path }) {
+      if (path !== '/index.html') return
+      const id = createHash('sha256').update(html).update(Object.keys(bundle ?? {}).sort().join()).digest('hex').slice(0, 16)
+      return [{ tag: 'meta', attrs: { name: 'build', content: id }, injectTo: 'head' }]
+    },
+  },
+})
+
 export default defineConfig({
   // The other pages belong to the desktop app: its "Servers" window and the screen shown while a server loads.
   build: { rolldownOptions: { input: ['index.html', 'servers.html', 'connecting.html'] } },
   plugins: [
     react(),
     design(),
+    build(),
     chatApi(),
     VitePWA({
       // The user confirms the update, so that a refresh does not interrupt a reply.

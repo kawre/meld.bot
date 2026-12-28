@@ -42,7 +42,7 @@ import { createViewer } from './viewer.js'
  * @param {Record<string, string | undefined>} [options.env]
  * @param {() => object | undefined} [options.legacy]
  */
-export function createBackend({ folder, accounts, vault, env, legacy, address }) {
+export function createBackend({ folder, accounts, vault, env, legacy, address, build }) {
   const store = openStore(folder)
   const asks = createAsks()
   /** What an agent wants to do may contain a token it was given. */
@@ -99,6 +99,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
       serverName: env?.MELDBOT_NAME || undefined,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
+      build,
       modes: !computer,
     }),
     close() {
