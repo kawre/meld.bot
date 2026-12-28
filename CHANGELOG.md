@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.0](https://github.com/kawre/meld.bot/compare/v1.32.0...v1.33.0) (2026-12-28)
+
+
+### Features
+
+* scheduled workflows show the whole report and stay quiet when nothing is new ([#176](https://github.com/kawre/meld.bot/issues/176)) ([b79404f](https://github.com/kawre/meld.bot/commit/b79404f908bf47c11d605b12debd84c3c3aed856))
+* show the real server name and check for updates by hand ([#173](https://github.com/kawre/meld.bot/issues/173)) ([3a4fd2c](https://github.com/kawre/meld.bot/commit/3a4fd2c3ff5e65f85de6d18f2e81b148745f5d3a))
+* workflow reports use whole articles and say why the news matters ([#177](https://github.com/kawre/meld.bot/issues/177)) ([6d5b97e](https://github.com/kawre/meld.bot/commit/6d5b97e34530b81048c2258a4d999d5f6c0bdaa9))
+
+
+### Bug Fixes
+
+* make chat context easier to read and explore by turn ([#174](https://github.com/kawre/meld.bot/issues/174)) ([e473aeb](https://github.com/kawre/meld.bot/commit/e473aeb0e7fb15a4d19d63fcf4d4ea32e96c163a))
+
 ## [1.32.0](https://github.com/kawre/meld.bot/compare/v1.31.0...v1.32.0) (2026-12-28)
 
 
