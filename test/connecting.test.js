@@ -121,3 +121,29 @@ test('a status that never comes ends as no connection', async (t) => {
   assert.equal(mirror.read().online, false)
   mirror.close()
 })
+
+test('retry skips the backoff and stays disconnected until the stream answers', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  let attempts = 0
+  let stream
+  const fetch = async (url) => {
+    if (url.endsWith('/status')) {
+      if (++attempts === 1) throw new Error('offline')
+      return Response.json({ locked: false })
+    }
+    return new Response(new ReadableStream({ start(controller) { stream = controller } }), { headers: { 'content-type': 'text/event-stream' } })
+  }
+  const mirror = await openMirror({ load: async () => ({}), save() {} }, { origin: '', password: '', fetch })
+  t.after(() => mirror.close())
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  mirror.start()
+  await settle()
+  assert.equal(mirror.read().online, false)
+  mirror.wake()
+  await settle()
+  assert.equal(attempts, 2)
+  assert.equal(mirror.read().online, false)
+  stream.enqueue(new TextEncoder().encode('data: {"store":"home","seq":1,"full":true}\n\n'))
+  await settle()
+  assert.equal(mirror.read().online, true)
+})

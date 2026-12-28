@@ -365,7 +365,6 @@ export async function openMirror(storage: Storage, to = api.here) {
     /** Back to the app or network: does not wait for the next attempt or for silence to be detected. */
     wake() {
       if (Date.now() - lastSign > SILENCE - 5000) link?.abort()
-      if (state.online === false) set({ online: null })
       wakeUp()
     },
     /** The state from the answer to saving settings. */

@@ -24,6 +24,7 @@ import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Splash } from './components/Splash'
 import { ShowTechnical, Thread } from './components/Thread'
+import { ServerNotice } from './components/Update'
 import { Titlebar, type View } from './components/Titlebar'
 import { Starters, Welcome } from './components/Welcome'
 import { Unlock } from './components/Unlock'
@@ -112,7 +113,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
   const theme = desktopTheme ?? storedTheme
   const [think, setThink] = useState(false)
-  const install = useUpdate(online ? status?.build : undefined)
+  const install = useUpdate(online ? status?.build : undefined, () => onProblem(t('Finish your edits or clear your draft before refreshing.')))
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
@@ -202,7 +203,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   }, [status])
   useTheme(theme)
   useVisibleHeight()
-  const updateOffered = useUpdateOffer(online === true && Boolean(status?.updates))
+  const updates = useUpdateOffer(online === true && Boolean(status?.updates), online === false)
 
   /** A server without settings in the app opens on the general page instead. */
   function openServerSettings(page: SettingsPage = 'general') {
@@ -356,6 +357,8 @@ export function App({ mirror }: { mirror: Mirror }) {
     />
   ) : settings && (
     <ServerSettings
+      updates={updates}
+      onReconnect={mirror.wake}
       page={settings}
       name={server}
       status={status}
@@ -433,6 +436,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         </Titlebar>
       )}
 
+      <ServerNotice updates={updates} offline={online === false} onReconnect={mirror.wake} />
       <div className="body">
         {view === 'agents' && (
           <>
@@ -455,7 +459,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onCreate={status?.editable ? () => setTuning({}) : undefined}
               onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
               onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
-              foot={<ServerIsland name={server} servers={servers} online={online !== false} update={updateOffered} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
+              foot={<ServerIsland name={server} servers={servers} online={online !== false} update={updates.offered} updating={Boolean(updates.progress)} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
             />
             {sidebar && !narrow && <PanelResize side="left" />}
           </>
@@ -616,8 +620,8 @@ export function App({ mirror }: { mirror: Mirror }) {
                 kind="link"
                 label={shown.action}
                 onPress={() => {
-                  shown.run?.()
                   setToast(null)
+                  shown.run?.()
                 }}
               />
             )}

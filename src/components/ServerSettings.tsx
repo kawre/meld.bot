@@ -13,7 +13,8 @@ import { AccountsSettings } from './AccountsSettings'
 import { AppsSettings } from './AppsSettings'
 import { DictationSettings } from './DictationSettings'
 import { SharedSettings } from './SharedSettings'
-import { Update } from './Update'
+import type { ServerUpdate } from '../lib/useUpdateOffer'
+import { ServerNotice, Update } from './Update'
 import { VaultSettings } from './VaultSettings'
 
 export type SettingsPage = 'general' | 'accounts' | 'instructions' | 'vault' | 'apps' | 'dictation' | 'devices'
@@ -39,6 +40,8 @@ type Props = {
   status: Status | null
   /** Whether the server is responding now. */
   online: boolean
+  updates: ServerUpdate
+  onReconnect(): void
   accounts: Account[]
   check(id: string): void
   onStatus(status: Status): void
@@ -48,7 +51,7 @@ type Props = {
 }
 
 /** Settings of the server itself, shared by all devices connected to it. Agents are edited where they are used. */
-export function ServerSettings({ page, name, status, online, accounts, check, onStatus, onPair, onClose }: Props) {
+export function ServerSettings({ updates, onReconnect, page, name, status, online, accounts, check, onStatus, onPair, onClose }: Props) {
   const [picked, pick] = useState(page)
   const id = useId()
   const offered = pages.filter((one) =>
@@ -74,7 +77,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
   }
 
   const content: Record<SettingsPage, () => ReactNode> = {
-    general: () => <General name={name} status={status} online={online} />,
+    general: () => <General updates={updates} onReconnect={onReconnect} name={name} status={status} online={online} />,
     accounts: () => <AccountsSettings status={status!} accounts={accounts} check={check} online={online} onStatus={onStatus} />,
     instructions: () => <SharedSettings shared={status!.shared!} online={online} onStatus={onStatus} />,
     vault: () => <VaultSettings place={status!.vault!} online={online} />,
@@ -118,7 +121,7 @@ export function ServerSettings({ page, name, status, online, accounts, check, on
   )
 }
 
-function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'online'>) {
+function General({ name, status, online, updates, onReconnect }: Pick<Props, 'name' | 'status' | 'online' | 'updates' | 'onReconnect'>) {
   const provider = status?.providers.find(({ id }) => id === status.provider)
   // The app's own address and a local one say nothing.
   const host = location.protocol === 'app:' || isLocal() || location.host === name ? '' : location.host
@@ -128,14 +131,14 @@ function General({ name, status, online }: Pick<Props, 'name' | 'status' | 'onli
         <Icon name="server" size={24} />
         <strong>{name}</strong>
         <small role="status">
-          <Dot color={online ? 'var(--good)' : 'var(--error)'} />
-          {[online ? t('Connected') : t('No connection'), host].filter(Boolean).join(' · ')}
+          <Dot color={updates.progress ? 'var(--muted)' : online ? 'var(--good)' : 'var(--error)'} />
+          {[updates.progress ? t('Updating…') : online ? t('Connected') : t('No connection'), host].filter(Boolean).join(' · ')}
         </small>
       </div>
       <p>{t('Everything here applies to all devices connected to this server.')}</p>
-      {!online && <p>{t('No connection to the server. Saved chats are still available.')}</p>}
+      {!online && <ServerNotice updates={updates} offline onReconnect={onReconnect} />}
       {status && !status.editable && provider && <p>{summaryOf(status.ready, provider)}</p>}
-      {status?.updates && online && <Update />}
+      {status?.updates && online && <Update updates={updates} />}
     </div>
   )
 }
