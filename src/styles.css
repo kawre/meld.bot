@@ -1509,6 +1509,11 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .ui-sheet .code-help small { padding-top: 14px; border-top: 1px solid var(--line); }
 .ui-sheet .inline-form { gap: 16px; }
 .ui-sheet .ui-sheet-content > details { padding-block: 8px; border-block: 1px solid var(--line); }
+.server-notice { flex: none; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 8px 16px; background: var(--raised); color: var(--ink); font-size: var(--text-footnote); }
+.app > .server-notice { padding-top: calc(8px + env(safe-area-inset-top)); }
+.server-notice > :not(span) { flex: none; }
+.server-notice span { overflow-wrap: anywhere; }
+.settings .server-notice { border-radius: 12px; }
 .update { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .update .ui-press { flex: none; }
 .ui-sheet p:not(.error) { color: var(--muted); }

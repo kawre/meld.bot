@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { t, type Text } from '../i18n/index.ts'
 import type { Update } from '../types.ts'
-import { askUpdate, type Connection, getUpdate } from './api.ts'
+import { ApiError, askUpdate, type Connection, getUpdate } from './api.ts'
 import { isNewer } from './version.ts'
 
 /** The other states say no more than the two versions next to each other. */
@@ -28,7 +28,8 @@ export function describeUpdate(update: Update) {
   const newer = latest !== null && isNewer(latest, current)
   const busy = isBusy(update)
   // Once the server runs the newest release, an earlier failure no longer matters.
-  const text = busy || newer ? texts[state] : undefined
+  const failure = state === 'failed' || state === 'error'
+  const text = busy || newer ? texts[state] : latest === null && failure ? texts.error : undefined
   return {
     versions: latest === null ? t('Version {current}. Could not check for a newer one.', { current }) : t('Version {current}, newest release {latest}', { current, latest }),
     progress: text && t(text, { version: version ?? latest ?? '' }),
@@ -37,37 +38,83 @@ export function describeUpdate(update: Update) {
   }
 }
 
+export function pollUpdate(to: Connection | undefined, learn: (next: Update) => void, missing: () => void, interval: number) {
+  let over = false
+  let timer: ReturnType<typeof setTimeout>
+  // The server is gone for a moment while it restarts, so a failure changes nothing here.
+  const read = async () => {
+    try {
+      const next = await getUpdate(to)
+      if (!over) learn(next)
+    } catch {
+      if (!over) missing()
+    }
+    if (!over && interval) timer = setTimeout(read, interval)
+  }
+  read()
+  return () => {
+    over = true
+    clearTimeout(timer)
+  }
+}
+
+export function updateDeadline(expire: () => void) {
+  const timer = setTimeout(expire, 5 * 60_000)
+  return () => clearTimeout(timer)
+}
+
+async function startUpdate(to?: Connection) {
+  try {
+    return await askUpdate(to)
+  } catch (reason) {
+    if (!to && reason instanceof ApiError && reason.code === 'network') return null
+    throw reason
+  }
+}
+
 /** The server's version next to the newest release, followed while the server updates. */
-export function useServerUpdate(to?: Connection) {
+export function useServerUpdate(to?: Connection, online = true) {
   const [update, setUpdate] = useState<Update | null>(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
   const [checking, setChecking] = useState(false)
-  const busy = isBusy(update)
-
-  const learn = useCallback((next: Update) => {
-    setUpdate(next)
-    if (!to) listeners.forEach((listener) => listener(next))
-  }, [to])
+  const [asking, setAsking] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  const busy = asking || isBusy(update)
 
   useEffect(() => {
-    let over = false
-    // The server is gone for a moment while it restarts, so a failure changes nothing here.
-    const read = () => void getUpdate(to).then((next) => !over && learn(next), () => !over && setMissing(true))
-    read()
-    const timer = busy ? setInterval(read, 2000) : undefined
-    return () => {
-      over = true
-      clearInterval(timer)
-    }
-  }, [busy, to, learn])
+    if (busy && !expired && !to) return updateDeadline(() => setExpired(true))
+    if (!busy) setExpired(false)
+  }, [busy, expired, to])
+
+  const learn = useCallback((next: Update) => {
+    setError(unconfirmed && next.state === 'idle' ? t('The update did not work. Try again in a moment.') : '')
+    setUnconfirmed(false)
+    setUpdate(next)
+    if (!to) listeners.forEach((listener) => listener(next))
+  }, [to, unconfirmed])
+
+  useEffect(() => {
+    if (!online || asking || checking || (!to && !busy)) return
+    return pollUpdate(to, learn, () => setMissing(true), busy ? (expired ? 30_000 : 2000) : 0)
+  }, [busy, to, learn, online, asking, checking, expired])
 
   async function ask() {
     setError('')
+    if (!update || busy) return
+    setAsking(true)
     try {
-      learn(await askUpdate(to))
+      const next = await startUpdate(to)
+      if (next) learn(next)
+      else {
+        setUnconfirmed(true)
+        setUpdate({ ...update, state: 'checking' })
+      }
     } catch (reason) {
       setError((reason as Error).message)
+    } finally {
+      setAsking(false)
     }
   }
   async function check() {
@@ -75,11 +122,12 @@ export function useServerUpdate(to?: Connection) {
     setChecking(true)
     try {
       learn(await getUpdate(to))
+      setExpired(false)
     } catch (reason) {
       setError((reason as Error).message)
     } finally {
       setChecking(false)
     }
   }
-  return { update, missing, error, checking, ask, check }
+  return { update, setUpdate, missing, setMissing, error, checking, asking, busy, expired, ask, check }
 }

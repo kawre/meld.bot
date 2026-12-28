@@ -17,6 +17,7 @@ type Props = {
   online: boolean
   /** The server has a newer release to install. */
   update: boolean
+  updating?: boolean
   onServer(): void
   onUser(): void
 }
@@ -39,7 +40,7 @@ function Signal({ delay }: { delay?: number | null }) {
 }
 
 /** The server icon at the bottom of the sidebar, which expands on hover into a panel with server switching and settings. */
-export function ServerIsland({ name, servers, online, update, onServer, onUser }: Props) {
+export function ServerIsland({ name, servers, online, update, updating, onServer, onUser }: Props) {
   const state = useIsland()
   const { open, close } = state
   const { desktop } = window
@@ -50,7 +51,7 @@ export function ServerIsland({ name, servers, online, update, onServer, onUser }
   // A broken connection only comes to light after a while, but measuring with the panel open detects it right away.
   const connected = online && !(open && delays[OWN] === null)
   const offered = update && connected
-  const label = t('Server and settings: {state}', { state: connected ? t('connected') : t('no connection') })
+  const label = t('Server and settings: {state}', { state: updating ? t('Updating…') : connected ? t('connected') : t('no connection') })
   const then = (job: () => void) => () => {
     close()
     job()
@@ -66,8 +67,8 @@ export function ServerIsland({ name, servers, online, update, onServer, onUser }
         trigger={
           <>
             <span className="server-face">
-              <Icon name={isHere ? 'computer' : connected ? 'server' : 'serverOff'} size={17} />
-              <Dot color={connected ? 'var(--good)' : 'var(--error)'} ring />
+              <Icon name={isHere ? 'computer' : connected || updating ? 'server' : 'serverOff'} size={17} />
+              <Dot color={updating ? 'var(--muted)' : connected ? 'var(--good)' : 'var(--error)'} ring />
             </span>
             <strong>{name}</strong>
           </>
@@ -102,7 +103,7 @@ export function ServerIsland({ name, servers, online, update, onServer, onUser }
         <div className="server-status">
           <strong>{name}</strong>
           <span>
-            <b data-online={connected}>{connected ? t('Connected') : t('No connection')}</b>
+            <b data-online={connected || updating}>{updating ? t('Updating…') : connected ? t('Connected') : t('No connection')}</b>
             {connected && <Signal delay={delays[OWN]} />}
           </span>
         </div>

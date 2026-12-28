@@ -8,8 +8,8 @@ import { attend, attended, directionTo, onAttend } from '../src/lib/gaze.ts'
 import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/server.ts'
 import { callOf, emptySkill, inheritedSkills, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
 import { describeAppUse, describeTokenUse, namesOf } from '../src/lib/uses.ts'
-import { describeUpdate, onServerUpdate, useServerUpdate } from '../src/lib/useServerUpdate.ts'
-import { invitesUpdate, watchUpdate } from '../src/lib/useUpdateOffer.ts'
+import { describeUpdate, onServerUpdate, pollUpdate, updateDeadline, useServerUpdate } from '../src/lib/useServerUpdate.ts'
+import { invitesUpdate, updateFeedback, useUpdateOffer, watchUpdate } from '../src/lib/useUpdateOffer.ts'
 import { sendToken } from '../src/lib/useVault.ts'
 
 afterEach(() => setLanguage('en'))
@@ -215,4 +215,75 @@ test('a token goes to the open server with its addresses apart, without agents t
   assert.equal(sent[0][0], 'https://one.example/api/token-save')
   assert.deepEqual(sent[0][1], { name: 'GitHub', about: '', header: 'H', reveal: false, rev: 3, hosts: ['a.com', 'b.com', 'c.com'], agents: ['byte'], value: 'secret' })
   assert.equal('value' in sent[1][1], false)
+})
+
+test('update feedback distinguishes a restart from lost contact, timeout and rollback', () => {
+  const update = { current: '1.2.0', latest: '1.3.0', state: 'updating' }
+  const show = (offline, changes) => updateFeedback({ update, busy: true, ...changes }, offline)
+  assert.match(show(false, { asking: true }).progress, /Starting/)
+  assert.match(show(false).progress, /Installing version 1.3.0/)
+  assert.match(show(true).progress, /Restarting/)
+  assert.equal(show(true, { busy: false }).progress, undefined)
+  for (const offline of [true, false]) {
+    const timeout = show(offline, { expired: true })
+    assert.equal(timeout.progress, undefined)
+    assert.match(timeout.problem, /longer than expected/)
+  }
+  update.state = 'failed'
+  assert.match(show(false, { busy: false }).problem, /previous one is back/)
+  update.latest = null
+  assert.match(show(false, { busy: false }).problem, /did not work/)
+})
+
+test('losing the update response checks progress without submitting twice, and stopping ignores late answers', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  const methods = []
+  let finish
+  t.mock.method(globalThis, 'fetch', async (_url, { method }) => {
+    methods.push(method)
+    if (methods.length < 3) throw new TypeError('gone')
+    if (methods.length === 3) return Response.json({ state: 'updating' })
+    return new Promise((resolve) => { finish = resolve })
+  })
+  const seenProgress = []
+  let request
+  function Probe() {
+    const server = useUpdateOffer(true, false)
+    if (!server.update) server.setUpdate({ state: 'idle', current: '1.2.0', latest: '1.3.0' })
+    else {
+      request ??= server.ask()
+      seenProgress.push(server.progress)
+    }
+    return null
+  }
+  renderToStaticMarkup(createElement(Probe))
+  assert.deepEqual(seenProgress, [undefined, 'Starting the update…'])
+  await request
+  const seen = []
+  const stop = pollUpdate(undefined, ({ state }) => seen.push(state), () => seen.push('missing'), 2000)
+  await settle()
+  t.mock.timers.tick(2000)
+  await settle()
+  t.mock.timers.tick(2000)
+  await settle()
+  t.mock.timers.tick(10000)
+  stop()
+  finish(Response.json({ state: 'done' }))
+  await settle()
+  t.mock.timers.tick(10000)
+  assert.deepEqual(methods, ['POST', 'GET', 'GET', 'GET'])
+  assert.deepEqual(seen, ['missing', 'updating'])
+})
+
+test('update progress expires after five minutes unless the update already finished', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let expired = 0
+  const stop = updateDeadline(() => expired++)
+  stop()
+  updateDeadline(() => expired++)
+  t.mock.timers.tick(299999)
+  assert.equal(expired, 0)
+  t.mock.timers.tick(1)
+  assert.equal(expired, 1)
 })

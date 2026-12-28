@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { t } from '../i18n/index.ts'
 import type { Update } from '../types.ts'
 import { getUpdate } from './api.ts'
-import { describeUpdate, onServerUpdate } from './useServerUpdate.ts'
+import { describeUpdate, onServerUpdate, useServerUpdate } from './useServerUpdate.ts'
 
 const EVERY = 4 * 60 * 60_000
 /** An update in progress can still fail, and then it can be asked for again. */
@@ -51,15 +52,28 @@ export function watchUpdate(tell: (update: Update) => void, read = () => getUpda
 }
 
 /** @param on connected to a server that can update itself; every new connection asks again */
-export function useUpdateOffer(on: boolean) {
-  const [update, setUpdate] = useState<Update | null>(null)
+export function useUpdateOffer(on: boolean, offline: boolean) {
+  const server = useServerUpdate(undefined, on)
+  const { update, setUpdate, setMissing, busy, checking } = server
   useEffect(() => {
-    if (!on) return
-    const stop = watchUpdate(setUpdate)
-    return () => {
-      stop()
-      setUpdate(null)
-    }
-  }, [on])
-  return on && invitesUpdate(update)
+    if (!on || busy || checking) return
+    return watchUpdate(setUpdate, () => getUpdate().catch((reason) => {
+      setMissing(true)
+      throw reason
+    }))
+  }, [on, busy, checking, setUpdate, setMissing])
+
+  return { ...server, ...updateFeedback(server, offline), offered: on && !busy && invitesUpdate(update) }
 }
+
+export function updateFeedback({ update, busy, asking, expired, error }: Pick<ReturnType<typeof useServerUpdate>, 'update' | 'busy' | 'asking' | 'expired' | 'error'>, offline: boolean) {
+  const detail = update && describeUpdate(update)
+  const failed = update?.state === 'failed' || update?.state === 'error'
+  const problem = error || (expired ? t('The update is taking longer than expected.') : failed && detail?.progress)
+  const progress = busy && !expired
+    ? offline ? t('Restarting the server… Waiting to reconnect.') : asking ? t('Starting the update…') : detail?.progress
+    : undefined
+  return { problem, progress }
+}
+
+export type ServerUpdate = ReturnType<typeof useUpdateOffer>

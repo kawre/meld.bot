@@ -5,10 +5,14 @@ import { isUnsaved, noteTyping } from './unsaved.ts'
 
 const renew = () => renewWorker(navigator.serviceWorker)
 const reload = () => location.reload()
-const install = () => void renew().catch(() => {}).then(reload)
 
 /** Registers the service worker and returns a function that installs a new version when one is waiting. */
-export function useUpdate(served?: string) {
+export function useUpdate(served: string | undefined, onUnsaved: () => void) {
+  async function install() {
+    if (!isUnsaved()) await renew().catch(() => {})
+    if (isUnsaved()) onUnsaved()
+    else reload()
+  }
   const [waiting, setWaiting] = useState(false)
   const [shown] = useState(() => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content)
   const next = served && shown && served !== shown ? served : undefined
