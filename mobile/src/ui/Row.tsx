@@ -21,12 +21,12 @@ export function Row({ title, note, icon, lead, trail, selected, size = 'large', 
       {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.muted} /> : lead}
       {children ?? (
         <View style={styles.text}>
-          <Label numberOfLines={2} style={[size === 'large' && styles.title, danger && { color: colors.danger }]}>{title}</Label>
+          <Label numberOfLines={2} style={[size === 'large' && styles.title, selected && styles.selected, danger && { color: colors.danger }]}>{title}</Label>
           {note && <Label kind="subheadline" muted numberOfLines={2}>{note}</Label>}
         </View>
       )}
       {trail}
-      {selected && <Icon name="check" size={17} />}
+      {selected && <Icon name="check" size={19} color={colors.tint} bold />}
     </Press>
   )
 }
@@ -35,4 +35,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: side, paddingVertical: 10 },
   text: { flex: 1, gap: 3 },
   title: { fontWeight: '500' },
+  selected: { fontWeight: '600' },
 })

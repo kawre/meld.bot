@@ -24,7 +24,7 @@ export function Press({ label, disabled, selected, checked, expanded, busy, role
       disabled={disabled}
       style={({ pressed }) => [
         style,
-        disabled && { opacity: opacity.disabled },
+        disabled && !busy && { opacity: opacity.disabled },
         pressed && (feedback === 'dim' || (feedback === 'glass' && !hasGlass)) && { opacity: opacity.pressed },
         pressed && feedback === 'fill' && { backgroundColor: colors.pressed },
       ]}

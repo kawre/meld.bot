@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Alert, StyleSheet, View } from 'react-native'
+import { Alert, ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
@@ -43,11 +43,11 @@ export default function AgentScreen() {
   return (
     <View style={styles.root}>
       <Top title={name} />
-      <View style={styles.closed}>
+      <ScrollView contentContainerStyle={styles.closed}>
         {talk}
         {id !== EDITOR && <Face agent={id} size={112} />}
         <Label muted style={styles.center}>{t('This agent cannot be changed from the phone.')}</Label>
-      </View>
+      </ScrollView>
     </View>
   )
 }
@@ -104,7 +104,7 @@ function Talk({ agent, chat }: { agent: string; chat?: string }) {
   ]
   if (actions.length === 0) return null
   return (
-    <Card>
+    <Card divided>
       {actions.map(({ title, icon, destructive, onPress }) => (
         <Row key={title} size="medium" icon={icon} title={title} danger={destructive} style={styles.action} onPress={onPress} />
       ))}
@@ -216,12 +216,12 @@ function Editor({ id, status, children }: { /** Missing means a new agent. */ id
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   bar: { paddingHorizontal: side, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  closed: { alignItems: 'center', gap: 14, padding: 24 },
+  closed: { alignItems: 'center', gap: 14, padding: side, paddingBottom: 48 },
   center: { textAlign: 'center' },
-  content: { gap: 18, paddingTop: 8, paddingHorizontal: 24 },
+  content: { gap: 18, paddingTop: 16, paddingHorizontal: side },
   look: { alignItems: 'center', gap: 14 },
   colors: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  color: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 2, borderColor: 'transparent' },
+  color: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 2, borderColor: 'transparent' },
   chosen: { borderColor: colors.ink },
   swatch: { width: 28, height: 28, borderRadius: 14 },
   shapes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },

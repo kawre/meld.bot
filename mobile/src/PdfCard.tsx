@@ -49,7 +49,7 @@ function LockedCard({ file: { name, problem, unlock } }: { file: Locked }) {
       <View style={[styles.head, styles.removable]}>
         <View style={styles.lead}><Icon name="file" size={18} color={colors.muted} /></View>
         <View style={styles.text}>
-          <Label kind="subheadline" numberOfLines={1}>{name}</Label>
+          <Label kind="subheadline" numberOfLines={1} ellipsizeMode="middle">{name}</Label>
           <Label kind="footnote" muted={!problem} numberOfLines={1} style={problem && styles.problem} accessibilityRole={problem ? 'alert' : undefined}>{problem ?? t('This PDF needs a password')}</Label>
         </View>
       </View>
@@ -73,7 +73,7 @@ function Card({ file, height, removable }: Props) {
     <Press label={`${file.name}, ${about}`} disabled={opening} busy={reading || opening} style={[styles.card, { height }, removable && styles.removable]} onPress={reading ? undefined : show}>
       <View style={styles.lead}>{reading || opening ? <Spinner /> : <Icon name="file" size={18} color={colors.muted} />}</View>
       <View style={styles.text}>
-        <Label kind="subheadline" numberOfLines={1}>{file.name}</Label>
+        <Label kind="subheadline" numberOfLines={1} ellipsizeMode="middle">{file.name}</Label>
         <Label kind="footnote" muted numberOfLines={1}>{about}</Label>
       </View>
     </Press>
@@ -83,7 +83,7 @@ function Card({ file, height, removable }: Props) {
 const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, maxWidth: 260, paddingHorizontal: 14, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pressed },
   /** Room for the button in the corner. */
-  removable: { paddingRight: 34 },
+  removable: { paddingRight: 44 },
   locked: { height: LOCKED, width: 300, justifyContent: 'space-between', padding: 10, borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pressed },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   password: { flex: 1, alignSelf: 'auto', minHeight: control.medium },

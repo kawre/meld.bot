@@ -35,8 +35,8 @@ export function Swipe({ onDelete, children }: { onDelete(): void; children: Reac
             onDelete()
           }}
         >
-          <Icon name="remove" size={20} />
-          <Label kind="caption1" maxFontSizeMultiplier={1.4}>{t('Delete')}</Label>
+          <Icon name="remove" size={20} color={colors.paper} />
+          <Label kind="caption1" style={styles.label} maxFontSizeMultiplier={1.4}>{t('Delete')}</Label>
         </Press>
       )}
     >
@@ -46,5 +46,6 @@ export function Swipe({ onDelete, children }: { onDelete(): void; children: Reac
 }
 
 const styles = StyleSheet.create({
+  label: { color: colors.paper, fontWeight: '600' },
   remove: { width: 82, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.danger },
 })

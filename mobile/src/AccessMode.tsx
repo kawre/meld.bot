@@ -32,7 +32,7 @@ export function AccessMode({ chat }: { chat?: string }) {
   return (
     <View style={styles.root}>
       <Label kind="subheadline" muted>{t('Permissions in this chat')}</Label>
-      <Card>
+      <Card divided>
         {modes.map(({ mode: one, name, about }) => (
           <Row key={one} title={t(name)} note={t(about)} selected={one === mode} disabled={!safe && isWider(one, mode)} onPress={() => pick(one)} />
         ))}

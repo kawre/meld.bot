@@ -7,12 +7,24 @@ import { isDark } from './look'
 
 /** The theme does not change while the app runs (look.ts). */
 const surfaces = isDark
-  ? { paper: '#121315', raised: '#1e2024', mine: '#303848', ink: '#f4f5f7', muted: '#a5abb5', edge: '#393d45', line: '#2c2f35', pressed: '#343840' }
-  : { paper: '#f8f9fb', raised: '#ffffff', mine: '#e5ebf5', ink: '#191d25', muted: '#606878', edge: '#d8dce4', line: '#e5e8ee', pressed: '#e9edf3' }
+  ? {
+      paper: '#121316', raised: '#1e2025', mine: '#30374a', ink: '#f4f5f8', muted: '#a7adbb',
+      edge: '#3b3e48', line: '#30333b', pressed: '#343743', active: '#272a34', tint: '#b5acff', danger: '#ff827a',
+    }
+  : {
+      paper: '#f7f8fb', raised: '#ffffff', mine: '#e4e9f8', ink: '#191d27', muted: '#606879',
+      edge: '#d9dde7', line: '#e3e6ee', pressed: '#e7eaf3', active: '#edeff7', tint: '#5948b2', danger: '#bc302b',
+    }
 export const colors = { ...palette[isDark ? 'dark' : 'light'], ...signal, ...surfaces }
 export const scheme = isDark ? 'dark' : 'light'
 /** Text styles from iOS; the names are the same, so Dynamic Type scales each in its own way. */
-export const type = text.phone satisfies Record<string, TextStyle>
+export const type = {
+  ...text.phone,
+  title1: { ...text.phone.title1, letterSpacing: -0.65 },
+  title3: { ...text.phone.title3, letterSpacing: -0.35 },
+  headline: { ...text.phone.headline, letterSpacing: -0.2 },
+  body: { ...text.phone.body, letterSpacing: -0.12 },
+} satisfies Record<string, TextStyle>
 
 export const isIOS = Platform.OS === 'ios'
 /** Liquid Glass exists since iOS 26; earlier and on Android plain backgrounds replace it. */

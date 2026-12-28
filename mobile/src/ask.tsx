@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
-import { radius } from '../../src/design/tokens'
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import type { Question } from './ask-types'
 import { colors } from './theme'
@@ -15,6 +16,8 @@ let show: (question: Question) => void = () => {}
 export const ask = (question: Question) => show(question)
 
 export function AskHost() {
+  const { top, bottom } = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
   const [question, setQuestion] = useState<Question | null>(null)
   const [text, setText] = useState('')
   useEffect(() => {
@@ -41,9 +44,9 @@ export function AskHost() {
     question.onAnswer(text.trim())
   }
   return (
-    <Overlay style={styles.place} onClose={cancel}>
+    <Overlay style={[styles.place, { paddingTop: Math.max(top + side, height * 0.1), paddingBottom: bottom + side }]} onClose={cancel}>
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.card} contentContainerStyle={styles.content}>
-        <Label kind="title3">{question.title}</Label>
+        <Label kind="title3" accessibilityRole="header">{question.title}</Label>
         {question.note && <Label kind="subheadline" muted>{question.note}</Label>}
         <Field
           autoFocus
@@ -69,10 +72,10 @@ export function AskHost() {
 
 const styles = StyleSheet.create({
   // High up, so the keyboard does not cover the field.
-  place: { alignItems: 'center', paddingTop: '20%', paddingBottom: 20, paddingHorizontal: 20 },
+  place: { alignItems: 'center', paddingHorizontal: side },
   card: { width: '100%', maxWidth: 400, flexGrow: 0, borderColor: colors.edge, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.card, backgroundColor: colors.raised },
-  content: { gap: 16, padding: 20 },
+  content: { gap: 14, padding: 20 },
   input: { backgroundColor: colors.paper },
   several: { maxHeight: 160 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge, justifyContent: 'flex-end' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, justifyContent: 'flex-end' },
 })

@@ -81,8 +81,8 @@ function Menu({ actions, onClose }: { actions: HeldAction[]; onClose(): void }) 
 
 const styles = StyleSheet.create({
   place: { justifyContent: 'flex-end' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', paddingBottom: 8 },
   choice: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chosen: { backgroundColor: colors.active },
-  menu: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge, flexGrow: 0, maxHeight: '70%', borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: colors.raised },
+  menu: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge, flexGrow: 0, maxHeight: '70%', borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: colors.raised },
 })

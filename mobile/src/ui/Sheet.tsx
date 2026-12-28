@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { side } from '../../../src/design/tokens'
 import type { SheetProps } from '../../../src/design/contract'
 import { colors } from '../theme'
 import { Label } from './Label'
@@ -17,6 +18,6 @@ export function Sheet({ title, children }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  title: { letterSpacing: -0.35, paddingTop: 24, paddingBottom: 18, paddingHorizontal: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  list: { paddingVertical: 10, gap: 2 },
+  title: { letterSpacing: -0.35, paddingTop: 26, paddingBottom: 14, paddingHorizontal: side, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  list: { paddingVertical: 6 },
 })

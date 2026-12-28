@@ -39,6 +39,6 @@ export default function Filter() {
 }
 
 const styles = StyleSheet.create({
-  switch: { paddingHorizontal: side + 4 },
+  switch: { marginHorizontal: side, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   face: { width: 46, alignItems: 'center' },
 })

@@ -13,14 +13,14 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   return <>
     <Stack.Screen options={{ title }} />
     <KeyboardAwareScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" bottomOffset={24}
-      contentContainerStyle={{ padding: side, paddingBottom: 60, gap: 22 }}>
+      contentContainerStyle={{ padding: side, paddingBottom: 48, gap: 20 }}>
       {children}
     </KeyboardAwareScrollView>
   </>
 }
 
 export function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <View style={{ gap: 10 }}>
+  return <View style={{ gap: 9 }}>
     <Label kind="headline" accessibilityRole="header">{title}</Label>
     {children}
   </View>
