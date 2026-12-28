@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { createPipeline } from '../server/pipeline.js'
-import { freshHome, space, until } from './flow-space.js'
+import { freshHome, space, taskOf, until } from './flow-space.js'
 
 const pipeline = createPipeline({ home: freshHome() })
 const NEWS = `from meldbot import *
@@ -52,21 +52,54 @@ test('the example the editor learns from is a real workflow, and the next run kn
   const files = { 'main.py': code }
   const { error, steps, links } = await pipeline.plan(files)
   assert.equal(error, undefined)
-  assert.deepEqual(steps.map(({ id }) => id), ['start', 'fetch', 'articles', 'enough', 'rated', 'best', 'told', 'summary', 'remember', 'result'])
-  assert.deepEqual(links.filter(({ to }) => to === 'summary').map(({ from }) => from), ['best', 'told'])
+  assert.deepEqual(steps.map(({ id }) => id), ['start', 'news', 'told', 'pick', 'best', 'stories', 'summary', 'remember', 'result'])
+  assert.deepEqual(links.filter(({ to }) => to === 'summary').map(({ from }) => from).sort(), ['stories', 'told'])
 
-  const run = (step, given, memory) => pipeline.step({ workflow: 'example', run: 'r', files, step, given, memory })
-  const rated = [9, 3, 7, 8, 10, 7.5, 7.2].map((score) => ({ url: `/${score}`, score }))
-  const marks = rated.map(({ url }) => createHash('sha1').update(JSON.stringify(url)).digest('hex').slice(0, 12))
-  const best = await run('best', { rated }, { seen: marks })
-  assert.deepEqual(JSON.parse(best.text).map(({ score }) => score), [10, 9, 8, 7.5, 7.2])
-  assert.deepEqual(best.memory.seen, marks.filter((_, at) => rated[at].score !== 7))
-  const few = await run('best', { rated: [] }, { seen: marks })
-  assert.deepEqual([few.text, few.memory], ['[]', undefined])
-  assert.deepEqual(JSON.parse((await run('told', { best: [] }, {})).text), [])
-  const first = await run('remember', { summary: 'The bridge is closed.', told: [] }, {})
-  assert.deepEqual(first.memory, { told: ['The bridge is closed.'] })
-  assert.deepEqual(JSON.parse((await run('told', { best: [] }, first.memory)).text), ['The bridge is closed.'])
+  let items = []
+  const server = createServer((request, response) => {
+    const { address, port } = server.address()
+    if (request.url === '/rss') return response.end(`<rss><channel><title>News</title>${items.map((n) => `<item><title>Title ${n}</title><link>http://${address}:${port}/${n}</link><description>Lead ${n}</description></item>`).join('')}</channel></rss>`)
+    if (request.url === '/1') return response.writeHead(404).end()
+    response.setHeader('content-type', 'text/html').end(`<p>${'Long text. '.repeat(50)}Figure ${request.url.slice(1)} at the end.</p>`)
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+
+  const asked = []
+  const next = space(t)(async (request) => {
+    const task = taskOf(request)
+    const { text } = request.messages.at(-1)
+    asked.push({ task, text })
+    if (task === 'Write report') return `Report ${asked.length}`
+    return JSON.stringify([...text.matchAll(/"title": "Title (\d)"[\s\S]*?"n": (\d+)/g)].map(([, title, n]) => ({ matter: `Matter ${title}.`, items: [Number(n), 99], score: title === '8' ? 3 : 10 - Number(title) / 10 })))
+  })
+  next.hub.addWorkflow({ id: 'w', name: 'News', owner: 'byte' })
+  await next.flows.write({ id: 'w', files: { 'main.py': code.replace('https://example.com/rss', `http://127.0.0.1:${server.address().port}/rss`) } }, 'user')
+  const run = async (id) => {
+    asked.length = 0
+    next.flows.start({ id: 'w', run: id, input: '' }, 'user')
+    const { state, result, steps: done } = await next.ended(id)
+    assert.equal(state, 'done', JSON.stringify(done))
+    return result ?? ''
+  }
+
+  assert.equal(await run('none'), '')
+  assert.equal(asked.length, 0)
+
+  items = [1, 2, 3, 4, 5, 6, 7, 8]
+  assert.equal(await run('first'), 'Report 2')
+  assert.deepEqual(asked.map(({ task }) => task), ['Choose matters', 'Write report'])
+  assert.match(asked[0].text, /"text": "Lead 2"/)
+  assert.match(asked[1].text, /"text": "Lead 1"[\s\S]*Figure 2 at the end[\s\S]*Figure 6 at the end/)
+  assert.doesNotMatch(asked[1].text, /Figure [78]|one of them/)
+
+  assert.equal(await run('second'), 'Report 2')
+  assert.match(asked[0].text, /Matter 1\.[\s\S]*Matter 6\./)
+  assert.doesNotMatch(asked[0].text, /Title [1234568]/)
+  assert.match(asked[1].text, /Figure 7 at the end/)
+
+  assert.equal(await run('third'), '')
+  assert.equal(asked.length, 0)
 })
 
 test('a mistake says what is wrong and where', async () => {

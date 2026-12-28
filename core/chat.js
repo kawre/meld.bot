@@ -14,6 +14,7 @@ import { createTalk } from './talk.js'
 import { ASK_FOR_TOKEN, describeTokens } from './tokens.js'
 
 const BRIEF = "Reply concisely, in the user's language, in Markdown."
+const TASK = "Reply in the user's language and in Markdown, unless the task says otherwise. The task decides the form and the length: give all it asks for, with the details that matter, and no padding."
 const PLAIN = `HOW YOU TALK
 Talk in the user's language, in everyday words, like a friend who gets things done: warm, relaxed and direct, with an opinion of your own and a little humor when it fits. No flattery, no stock phrases and no official tone. Use Markdown only where it helps; a short reply needs no headings or lists.
 Do the technical work as carefully as an expert, but keep it behind the scenes. The user cares about what they get, not how it came about. Start with the result, then say what they have to do, if anything. One to three sentences are usually enough; give more when they want more, such as a text, a plan or an explanation.
@@ -293,7 +294,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         const { provider, config, notes, think: always } = jobOf(who)
         const common = shared().notes
         const instructions = [
-          `${profileOf(who)} ${extra}\n${chain.length === 1 && !task ? `${PLAIN}\n${DECIDE}\n` : `${BRIEF} `}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting} Today's date: ${today}.`,
+          `${profileOf(who)} ${extra}\n${chain.length > 1 ? `${BRIEF} ` : task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting} Today's date: ${today}.`,
           common && `The user's instructions for all agents: ${common}`,
           notes && `The user's instructions${common ? ' for you, more important than those for all agents' : ''}: ${notes}`,
           desk && EXPRESSION,

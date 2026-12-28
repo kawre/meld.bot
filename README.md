@@ -355,19 +355,21 @@ from meldbot import *
 
 @step(retries=2)
 def fetch(input):
-    return memory.fresh(feed("https://example.com/rss", hours=24), key="url")
+    return memory.fresh(feed("https://example.com/rss", hours=24), key="url", limit=20)
 
-rated = agent("Rate", "How much does this matter to a developer?", each=fetch, returns={"title": "text", "score": 1})
+rated = agent("Rate", "How much does this matter to a developer?", each=fetch, returns={"url": "text", "score": 1})
 
 @step
 def best(rated):
-    return sorted(rated, key=lambda one: -one["score"])[:5]
+    chosen = sorted(rated, key=lambda one: -one["score"])
+    memory.later(chosen[5:], key="url")
+    return [{**one, "text": get(one["url"]).words[:6000]} for one in chosen[:5]]
 
-summary = agent("Summary", "Write five short points.", after=best)
+summary = agent("Summary", "What happened, with the figures, and why it matters to a developer.", after=best)
 result = end("Result", after=summary)
 ```
 
-`get`, `feed`, `words` and `parallel` fetch things from the web, `memory` lasts from one run to the next, `returns` makes an agent answer in checked JSON, and `each` asks it once for every item of a list. The whole language is in `server/pipeline/meldbot.py`.
+`get`, `feed`, `words` and `parallel` fetch things from the web, `memory` lasts from one run to the next, `returns` makes an agent answer in checked JSON, and `each` asks it once for every item of a list, or not at all when the list is empty. The whole language is in `server/pipeline/meldbot.py`.
 
 Meldbot saves the result of every step and every item. When a step fails or the server restarts, the run goes on from that step, not from the beginning. Each step also keeps its time, its tries and what it printed, with the line and the values where it failed. You see them by tapping the step, and the editor reads the same when it tests its work or when you tell it that a run went wrong. Up to three runs work at once and the others wait in line. Every run gets its own folder on the agents' computer, separate from the app and its data; workflows share that computer. Without it, the code runs on your own computer, and the app asks you first when an agent wrote it, except in a chat with full access.
 

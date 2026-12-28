@@ -81,7 +81,7 @@ function questionFor(plan, run, step, limit, tag, item) {
       { agent: 'Your task from the user:', check: VERDICT, end: PRESENT }[step.kind],
       step.text,
       RULES,
-      ...(item ? [ITEM] : []),
+      ...(item?.others ? [ITEM] : []),
       ...(returns ? [`${SHAPE}\n${JSON.stringify(returns, null, 1)}`] : []),
       ...(material.length > 0 ? [MATERIAL, ...material] : []),
     ].join('\n\n'),
@@ -176,7 +176,7 @@ export async function askStep({ plan, run, step, ask, newId, signal: parent, lim
     for (let next = left.shift(); next && !signal.aborted; next = left.shift()) {
       const { item, at } = next
       try {
-        done[at] = JSON.stringify(await one({ title: `Item ${at + 1} of ${items.length}`, text: typeof item === 'string' ? item : JSON.stringify(item, null, 1) }))
+        done[at] = JSON.stringify(await one({ others: items.length > 1, title: items.length > 1 ? `Item ${at + 1} of ${items.length}` : plan.steps.find(({ id }) => id === each).title, text: typeof item === 'string' ? item : JSON.stringify(item, null, 1) }))
       } catch (error) {
         failed.abort()
         throw error
