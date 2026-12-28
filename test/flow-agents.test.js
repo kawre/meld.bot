@@ -321,7 +321,7 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   })
   const seen = []
   await Promise.all([say('Make it', { agent: 'byte' }), reply(hub, asks, false, seen)])
-  assert.ok(listed.includes('create_workflow') && !listed.includes('run_workflow') && !listed.includes('request_workflow_edit'))
+  assert.ok(['create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit'].every((name) => listed.includes(name)))
   assert.deepEqual([seen[0].title, seen[0].once, seen[0].changes], ['Byte wants to create a workflow', true, [{ label: 'Workflow', value: 'Morning news' }, { label: 'What it should do', value: 'Find the news' }]])
   assert.match(results[0], /ERROR The user did not agree/)
   assert.deepEqual([flows.list.length, calls.filter(isEditor).length], [0, 0])
@@ -335,6 +335,38 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   await say('And again', { agent: 'byte' })
   assert.match(results[2], /ERROR You already have a workflow called "Morning news"/)
   assert.equal(asks.list.length, 0)
+})
+
+test('an agent runs, schedules and changes a workflow it has just created in the same chat, with the tools its program read before', async (t) => {
+  let known
+  let result
+  const { flows, schedules, asks, hub, say } = space(t)(async (request, use) => {
+    if (isEditor(request)) {
+      if (flows.list[0].steps.length === 1) await use('write_file', { path: 'main.py', content: 'from meldbot import *\nnews = agent("Find news", "Find it")\n' })
+      return 'Built.'
+    }
+    if (taskOf(request)) return 'news'
+    if (isWoken(request)) return 'Told.'
+    known ??= await use()
+    const call = (name, input) => (known.some((tool) => tool.name === name) ? use(name, input) : `ERROR ${name} is not among the tools`)
+    const { text } = request.messages.at(-1)
+    if (text === 'Create it') result = [await call('create_workflow', { name: 'News', goal: 'Find the news' }), await call('schedule_workflow', { workflow: 'News' })]
+    if (text === 'Turn it on') result = [await call('schedule_workflow', { workflow: 'News', every: 'hour', hours: 4, time: '08:00' })]
+    if (text === 'Run it') result = [await call('run_workflow', { workflow: 'News' })]
+    if (text === 'Change it') result = [await call('request_workflow_edit', { workflow: 'News', change: 'Shorter' })]
+    return 'Done.'
+  })
+  await Promise.all([say('Create it', { agent: 'byte' }), reply(hub, asks, 'once')])
+  assert.match(result[0], /^Created the workflow "News"/)
+  assert.match(result[1], /^The workflow "News" has no schedule/)
+  assert.match(known.find(({ name }) => name === 'run_workflow').description, /One created later, also in this chat, works by its name right away/)
+  await say('Turn it on', { agent: 'byte' })
+  assert.match(result[0], /^Done\. .*It runs next on/)
+  assert.deepEqual(schedules.list.map(({ id, on, every, hours }) => [id, on, every, hours]), [[flows.list[0].id, true, 'hour', 4]])
+  await say('Run it', { agent: 'byte' })
+  assert.match(result[0], /^The workflow has started/)
+  await say('Change it', { agent: 'byte' })
+  assert.match(result[0], /^The workflow editor got the request/)
 })
 
 test('requests to create workflows come one at a time, so refusals and taken names count for the next one', async (t) => {
@@ -670,7 +702,7 @@ test('an agent sees, runs, changes and schedules only its own workflows, and the
   work = manage
   await say('As Luna', { agent: 'luna', chat: 'l' })
   refused()
-  assert.ok(has('create_workflow') && !['run_workflow', 'request_workflow_edit', 'schedule_workflow'].some(has))
+  assert.ok(['create_workflow', 'run_workflow', 'request_workflow_edit', 'schedule_workflow'].every(has))
   hub.addWorkflow({ id: 'mine', name: 'By the user' })
   await say('As the lead', { chat: 'm' })
   refused()
