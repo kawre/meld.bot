@@ -4,6 +4,7 @@ import { t, useLanguage } from '../i18n'
 import type { Notice, Status } from '../types'
 import type { Mirror } from './mirror'
 import { noticeWords } from './notices'
+import { notificationIcon } from '../skin'
 import { browserPush } from './browserPush'
 
 const PATIENCE = 10_000
@@ -58,8 +59,8 @@ export function useNotifications(mirror: Mirror, status: Status | null, online: 
   const key = status?.locked ? undefined : status?.push
   const on = wanted && supported && !blocked
 
-  const show = useEffectEvent((notice: Notice) =>
-    window.desktop?.notify?.({ title: notice.title, body: bodyOf(notice, noticeWords()), chat: notice.chat }))
+  const show = useEffectEvent(async (notice: Notice) =>
+    window.desktop?.notify?.({ title: notice.title, body: bodyOf(notice, noticeWords()), chat: notice.chat, icon: await notificationIcon(notice.face) }))
   useEffect(() => {
     if (on && window.desktop) return mirror.onNotice(show)
   }, [on, mirror])

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { build as bundle, defineConfig, loadEnv, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { guard, toMiddleware } from './server/api.js'
 import { createBackend } from './server/backend.js'
@@ -49,6 +49,18 @@ export default defineConfig({
     design(),
     build(),
     chatApi(),
+    {
+      name: 'notification-icon',
+      apply: 'build',
+      async buildStart() {
+        const result = await bundle({
+          configFile: false, publicDir: false, logLevel: 'silent',
+          build: { write: false, lib: { entry: 'src/skin/bloub/notification.ts', formats: ['iife'], name: 'notificationIcon' } },
+        })
+        const [output] = Array.isArray(result) ? result : [result]
+        this.emitFile({ type: 'asset', fileName: 'notification-icon.js', source: output.output[0].code })
+      },
+    },
     VitePWA({
       // The user confirms the update, so that a refresh does not interrupt a reply.
       registerType: 'prompt',
@@ -58,7 +70,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2}'],
         globIgnores: ['**/servers*', '**/connecting*'],
         navigateFallbackDenylist: [/^\/api\//],
-        importScripts: ['push.js'],
+        importScripts: ['notification-icon.js', 'push.js'],
       },
       manifest: {
         id: '/',

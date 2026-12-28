@@ -4,6 +4,9 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
+import { desktopIcon } from '../electron/notification.js'
+import { faces, noticeFace } from '../core/appearance.js'
+import notificationIcon from '../src/skin/bloub/notification.ts'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
@@ -41,6 +44,104 @@ function serve(t, { reply = async function* () { yield 'Hello **there**' }, noti
   return { hub, chat, asks, store, notices, send, idle }
 }
 
+test('only the appearance of a known agent travels with notifications', () => {
+  assert.equal(noticeFace('missing'), undefined)
+  assert.equal(noticeFace('constructor'), undefined)
+  assert.equal(noticeFace('editor'), faces.editor)
+  const custom = { name: 'Spark', role: 'Writing', shape: 'cloud', color: '#123456' }
+  assert.deepEqual(noticeFace('agent-spark', custom), { shape: 'cloud', color: '#123456', expression: 'curious' })
+})
+
+test('desktop accepts a decoded 192px PNG and falls back on missing or broken images', () => {
+  const icon = 'data:image/png;base64,' + readFileSync(new URL('../public/pwa-192x192.png', import.meta.url), 'base64')
+  const image = { isEmpty: () => false }
+  const decode = { createFromBuffer: () => image }
+  assert.equal(desktopIcon(icon, decode), image)
+  const fallback = desktopIcon()
+  assert.match(fallback, /icon\.png$/)
+  assert.equal(desktopIcon('/other/file.png', decode), fallback)
+  assert.equal(desktopIcon('data:image/png;base64,abc', decode), fallback)
+  assert.equal(desktopIcon(icon, { createFromBuffer: () => ({ isEmpty: () => true }) }), fallback)
+  assert.equal(desktopIcon(icon, { createFromBuffer() { throw new Error('failed') } }), fallback)
+})
+
+test('icons fall back when drawing is unavailable, invalid or fails', async (t) => {
+  assert.equal(await notificationIcon(), undefined)
+  assert.equal(await notificationIcon(faces.byte), undefined)
+  let attempts = 0
+  globalThis.OffscreenCanvas = class {
+    constructor() {
+      attempts++
+      throw new Error('unavailable')
+    }
+  }
+  t.after(() => delete globalThis.OffscreenCanvas)
+  assert.equal(await notificationIcon({ ...faces.byte, shape: 'missing' }), undefined)
+  assert.equal(await notificationIcon({ ...faces.byte, color: 'invalid' }), undefined)
+  assert.equal(attempts, 0)
+  assert.equal(await notificationIcon(faces.byte), undefined)
+  assert.equal(await notificationIcon(faces.byte), undefined)
+  assert.equal(attempts, 2)
+})
+
+test('agent icons draw a silhouette and two eyes, share renders and retry after a timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const frames = []
+  let stalled = false
+  globalThis.Path2D = class {
+    constructor(d) { this.d = d }
+  }
+  globalThis.OffscreenCanvas = class {
+    constructor(width, height) {
+      this.frame = { width, height, fills: [], strokes: [] }
+      frames.push(this.frame)
+    }
+    getContext(kind) {
+      const { fills, strokes } = this.frame
+      assert.equal(kind, '2d')
+      return {
+        translate() {}, scale() {}, save() {}, restore() {}, transform() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        stroke() { strokes.push(this.strokeStyle) },
+        fill(path) { fills.push([this.fillStyle, path.d]) },
+      }
+    }
+    convertToBlob() {
+      return stalled ? new Promise(() => {}) : new Blob(['png'], { type: 'image/png' })
+    }
+  }
+  globalThis.FileReader = class {
+    readAsDataURL(blob) {
+      this.result = 'data:' + blob.type + ';base64,cG5n'
+      this.onloadend()
+    }
+  }
+  t.after(() => {
+    delete globalThis.OffscreenCanvas
+    delete globalThis.Path2D
+    delete globalThis.FileReader
+  })
+  const png = 'data:image/png;base64,cG5n'
+  assert.deepEqual(await Promise.all([notificationIcon(faces.luna), notificationIcon({ ...faces.luna })]), [png, png])
+  assert.equal(await notificationIcon(faces.luna), png)
+  assert.equal(frames.length, 1)
+  const [{ width, height, fills, strokes }] = frames
+  assert.deepEqual([width, height], [192, 192])
+  assert.equal(new Set(strokes).size, 2)
+  assert.equal(fills[0][0], faces.luna.color)
+  assert.equal(fills.length, 4)
+  for (const [, path] of fills) assert.match(path, /^M/)
+  const custom = { ...faces.luna, color: '#123456' }
+  stalled = true
+  const pending = notificationIcon(custom)
+  t.mock.timers.tick(150)
+  assert.equal(await pending, undefined)
+  stalled = false
+  assert.equal(await notificationIcon(custom), png)
+  assert.equal(frames.length, 3)
+  assert.equal(frames[2].fills[0][0], custom.color)
+})
+
 test('a reply nobody has seen is announced once, with its text without marks', async (t) => {
   const { notices, send, idle } = serve(t)
   send()
@@ -48,7 +149,7 @@ test('a reply nobody has seen is announced once, with its text without marks', a
   assert.deepEqual(notices, [])
   await until(() => notices.length > 0)
   await pause(80)
-  assert.deepEqual(notices, [{ kind: 'reply', title: 'Luna', chat: 'c', text: 'Hello there' }])
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Luna', chat: 'c', face: faces.luna, text: 'Hello there' }])
 })
 
 test('a chat read in the meantime, a deleted one and a stopped reply stay quiet', async (t) => {
@@ -94,7 +195,7 @@ test('a picture without words is announced too', async (t) => {
   hub.create({ chat: 'q', agent: 'byte', title: 'Q' })
   hub.show({ chat: 'q', picture: { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' } })
   await until(() => notices.length > 0)
-  assert.deepEqual(notices, [{ kind: 'reply', title: 'Byte', chat: 'q' }])
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Byte', chat: 'q', face: faces.byte }])
   assert.equal(bodyOf(notices[0], words), 'New reply')
 })
 
@@ -170,7 +271,7 @@ function sender({ store = memoryStore(), status = 201, isKnown = () => true, all
   }
   return { store, sent, push: createPush({ store, isKnown, allow, request, fetch, now: () => 1_000_000 }), count: () => store.docs.get('push').targets.length }
 }
-const notice = { kind: 'reply', title: 'Luna', chat: 'c', text: 'Secret words' }
+const notice = { kind: 'reply', title: 'Luna', chat: 'c', face: faces.luna, text: 'Secret words' }
 
 test('a browser gets the text encrypted, with a pass signed by the key of the server', async () => {
   const { store, sent, push } = sender()
@@ -181,7 +282,7 @@ test('a browser gets the text encrypted, with a pass signed by the key of the se
   assert.equal(sent.length, 1)
   const [{ host, servername, path, headers, body }] = sent
   assert.deepEqual([host, servername, path, headers['content-encoding']], ['192.0.2.1', 'push.example', '/one', 'aes128gcm'])
-  assert.deepEqual(open(body), { title: 'Luna', body: 'Secret words', chat: 'c' })
+  assert.deepEqual(open(body), { title: 'Luna', body: 'Secret words', chat: 'c', face: faces.luna })
   const [, claims, signature, key] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(headers.authorization)
   assert.equal(key, push.key)
   assert.deepEqual(JSON.parse(Buffer.from(claims.split('.')[1], 'base64url')), { aud: 'https://push.example', exp: 1000 + 12 * 3600, sub: 'https://github.com/kawre/meld.bot' })
@@ -251,6 +352,24 @@ test('the API saves a target together with the device that asked', async (t) => 
   assert.equal((await post('seen', { asks: [] })).status, 200)
   assert.equal((await post('push-remove', { id: 'https://push.example/one' })).status, 200)
   assert.equal(store.docs.get('push').targets.length, 0)
+})
+
+test('the worker uses the PNG and retries with the app icon if it is rejected', async () => {
+  const icons = []
+  const self = {
+    addEventListener(name, listener) { this[name] = listener },
+    notificationIcon: async face => face && 'data:image/png;base64,abc',
+    registration: { async showNotification(title, { icon }) {
+      icons.push(icon)
+      if (icons.length === 1) throw new Error('unsupported')
+    } },
+  }
+  vm.runInNewContext(readFileSync(new URL('../public/push.js', import.meta.url), 'utf8'), { self })
+  const push = face => new Promise(resolve => self.push({ data: { json: () => ({ face }) }, waitUntil: resolve }))
+  await push(faces.luna)
+  await push()
+  await push(faces.byte)
+  assert.deepEqual(icons, ['data:image/png;base64,abc', '/pwa-192x192.png', '/pwa-192x192.png', 'data:image/png;base64,abc'])
 })
 
 test('the service worker shows a notification, and a click opens the chat in the window that is already there', async () => {

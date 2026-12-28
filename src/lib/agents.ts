@@ -1,3 +1,4 @@
+import { faces } from '../../core/appearance.js'
 import { useSyncExternalStore } from 'react'
 import { EDITOR, ownerOf } from '../../core/flow.js'
 import { onLanguage, t, type Text } from '../i18n/index.ts'
@@ -12,7 +13,7 @@ type BuiltIn = Omit<Agent, 'role' | 'greeting' | 'prompts'> & { role: Text; gree
 
 const builtIn: Record<AgentId, BuiltIn> = {
   meldbot: {
-    name: 'Meld Bot', role: 'Team lead', shape: 'ghost', color: '#B49AFF', expression: 'curious',
+    name: 'Meld Bot', role: 'Team lead', ...faces.meldbot,
     greeting: 'What should we get done?',
     prompts: [
       ['Delegate to the team', 'Split this task between the team and combine the results: '],
@@ -21,7 +22,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
     ],
   },
   byte: {
-    name: 'Byte', role: 'Coding', shape: 'squircle', color: '#58DFBD', expression: 'attentive',
+    name: 'Byte', role: 'Coding', ...faces.byte,
     greeting: 'What are we building?',
     prompts: [
       ['Find a bug', 'Find the cause of the bug and show the smallest fix. Here is the code and the error message:\n'],
@@ -30,7 +31,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
     ],
   },
   luna: {
-    name: 'Luna', role: 'Writing', shape: 'cloud', color: '#FF92B6', expression: 'happy',
+    name: 'Luna', role: 'Writing', ...faces.luna,
     greeting: 'What are we writing?',
     prompts: [
       ['Shorten a text', 'Cut this text in half, keeping my style and the most important information:\n'],
@@ -39,7 +40,7 @@ const builtIn: Record<AgentId, BuiltIn> = {
     ],
   },
   atlas: {
-    name: 'Atlas', role: 'Planning', shape: 'triangle', color: '#FFB444', expression: 'proud',
+    name: 'Atlas', role: 'Planning', ...faces.atlas,
     greeting: 'Where are we headed?',
     prompts: [
       ['Make a plan', 'Break down into concrete steps how to reach this goal: '],
@@ -67,7 +68,7 @@ let current = merge()
 let editor = editorLook()
 
 function editorLook(): Agent {
-  return { name: t('Workflow editor'), role: t('Builds workflows'), shape: 'hexagon', color: '#73B7FF', expression: 'attentive', greeting: t('What should this workflow do?'), prompts: [] }
+  return { name: t('Workflow editor'), role: t('Builds workflows'), ...faces.editor, greeting: t('What should this workflow do?'), prompts: [] }
 }
 
 function merge(): Agents {
