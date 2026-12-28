@@ -54,6 +54,7 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
       <SaveForm
         action={agent ? t('Save') : t('Create agent')}
         onSave={save}
+        message={error || (sure ? t('Are you sure? Its chats will go to Meld Bot') : '')}
         extra={
           agent &&
           own && (
@@ -61,7 +62,7 @@ export function AgentEditor({ agent, status, accounts, onStatus, onCreated, onCl
               kind="quiet"
               size="small"
               danger
-              label={error || (sure ? t('Are you sure? Its chats will go to Meld Bot') : t('Remove agent'))}
+              label={sure ? t('Confirm') : t('Remove agent')}
               onPress={() => void remove(agent)}
             />
           )

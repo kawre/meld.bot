@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { Round } from './Round'
 
 /** A window above the app. The header and `ui-sheet-actions` stay in place; only `ui-sheet-content` scrolls. */
-export function Sheet({ title, wide, onClose, children }: SheetProps & { onClose(): void; /** For a picture: as wide as the screen allows. */ wide?: boolean }) {
+export function Sheet({ title, compact, wide, onClose, children }: SheetProps & { onClose(): void; compact?: boolean; /** For a picture: as wide as the screen allows. */ wide?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const id = useId()
 
@@ -29,6 +29,7 @@ export function Sheet({ title, wide, onClose, children }: SheetProps & { onClose
     <dialog
       ref={dialog}
       className="ui-sheet"
+      data-compact={compact}
       data-wide={wide}
       tabIndex={-1}
       aria-labelledby={id}

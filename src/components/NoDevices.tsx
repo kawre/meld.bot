@@ -11,7 +11,7 @@ export function NoDevices() {
     <>
       <Button className="no-devices" kind="quiet" size="small" icon="info" label={t('I have no connected devices')} onPress={() => setOpen(true)} />
       {open && (
-        <Sheet title={t('Get the code from the server')} onClose={() => setOpen(false)}>
+        <Sheet compact title={t('Get the code from the server')} onClose={() => setOpen(false)}>
           <div className="ui-sheet-content code-help">
             <p>{t('Open a terminal on the server, for example over SSH, and run this command:')}</p>
             <Command text={CODE_COMMAND} />

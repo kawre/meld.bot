@@ -87,17 +87,19 @@ function Outcome({ mirror, step, run, onNotice, onAbout, onClose }: Props & { ru
   if (state === 'asking') {
     return (
       <form className="flow-panel-body" onSubmit={send}>
-        <div className="from-bot"><Prose text={text || step.text} /></div>
-        <Field multiline autoFocus ref={reply} rows={2} label={t('Your answer')} placeholder={t('Your answer')} maxLength={LIMITS.input} onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event)
-        }} />
+        <div className="flow-panel-content">
+          <div className="from-bot"><Prose text={text || step.text} /></div>
+          <Field multiline autoFocus ref={reply} rows={2} label={t('Your answer')} placeholder={t('Your answer')} maxLength={LIMITS.input} onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event)
+          }} />
+        </div>
         <Button submit size="small" label={t('Answer')} />
       </form>
     )
   }
   return (
     <div className="flow-panel-body">
-      <div className="flow-said" tabIndex={0}>
+      <div className="flow-said flow-panel-content" tabIndex={0}>
         {answer && <p><strong>{answer === 'yes' ? t('Yes') : t('No')}</strong></p>}
         {text && (json ? <p><small>{t('This step returned data.')}</small></p> : <div className="from-bot"><Prose text={text} /></div>)}
         {(tries || (startedAt && endedAt)) && <p><small>{[tries && t('Try {count}', { count: tries }), startedAt && endedAt && t('Took {time}', { time: lasted(endedAt - startedAt) })].filter(Boolean).join(' · ')}</small></p>}
@@ -126,11 +128,13 @@ function Details({ workflow, step, problems, onCode }: Props) {
   const { retries } = workflow.code[id] ?? {}
   return (
     <div className="flow-panel-body">
-      {problems.map((problem) => <p key={problem} className="flow-problem"><Icon name="warning" size={14} />{fromServer(problem)}</p>)}
-      {works && <div className="flow-crew"><Avatar agent={step.agent} size={26} glance="off" /><span>{agentOf(agents, step.agent).name}</span></div>}
-      {text && <div className={kind === 'script' ? 'flow-said command' : 'flow-said'} tabIndex={0}>{text}</div>}
-      {!text && <p><small>{kind === 'end' ? t('Shows what came out') : t('What you give at the beginning')}</small></p>}
-      {retries ? <p><small>{t('Tries again when it fails, up to {count} times', { count: retries })}</small></p> : null}
+      <div className="flow-panel-content">
+        {problems.map((problem) => <p key={problem} className="flow-problem"><Icon name="warning" size={14} />{fromServer(problem)}</p>)}
+        {works && <div className="flow-crew"><Avatar agent={step.agent} size={26} glance="off" /><span>{agentOf(agents, step.agent).name}</span></div>}
+        {text && <div className={kind === 'script' ? 'flow-said command' : 'flow-said'} tabIndex={0}>{text}</div>}
+        {!text && <p><small>{kind === 'end' ? t('Shows what came out') : t('What you give at the beginning')}</small></p>}
+        {retries ? <p><small>{t('Tries again when it fails, up to {count} times', { count: retries })}</small></p> : null}
+      </div>
       <Button kind="soft" size="tiny" icon="command" label={t('Show in the code')} onPress={onCode} />
     </div>
   )

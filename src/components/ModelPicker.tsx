@@ -24,15 +24,16 @@ const edge = 12
 /** The accounts above the models, with the padding around both. */
 const head = 58
 
-type Place = { up: boolean; left: number; width: number; offset: number; room: number }
+type Place = { up: boolean; left: number; width: number; offset: number; height: number }
 
 /** The list opens where the longest one fits, so it stays on the same side for every account. */
 function placeAt(anchor: HTMLElement, longest: number): Place {
   const { left, width, top, bottom } = anchor.getBoundingClientRect()
   const below = innerHeight - bottom - gap - edge
   const above = top - gap - titlebar
-  const up = below < head + longest * row.desktop.small && above > below
-  return { up, left, width, offset: gap + (up ? innerHeight - top : bottom), room: up ? above : below }
+  const height = head + Math.min(7, Math.max(3, longest)) * row.desktop.small
+  const up = below < height && above > below
+  return { up, left, width, offset: gap + (up ? innerHeight - top : bottom), height: Math.min(height, up ? above : below) }
 }
 
 /** The current model and a list to change it: accounts side by side, with the models of one of them. */
@@ -145,7 +146,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
           <div
             className="ui-menu picker-menu"
             data-up={place.up || undefined}
-            style={{ left: place.left, width: place.width, maxHeight: place.room, [place.up ? 'bottom' : 'top']: place.offset }}
+            style={{ left: place.left, width: place.width, height: place.height, [place.up ? 'bottom' : 'top']: place.offset }}
           >
             {shown ? (
               <>

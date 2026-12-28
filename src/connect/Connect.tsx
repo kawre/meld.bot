@@ -295,7 +295,7 @@ const closeAround = (element: HTMLElement | null) => element?.closest('dialog')?
 function RenameServer({ server, problem, busy, onClose, onSave }: DialogProps & { onSave(name: string, close: () => void): void }) {
   const form = useRef<HTMLFormElement>(null)
   return (
-    <Sheet title={t('Rename server')} onClose={onClose}>
+    <Sheet compact title={t('Rename server')} onClose={onClose}>
       <form
         ref={form}
         className="ui-sheet-form"
@@ -322,7 +322,7 @@ function RemoveServer({ server, open, problem, busy, onClose, onRemove }: Dialog
   const content = useRef<HTMLDivElement>(null)
   const close = () => closeAround(content.current)
   return (
-    <Sheet title={t('Remove the server from the list?')} onClose={onClose}>
+    <Sheet compact title={t('Remove the server from the list?')} onClose={onClose}>
       <div className="ui-sheet-content" ref={content}>
         <strong>{titleOf(server)}</strong>
         <p>{t('The access code and messages that have not been sent yet will be removed from this computer. The chats will stay on the server.')}</p>

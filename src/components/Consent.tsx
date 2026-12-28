@@ -40,16 +40,18 @@ export function Consent({ asks, safe, onAnswer }: Props) {
         )}
       </header>
       <Fragment key={id}>
-        {changes ? (
-          <>
-            <dl id="consent-detail" tabIndex={0}>{changesOf(ask).map(row)}</dl>
-            <p>{[note && fromServer(note), cautionOf(ask)].filter(Boolean).join(' ')}</p>
-          </>
-        ) : (
-          <pre id="consent-detail" tabIndex={0}>{detail}</pre>
-        )}
-        {deadlineOf(ask) && <p>{deadlineOf(ask)}</p>}
-        {!safe && <p>{unsafeOf(ask)}</p>}
+        <div className="consent-content" tabIndex={0}>
+          {changes ? (
+            <>
+              <dl id="consent-detail">{changesOf(ask).map(row)}</dl>
+              <p>{[note && fromServer(note), cautionOf(ask)].filter(Boolean).join(' ')}</p>
+            </>
+          ) : (
+            <pre id="consent-detail">{detail}</pre>
+          )}
+          {deadlineOf(ask) && <p>{deadlineOf(ask)}</p>}
+          {!safe && <p>{unsafeOf(ask)}</p>}
+        </div>
         {secret && safe ? <EnterToken id={id} onCancel={() => onAnswer(id, false)} /> : <div className="consent-actions">
           <Button kind="soft" size="small" label={t(secret ? 'Cancel' : 'Refuse')} onPress={() => onAnswer(id, false)} />
           {safe && (
