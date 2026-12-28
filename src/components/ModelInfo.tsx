@@ -34,7 +34,7 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
       ? t('Last data is from {from}; current model is {to}', { from: report.modelMismatch.name, to: name })
       : t('No context window data for this model in this chat')
 
-  const hint = `${summary}\n${t('Click to view context growth and breakdown')}`
+  const hint = `${summary} · ${t('Click to view context growth and breakdown')}`
 
   return (
     <>
@@ -54,9 +54,17 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
           onPress={() => setOpen(true)}
         >
           <Icon name="context" size={12} />
-          <span>{t('Context')}</span>
-          <div className="context-meter" aria-hidden="true">
-            {matching && <i style={{ width: `${Math.min(100, matching.percent)}%` }} />}
+          {t('Context')}
+          <div
+            className="context-meter"
+            role={matching ? 'meter' : undefined}
+            aria-label={matching ? t('Context window usage') : undefined}
+            aria-valuemin={matching ? 0 : undefined}
+            aria-valuemax={matching?.limit}
+            aria-valuenow={matching ? Math.min(matching.used, matching.limit) : undefined}
+            aria-hidden={matching ? undefined : true}
+          >
+            {matching && <i style={{ width: `${Math.min(100, (100 * matching.used) / matching.limit)}%` }} />}
           </div>
           {matching && (
             <strong className="context-info-value">
