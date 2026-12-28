@@ -1,12 +1,14 @@
 // Logic behind the screens that the computer and the phone share.
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { setLanguage } from '../src/i18n/index.ts'
 import { attend, attended, directionTo, onAttend } from '../src/lib/gaze.ts'
 import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/server.ts'
 import { callOf, emptySkill, inheritedSkills, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
 import { describeAppUse, describeTokenUse, namesOf } from '../src/lib/uses.ts'
-import { describeUpdate } from '../src/lib/useServerUpdate.ts'
+import { describeUpdate, onServerUpdate, useServerUpdate } from '../src/lib/useServerUpdate.ts'
 import { invitesUpdate, watchUpdate } from '../src/lib/useUpdateOffer.ts'
 import { sendToken } from '../src/lib/useVault.ts'
 
@@ -100,6 +102,38 @@ test('an update says how it goes, and an old failure is forgotten on the newest 
   assert.match(of('failed').progress, /1\.3\.0 did not start/)
   assert.deepEqual([of('failed', '1.2.0').progress, of('failed', '1.2.0').offered], [undefined, false])
   assert.match(of('idle', null).versions, /Could not check/)
+})
+
+test('a check by hand asks the server at once and tells everyone, and a failed one can be repeated', async (t) => {
+  const answers = [{ state: 'idle', current: '1.2.0', latest: '1.3.0' }, null, { state: 'idle', current: '1.2.0', latest: '1.4.0' }]
+  const asked = []
+  t.mock.method(globalThis, 'fetch', async (url, { method }) => {
+    asked.push(`${method} ${url}`)
+    const answer = answers.shift()
+    if (!answer) throw new TypeError('gone')
+    return Response.json(answer)
+  })
+  const told = []
+  t.after(onServerUpdate(({ latest }) => told.push(latest)))
+  const seen = []
+  let first
+  let check
+  function Probe() {
+    const server = useServerUpdate()
+    seen.push(server.checking)
+    check = server.check
+    first ??= check()
+    return null
+  }
+  renderToStaticMarkup(createElement(Probe))
+  assert.deepEqual(seen, [false, true])
+  await first
+  assert.deepEqual(told, ['1.3.0'])
+  await check()
+  assert.deepEqual(told, ['1.3.0'])
+  await check()
+  assert.deepEqual(told, ['1.3.0', '1.4.0'])
+  assert.deepEqual(asked, Array(3).fill('GET /api/update'))
 })
 
 test('the server button points at an update only when one can be started', () => {
