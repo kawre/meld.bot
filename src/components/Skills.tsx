@@ -129,8 +129,8 @@ function SkillEditor({ draft, onSave, onRemove, onClose }: EditorProps) {
           />
           <p>{slug ? t('The agent uses it by itself when it fits. You can also start a message with /{slug}.', { slug }) : t('The agent uses it by itself when it fits.')}</p>
         </div>
+        {error && <p className="ui-sheet-message error" role="alert">{error}</p>}
         <div className="ui-sheet-actions">
-          {error && <p className="error" role="alert">{error}</p>}
           <Button submit label={draft.id ? t('Done') : t('Add')} />
           {onRemove && <Button kind="quiet" size="small" danger label={t('Remove skill')} onPress={onRemove} />}
         </div>

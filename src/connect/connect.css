@@ -14,6 +14,7 @@
 .connect p.error { color: var(--error); }
 .connect main > form { display: grid; gap: 12px; }
 .connect .ui-sheet, .connect .ui-sheet .ui-input { text-align: left; }
+.connect .ui-sheet[data-compact] { height: 360px; }
 .connect .ui-sheet p { text-wrap: pretty; }
 .connect main > .ui-button { flex: none; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: var(--text-footnote); }

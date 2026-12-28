@@ -76,7 +76,7 @@ export function RunButton({ workflow, runs, problems, onRun, onStop, onShow, onS
             </form>
           )}
           {past.length > 0 && (
-            <>
+            <div className="flow-history">
               <hr />
               <p>{t('Last runs')}</p>
               {past.map((run) => (
@@ -85,7 +85,7 @@ export function RunButton({ workflow, runs, problems, onRun, onStop, onShow, onS
                   onShow(run)
                 }} />
               ))}
-            </>
+            </div>
           )}
         </div>
       )}

@@ -168,9 +168,10 @@ function AppSheet({ app, error, busy, modes, run, onClose }: SheetProps) {
         onSave={async (field) => {
           if (await run(app.id, () => allowApp(app.id, { label: field('label') }))) onClose()
         }}
+        message={sure ? t('Are you sure? You will have to sign in again') : ''}
         extra={
           <Button
-            kind="quiet" size="small" danger disabled={busy} label={sure ? t('Are you sure? You will have to sign in again') : t('Disconnect')}
+            kind="quiet" size="small" danger disabled={busy} label={sure ? t('Confirm') : t('Disconnect')}
             onPress={() => (sure ? void run(app.id, () => disconnectApp(app.id)).then((done) => done && onClose()) : setSure(true))}
           />
         }

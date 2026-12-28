@@ -100,7 +100,7 @@ export function ContextSheet({ report, onClose }: Props) {
   if (!selected || !current) {
     return (
       <Sheet title={t('Context window')} onClose={onClose}>
-        <div className="ui-sheet-content">
+        <div className="ui-sheet-content context-sheet">
           <div className="context-model">
             <ModelIcon provider={report.model.provider} model={report.model.id} size={16} />
             {report.model.name}

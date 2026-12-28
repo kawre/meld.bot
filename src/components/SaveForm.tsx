@@ -11,11 +11,12 @@ type Props = {
   disabled?: boolean
   /** An extra button at the bottom of the window. */
   extra?: ReactNode
+  message?: string
   onSave(field: (name: string) => string): Promise<void>
 }
 
 /** A form that saves on the server and says how it went. */
-export function SaveForm({ action, children, inline, disabled, extra, onSave }: Props) {
+export function SaveForm({ action, children, inline, disabled, extra, message, onSave }: Props) {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -49,8 +50,9 @@ export function SaveForm({ action, children, inline, disabled, extra, onSave }: 
       }}
     >
       {inline ? children : <div className="ui-sheet-content">{children}</div>}
+      {!inline && (error || message) && <p className="ui-sheet-message error" role="alert">{error || message}</p>}
       <div className={inline ? 'inline-actions' : 'ui-sheet-actions'} aria-live="polite">
-        {error && (
+        {inline && error && (
           <p className="error" role="alert">
             {error}
           </p>

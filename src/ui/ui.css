@@ -227,6 +227,7 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
 .ui-sheet {
   --gutter: clamp(16px, 5vw, 24px);
   width: min(468px, calc(100vw - 28px));
+  height: 610px;
   max-height: calc(100dvh - 28px);
   padding: 0;
   border: 1px solid var(--edge);
@@ -235,7 +236,9 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
   color: var(--ink);
   background: var(--paper);
 }
-.ui-sheet[data-wide='true'] { width: min(1366px, calc(100vw - 28px)); }
+.ui-sheet[data-compact='true'] { height: auto; }
+.ui-sheet[data-wide='true'] { height: 100dvh; width: min(1366px, calc(100vw - 28px)); }
+.ui-sheet:not([data-compact]) > .ui-sheet-body > header h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-sheet:focus { outline: 0; }
 .ui-sheet::backdrop { background: color-mix(in srgb, var(--scrim) 80%, transparent); backdrop-filter: blur(4px); }
 .ui-sheet[open] { display: flex; flex-direction: column; overflow: hidden; }
@@ -261,8 +264,9 @@ textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
   gap: 10px; padding: 14px var(--gutter); max-height: 35dvh;
   border-top: 1px solid var(--line); background: var(--rail);
 }
-.ui-sheet-actions > p { flex-basis: 100%; }
+.ui-sheet-message { flex: none; max-height: 18dvh; overflow-y: auto; overflow-wrap: anywhere; padding: 6px var(--gutter); }
 .ui-sheet-actions > .ui-button { min-width: 104px; max-width: 100%; white-space: normal; }
+.ui-sheet:not([data-compact]) .ui-sheet-actions:has(> .ui-button + .ui-button) > .ui-button { flex: 1 1 0; min-width: 0; min-height: var(--control-medium); padding-inline: 8px; }
 .ui-sheet-actions > .ui-button[data-danger='true'] { margin-left: auto; }
 .ui-sheet .ui-field { grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--ink); font-weight: 500; }
 .ui-sheet .ui-input { --field-line: var(--line); font-weight: 400; }
