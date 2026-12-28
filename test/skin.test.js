@@ -279,10 +279,42 @@ test('below the message field the model and context show only for the current ch
   const props = { job, accounts: [], messages }
   const info = draw(ModelInfo, props)
   assert.match(info, /gpt-test.*role="meter"/)
-  assert.match(info, /Context<div class="context-meter">/)
+  assert.match(info, /Context<div class="context-meter"/)
   assert.match(info, /aria-valuemax="200000" aria-valuenow="12345"/)
   assert.match(info, /width:6\.1725%/)
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, model: 'other' } }), /aria-valuenow|width:6\.1725%/)
+})
+
+test('the context window dialog renders growth chart, breakdown, compaction, and empty state', async () => {
+  const { from } = await load()
+  const { ContextSheet } = await from('components/ContextSheet.tsx')
+  const { analyzeContext } = await from('lib/context.ts')
+  const job = { provider: 'claude', model: 'sonnet' }
+  const emptyHtml = draw(ContextSheet, { report: analyzeContext({ messages: [], job }), onClose() {} })
+  assert.match(emptyHtml, /Context growth will appear here after the first reply/)
+
+  const messages = [
+    { id: 'u1', role: 'user', text: 'Analyze report', files: [{ name: 'q3.pdf', kind: 'pdf', data: 'p1', pages: 10 }, { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAA' }, { name: 'x.txt', kind: 'text', data: 'abc' }] },
+    { id: 'd1', role: 'assistant', text: '', deeds: [{ id: 'k1', agent: 'byte', kind: 'command', detail: 'run', state: 'done', at: 1 }] },
+    { id: 'a1', role: 'assistant', text: 'Done 1', context: { provider: 'claude', model: 'sonnet', used: 90000, limit: 200000, exact: 'claude-sonnet-4-6', parts: { instructions: 2000, history: 8000, attachments: 16000, tools: 4000 } }, spent: { calls: 2, input: 1000, saved: 20000, reused: 40000, output: 1500 } },
+    { id: 'u2', role: 'user', text: 'Next step' },
+    { id: 'a2', role: 'assistant', text: 'Done 2', context: { provider: 'claude', model: 'sonnet', used: 42000, limit: 200000, exact: 'claude-sonnet-4-6', compacted: 6, parts: { instructions: 2000, summary: 3000, history: 6000, attachments: 0, tools: 2000 } }, spent: { calls: 1, input: 500, saved: 8000, reused: 28000, output: 900 } },
+  ]
+  const html = draw(ContextSheet, { report: analyzeContext({ messages, job: { provider: 'claude', model: 'opus' } }), onClose() {} })
+  assert.match(html, /Context growth/)
+  assert.match(html, /What uses space/)
+  assert.match(html, /Compacted summary/)
+  assert.match(html, /Instructions &amp; skills/)
+  assert.match(html, /Conversation history/)
+  assert.match(html, /Tools &amp; overhead/)
+  assert.match(html, /Model usage/)
+  assert.match(html, /By turn/)
+
+  const estHtml = draw(ContextSheet, {
+    report: analyzeContext({ messages: [{ id: 'u1', role: 'user', text: 'Hi' }, { id: 'a1', role: 'assistant', text: 'Hello' }], job }),
+    onClose() {},
+  })
+  assert.match(estHtml, /Estimated/)
 })
 
 test('the model name gets the version that wrote the last reply', async () => {
@@ -311,7 +343,7 @@ test('the effort level shows between the model name and the context', async () =
   assert.doesNotMatch(draw(ModelInfo, { ...props, job: { ...job, provider: 'other' } }), /effort/)
   const fixed = draw(ModelInfo, { ...props, status: { ...status, editable: false } })
   assert.match(fixed, /class="effort-name"[^>]*>Medium</)
-  assert.doesNotMatch(fixed, /<button/)
+  assert.doesNotMatch(fixed, /effort-picker|aria-label="Effort/)
 })
 
 test('saved sidebar width is applied without transition when reopening agents view', async () => {

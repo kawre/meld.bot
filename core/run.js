@@ -1,6 +1,7 @@
 import { createActions } from './actions.js'
 import { NEWS } from './background.js'
 import { forModel as withChoice, isOpen } from './choice.js'
+import { estimateDeeds } from './context.js'
 import { createEnding } from './ending.js'
 import { EDITOR } from './flow.js'
 import { forModel } from './pictures.js'
@@ -39,6 +40,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
   function reportContext(value) {
     if (Number.isSafeInteger(value.used) && value.used >= 0 && Number.isSafeInteger(value.limit) && value.limit > 0) context = value
   }
+  let promptParts
+  function reportPrompt(parts) {
+    if (parts && typeof parts === 'object') promptParts = parts
+  }
+  let compacted = 0
   /** @type {import('../src/types.ts').Spent | undefined} */
   let spent
   function reportUsage(part) {
@@ -133,7 +139,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
     if (error && spent) messages[messages.length - 1] = { ...messages.at(-1), spent }
     if (!error) {
       const last = messages.findLastIndex(({ deeds }) => !deeds)
-      if (context && last >= 0) messages[last] = { ...messages[last], context }
+      if (context && last >= 0) {
+        const turnDeeds = messages.flatMap((message) => message.deeds ?? [])
+        const parts = promptParts ? { ...promptParts, tools: (promptParts.tools ?? 0) + estimateDeeds(turnDeeds) } : undefined
+        messages[last] = { ...messages[last], context: { ...context, ...(parts && { parts }), ...(compacted > 0 && { compacted }) } }
+      }
       if (spent && last >= 0) messages[last] = { ...messages[last], spent }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
       return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
@@ -147,10 +157,11 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
     // A stopped provider has nothing more to deliver, so we do not wait for it.
     const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ done: true }), { once: true }))
     try {
-      const { opening, messages: recent } = view(history)
+      const { opening, messages: recent, compacted: omitted = 0 } = view(history)
+      compacted = Number.isSafeInteger(omitted) && omitted > 0 ? omitted : 0
       const said = recent.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
       const messages = opening ? [{ role: 'assistant', text: opening, files: [] }, ...said] : said
-      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
+      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, title: reportTitle, react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()
