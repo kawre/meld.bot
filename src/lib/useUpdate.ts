@@ -1,16 +1,33 @@
 import { useEffect, useState } from 'react'
 import { registerSW } from 'virtual:pwa-register'
+import { followBuild, renewWorker } from './renewal.ts'
+import { isUnsaved, noteTyping } from './unsaved.ts'
+
+const renew = () => renewWorker(navigator.serviceWorker)
+const reload = () => location.reload()
+const install = () => void renew().catch(() => {}).then(reload)
 
 /** Registers the service worker and returns a function that installs a new version when one is waiting. */
-export function useUpdate() {
-  const [install, setInstall] = useState<(() => void) | null>(null)
+export function useUpdate(served?: string) {
+  const [waiting, setWaiting] = useState(false)
+  const [shown] = useState(() => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content)
+  const next = served && shown && served !== shown ? served : undefined
+
   useEffect(() => {
-    // Electron has its files on disk and needs no service worker.
+    document.addEventListener('input', noteTyping)
+    return () => document.removeEventListener('input', noteTyping)
+  }, [])
+  useEffect(() => {
+    if (next) return followBuild({ build: next, isUnsaved, renew, reload, storage: () => sessionStorage })
+  }, [next])
+
+  useEffect(() => {
     if (window.desktop) return
     let registration: ServiceWorkerRegistration | undefined
-    const update = registerSW({
+    registerSW({
       immediate: true,
-      onNeedRefresh: () => setInstall(() => () => void update(true)),
+      onNeedRefresh: () => setWaiting(true),
+      onNeedReload() {},
       onRegisteredSW: (_url, registered) => {
         registration = registered
       },
@@ -22,5 +39,5 @@ export function useUpdate() {
     document.addEventListener('visibilitychange', check)
     return () => document.removeEventListener('visibilitychange', check)
   }, [])
-  return install
+  return waiting || next ? install : null
 }

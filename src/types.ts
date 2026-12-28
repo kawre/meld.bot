@@ -369,6 +369,7 @@ export type Status = {
   modes?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
+  build?: string
   /** Whether agents can keep files: not where nothing would protect them (`off`) or their key cannot be opened (`sealed`). Older servers do not send this. */
   files?: 'on' | 'off' | 'sealed'
   /** Where the vault with private tokens is: `apart` from the agents, `here` in the same program, or `off`. Older servers do not send this. */

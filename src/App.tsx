@@ -45,6 +45,7 @@ import { useNarrow } from './lib/useNarrow'
 import { useNotifications } from './lib/useNotifications'
 import { useServers } from './lib/useServers'
 import { useStored } from './lib/useStored'
+import { useUnsaved } from './lib/unsaved'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
@@ -111,11 +112,12 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [desktopTheme, setDesktopTheme] = useState(window.desktop?.theme)
   const theme = desktopTheme ?? storedTheme
   const [think, setThink] = useState(false)
-  const install = useUpdate()
+  const install = useUpdate(online ? status?.build : undefined)
   const shown: Toast | null = toast ?? (install && { text: t('A new version is available'), action: t('Refresh'), run: install })
   const narrow = useNarrow()
   const titlebar = !narrow || window.desktop
-  const { workflows, runs, jobs, asks: everyAsk, chats: everyChat, turns, tasks, references, edits, schedules } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  const { workflows, runs, jobs, asks: everyAsk, chats: everyChat, turns, tasks, references, edits, schedules, unsent } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
+  useUnsaved(tuning !== null || unsent.some(({ error }) => !error))
   const [flowId, setFlowId] = useState('')
   const flow = view === 'workflows' ? workflows.find(({ id }) => id === flowId) : undefined
   const hasWorkflows = !status || Boolean(status.workflows)

@@ -7,6 +7,7 @@ import { encode, readAttachment } from '../lib/files'
 import { addAttachments, isPdf, isUnread } from '../lib/pdf'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
+import { useUnsaved } from '../lib/unsaved'
 import { addSpoken } from '../lib/wav'
 import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
@@ -96,6 +97,7 @@ export function Composer({ busy, input, agent, insertRef, skills, onSkills, sugg
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice)
   const { message, elapsed } = useDictationStatus(dictation)
+  useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
   const placeholder = message ? '' : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
