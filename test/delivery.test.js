@@ -185,6 +185,22 @@ test('any work in the background keeps its result until it is read', async () =>
   assert.deepEqual(seen.map(({ message }) => message), Array(3).fill(seen[0].message))
 })
 
+test('a finished text is shown in the chat once, after the reply in progress, and without asking a model', async (t) => {
+  let go
+  let asked = 0
+  const { hub } = space(t)(async () => (asked++, await new Promise((resolve) => (go = resolve)), 'Done.'))
+  hub.send({ chat: 'c', agent: 'byte', message: { id: 'one', text: 'First' } })
+  await until(() => go)
+  const news = { chat: 'c', by: 'editor', message: 'news', text: 'Workflow finished: News', note: 'Material.', said: 'The report.' }
+  const first = hub.bring(news)
+  go()
+  assert.equal(await first, true)
+  assert.equal(await hub.bring(news), true)
+  assert.equal(await hub.bring({ ...news, chat: 'gone' }), true)
+  assert.equal(asked, 1)
+  assert.deepEqual(hub.snapshot().chats[0].messages.map(({ text }) => text), ['First', 'Done.', 'Workflow finished: News', 'The report.'])
+})
+
 test('what the user adds during a reply, and a picture from an agent, survive a crash', async (t) => {
   const start = space(t)
   const server = start(() => new Promise(() => {}))

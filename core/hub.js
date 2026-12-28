@@ -418,6 +418,28 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         })
       })
     },
+    bring({ chat: id, message, by, text, note, said }) {
+      return new Promise((resolve) => {
+        if (closed) return
+        inTurn(id, () => {
+          let read = true
+          try {
+            const chat = find(id)
+            if (chat && !chat.messages.some((one) => one.id === message)) {
+              const at = now()
+              const messages = [...chat.messages, { id: message, role: 'user', by, text, note, at, delivery: 'received' }, { id: newId(), role: 'assistant', text: said, at }]
+              save({ ...heard(chat), messages, updatedAt: at, ...unreadSince(chat, messages, message) })
+              notices.reply(id)
+            }
+          } catch (error) {
+            console.error(error)
+            read = false
+          }
+          resolve(read)
+          queueMicrotask(() => proceed(id))
+        })
+      })
+    },
     handIn({ chat: id, by, text, note, deed }) {
       inTurn(id, () => {
         const chat = find(id)

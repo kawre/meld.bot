@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -51,10 +52,17 @@ test('the example the editor learns from is a real workflow, and the next run kn
   const files = { 'main.py': code }
   const { error, steps, links } = await pipeline.plan(files)
   assert.equal(error, undefined)
-  assert.deepEqual(steps.map(({ id }) => id), ['start', 'fetch', 'articles', 'enough', 'rated', 'best', 'told', 'summary', 'remember', 'nothing', 'result'])
+  assert.deepEqual(steps.map(({ id }) => id), ['start', 'fetch', 'articles', 'enough', 'rated', 'best', 'told', 'summary', 'remember', 'result'])
   assert.deepEqual(links.filter(({ to }) => to === 'summary').map(({ from }) => from), ['best', 'told'])
 
   const run = (step, given, memory) => pipeline.step({ workflow: 'example', run: 'r', files, step, given, memory })
+  const rated = [9, 3, 7, 8, 10, 7.5, 7.2].map((score) => ({ url: `/${score}`, score }))
+  const marks = rated.map(({ url }) => createHash('sha1').update(JSON.stringify(url)).digest('hex').slice(0, 12))
+  const best = await run('best', { rated }, { seen: marks })
+  assert.deepEqual(JSON.parse(best.text).map(({ score }) => score), [10, 9, 8, 7.5, 7.2])
+  assert.deepEqual(best.memory.seen, marks.filter((_, at) => rated[at].score !== 7))
+  const few = await run('best', { rated: [] }, { seen: marks })
+  assert.deepEqual([few.text, few.memory], ['[]', undefined])
   assert.deepEqual(JSON.parse((await run('told', { best: [] }, {})).text), [])
   const first = await run('remember', { summary: 'The bridge is closed.', told: [] }, {})
   assert.deepEqual(first.memory, { told: ['The bridge is closed.'] })
@@ -151,6 +159,10 @@ def gone():
 def notes():
     memory.set("count", memory.get("count", 0) + 1)
     return memory.fresh([{"id": 1}, {"id": 2}, {"id": 1}], key="id")
+
+@step
+def some():
+    return memory.fresh(iter(["a", "b", "c", "c"]), limit=2)
 ` }
   const run = (step, memory) => pipeline.step({ workflow: 'web', run: step, files, step, given: {}, memory })
   const [web, many, gone, first] = await Promise.all([run('web'), run('many'), run('gone').catch((error) => error), run('notes')])
@@ -162,4 +174,8 @@ def notes():
   assert.deepEqual([JSON.parse(first.text), first.memory.count, first.memory.seen.length], [[{ id: 1 }, { id: 2 }], 1, 2])
   const second = await run('notes', first.memory)
   assert.deepEqual([second.text, second.memory.count], ['[]', 2])
+  const some = await run('some')
+  assert.equal(some.text, '["a", "b"]')
+  assert.match(some.log, /2 of 4 are new, 1 more wait/)
+  assert.equal((await run('some', some.memory)).text, '["c"]')
 })
