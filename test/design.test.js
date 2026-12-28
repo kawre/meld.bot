@@ -105,3 +105,14 @@ test('the connectors UI renders the T3 Code logo in an app-sized theme-aware til
   assert.match(styles, /\.adapter-icon\s*\{[^}]*width:\s*32px;[^}]*height:\s*32px;[^}]*border-radius:\s*9px;/)
   assert.match(styles, /\.adapter-icon\[data-kind='t3code'\]\s*\{[^}]*color:\s*var\(--paper\);[^}]*background:\s*var\(--ink\);/)
 })
+
+test('wide Markdown scrolls inside the card and keeps readable columns', () => {
+  const css = bare(read('src/styles.css'))
+  assert.match(css, /\.reply > \.from-bot\s*\{[^}]*max-width:\s*100%/)
+  assert.match(css, /\.table, \.from-bot pre\s*\{[^}]*max-width:\s*100%[^}]*overflow-x:\s*auto[^}]*overscroll-behavior-x:\s*contain/)
+  assert.match(css, /\.table table\s*\{[^}]*width:\s*max-content/)
+  assert.match(css, /\.table :is\(th, td\)\s*\{[^}]*max-width:\s*\d+ch/)
+  const phone = read('mobile/src/Markdown.tsx')
+  assert.equal(phone.match(/<ScrollView horizontal style=\{styles.blockScroll\}/g).length, 2)
+  assert.match(phone, /blockScroll: \{[^}]*maxWidth: '100%'/)
+})

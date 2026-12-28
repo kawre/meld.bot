@@ -12,7 +12,7 @@ const subscribe = (update: () => void) => {
 }
 const reduced = () => motion.matches
 
-export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced)
+export const useReducedMotion = () => useSyncExternalStore(subscribe, reduced, reduced)
 
 /**
  * A random expression lasts only while hovering.

@@ -3,6 +3,7 @@ import { marked, type Token, type Tokens } from 'marked'
 import { Fragment, memo, type ReactNode, useEffect, useState } from 'react'
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from '../../src/i18n'
+import { replyParts } from '../../src/lib/replyParts'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Press } from './ui/Press'
@@ -67,11 +68,11 @@ function List({ list }: { list: Tokens.List }) {
 
 function Table({ table }: { table: Tokens.Table }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal style={styles.blockScroll}>
       {table.header.map((head, column) => (
         <View key={column}>
           {[head, ...table.rows.map((row) => row[column])].map((cell, row) => (
-            <Label key={row} kind="subheadline" numberOfLines={1} style={[styles.cell, row === 0 && styles.bold]}>
+            <Label key={row} kind="subheadline" numberOfLines={1} style={[styles.cell, { textAlign: table.align[column] ?? 'left' }, row === 0 && styles.header]}>
               {cell.text ? inline(cell.tokens) : ' '}
             </Label>
           ))}
@@ -100,7 +101,7 @@ function Code({ language, code }: { language?: string; code: string }) {
           <Icon name={copied ? 'check' : 'copy'} size={16} color={copied ? colors.tint : colors.muted} />
         </Press>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.blockScroll} contentContainerStyle={styles.blockBody}>
+      <ScrollView horizontal style={styles.blockScroll} contentContainerStyle={styles.blockBody}>
         <Text selectable style={styles.blockText}>{code}</Text>
       </ScrollView>
     </View>
@@ -133,6 +134,13 @@ function Blocks({ tokens }: { tokens: Token[] }) {
   })
 }
 
+export function replyBlocks(text: string) {
+  return replyParts(marked.lexer(text), ({ type }) => {
+    if (type === 'space' || type === 'def' || type === 'checkbox') return null
+    return type === 'table' || type === 'code' ? type : 'prose'
+  }).map(({ kind, blocks }) => ({ kind, content: <Blocks tokens={blocks} /> }))
+}
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <View style={styles.root}><Blocks tokens={marked.lexer(text)} /></View>
 })
@@ -148,14 +156,15 @@ const styles = StyleSheet.create({
   blockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 12 },
   copy: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   language: { flexShrink: 1 },
-  blockScroll: { flexGrow: 0 },
+  blockScroll: { maxWidth: '100%', flexGrow: 0 },
   blockBody: { paddingHorizontal: 12, paddingBottom: 12 },
   blockText: { color: colors.ink, fontFamily: mono, fontSize: type.footnote.fontSize, lineHeight: 20 },
   list: { gap: 5 },
   item: { flexDirection: 'row', gap: 8 },
-  itemBody: { flexShrink: 1, gap: 6 },
+  itemBody: { minWidth: 0, flexShrink: 1, gap: 6 },
   marker: { minWidth: 14 },
   quote: { gap: 8, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.edge },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.edge },
-  cell: { paddingVertical: 7, paddingRight: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
+  header: { backgroundColor: colors.pressed, fontWeight: '600' },
+  cell: { fontVariant: ['tabular-nums'], paddingVertical: 8, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
 })
