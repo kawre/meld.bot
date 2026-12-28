@@ -84,6 +84,64 @@ test('icons fall back when drawing is unavailable, invalid or fails', async (t) 
   assert.equal(attempts, 2)
 })
 
+test('agent icons draw a silhouette and two eyes, share renders and retry after a timeout', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const frames = []
+  let stalled = false
+  globalThis.Path2D = class {
+    constructor(d) { this.d = d }
+  }
+  globalThis.OffscreenCanvas = class {
+    constructor(width, height) {
+      this.frame = { width, height, fills: [], strokes: [] }
+      frames.push(this.frame)
+    }
+    getContext(kind) {
+      const { fills, strokes } = this.frame
+      assert.equal(kind, '2d')
+      return {
+        translate() {}, scale() {}, save() {}, restore() {}, transform() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        stroke() { strokes.push(this.strokeStyle) },
+        fill(path) { fills.push([this.fillStyle, path.d]) },
+      }
+    }
+    convertToBlob() {
+      return stalled ? new Promise(() => {}) : new Blob(['png'], { type: 'image/png' })
+    }
+  }
+  globalThis.FileReader = class {
+    readAsDataURL(blob) {
+      this.result = 'data:' + blob.type + ';base64,cG5n'
+      this.onloadend()
+    }
+  }
+  t.after(() => {
+    delete globalThis.OffscreenCanvas
+    delete globalThis.Path2D
+    delete globalThis.FileReader
+  })
+  const png = 'data:image/png;base64,cG5n'
+  assert.deepEqual(await Promise.all([notificationIcon(faces.luna), notificationIcon({ ...faces.luna })]), [png, png])
+  assert.equal(await notificationIcon(faces.luna), png)
+  assert.equal(frames.length, 1)
+  const [{ width, height, fills, strokes }] = frames
+  assert.deepEqual([width, height], [192, 192])
+  assert.equal(new Set(strokes).size, 2)
+  assert.equal(fills[0][0], faces.luna.color)
+  assert.equal(fills.length, 4)
+  for (const [, path] of fills) assert.match(path, /^M/)
+  const custom = { ...faces.luna, color: '#123456' }
+  stalled = true
+  const pending = notificationIcon(custom)
+  t.mock.timers.tick(150)
+  assert.equal(await pending, undefined)
+  stalled = false
+  assert.equal(await notificationIcon(custom), png)
+  assert.equal(frames.length, 3)
+  assert.equal(frames[2].fills[0][0], custom.color)
+})
+
 test('a reply nobody has seen is announced once, with its text without marks', async (t) => {
   const { notices, send, idle } = serve(t)
   send()
