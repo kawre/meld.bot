@@ -1,7 +1,9 @@
 // The shared server: the database, several devices at once, broken connections and two programs on one database.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { once } from 'node:events'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -392,6 +394,29 @@ test('a phone forwarded through a second host authenticates with its device toke
   assert.equal((await door(new Request('http://localhost/api/status', {
     headers: { authorization: `Bearer ${enrolled.token}` },
   }))).status, 401)
+})
+
+test('a host that gets a refusal reads the address of the server again', { timeout: 15_000 }, async (t) => {
+  const { folder, use } = temp(t)
+  use(openStore(folder))
+  let token = 'first'
+  const server = createServer((req, res) => {
+    res.setHeader('x-meldbot-door', '1')
+    res.writeHead(req.headers.authorization === `Bearer ${token}` ? 200 : 401).end('{}')
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const announce = () => writeFileSync(path.join(folder, 'server.json'), JSON.stringify({ port: server.address().port, token }))
+  announce()
+  const host = use(createHost({ folder }))
+  const status = async () => (await host.handle(new Request('http://localhost/api/status'))).status
+  assert.equal(await status(), 200)
+  token = 'second'
+  announce()
+  assert.equal(await status(), 200)
 })
 
 test('a command without a connection ends with a clear error', async (t) => {

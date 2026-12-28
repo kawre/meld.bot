@@ -157,14 +157,22 @@ export function createConnection({ label, command, args, folder, greet, onNotify
         if (error) waiting?.reject(Object.assign(new ChatError('model', `${label}: ${error.message}`), { rpc: error.code }))
         else waiting?.resolve(result)
       } else if (id === undefined) {
-        onNotify(method, params)
+        try {
+          onNotify(method, params)
+        } catch (error) {
+          console.error(error)
+        }
       } else {
         const answer = await onRequest(method, params).catch(() => undefined)
         send(answer ? { id, result: answer } : { id, error: { code: -32601, message: 'Method not found' } })
       }
     })
 
-    const ready = greet(link).then(() => link)
+    const ready = greet(link).then(() => link, (error) => {
+      if (current === ready) current = null
+      child.kill()
+      throw error
+    })
     return ready
   }
 

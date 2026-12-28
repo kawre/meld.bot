@@ -339,3 +339,40 @@ test('a workflow from before there was code gets its code by itself and still ru
   const run = await second.ended('r')
   assert.deepEqual([run.state, run.steps.step_class.text], ['done', 'a\\b'])
 })
+
+test('removing a workflow deletes its runs and memory docs, and stopping cancels retry backoff promptly', { timeout: 10_000 }, async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const { flows, store, ended } = space(t)(async () => {
+    throw new Error('temporary failure')
+  }, { limits: { ...RUN_LIMITS, pause: 60_000 } })
+  flows.create({ id: 'w', name: 'Retry flow' })
+  await flows.write({
+    id: 'w',
+    files: {
+      'main.py': 'from meldbot import *\nstart()\na = agent("Try", "Do it", retries=2)\n',
+    },
+  }, 'user')
+  flows.start({ id: 'w', run: 'r1' })
+  await until(() => flows.runs.find(({ id }) => id === 'r1')?.steps.a.tries === 2)
+  const started = performance.now()
+  flows.stop({ run: 'r1' })
+  const stopped = await ended('r1')
+  assert.equal(stopped.state, 'stopped')
+  assert.ok(performance.now() - started < 5000)
+
+  flows.remove({ id: 'w' })
+  assert.equal(store.readDoc('runs:w'), undefined)
+  assert.equal(store.readDoc('memory-w'), undefined)
+})
+
+test('the address of the tools ends with a step of a workflow, but stays for a chat', async (t) => {
+  const { flows, calls, ended, say } = space(t)()
+  flows.create({ id: 'w', name: 'One step' })
+  await flows.write({ id: 'w', files: { 'main.py': 'from meldbot import *\nstart()\na = agent("Do", "Do it")\n' } }, 'user')
+  flows.start({ id: 'w', run: 'r1' })
+  assert.equal((await ended('r1')).state, 'done')
+  await say('Hello')
+  const [step, chat] = calls.map(({ tools }) => tools.url)
+  const status = async (url) => (await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) })).status
+  assert.deepEqual([await status(step), await status(chat)], [404, 200])
+})

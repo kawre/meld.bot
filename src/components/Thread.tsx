@@ -1,4 +1,4 @@
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
 import { Browser } from './Browser'
 import { useChatBrowser } from '../lib/useBrowser'
 import Markdown from 'react-markdown'
@@ -31,7 +31,7 @@ import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Trouble } from './Technical'
 import { Feelings } from '../lib/feelings'
-import { markMentions, TaskReferences } from '../lib/taskReferences'
+import { markMentions, mayMention, TaskReferences } from '../lib/taskReferences'
 import { TaskMention } from './TaskMention'
 
 const HOUR = 3600e3
@@ -552,46 +552,60 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
   return failure ? <div className="failed" ref={target}>{bubble}{failure}</div> : bubble
 })
 
-/** Text from a model. */
-export function Prose({ text }: { text: string }) {
-  const mentionable = useContext(TaskReferences)
+const REMARK_PLUGINS = [remarkGfm]
+const MARKDOWN_COMPONENTS: ComponentProps<typeof Markdown>['components'] = {
+  mark: ({ node, children }) => <TaskMention number={Number(node?.properties.dataTask)}>{children}</TaskMention>,
+  // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
+  a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
+  // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.
+  img: ({ src, alt }) => (
+    src ? <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || t('Image')}</a> : <span>{alt || t('Image')}</span>
+  ),
+  pre: ({ node, children }) => {
+    const code = node?.children[0]
+    const inside = code?.type === 'element' ? code : undefined
+    const language = String(inside?.properties.className ?? '').replace(/^language-/, '')
+    return (
+      <div className="code">
+        <div className="code-head">
+          <span>{language}</span>
+          <CopyButton text={inside?.children.map((part) => (part.type === 'text' ? part.value : '')).join('').replace(/\n$/, '') ?? ''} />
+        </div>
+        <pre tabIndex={0}>{children}</pre>
+      </div>
+    )
+  },
+  table: ({ node: _, ...props }) => (
+    <div className="table">
+      <table {...props} />
+    </div>
+  ),
+}
+
+const PlainProse = memo(function PlainProse({ text }: { text: string }) {
+  useLanguage()
   return (
-    <Markdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[[markMentions, mentionable]]}
-      components={{
-        mark: ({ node, children }) => <TaskMention number={Number(node?.properties.dataTask)}>{children}</TaskMention>,
-        // An address that is not of the web, e.g. of a file on the agent's computer, arrives empty and leads nowhere.
-        a: ({ node: _, href, ...props }) => (href ? <a href={href} {...props} target="_blank" rel="noreferrer" /> : <span>{props.children}</span>),
-        // Images from the web could reveal the chat to strangers' servers, so we only show the link. Agents have a tool for showing them.
-        img: ({ src, alt }) => (
-          src ? <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || t('Image')}</a> : <span>{alt || t('Image')}</span>
-        ),
-        pre: ({ node, children }) => {
-          const code = node?.children[0]
-          const inside = code?.type === 'element' ? code : undefined
-          const language = String(inside?.properties.className ?? '').replace(/^language-/, '')
-          return (
-            <div className="code">
-              <div className="code-head">
-                <span>{language}</span>
-                <CopyButton text={inside?.children.map((part) => (part.type === 'text' ? part.value : '')).join('').replace(/\n$/, '') ?? ''} />
-              </div>
-              <pre tabIndex={0}>{children}</pre>
-            </div>
-          )
-        },
-        table: ({ node: _, ...props }) => (
-          <div className="table">
-            <table {...props} />
-          </div>
-        ),
-      }}
-    >
+    <Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
       {text}
     </Markdown>
   )
-}
+})
+
+const ProseWithMentions = memo(function ProseWithMentions({ text }: { text: string }) {
+  useLanguage()
+  const mentionable = useContext(TaskReferences)
+  const rehypePlugins = useMemo(() => [[markMentions, mentionable]] as ComponentProps<typeof Markdown>['rehypePlugins'], [mentionable])
+  return (
+    <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
+      {text}
+    </Markdown>
+  )
+})
+
+/** Text from a model. */
+export const Prose = memo(function Prose({ text }: { text: string }) {
+  return mayMention(text) ? <ProseWithMentions text={text} /> : <PlainProse text={text} />
+})
 
 const states = { working: 'working', done: 'done', failed: 'failed' } as const
 

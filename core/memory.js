@@ -147,6 +147,7 @@ export function createMemory({ store, chat, files, limits: extra }) {
 
   function forget(chatId) {
     cancel(chatId)
+    revision.delete(chatId)
     if (cursors.delete(chatId)) saveCursors()
   }
 

@@ -129,12 +129,15 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [picked, choose] = useState<AgentId>(LEAD)
   const selected = agents[picked] ? picked : LEAD
   const owner = (chat: Chat) => (chat.agent && agents[chat.agent] ? chat.agent : LEAD)
-  const latest = new Map<AgentId, Chat>()
-  for (const chat of chats) {
-    const id = owner(chat)
-    const previous = latest.get(id)
-    if (!previous || chat.updatedAt > previous.updatedAt) latest.set(id, chat)
-  }
+  const latest = useMemo(() => {
+    const map = new Map<AgentId, Chat>()
+    for (const chat of chats) {
+      const id = chat.agent && agents[chat.agent] ? chat.agent : LEAD
+      const previous = map.get(id)
+      if (!previous || chat.updatedAt > previous.updatedAt) map.set(id, chat)
+    }
+    return map
+  }, [chats, agents])
   const agent = active ? owner(active) : selected
   if (focus && focus.chat !== active?.id) setFocus(null)
   const { list: chatTasks, focused, messages: focusedMessages } = useChatTasks({ workflows, runs, jobs, turns, tasks, references }, active, turn, focus?.id, aside && panelShown === 'tasks')

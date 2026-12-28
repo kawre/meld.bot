@@ -48,6 +48,7 @@ export function openStore(folder) {
   const dropRecap = db.prepare('DELETE FROM recaps WHERE chat = ?')
   const get = db.prepare('SELECT data FROM docs WHERE name = ?')
   const set = db.prepare('INSERT OR REPLACE INTO docs (name, data) VALUES (?, ?)')
+  const dropDoc = db.prepare('DELETE FROM docs WHERE name = ?')
   const addPaper = db.prepare('INSERT INTO papers (id, at, card, reading, data) VALUES (?, ?, ?, ?, ?)')
   // Each part is read alone, because the file can be large.
   const readPart = (name) => {
@@ -96,6 +97,7 @@ export function openStore(folder) {
       return row && JSON.parse(row.data)
     },
     writeDoc: (name, data) => void set.run(name, JSON.stringify(data)),
+    deleteDoc: (name) => void dropDoc.run(name),
     addPaper: ({ id, at, card, reading, data }) => void addPaper.run(id, at, JSON.stringify(card), JSON.stringify(reading), data),
     readCard: (id) => parsed(readCard(id)),
     readReading: (id) => parsed(readReading(id)),

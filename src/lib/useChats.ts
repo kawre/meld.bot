@@ -51,10 +51,13 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     setActiveId(id)
   }, [])
   const asks = useMemo(() => asksOf(everyAsk, jobs, activeId), [everyAsk, jobs, activeId])
-  const inFlight = Object.keys(turns)
-  const replying = inFlight.filter((id) => turns[id].accepted)
+  const inFlightKey = Object.keys(turns).join('\0')
+  const inFlight = useMemo(() => (inFlightKey ? inFlightKey.split('\0') : []), [inFlightKey])
+  const replyingKey = inFlight.filter((id) => turns[id]?.accepted).join('\0')
+  const replying = useMemo(() => (replyingKey ? replyingKey.split('\0') : []), [replyingKey])
+  const helpingKey = Object.values(turns).flatMap(({ tail }) => tail.flatMap(({ team }) => team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent)).join('\0')
   /** Agents busy with a task from the lead. */
-  const helping = Object.values(turns).flatMap(({ tail }) => tail.flatMap(({ team }) => team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent))
+  const helping = useMemo(() => (helpingKey ? helpingKey.split('\0') : []), [helpingKey])
 
   const run = (work: Promise<unknown>) => void work.catch((error: Error) => onProblem(error.message))
 

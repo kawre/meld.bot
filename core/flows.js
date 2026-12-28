@@ -259,7 +259,11 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
       return commit({ ...workflow, old: undefined }, ops, by)
     }
     const last = (writing.get(id) ?? Promise.resolve()).catch(() => {}).then(work)
-    writing.set(id, last)
+    const tracked = last.finally(() => {
+      if (writing.get(id) === tracked) writing.delete(id)
+    })
+    tracked.catch(() => {})
+    writing.set(id, tracked)
     return last
   }
   function commit(workflow, ops, by) {
@@ -354,9 +358,15 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
       if (!all.has(id)) return
       for (const { plan, runner } of [...active.values()]) if (plan.id === id) runner.stop()
       save(undefined, id)
+      writing.delete(id)
       runs.delete(id)
-      store.writeDoc(docOf(id), {})
-      store.writeDoc(notesOf(id), {})
+      if (store.deleteDoc) {
+        store.deleteDoc(docOf(id))
+        store.deleteDoc(notesOf(id))
+      } else {
+        store.writeDoc(docOf(id), {})
+        store.writeDoc(notesOf(id), {})
+      }
       trust(id, false)
       pipeline.clean(id, []).catch(() => {})
       delete news.edits[id]

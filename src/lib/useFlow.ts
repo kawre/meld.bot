@@ -84,7 +84,7 @@ export function stepFlow(
  * The list moves smoothly to a new layout: each item glides from its old place, and the dropped one settles in the previewed spot.
  * Movements add up (`composite: 'add'`), so another change during the previous one does not jerk.
  */
-export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown) {
+export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, mode: unknown, key?: unknown) {
   const last = useRef<FlowState>({ mode, width: 0, places: new Map(), drag })
   const scrolled = useRef(0)
 
@@ -115,5 +115,5 @@ export function useFlow(root: RefObject<HTMLElement | null>, drag: Drag | null, 
     for (const block of nav.children) {
       block.animate([{ transform: `translateY(${-slipped}px)` }, { transform: 'none' }], { duration: TIME, easing: EASE, composite: 'add' })
     }
-  })
+  }, [drag, mode, key])
 }

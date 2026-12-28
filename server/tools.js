@@ -14,14 +14,15 @@ const refuse = (text) => new Error(text)
 
 const resting = (list) => ({
   list,
+  resting: true,
   call: async () => {
     throw refuse('The reply has ended.')
   },
 })
 
 /** @returns {import('../core/ports.js').Tools & {close(): void}} */
-export function createTools({ beat = BEAT } = {}) {
-  /** Kept for the life of the server, because a program with a session remembers the address. */
+export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
+  /** Kept between replies, because a program with a session remembers the address. */
   const tokens = new Map()
   const desks = new Map()
   let listening = null
@@ -93,18 +94,32 @@ export function createTools({ beat = BEAT } = {}) {
   }
 
   return {
-    async open(key, desk) {
+    async open(key, desk, { once = false } = {}) {
       listening ??= listen()
       const { port } = (await listening).address()
-      if (!tokens.has(key)) tokens.set(key, randomBytes(24).toString('hex'))
-      const token = tokens.get(key)
+      let token = tokens.get(key)
+      if (!token) token = randomBytes(24).toString('hex')
+      tokens.delete(key)
+      tokens.set(key, token)
       desks.set(token, desk)
+      for (const [oldKey, oldToken] of tokens) {
+        if (tokens.size <= maxDesks) break
+        if (oldKey === key || !desks.get(oldToken)?.resting) continue
+        tokens.delete(oldKey)
+        desks.delete(oldToken)
+      }
       return {
         url: `http://127.0.0.1:${port}/${token}`,
-        close: () => void (desks.get(token) === desk && desks.set(token, resting(desk.list))),
+        close() {
+          if (desks.get(token) !== desk) return
+          if (!once) return void desks.set(token, resting(desk.list))
+          desks.delete(token)
+          if (tokens.get(key) === token) tokens.delete(key)
+        },
       }
     },
     close() {
+      tokens.clear()
       desks.clear()
       void listening?.then((server) => {
         server.closeAllConnections()

@@ -4,7 +4,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { markMentions, splitMentions } from '../src/lib/taskReferences.ts'
+import { markMentions, mayMention, splitMentions } from '../src/lib/taskReferences.ts'
 
 const task = (number, chat) => ({ number, title: `Task ${number}`, program: 'T3 Code', state: 'done', chats: [chat] })
 const known = { chat: 'c', references: [task(1, 'c'), task(12, 'c'), task(5, 'other')] }
@@ -32,4 +32,9 @@ test('mentions are marked in text, but not in code and links', () => {
   assert.equal(draw('**Task #1** is done'), '<p><strong><mark data-task="1">Task #1</mark></strong> is done</p>')
   assert.equal(draw('- #1'), '<ul>\n<li><mark data-task="1">#1</mark></li>\n</ul>')
   for (const text of ['`#1`', '```\n#1\n```', '[#1](https://example.com)']) assert.doesNotMatch(draw(text), /<mark/, text)
+})
+
+test('only a text with a number after # is looked through for tasks', () => {
+  for (const text of ['## Heading', '# One\n\n1. two', 'C# and F#', '#tag', '']) assert.equal(mayMention(text), false, text)
+  for (const text of ['#1', 'task #12.', '## Task #5']) assert.equal(mayMention(text), true, text)
 })

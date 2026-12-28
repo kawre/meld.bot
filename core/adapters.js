@@ -604,7 +604,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           const pictures = list.map((one) => {
             const name = cleanCaption(one?.caption)
             if (!name) throw refuse('Each picture needs a caption.')
-            const stored = typeof one.id === 'string' ? media.read(one.id) : null
+            const stored = typeof one.id === 'string' ? (media.meta ? media.meta(one.id) : media.read(one.id)) : null
             if (stored?.chat !== chat) throw refuse(`There is no picture ${JSON.stringify(String(one.id).slice(0, 100))} for this chat, or it was removed from the server.`)
             return { name, kind: 'image', data: '', image: one.id, width: stored.width, height: stored.height }
           })

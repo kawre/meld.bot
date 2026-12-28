@@ -15,6 +15,7 @@ export const taskStates: Record<TaskReference['state'], Text> = {
 }
 
 const MENTION = /(?<![\p{L}\p{N}_#/&.-])((?:task|zadani(?:e|a|u|em))\s+)?#(\d{1,9})(?![\p{L}\p{N}_-]|[.,]\d)/giu
+export const mayMention = (text: string) => /#\d/.test(text)
 const OTHER = /(?<![\p{L}\p{N}])(?:(?:PR|MR)(?:s|-\p{L}+)?|(?:pull|merge) requests?|issues?|tickets?|discussions?)[\s:]+$/iu
 const LITERAL = ['a', 'code', 'pre']
 

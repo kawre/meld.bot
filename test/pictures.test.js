@@ -1,7 +1,7 @@
 // Pictures agents show: from the web, from their computer and from their programs, up to the user's devices.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer, request as httpRequest } from 'node:http'
 import os from 'node:os'
@@ -849,4 +849,21 @@ test('images out of sight are let go oldest first past the limit, and those on t
   assert.equal(loads.filter((id) => id === 'gone').length, 1)
   shown()
   more()
+})
+
+test('openMedia exposes meta of images still on disk and readAsync for async image loading', async (t) => {
+  let store
+  const folder = temp(t, () => store?.close())
+  store = openStore(folder)
+  const media = openMedia({ folder, store })
+  const data = png(12, 8)
+  const { id } = media.put({ data, type: 'image/png', width: 12, height: 8, chat: 'c1', at: 100 })
+  assert.deepEqual(media.meta(id), { id, type: 'image/png', width: 12, height: 8, size: data.length, at: 100, chat: 'c1' })
+  assert.equal(media.meta('invalid-id'), null)
+  const loaded = await media.readAsync(id)
+  assert.equal(loaded.type, 'image/png')
+  assert.deepEqual(loaded.data, data)
+  assert.equal(await media.readAsync('0'.repeat(32)), null)
+  rmSync(path.join(folder, 'images', id))
+  assert.equal(media.meta(id), null)
 })

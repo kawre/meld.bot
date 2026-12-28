@@ -202,7 +202,7 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
         if (name === 'providers') return json(await chat.describe(id))
         if (name === 'limits') return json(await chat.limits(id))
         if (name === 'pdf' && papers) return pdf(papers.file(id ?? ''))
-        if (name === 'image' && media) return storedImage(media.read(id ?? ''))
+        if (name === 'image' && media) return storedImage(media.readAsync ? await media.readAsync(id ?? '') : media.read(id ?? ''))
         if (name === 'events') {
           if (current) devices?.touch(current, client)
           const open = (signal) => watch(hub, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
@@ -270,9 +270,20 @@ function download({ file, data }) {
   } })
 }
 
+const SSE_ENCODER = new TextEncoder()
+const SSE_BEAT = SSE_ENCODER.encode(':\n\n')
+const ENCODED_EVENTS = new WeakMap()
+function encodeEvent(event) {
+  let bytes = ENCODED_EVENTS.get(event)
+  if (!bytes) {
+    bytes = SSE_ENCODER.encode(`data: ${JSON.stringify(event)}\n\n`)
+    ENCODED_EVENTS.set(event, bytes)
+  }
+  return bytes
+}
+
 /** First everything the device does not have, then live changes. */
 function watch(hub, query, signal) {
-  const encoder = new TextEncoder()
   let leave
   let beat
   const close = () => {
@@ -289,12 +300,12 @@ function watch(hub, query, signal) {
       }
       if (signal?.aborted) return end()
       signal?.addEventListener('abort', end, { once: true })
-      const send = (text) => (controller.desiredSize < -MAX_WAITING ? end() : controller.enqueue(encoder.encode(text)))
-      const tell = (event) => (event ? send(`data: ${JSON.stringify(event)}\n\n`) : end())
+      const send = (bytes) => (controller.desiredSize < -MAX_WAITING ? end() : controller.enqueue(bytes))
+      const tell = (event) => (event ? send(encodeEvent(event)) : end())
       const since = query.get('since')
       tell(hub.snapshot(query.get('store'), since ? Number(since) : NaN))
       leave = hub.subscribe(tell)
-      beat = setInterval(() => send(':\n\n'), BEAT)
+      beat = setInterval(() => send(SSE_BEAT), BEAT)
       beat.unref?.()
     },
     cancel: close,
@@ -371,17 +382,18 @@ export const guard = (handle, { password, devices } = {}) => {
     return { response: fail(401, 'password', 'Enter the access code.') }
   }
   const refuse = async (req) => (await inspect(req, false)).response
-  const guarded = async (req, door) => {
-    const checked = await inspect(req, true)
-    if (checked.response) return checked.response
+  const check = (req) => inspect(req, false)
+  const guarded = async (req, door, checked) => {
+    const verified = checked && ['GET', 'HEAD'].includes(req.method) ? checked : await inspect(req, true)
+    if (verified.response) return verified.response
     return handle(req, {
       ...door,
       locked: Boolean(password),
-      ...(checked.device && { device: checked.device }),
-      ...(checked.auth && { auth: checked.auth }),
+      ...(verified.device && { device: verified.device }),
+      ...(verified.auth && { auth: verified.auth }),
     })
   }
-  return Object.assign(guarded, { refuse })
+  return Object.assign(guarded, { refuse, check })
 }
 
 /** A connection from the same computer or over Tailscale, which encrypts by itself. HTTPS ends on this same computer. */
@@ -409,7 +421,8 @@ export const toMiddleware = (handle, doorOf = doorAt()) => async (req, res, next
       headers: Object.entries(req.headers).filter(([name]) => ['authorization', 'content-type', 'user-agent', 'x-meldbot-client'].includes(name)),
       signal: gone.signal,
     }
-    let response = await handle.refuse?.(new Request(url, options))
+    const checked = handle.check ? await handle.check(new Request(url, options)) : undefined
+    let response = checked ? checked.response : await handle.refuse?.(new Request(url, options))
     if (!response) {
       if (Number(req.headers['content-length'] ?? 0) > MAX_BODY) return tooLarge(res)
       const chunks = []
@@ -421,7 +434,7 @@ export const toMiddleware = (handle, doorOf = doorAt()) => async (req, res, next
           chunks.push(chunk)
         }
       }
-      response = await handle(new Request(url, { ...options, body: chunks.length ? Buffer.concat(chunks) : undefined }), doorOf(req))
+      response = await handle(new Request(url, { ...options, body: chunks.length ? Buffer.concat(chunks) : undefined }), doorOf(req), checked)
     }
     res.writeHead(response.status, Object.fromEntries(response.headers))
     res.flushHeaders()

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const DEFAULT_MAX_BYTES = 5 * 1024 * 1024 * 1024
@@ -58,12 +59,12 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
   const stagingDir = path.join(folder, 'staging')
   const limit = parseMaxBytes(maxBytes)
 
-  let entries = []
+  let entries = new Map()
   let totalBytes = 0
   let undo
 
   function save() {
-    store?.writeDoc(DOC, entries)
+    store?.writeDoc(DOC, [...entries.values()])
   }
 
   function removeFile(dir, id) {
@@ -75,8 +76,9 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
 
   function evict() {
     let changed = false
-    while (totalBytes > limit && entries.length > 0) {
-      const oldest = entries.shift()
+    while (totalBytes > limit && entries.size > 0) {
+      const oldest = entries.values().next().value
+      entries.delete(oldest.id)
       totalBytes -= oldest.size
       removeFile(imagesDir, oldest.id)
       changed = true
@@ -86,21 +88,19 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
 
   function load() {
     const saved = Array.isArray(store?.readDoc(DOC)) ? store.readDoc(DOC) : []
-    const kept = []
-    const seen = new Set()
+    const kept = new Map()
     let dirty = false
     for (const item of saved) {
-      if (!item || !ID.test(item.id) || seen.has(item.id) || !existsSync(path.join(imagesDir, item.id))) {
+      if (!item || !ID.test(item.id) || kept.has(item.id) || !existsSync(path.join(imagesDir, item.id))) {
         dirty = true
         continue
       }
-      seen.add(item.id)
-      kept.push(item)
+      kept.set(item.id, item)
       totalBytes += item.size
     }
     entries = kept
     for (const name of namesIn(imagesDir)) {
-      if (!seen.has(name)) removeFile(imagesDir, name)
+      if (!entries.has(name)) removeFile(imagesDir, name)
     }
     if (evict()) dirty = true
     if (dirty) save()
@@ -110,7 +110,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
     if (undo) return work()
     const before = { entries, totalBytes }
     const steps = []
-    entries = [...entries]
+    entries = new Map(entries)
     undo = steps
     let result
     try {
@@ -142,8 +142,9 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
   return {
     together,
     maxBytes: limit,
-    stats: () => ({ count: entries.length, bytes: totalBytes, maxBytes: limit }),
-    has: (id) => ID.test(id) && entries.some((entry) => entry.id === id),
+    stats: () => ({ count: entries.size, bytes: totalBytes, maxBytes: limit }),
+    has: (id) => ID.test(id) && entries.has(id),
+    meta: (id) => (ID.test(id) && entries.has(id) && existsSync(path.join(imagesDir, id)) ? entries.get(id) : null),
     stage(data) {
       prepare(stagingDir)
       const id = randomBytes(16).toString('hex')
@@ -180,7 +181,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
           const [from, to] = [path.join(stagingDir, item.id), path.join(imagesDir, item.id)]
           moveFile(from, to)
           undo.push(() => moveFile(to, from))
-          entries.push({ id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at, chat })
+          entries.set(item.id, { id: item.id, type: item.type, width: item.width, height: item.height, size: item.size, at, chat })
           totalBytes += item.size
         }
         save()
@@ -193,7 +194,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
         const id = randomBytes(16).toString('hex')
         writeWhole(path.join(imagesDir, id), data)
         undo.push(() => removeFile(imagesDir, id))
-        entries.push({ id, type, width, height, size: data.length, at, chat })
+        entries.set(id, { id, type, width, height, size: data.length, at, chat })
         totalBytes += data.length
         save()
         return { id }
@@ -201,7 +202,7 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
     },
     read(id) {
       if (!ID.test(id)) return null
-      const entry = entries.find((one) => one.id === id)
+      const entry = entries.get(id)
       if (!entry) return null
       try {
         const data = readFileSync(path.join(imagesDir, id))
@@ -210,22 +211,28 @@ export function openMedia({ folder, store, maxBytes = DEFAULT_MAX_BYTES, now = D
         return null
       }
     },
+    async readAsync(id) {
+      if (!ID.test(id)) return null
+      const entry = entries.get(id)
+      if (!entry) return null
+      try {
+        const data = await readFile(path.join(imagesDir, id))
+        return { ...entry, data }
+      } catch {
+        return null
+      }
+    },
     sweep(used, dropped, chats = new Set()) {
-      const next = []
       let changed = false
-      for (const entry of entries) {
-        if (!used.has(entry.id) && (dropped.has(entry.id) || chats.has(entry.chat))) {
+      for (const [id, entry] of [...entries]) {
+        if (!used.has(id) && (dropped.has(id) || chats.has(entry.chat))) {
           totalBytes -= entry.size
-          removeFile(imagesDir, entry.id)
+          entries.delete(id)
+          removeFile(imagesDir, id)
           changed = true
-        } else {
-          next.push(entry)
         }
       }
-      if (changed) {
-        entries = next
-        save()
-      }
+      if (changed) save()
     },
   }
 }

@@ -413,3 +413,29 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   for await (const part of reply) if (typeof part === 'string') said += part
   assert.equal(said, 'yes,no,yes,no,no')
 })
+
+test('openShelf caches unlocked state without re-reading store and throws not-found for unknown ids', (t) => {
+  const folder = temporary()
+  const rawStore = openStore(folder)
+  t.after(() => rawStore.close())
+  let docReads = 0
+  const store = {
+    ...rawStore,
+    readDoc(name) {
+      if (name === 'files') docReads++
+      return rawStore.readDoc(name)
+    },
+  }
+  const shelf = openShelf({ folder, store, vault: lockedVault() })
+  assert.equal(shelf.state(), 'on')
+  const readsAfterUnlock = docReads
+  assert.equal(shelf.state(), 'on')
+  assert.equal(shelf.state(), 'on')
+  assert.equal(docReads, readsAfterUnlock)
+  assert.throws(() => shelf.read('byte', 'missing-id'), { code: 'not-found' })
+  shelf.put('byte', { id: 'note', name: 'note.txt', size: 2, kind: 'text', type: 'text/plain', at: 1, by: 'agent' }, Buffer.from('hi'))
+  assert.equal(String(shelf.read('byte', 'note')), 'hi')
+  const home = path.join(folder, 'files', 'byte')
+  for (const name of readdirSync(home)) if (/^[0-9a-f]{32}$/.test(name)) rmSync(path.join(home, name))
+  assert.throws(() => shelf.read('byte', 'note'), { code: 'not-found' })
+})
