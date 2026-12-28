@@ -42,6 +42,7 @@ export function useServerUpdate(to?: Connection) {
   const [update, setUpdate] = useState<Update | null>(null)
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState('')
+  const [checking, setChecking] = useState(false)
   const busy = isBusy(update)
 
   const learn = useCallback((next: Update) => {
@@ -69,5 +70,16 @@ export function useServerUpdate(to?: Connection) {
       setError((reason as Error).message)
     }
   }
-  return { update, missing, error, ask }
+  async function check() {
+    setError('')
+    setChecking(true)
+    try {
+      learn(await getUpdate(to))
+    } catch (reason) {
+      setError((reason as Error).message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  return { update, missing, error, checking, ask, check }
 }

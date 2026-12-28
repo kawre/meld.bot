@@ -18,6 +18,7 @@ services:
     init: true
     environment:
       HOST: 0.0.0.0
+      MELDBOT_NAME: ${MELDBOT_NAME:-}
       MELDBOT_PASSWORD: ${MELDBOT_PASSWORD:?Run docker/install.sh first}
       MELDBOT_URL: ${MELDBOT_URL:-}
       MELDBOT_HTTPS_URL: ${MELDBOT_HTTPS_URL:-}

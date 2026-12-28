@@ -227,7 +227,24 @@ test('the interface asks for an update and follows it, and the host has the last
   location = 'https://github.com/login'
   assert.equal(await make().latest(), null)
   location = undefined
-  assert.equal(await make().latest(), null)
+  const offline = make()
+  assert.equal(await offline.latest(), null)
+  location = 'https://github.com/kawre/meld.bot/releases/tag/v99.2.0'
+  assert.equal(await offline.latest(), '99.2.0')
+})
+
+test('a server in a container introduces itself with the name of its computer', async (t) => {
+  const { createBackend } = await import('../server/backend.js')
+  const nameOf = async (env) => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-test-'))
+    const backend = createBackend({ folder, env })
+    t.after(() => { backend.close(); rmSync(folder, { recursive: true, force: true }) })
+    return (await (await backend.api(new Request('http://localhost/api/status'))).json()).name
+  }
+  assert.equal(await nameOf({ MELDBOT_NAME: 'vps-7' }), 'vps-7')
+  assert.equal(await nameOf({ MELDBOT_NAME: '' }), os.hostname())
+  assert.match(readFileSync('compose.yaml', 'utf8'), /MELDBOT_NAME: \$\{MELDBOT_NAME:-\}/)
+  assert.match(readFileSync('docker/install.sh', 'utf8'), /put MELDBOT_NAME "\$\(hostname\)"/)
 })
 
 test('a release is newer by its numbers', () => {

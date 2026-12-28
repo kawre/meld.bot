@@ -46,6 +46,7 @@ if ! has MELDBOT_BIND; then
   put MELDBOT_BIND "${address:-127.0.0.1}"
   if [ -n "$address" ] && ! has MELDBOT_URL; then put MELDBOT_URL "http://$address:$(sed -n 's/^MELDBOT_PORT=//p' .env)"; fi
 fi
+has MELDBOT_NAME || put MELDBOT_NAME "$(hostname)"
 put MELDBOT_HOST_ADDRESSES "$(hostname -I | tr ' ' '\n' | grep -E '^[0-9.]+$' | paste -sd, -)"
 value() { sed -n "s/^$1=//p" .env; }
 bind=$(value MELDBOT_BIND)

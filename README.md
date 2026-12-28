@@ -237,9 +237,11 @@ With Tailscale the installer also turns on an HTTPS address with `tailscale serv
 
 A second run updates Meldbot and the downloaded programs, while chats, accounts and the code stay.
 
+The apps show the server under the name of its computer. To change it, set `MELDBOT_NAME` in `.env` in the install folder and run the install command again.
+
 ### Updates
 
-A server installed with the command above looks for a new release every hour and installs it by itself. It waits until agents finish writing, and when the new version does not start, it brings the previous one back and waits for the next release. `systemctl list-timers meldbot-update.timer` shows when it looks next and `journalctl -u meldbot-update` what it did. The server settings (desktop app and browser) show the server's version next to the newest release. When the release is newer, **Update** there installs it at once, also when it did not start before. To turn off the hourly updates, add `MELDBOT_AUTO_UPDATE=0` to `.env` in the install folder and run `docker/updates.sh` from it with `sudo`. A server installed from a copy of the project does not update itself.
+A server installed with the command above looks for a new release every hour and installs it by itself. It waits until agents finish writing, and when the new version does not start, it brings the previous one back and waits for the next release. `systemctl list-timers meldbot-update.timer` shows when it looks next and `journalctl -u meldbot-update` what it did. The server settings (desktop app and browser) show the server's version next to the newest release. **Check for updates** there looks for a new release right away. When the release is newer, **Update** installs it at once, also when it did not start before. To turn off the hourly updates, add `MELDBOT_AUTO_UPDATE=0` to `.env` in the install folder and run `docker/updates.sh` from it with `sudo`. A server installed from a copy of the project does not update itself.
 
 #### Signed releases
 

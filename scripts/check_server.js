@@ -1,6 +1,7 @@
 // Checks a server installed in containers, for .github/workflows/server.yml. It talks to it the way a device does.
 // usage: MELDBOT_PASSWORD=… node scripts/check_server.js before|code|after
 import assert from 'node:assert/strict'
+import { hostname } from 'node:os'
 
 const SERVER = 'http://127.0.0.1:5173/api'
 const headers = { authorization: `Bearer ${encodeURIComponent(process.env.MELDBOT_PASSWORD ?? '')}`, 'content-type': 'application/json' }
@@ -84,7 +85,8 @@ const steps = {
     await reads()
     await scripts('check-full')
 
-    const { vault, safe } = await get('status')
+    const { name, vault, safe } = await get('status')
+    assert.equal(name, hostname(), 'the server does not introduce itself with the name of its computer')
     assert.equal(vault, 'apart', 'the vault is not in a container of its own')
     assert.equal(safe, true, 'the server does not let devices allow anything')
     const VALUE = 'made-up-token-for-the-install-check'

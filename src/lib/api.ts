@@ -120,7 +120,7 @@ export async function getProviderDetails(id: string, to?: Connection): Promise<P
   return (await call(`/api/providers/${id}`, undefined, undefined, to)).json()
 }
 
-export const getUpdate = async (to?: Connection): Promise<Update> => (await call('/api/update', undefined, undefined, to)).json()
+export const getUpdate = async (to?: Connection): Promise<Update> => (await call('/api/update', undefined, AbortSignal.timeout(10000), to)).json()
 export type Device = { id: string; name: string; current: boolean; online: boolean; lastLogin: number }
 export const getDevices = async (to?: Connection): Promise<Device[]> => (await call('/api/devices', undefined, AbortSignal.timeout(10000), to)).json()
 export const revokeDevice = (id: string, to?: Connection) => command<Device[]>('device-revoke', { id }, to)
