@@ -33,7 +33,7 @@ import { Icon } from './ui/Icon'
 import { Press } from './ui/Press'
 import { Label } from './ui/Label'
 import { technicalShown } from './look'
-import { Markdown } from './Markdown'
+import { Markdown, replyBlocks } from './Markdown'
 import { Notice } from './Notice'
 import { Pictures } from './Pictures'
 import { Pills, reactionMenu } from './Reactions'
@@ -399,6 +399,18 @@ const NewLine = () => (
 const ROUND = 20
 const TIGHT = 8
 
+const Reply = memo(function Reply({ text, top, bottom }: { text: string; top: number; bottom: number }) {
+  const parts = replyBlocks(text)
+  return parts.map(({ kind, content }, index) => (
+    <View key={index} style={[styles.bot, kind === 'prose' ? styles.bubble : styles.card, {
+      borderTopLeftRadius: index === 0 ? top : TIGHT,
+      borderBottomLeftRadius: index === parts.length - 1 ? bottom : TIGHT,
+    }]}>
+      {content}
+    </View>
+  ))
+})
+
 type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
 const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
@@ -422,7 +434,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     ? { borderTopRightRadius: top, borderBottomRightRadius: bottom }
     : { borderTopLeftRadius: top, borderBottomLeftRadius: bottom }
   const flat = !mine && !text && !team && Boolean(error)
-  const look = flat ? styles.flat : [styles.bubble, mine ? styles.mine : styles.bot, corners, mine && !enter && !pending && styles.delivered]
+  const look = mine ? [styles.bubble, styles.mine, corners, !enter && !pending && styles.delivered] : flat ? styles.flat : styles.reply
   const failure = error ? <Trouble problem={error} /> : null
   const body = mine ? (
     <>
@@ -445,8 +457,12 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
     </>
   ) : (
     <>
-      {team && <Crew team={team} doing={doing} />}
-      {text ? <Markdown text={text} /> : null}
+      {team && (
+        <View style={[styles.bubble, styles.bot, corners, !!text && { borderBottomLeftRadius: TIGHT }]}>
+          <Crew team={team} doing={doing} />
+        </View>
+      )}
+      {text ? <Reply text={text} top={team ? TIGHT : top} bottom={bottom} /> : null}
       {flat ? failure : null}
     </>
   )
@@ -459,12 +475,12 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
       {files && !mine && <Pictures files={files} caption={caption} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
       {files && !mine && caption ? (
         actions.length > 0 ? (
-          <Held actions={actions} style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
-            <Markdown text={caption} />
+          <Held actions={actions} style={[styles.reply, styles.pictureCaption]}>
+            <Reply text={caption} top={top} bottom={bottom} />
           </Held>
         ) : (
-          <View style={[styles.bubble, styles.bot, corners, styles.pictureCaption]}>
-            <Markdown text={caption} />
+          <View style={[styles.reply, styles.pictureCaption]}>
+            <Reply text={caption} top={top} bottom={bottom} />
           </View>
         )
       ) : null}
@@ -590,7 +606,9 @@ const styles = StyleSheet.create({
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },
   delivered: { backgroundColor: colors.mine, borderColor: colors.mine },
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
-  bot: { maxWidth: '88%', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised },
+  reply: { maxWidth: '88%', alignItems: 'flex-start', gap: 4 },
+  card: { borderRadius: ROUND, borderCurve: 'continuous', overflow: 'hidden' },
+  bot: { maxWidth: '100%', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised },
   error: { color: colors.error },
   flat: { maxWidth: '88%' },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },

@@ -1,7 +1,8 @@
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
 import { Browser } from './Browser'
 import { useChatBrowser } from '../lib/useBrowser'
-import Markdown from 'react-markdown'
+import Markdown, { type ExtraProps } from 'react-markdown'
+import { replyParts } from '../lib/replyParts'
 import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
@@ -532,8 +533,8 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
           {!caption && pills}
         </Pictures>
         {caption && (
-          <div className="from-bot picture-caption">
-            <Prose text={caption} />
+          <div className="reply picture-caption">
+            <Prose text={caption} bubbles />
             {pills}
           </div>
         )}
@@ -543,9 +544,9 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
   const failure = message.error && <Trouble problem={message.error} />
   if (failure && !message.text && !message.team) return <div className="failed" ref={target}>{failure}</div>
   const bubble = (
-    <div className="from-bot" ref={failure ? undefined : target} {...held}>
-      {message.team && <Crew team={message.team} doing={doing} />}
-      {message.text && <Prose text={message.text} />}
+    <div className="reply" ref={failure ? undefined : target} {...held}>
+      {message.team && <div className="from-bot"><Crew team={message.team} doing={doing} /></div>}
+      {message.text && <Prose text={message.text} bubbles />}
       {pills}
     </div>
   )
@@ -576,25 +577,44 @@ const MARKDOWN_COMPONENTS: ComponentProps<typeof Markdown>['components'] = {
     )
   },
   table: ({ node: _, ...props }) => (
-    <div className="table">
+    <div className="table" tabIndex={0}>
       <table {...props} />
     </div>
   ),
 }
 
-const PlainProse = memo(function PlainProse({ text }: { text: string }) {
+type ProseProps = { text: string; bubbles?: boolean }
+type MarkdownElement = NonNullable<ExtraProps['node']>
+
+function splitReply() {
+  return (tree: { children: MarkdownElement['children'] }) => {
+    const parts = replyParts(tree.children, (node) => {
+      if (node.type === 'text' && !node.value.trim()) return null
+      if (node.type === 'element' && node.tagName === 'table') return 'table'
+      if (node.type === 'element' && node.tagName === 'pre') return 'code'
+      return 'prose'
+    })
+    tree.children = parts.map(({ kind, blocks }) => ({
+      type: 'element', tagName: 'div', properties: { className: ['from-bot'], dataPart: kind }, children: blocks,
+    }))
+  }
+}
+
+const PlainProse = memo(function PlainProse({ text, bubbles }: ProseProps) {
   useLanguage()
   return (
-    <Markdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+    <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={bubbles ? [splitReply] : []} components={MARKDOWN_COMPONENTS}>
       {text}
     </Markdown>
   )
 })
 
-const ProseWithMentions = memo(function ProseWithMentions({ text }: { text: string }) {
+const ProseWithMentions = memo(function ProseWithMentions({ text, bubbles }: ProseProps) {
   useLanguage()
   const mentionable = useContext(TaskReferences)
-  const rehypePlugins = useMemo(() => [[markMentions, mentionable]] as ComponentProps<typeof Markdown>['rehypePlugins'], [mentionable])
+  const rehypePlugins = useMemo(() => [
+    [markMentions, mentionable], ...(bubbles ? [splitReply] : []),
+  ] as ComponentProps<typeof Markdown>['rehypePlugins'], [mentionable, bubbles])
   return (
     <Markdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
       {text}
@@ -603,8 +623,8 @@ const ProseWithMentions = memo(function ProseWithMentions({ text }: { text: stri
 })
 
 /** Text from a model. */
-export const Prose = memo(function Prose({ text }: { text: string }) {
-  return mayMention(text) ? <ProseWithMentions text={text} /> : <PlainProse text={text} />
+export const Prose = memo(function Prose(props: ProseProps) {
+  return mayMention(props.text) ? <ProseWithMentions {...props} /> : <PlainProse {...props} />
 })
 
 const states = { working: 'working', done: 'done', failed: 'failed' } as const

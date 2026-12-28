@@ -515,3 +515,29 @@ test('full shapes do not look larger than the cloud next to them', async () => {
   for (const { id } of SHAPES) assert.ok(side(id) <= side('cloud') * 1.1, `${id} looks too large`)
   assert.ok(side('squircle') > side('cloud'))
 })
+
+test('a report has separate scrollable blocks but one message and one set of actions', async () => {
+  const { from } = await load()
+  const { Thread, Prose } = await from('components/Thread.tsx')
+  const table = '| Plan | Cost |\n| --- | ---: |\n| [Basic][plan] | $10 |'
+  const text = ['## Plans', 'Compare these.', table, 'Pick **Basic**.', '[plan]: https://example.com'].join('\n\n')
+  const message = { id: 'report', at: Date.now(), role: 'assistant', text, reactions: { user: '👍' } }
+  const html = draw(Thread, { chat: { id: 'c', messages: [message] }, react() {}, onRetry() {} })
+  const parts = (markup) => [...markup.matchAll(/data-part="(\w+)"/g)].map((match) => match[1])
+  assert.deepEqual(parts(html), ['prose', 'table', 'prose'])
+  assert.match(html, /Compare these\..*class="table" tabindex="0"><table>.*href="https:\/\/example.com".*Pick <strong>Basic<\/strong>/s)
+  for (const token of ['id="message-report"', 'class="stamp"', 'class="reactions"', 'class="companion"', 'aria-label="Copy"', 'aria-label="React"']) {
+    assert.equal(html.split(token).length - 1, 1, token)
+  }
+
+  const reply = (text) => draw(Prose, { text, bubbles: true })
+  const code = '```md\n' + table + '\n```'
+  const adjacent = reply([table, code, code, 'See #1'].join('\n\n'))
+  assert.deepEqual(parts(adjacent), ['table', 'code', 'code', 'prose'])
+  assert.equal(adjacent.match(/<pre tabindex="0">/g).length, 2)
+  assert.equal(adjacent.match(/<table>/g).length, 1)
+  const nested = reply(['A | B', '> ' + table.replaceAll('\n', '\n> '), '- Sample\n\n      long code'].join('\n\n'))
+  assert.deepEqual(parts(nested), ['prose'])
+  assert.match(nested, /<blockquote>.*<table>.*<\/blockquote>.*<li>.*<pre .*<\/li>/s)
+  assert.deepEqual(parts(draw(Prose, { text })), [])
+})
