@@ -309,12 +309,58 @@ test('the context window dialog renders growth chart, breakdown, compaction, and
   assert.match(html, /Tools &amp; overhead/)
   assert.match(html, /Model usage/)
   assert.match(html, /By turn/)
+  assert.match(html, /role="slider"[^>]+aria-valuemax="2" aria-valuenow="2"/)
+  assert.match(html, /Reported by model/)
+  assert.match(html, /Estimated split/)
+  assert.match(html, /6 older messages summarized/)
+  assert.match(html, /Last data is from sonnet 4.6; current model is opus/)
+  assert.match(html, /<th scope="col">Turn 2<.*<th scope="col">Whole chat</)
+  assert.match(html, /Cache share<.*<td>77%<.*<td>70%</)
+  assert.match(html, /Model calls<.*<td>1<.*<td>3</)
 
   const estHtml = draw(ContextSheet, {
     report: analyzeContext({ messages: [{ id: 'u1', role: 'user', text: 'Hi' }, { id: 'a1', role: 'assistant', text: 'Hello' }], job }),
     onClose() {},
   })
   assert.match(estHtml, /Estimated/)
+  assert.doesNotMatch(estHtml, /Reported by model|role="slider"|Model usage/)
+})
+
+test('context history distinguishes a model switch, an inferred drop and an estimated turn without usage', async () => {
+  const { from } = await load()
+  const { ContextSheet } = await from('components/ContextSheet.tsx')
+  const { analyzeContext } = await from('lib/context.ts')
+  const job = { provider: 'claude', model: 'opus' }
+  const messages = [
+    { id: 'one', role: 'assistant', text: 'First', context: { ...job, model: 'sonnet', used: 90000, limit: 200000 }, spent: { calls: 1, input: 100, saved: 0, reused: 300, output: 10 } },
+    { id: 'two', role: 'assistant', text: 'Second', context: { ...job, used: 18000, limit: 100000 } },
+    { id: 'three', role: 'assistant', text: 'Third' },
+  ]
+  const html = draw(ContextSheet, { report: analyzeContext({ messages, job }), onClose() {} })
+  assert.match(html, /Switched to opus/)
+  assert.match(html, /Context reduced/)
+  assert.doesNotMatch(html, /Compacted/)
+  assert.match(html, /stroke-dasharray="4 5"/)
+  assert.match(html, /aria-valuetext="Turn 3 · Estimated/)
+  assert.match(html, /<th scope="col">Whole chat</)
+  assert.doesNotMatch(html, /<th scope="col">Turn 3</)
+  assert.match(html, /Cache share<.*<td>75%</)
+})
+
+test('a long context chart labels both ends without printing a number for every turn', async () => {
+  const { from } = await load()
+  const { ContextSheet } = await from('components/ContextSheet.tsx')
+  const { analyzeContext } = await from('lib/context.ts')
+  const job = { provider: 'claude', model: 'sonnet' }
+  const messages = Array.from({ length: 101 }, (_, i) => ({
+    id: String(i), role: 'assistant', text: 'Reply', context: { ...job, used: 1000 + i * 50, limit: 200000 },
+  }))
+  const html = draw(ContextSheet, { report: analyzeContext({ messages, job }), onClose() {} })
+  const labels = [...html.matchAll(/<text [^>]*text-anchor="middle">(\d+)<\/text>/g)].map(match => Number(match[1]))
+  assert.equal(labels[0], 1)
+  assert.equal(labels.at(-1), 101)
+  assert.ok(labels.length > 2 && labels.length < 12)
+  assert.match(html, /To limit/)
 })
 
 test('the model name gets the version that wrote the last reply', async () => {
