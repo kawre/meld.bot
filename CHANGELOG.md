@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.1](https://github.com/kawre/meld.bot/compare/v1.34.0...v1.34.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* the chat context no longer jumps and starts smaller ([#185](https://github.com/kawre/meld.bot/issues/185)) ([b665db2](https://github.com/kawre/meld.bot/commit/b665db27a37e716d68daafce79da3c5ebb58c216))
+
 ## [1.34.0](https://github.com/kawre/meld.bot/compare/v1.33.1...v1.34.0) (2026-12-28)
 
 
