@@ -96,6 +96,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address })
     api: createApi({
       hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
       serverUrl: serverOrigin(env ?? {}),
+      serverName: env?.MELDBOT_NAME || undefined,
       view: computer ? createViewer({ address: computer }) : undefined,
       updates,
       modes: !computer,

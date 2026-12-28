@@ -23,11 +23,12 @@ const ageOf = (file) => {
  * @param {typeof fetch} [options.fetch]
  */
 export function createUpdates({ folder, status, fetch = globalThis.fetch }) {
-  /** The version of the newest release, or null when GitHub does not answer. Its address redirects to the release. */
-  const latest = shared(async () => {
-    const response = await fetch(LATEST, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => null)
-    return response?.headers.get('location')?.match(/\/v(\d+\.\d+\.\d+)$/)?.[1] ?? null
+  const find = shared(async () => {
+    const response = await fetch(LATEST, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(5000) })
+    return response.headers.get('location').match(/\/v(\d+\.\d+\.\d+)$/)[1]
   }, 60_000)
+  /** The version of the newest release, or null when GitHub does not answer. Its address redirects to the release. */
+  const latest = () => find().catch(() => null)
 
   const request = path.join(folder, 'update')
   const file = path.join(status, 'status')
