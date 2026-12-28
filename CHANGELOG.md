@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.32.0](https://github.com/kawre/meld.bot/compare/v1.31.0...v1.32.0) (2026-12-28)
+
+
+### Features
+
+* expand chat context window with growth chart and breakdown ([#170](https://github.com/kawre/meld.bot/issues/170)) ([4ca14da](https://github.com/kawre/meld.bot/commit/4ca14da43a329c69e55f396f70dd20d9ef05d741))
+
+
+### Bug Fixes
+
+* keep mobile chat actions accessible and refine conversations, dictation and settings ([#169](https://github.com/kawre/meld.bot/issues/169)) ([ad7ac61](https://github.com/kawre/meld.bot/commit/ad7ac611b83c1677729ab37f0fad9cc37c3555a2))
+* resolve server, core and UI performance and reliability issues ([#172](https://github.com/kawre/meld.bot/issues/172)) ([ed12dc7](https://github.com/kawre/meld.bot/commit/ed12dc76a5f32e48ada1f29c335b661625de1bf8))
+
 ## [1.31.0](https://github.com/kawre/meld.bot/compare/v1.30.0...v1.31.0) (2026-12-27)
 
 
