@@ -6,6 +6,7 @@ import { createBackground, handed, NEWS, rest } from './background.js'
 import { LIMITS as PICTURE_LIMITS } from './pictures.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
+import { shorten } from './recall.js'
 import { cleanCaption, cleanDescription, commitReturn, createReturn, discardReturn, findReturn, stagedIdsOf, stageReturn, takeReturn, withoutGuide } from './returns.js'
 import { createTaskLog, isNumber, labelOf } from './task-log.js'
 
@@ -16,6 +17,7 @@ const MAX_STARTS = 8
 const MAX_REFUSALS = 2
 const MAX_ANSWER = 30_000
 const MAX_RESULT = 12_000
+const MAX_REPORT = 4000
 const MAX_MODELS = 60
 const MAX_LISTED = 30
 const PATIENCE = 24 * 60 * 60_000
@@ -61,7 +63,7 @@ export const TOOLS = [
   },
   {
     name: 'read_task',
-    description: 'Shows the state of a task and what was last said in it. Do not use it to wait: you are woken when a task ends.',
+    description: 'Shows the state of a task and what was last said in it, with the whole of its latest report. Do not use it to wait: you are woken when a task ends.',
     inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
   },
   {
@@ -71,11 +73,13 @@ export const TOOLS = [
   },
   {
     name: 'stop_task',
+    rare: true,
     description: 'Stops the coding agent of a task. What it has already changed stays, and message_task can start it again. Use it only when the user wants it stopped; to change its course, use message_task.',
     inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
   },
   {
     name: 'archive_task',
+    rare: true,
     description: 'Puts a task away in its program, so it no longer shows among the active ones; one still going on is stopped first. Use it when the user drops a task or wants it removed, closed, settled or archived, not just because it has finished. Nothing is deleted: what it has changed stays, and message_task brings it back.',
     inputSchema: { type: 'object', properties: { adapter, task }, required: ['task'] },
   },
@@ -183,10 +187,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       const { name = 'another program' } = adapters.find(adapter) ?? {}
       const pictures = sentPictures()
       const rest = [pictures, earlier()].filter(Boolean).join('\n\n')
-      const all = [said.slice(0, Math.max(0, MAX_RESULT - rest.length - 2)), rest].filter(Boolean).join('\n\n')
+      const long = said.length > MAX_REPORT
+      const all = [shorten(said, MAX_REPORT), rest].filter(Boolean).join('\n\n')
       return {
         text: `${text}: ${label}`,
-        note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''}${pictures && ` ${UNSEEN}`} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
+        note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''}${pictures && ` ${UNSEEN}`}${long ? ` Its report is long, so its middle is left out here, at the mark […]. Read it whole with read_task whenever the missing part may matter.` : ''} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
       }
     }
     const spoken = { reports: undefined, quietSince: undefined }
@@ -567,7 +572,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         async read_task({ held, worker, input, stop }) {
           const id = readTask(input.task)
           const { messages, ...about } = await worker.read({ task: id, effort: true }, stop)
-          return material(held.name, JSON.stringify({ ...numberOf(held, id), ...about, messages: messages.map((one) => (one.from === 'user' ? { ...one, text: withoutGuide(one.text) } : one)) }, null, 1))
+          const said = messages.map((one) => (one.from === 'user' ? { ...one, text: withoutGuide(one.text) } : one))
+          const write = (from) => JSON.stringify({ ...numberOf(held, id), ...about, ...(from > 0 && { earlier: `${from} older messages left out` }), messages: said.slice(from) }, null, 1)
+          let from = 0
+          while (from < said.length - 1 && write(from).length > MAX_ANSWER) from++
+          return material(held.name, write(from))
         },
         async message_task({ held, worker, who, asker, asked, input, stop }) {
           checkStarts()

@@ -93,6 +93,7 @@ const fieldsOf = (action) => ACTIONS[action].split(', ').map((field) => ({ name:
 const TOPICS = ['agents', 'instructions', 'skills', 'chats', 'models', 'limits', 'settings']
 export const READ_APP = {
   name: 'read_app',
+  rare: true,
   description:
     'Shows what is in Meldbot, the app this chat is in. Use it before change_app and to answer questions about the app. agents: who there is, where they are in the list, colors and shapes. instructions and skills: of `agent`, or "all" for those that every agent gets; with `name`, the full text of one skill. chats: titles only, the newest first, `name` narrows them. models: accounts and their models. limits: how much of the accounts is used up and when that resets. settings: what can be set, how it is set now and where the user finds it; you cannot change those.',
   inputSchema: {
@@ -103,6 +104,7 @@ export const READ_APP = {
 }
 export const CHANGE_APP = {
   name: 'change_app',
+  rare: true,
   description:
     `Changes one thing in Meldbot when the user asks for it: agents, instructions, skills, chats or the list of agents. Look up names and the present state with read_app first. The app asks the user for permission where needed; after a refusal do not try again. Settings cannot be changed. Actions and their fields (? can be left out):\n${Object.keys(ACTIONS).map((action) => `- ${action}: ${ACTIONS[action]}${NOTES[action] ? ` (${NOTES[action]})` : ''}`).join('\n')}`,
   inputSchema: { type: 'object', properties: { action: { type: 'string', enum: Object.keys(ACTIONS) }, ...FIELDS }, required: ['action'] },

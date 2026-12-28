@@ -98,6 +98,16 @@ test('ACP: continues the session, and after the history changes starts a new one
   assert.deepEqual([edited.session, edited.blocks], ['s2', ['text', 'image', 'text']])
 })
 
+test('ACP: pictures the agent has shown, with or without a caption, do not start a new session', async (t) => {
+  const { reply } = start(t)
+  const shown = (text) => ({ role: 'assistant', text, files: [{ name: 'a.png', kind: 'shown', data: '' }] })
+  const first = await reply([user('one')])
+  const chat = [user('one'), shown('Two screenshots'), shown(''), bot(first), user('two')]
+  const second = await reply(chat)
+  assert.deepEqual([JSON.parse(second).session, JSON.parse(second).blocks], ['s1', ['text']])
+  assert.equal(JSON.parse(await reply([...chat, bot(second), shown('One more'), user('three')])).session, 's1')
+})
+
 test('ACP: the chosen effort reaches the agent, also in a kept session, and longer thinking raises it', async (t) => {
   const { provider, reply } = start(t)
   assert.deepEqual(provider.fields.find(({ name }) => name === 'effort')?.options, ['low', 'medium', 'high'])
@@ -191,7 +201,7 @@ test('Gemini: each session has its own instructions, and no file shows them to t
   assert.ok(files.every((file) => !existsSync(file)))
 })
 
-test("Gemini: Meldbot's tools are loaded up front, and the instructions say how to reach those that are not", async (t) => {
+test("Gemini: the instructions say how to reach the tools that are not loaded up front", async (t) => {
   const program = `
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 let opened
@@ -213,16 +223,16 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   const open = async (options) => {
     let text = ''
     for await (const part of await provider.reply({ messages: [user('one')], think: false, instructions: 'byte', ...options }, {}, new AbortController().signal)) text += part
-    const { mcpServers, _meta: { antigravity: { eagerMcpServers: eager, systemPrompt: { append } } } } = JSON.parse(text)
-    return { names: mcpServers.map(({ name }) => name), eager, append }
+    const { mcpServers, _meta: { antigravity } } = JSON.parse(text)
+    assert.deepEqual(Object.keys(antigravity), ['systemPrompt'], 'which tools are loaded up front is said by the tools themselves')
+    return { names: mcpServers.map(({ name }) => name), append: antigravity.systemPrompt.append }
   }
-  const { names, eager, append } = await open({ tools: { url: 'http://127.0.0.1:1/own' } })
+  const { names, append } = await open({ tools: { url: 'http://127.0.0.1:1/own' } })
   assert.equal(names.length, 2)
-  assert.deepEqual(eager, [names[1]])
   assert.match(names[1], /^meldbot_team_/)
   assert.match(append, /call_mcp_tool/)
   const bare = await open({ quiet: true })
-  assert.deepEqual([bare.names, bare.eager], [[], []])
+  assert.deepEqual(bare.names, [])
   assert.doesNotMatch(bare.append, /call_mcp_tool/)
 })
 

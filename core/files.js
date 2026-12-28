@@ -11,11 +11,13 @@ const PART = 30_000
 const TOOLS = [
   {
     name: 'list_files',
+    rare: true,
     description: 'Lists your own files with their kind, size, date and whether they came from the user. They stay between chats, and only you and the user can read them. Files attached to a message are not here.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'read_file',
+    rare: true,
     description: `Returns one of your own files: a text, or an image that you then see. A text longer than ${PART} characters comes in parts; the end of each says how to get the next one.`,
     inputSchema: {
       type: 'object',
@@ -25,6 +27,7 @@ const TOOLS = [
   },
   {
     name: 'write_file',
+    rare: true,
     description: 'Saves a text as one of your own files, where the user can open it too. Use it for results worth coming back to, not for a short answer. Without `append` or `find` it creates the file or replaces all of it, so to change a part use one of these.',
     inputSchema: {
       type: 'object',
@@ -39,6 +42,7 @@ const TOOLS = [
   },
   {
     name: 'delete_file',
+    rare: true,
     description: 'Deletes one of your own files for good; it cannot be brought back. Use it when the user wants the file gone, or for something you saved yourself and no longer need. Never delete a file from the user on your own idea.',
     inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The name of the file, from list_files.' } }, required: ['name'] },
   },

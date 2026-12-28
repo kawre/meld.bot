@@ -289,7 +289,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         const team = tools && serverAt(tools.url, named(TEAM, tools.url))
         const servers = [quiet ? undefined : computerFor(place), team].filter(Boolean)
         const text = `${[instructions, servers.length > 0 && ON_DEMAND, RULES].filter(Boolean).join('\n')}\n`
-        const meta = system?.(link.greeting, text, team ? [team.name] : [])
+        const meta = system?.(link.greeting, text)
         // All sessions share one process, and `agy` 1.6.3 shows each of them the files of every session before it,
         // so with a better way a file from an older Meldbot must go too.
         if (meta) rmSync(file, { force: true })
@@ -342,7 +342,8 @@ function describeCall({ sessionUpdate, name, title, kind, rawInput }) {
 /** Who said what; the split into messages and the whitespace do not matter. */
 const trace = (messages) => {
   const turns = []
-  for (const { role, text } of messages) {
+  for (const { role, text, files } of messages) {
+    if (role === 'assistant' && files?.length > 0) continue
     // The chat is saved without the hidden ending.
     const words = withoutEnding(text).replace(/\s+/g, '')
     if (turns.at(-1)?.[0] === role) turns.at(-1)[1] += words

@@ -202,6 +202,18 @@ function partsToBreakdown(parts: ContextParts): ContextBreakdown {
   }
 }
 
+function partialReplies(messages: Message[]) {
+  const partial = new Set<Message>()
+  let measured = false
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role === 'user') measured = false
+    else if (message.context) measured = true
+    else if (measured || message.files?.length || message.choice) partial.add(message)
+  }
+  return partial
+}
+
 export function analyzeContext({ messages = [], job, accounts = [], status }: ContextInput): ContextReport {
   const provider = job?.provider ?? ''
   const account = accounts.find((item) => item.provider.id === provider)
@@ -227,6 +239,8 @@ export function analyzeContext({ messages = [], job, accounts = [], status }: Co
   let turnDeedsCount = 0
   let turnAssistantTokens = 0
   let lastCompacted = 0
+
+  const partial = partialReplies(messages)
 
   for (const message of messages) {
     if (message.error) continue
@@ -265,7 +279,7 @@ export function analyzeContext({ messages = [], job, accounts = [], status }: Co
       continue
     }
 
-    if (message.step) {
+    if (message.step || partial.has(message)) {
       turnAssistantTokens += estimateText(message.text)
       continue
     }

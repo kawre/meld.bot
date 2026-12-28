@@ -234,3 +234,25 @@ test('analyzeContext falls back to clear estimation when provider context is mis
   assert.equal(dropped.turns[1].compactionKind, 'drop')
   assert.equal(dropped.totals.compactions, 1)
 })
+
+test('pictures and choices without a measurement of their own are not turns, so they show no false drop', () => {
+  const context = (used) => ({ provider: 'antigravity', model: '', used, limit: 1048576 })
+  const picture = (id, text) => ({ id, role: 'assistant', text, files: [{ name: 'a.png', kind: 'image', data: '' }] })
+  const choice = { question: 'Which one?', kind: 'one', options: [{ label: 'A' }, { label: 'B' }] }
+  const start = [{ id: 'u1', role: 'user', text: 'Hi' }, { id: 'a1', role: 'assistant', text: 'Hello', context: context(30000) }, { id: 'u2', role: 'user', text: 'Go on' }]
+  const end = { id: 'a2', role: 'assistant', text: 'Here it is', context: context(31000) }
+  for (const messages of [
+    [...start, picture('p', 'Two screenshots'), end],
+    [...start, picture('p', ''), end],
+    [...start, end, picture('p', 'Shown later')],
+    [...start, { id: 'c', role: 'assistant', text: 'Which one?', choice }, end],
+    [...start, { id: 't', role: 'assistant', text: 'Pick one' }, { ...end, choice }],
+  ]) {
+    const { turns, totals, current } = analyzeContext({ messages, job: { provider: 'antigravity', model: '' } })
+    assert.deepEqual(turns.map(({ used, estimated, compactionKind }) => [used, estimated, compactionKind]), [[30000, false, null], [31000, false, null]])
+    assert.deepEqual([totals.compactions, current.messageId, turns[1].prompt], [0, 'a2', 'Go on'])
+  }
+
+  const unmeasured = analyzeContext({ messages: [...start, { id: 'a2', role: 'assistant', text: 'Without a measurement' }], job: { provider: 'antigravity', model: '' } })
+  assert.deepEqual(unmeasured.turns.map(({ estimated }) => estimated), [false, true])
+})

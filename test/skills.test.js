@@ -192,6 +192,24 @@ test('members of the lead\'s team can message one another, and the lead only han
   assert.match(await use(calls[0].tools, 'message_agent', { agent: 'luna', message: 'x' }), /^ERROR The reply has ended/)
 })
 
+test('only the tools used often are loaded up front, and the rest stay on the list', async (t) => {
+  const tools = createTools()
+  t.after(() => tools.close())
+  const link = await tools.open('c|byte', { list: [{ name: 'often' }, { name: 'seldom', rare: true }], call: async (tool) => `${tool} done` })
+  assert.deepEqual((await rpc(link, 'tools/list')).tools, [{ name: 'often', _meta: { 'antigravity/alwaysLoad': true } }, { name: 'seldom' }])
+  assert.equal(await use(link, 'seldom', {}), 'seldom done')
+})
+
+test('a new day changes the message and not the instructions, which would start a new session', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T23:59:00Z') })
+  const { run, calls } = stage(t, () => 'Ok.')
+  await run('Today')
+  t.mock.timers.setTime(Date.parse('2026-12-29T00:01:00Z'))
+  await run('Tomorrow')
+  assert.equal(calls[0].instructions, calls[1].instructions)
+  assert.deepEqual(calls.map(({ messages }) => messages.at(-1).note), ['2026-12-28', '2026-12-29'].map((day) => `[From Meldbot: today's date is ${day}.]`))
+})
+
 test('between replies a program keeps its connection to the tools, but cannot use them', async (t) => {
   const tools = createTools()
   t.after(() => tools.close())

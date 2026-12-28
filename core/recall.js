@@ -61,7 +61,7 @@ function weigh({ role, text, note, files = [] }) {
 }
 const total = (messages) => messages.reduce((sum, message) => sum + weigh(message), 0)
 
-function shorten(text, max) {
+export function shorten(text, max) {
   if (text.length <= max) return text
   const end = Math.floor(max / 4)
   return `${cut(text, 0, max - end)} […] ${cut(text, text.length - end)}`

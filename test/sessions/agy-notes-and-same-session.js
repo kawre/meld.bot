@@ -26,8 +26,8 @@ export default {
     await app.finished()
     assert.deepEqual(app.screen, [
       '> What are the versions?', '~ Looking up the Node.js version.', '~ Now looking up the Python version.', 'Node.js 26, Python 3.15.',
-      // The same session and just the new message, without resending the history.
-      '> Thanks', 'session1, blocks: 1',
+      // The same session and just the date and the new message, without resending the history.
+      '> Thanks', 'session1, blocks: 2',
     ])
   },
 }
