@@ -107,7 +107,15 @@ test('the reply gets the last context state, without adding up calls', async (t)
     think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
   })
   const { messages } = await run.done
-  assert.deepEqual(messages.at(-1).context, { provider: 'chatgpt', model: 'b', used: 12345, limit: 200000 })
+  const ctx = messages.at(-1).context
+  assert.equal(ctx.provider, 'chatgpt')
+  assert.equal(ctx.model, 'b')
+  assert.equal(ctx.used, 12345)
+  assert.equal(ctx.limit, 200000)
+  assert.ok(ctx.parts.instructions > 0)
+  assert.ok(ctx.parts.history > 0)
+  assert.equal(ctx.parts.attachments, 0)
+  assert.equal(ctx.parts.tools, 0)
 })
 
 test('Claude tells the exact model behind the chosen alias', async (t) => {
@@ -118,7 +126,14 @@ test('Claude tells the exact model behind the chosen alias', async (t) => {
   })
   const { messages } = await run.done
   assert.deepEqual(messages.at(-1).spent, { calls: 1, input: 11, saved: 7, reused: 5, output: 3 })
-  assert.deepEqual(messages.at(-1).context, { provider: 'claude', model: 'sonnet', used: 17, limit: 200000, exact: 'claude-sonnet-5-6' })
+  const ctx = messages.at(-1).context
+  assert.equal(ctx.provider, 'claude')
+  assert.equal(ctx.model, 'sonnet')
+  assert.equal(ctx.used, 17)
+  assert.equal(ctx.limit, 200000)
+  assert.equal(ctx.exact, 'claude-sonnet-5-6')
+  assert.ok(ctx.parts.instructions > 0)
+  assert.ok(ctx.parts.history > 0)
 })
 
 test('ChatGPT: no saved chat or MCP servers, commands only with permission', async (t) => {

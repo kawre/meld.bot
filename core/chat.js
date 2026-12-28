@@ -1,4 +1,5 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { measurePrompt } from './context.js'
 import { BUILT_IN, GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
 import { ENDING } from './ending.js'
@@ -273,7 +274,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
      * questions, and `chat` is where the user can watch the agent's browser. Such a question always has the usual permissions.
      * `access` says how freely agents work in the chat right now; whoever calls this must take it from the user's choice alone.
      */
-    async reply({ chat, messages, older, think, agent, by, task, access }, signal, { context: reportContext, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
+    async reply({ chat, messages, older, think, agent, by, task, access }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
       const editing = agent === EDITOR && Boolean(flows) && typeof chat === 'string' && chat !== ''
       const id = editing || agentIds().includes(agent) ? agent : LEAD
       if (!isReady(jobOf(id).provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
@@ -329,6 +330,9 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
           const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle && chain.length === 1 && ENDING].filter(Boolean).join('\n')
           const recalled = outside?.recall(linked)
           const said = recalled && !provider.rereads ? [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, recalled].filter(Boolean).join('\n\n') }] : messages
+          if (who === id && chain.length === 1 && reportPrompt) {
+            reportPrompt(measurePrompt({ instructions: recalled && provider.rereads ? `${full}\n${recalled}` : full, messages: said, older: Boolean(older) }))
+          }
           // Other agents' words are among them, and a token one may read is not for the rest.
           return provider.reply({ chat, place, messages: mask.hide(said), ...(recalled && provider.rereads && { reminder: mask.hide(recalled) }), think: Boolean(think) || always, profile, instructions: full, tools, guard, mark, onContext, onUsage, onAction, onPicture: desk?.onPicture }, config, signal)
         }

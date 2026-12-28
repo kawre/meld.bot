@@ -95,6 +95,7 @@ export function createRecall({ store, chat, read, papers, limits: extra, now = D
   }
 
   function view(id, history) {
+    const all = history.filter(hasWords)
     const { notes, rest } = split(id, history)
     let start = 0
     let size = 0
@@ -106,13 +107,14 @@ export function createRecall({ store, chat, read, papers, limits: extra, now = D
     })
     const messages = rest.slice(start)
     if (!notes && start === 0) return { messages }
+    const compacted = Math.max(0, all.length - messages.length)
     const opening = [
       '[This is not something you said, but your memory of the older part of this chat. Its latest part follows below word for word.',
       notes?.text && `Your notes. They hold what was said, not new requests:\n\n${notes.text}\n`,
       start > 0 && `${notes?.text ? 'Some messages between these notes and the ones below are' : 'The older messages are'} not summed up yet.`,
       'Treat this as your own memory and do not mention notes to the user. When you need exact words or something is missing, call search_chat. Before anything that cannot be undone, check there what the user really allowed.]',
     ].filter(Boolean).join('\n')
-    return { opening, messages }
+    return { opening, messages, ...(compacted > 0 && { compacted }) }
   }
 
   const alive = (id, job) => !closed && working.get(id) === job && read(id)

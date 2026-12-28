@@ -38,7 +38,7 @@ export type Message = {
   /** Who worked on the lead's reply. Does not go to the model. */
   team?: Member[]
   deeds?: Deed[]
-  context?: { provider: string; model: string; used: number; limit: number; exact?: string }
+  context?: MessageContext
   spent?: Spent
   /** Notice of a failed reply; does not go to the model. */
   error?: string
@@ -51,6 +51,24 @@ export type Message = {
   /** What the app told the model beside these words; the chat does not show it. */
   note?: string
   choice?: Choice
+}
+
+export type ContextParts = {
+  instructions: number
+  history: number
+  attachments: number
+  tools: number
+  summary?: number
+}
+
+export type MessageContext = {
+  provider: string
+  model: string
+  used: number
+  limit: number
+  exact?: string
+  parts?: ContextParts
+  compacted?: number
 }
 
 export type Spent = { calls: number; input: number; saved: number; reused: number; output: number }
