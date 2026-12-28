@@ -11,6 +11,7 @@ import { useDownload, useSignIn } from '../../src/lib/useSignIn'
 import type { Provider, Quota, QuotaWindow, Status } from '../../src/types'
 import { useConversations } from './chats'
 import { Action, Group, Problem, Website } from './Panel'
+import { EffortPicker } from './EffortPicker'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
 import { Label } from './ui/Label'
@@ -20,12 +21,12 @@ export function Accounts({ status }: { status: Status }) {
   const { accounts, check } = useAccounts(status, connection)
   const [rev, setRev] = useState(status.rev)
   return <>
-    {accounts.map(account => <Subscription key={account.provider.id} {...account} check={() => check(account.provider.id)} />)}
+    {accounts.map(account => <Subscription key={account.provider.id} {...account} saved={setRev} check={() => check(account.provider.id)} />)}
     {status.providers.filter(p => !p.login).map(p => <KeyForm key={p.id} provider={p} rev={rev} saved={setRev} />)}
   </>
 }
 
-function Subscription({ provider, details, error, check }: Account & { check(): void }) {
+function Subscription({ provider, details, error, check, saved }: Account & { check(): void; saved(rev: number): void }) {
   const { connection, online } = useConversations()
   const { id, label, via, install, login } = provider
   const download = useDownload(id, check, connection)
@@ -45,12 +46,13 @@ function Subscription({ provider, details, error, check }: Account & { check(): 
       quota.fiveHour || quota.weekly ? t('Quota remaining') : t('No data from the provider')}</Label>}
     {details && quota?.fiveHour && <QuotaBar hours={5} value={quota.fiveHour} />}
     {details && quota?.weekly && <QuotaBar hours={168} value={quota.weekly} />}
+    {details && <EffortPicker provider={provider} saved={saved} />}
     {error?.code === 'missing' && (provider.downloads ?
       <Button kind="raised" busy={download.busy} disabled={!online} label={t('Download {name}', { name: via ?? label })} onPress={download.start} />
       : install && <Website url={install} label={t('Install')} />)}
     <Problem message={download.problem} />
     {error?.code === 'setup' && (provider.signsIn ? <SignIn id={id} check={check} /> : <Label selectable>{t('Run in a terminal:')} {login}</Label>)}
-    <Button kind="quiet" icon="retry" disabled={!online} label={t('Check again')} onPress={check} />
+    {(details || error) && <Button kind="quiet" icon="retry" disabled={!online} label={t('Check again')} onPress={check} />}
   </Group>
 }
 

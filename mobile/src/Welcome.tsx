@@ -2,7 +2,7 @@ import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { use } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
-import Animated, { FadeIn } from 'react-native-reanimated'
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 import { useAgent } from '../../src/lib/agents'
 import { startersOf } from '../../src/lib/skills'
 import { useConversations } from './chats'
@@ -25,6 +25,7 @@ type Props = {
 export function Welcome({ agent, covered, onTouch, onPick }: Props) {
   const { name, greeting, prompts } = useAgent(agent)
   const { status } = useConversations()
+  const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
@@ -37,9 +38,9 @@ export function Welcome({ agent, covered, onTouch, onPick }: Props) {
         onScrollEndDrag={() => onTouch?.(false)}
         contentContainerStyle={[styles.content, { paddingTop: isIOS ? top : 0, paddingBottom: covered }]}
       >
-        <Animated.View entering={FadeIn.duration(220)} style={styles.center}>
-          {agent !== EDITOR && <Face agent={agent} size={190} variant="flat" />}
-          <Label kind="title1">{name}</Label>
+        <Animated.View entering={still ? undefined : FadeIn.duration(220)} style={styles.center}>
+          {agent !== EDITOR && <Face agent={agent} size={152} variant="flat" />}
+          <Label kind="title1" style={styles.name}>{name}</Label>
           <Label muted style={styles.role}>{greeting}</Label>
           <View style={styles.prompts}>
             {startersOf(prompts, status?.agents[agent]?.skills).map(([title, prompt]) => (
@@ -56,6 +57,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center' },
   center: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 12 },
-  role: { marginTop: 2 },
+  name: { marginTop: 12, textAlign: 'center' },
+  role: { marginTop: 5, textAlign: 'center' },
   prompts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 22 },
 })

@@ -15,12 +15,13 @@ import { colors } from '../theme'
 export default function Filter() {
   const agents = useAgents()
   const { filter, setFilter } = useConversations()
+  const selected = filter.agent && agents[filter.agent] ? filter.agent : undefined
   const row = (agent: string | undefined, name: string) => (
     <Row
       key={agent ?? 'everyone'}
       lead={<View style={styles.face}>{agent ? <Face agent={agent} size={46} /> : <Icon name="chats" size={22} color={colors.muted} />}</View>}
       title={name}
-      selected={filter.agent === agent}
+      selected={selected === agent}
       onPress={() => {
         setFilter({ ...filter, agent })
         router.back()
@@ -39,6 +40,6 @@ export default function Filter() {
 }
 
 const styles = StyleSheet.create({
-  switch: { paddingHorizontal: side + 4 },
+  switch: { marginHorizontal: side, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   face: { width: 46, alignItems: 'center' },
 })

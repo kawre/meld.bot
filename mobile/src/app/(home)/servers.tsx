@@ -21,7 +21,7 @@ export default function Servers() {
       <ServersFlow
         ref={flow}
         top={top + barGap}
-        onPair={status?.protected ? () => router.push({ pathname: '/settings', params: { page: 'devices' } }) : undefined}
+        onDevices={status?.protected || status?.devices ? () => router.push({ pathname: '/settings', params: { page: 'devices' } }) : undefined}
         onLeave={() => router.navigate('/')}
       />
     </Page>

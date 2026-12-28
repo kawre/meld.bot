@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { round, side } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
-import { Field } from './Field'
+import { easeOut } from '../replyMotion'
+import { Field, type FieldHandle } from './Field'
 import { Glass } from './Glass'
 import { BarIcon } from './Icon'
 import { Press } from './Press'
@@ -16,10 +17,13 @@ type Props = { label: string; value: string; onChange(text: string): void; /** T
 export function SearchField({ label, value, onChange, children }: Props) {
   const [open, setOpen] = useState(false)
   const { width } = useWindowDimensions()
+  const input = useRef<FieldHandle>(null)
+  const still = useReducedMotion()
   const spread = useSharedValue(0)
   useEffect(() => {
-    spread.value = withSpring(open ? 1 : 0, { duration: 380, dampingRatio: 0.86 })
-  }, [open])
+    const target = open ? 1 : 0
+    spread.value = still ? target : withTiming(target, { duration: open ? 240 : 180, easing: easeOut })
+  }, [open, still, spread])
   const full = width - 2 * side
   const shape = useAnimatedStyle(() => ({ width: ROUND + (full - ROUND) * spread.value }))
   function close() {
@@ -32,16 +36,17 @@ export function SearchField({ label, value, onChange, children }: Props) {
       <View style={styles.rest} pointerEvents="box-none">{!open && children}</View>
       <Animated.View style={[styles.root, shape]}>
         <Glass style={styles.glass}>
-          <Press label={label} expanded={open} feedback="none" hitSlop={open ? 0 : 6} style={styles.button} onPress={() => setOpen(true)}>
+          <Press label={label} expanded={open} feedback="glass" style={styles.button} onPress={() => open ? input.current?.focus() : setOpen(true)}>
             <BarIcon name="search" />
           </Press>
           {open && (
             <View style={styles.field}>
               <Field
+                ref={input}
                 bare
                 autoFocus
                 label={label}
-                placeholder={t('Search')}
+                placeholder={label}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -54,7 +59,7 @@ export function SearchField({ label, value, onChange, children }: Props) {
                   if (!value.trim()) close()
                 }}
               />
-              <Press label={t('Close search')} feedback="none" style={styles.button} onPress={close}>
+              <Press label={t('Close search')} style={styles.button} onPress={close}>
                 <BarIcon name="close" />
               </Press>
             </View>
@@ -72,6 +77,6 @@ const styles = StyleSheet.create({
   root: { position: 'absolute', top: 0, right: 0, height: ROUND },
   glass: { flex: 1, flexDirection: 'row', overflow: 'hidden', borderRadius: ROUND / 2 },
   button: { width: ROUND, alignItems: 'center', justifyContent: 'center' },
-  field: { flex: 1, flexDirection: 'row' },
-  input: { flex: 1, paddingVertical: 0 },
+  field: { flex: 1, minWidth: 0, flexDirection: 'row' },
+  input: { flex: 1, minWidth: 0, paddingVertical: 0 },
 })

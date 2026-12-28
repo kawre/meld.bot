@@ -42,10 +42,10 @@ const styles = StyleSheet.create({
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 1, gap: 6 },
   big: { alignSelf: 'stretch', gap: 8 },
   led: { gap: 4 },
-  label: { flexShrink: 1 },
+  label: { flexShrink: 1, textAlign: 'center' },
   light: { fontWeight: '500' },
   strong: { backgroundColor: colors.ink },
-  raised: { backgroundColor: colors.raised },
+  raised: { backgroundColor: colors.raised, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
   // It lies on glass, which is lighter than the regular background.
   soft: { backgroundColor: fade(colors.ink, veil.firm) },
   quiet: {},

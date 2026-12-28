@@ -28,7 +28,6 @@ type Props = {
   inputId: string
   bottom: number
   rise: ReturnType<typeof useRise>
-  onAgent(): void
   onSend(draft: Draft): void
   onStop(): void
 }

@@ -18,9 +18,9 @@ export function Files({ files, size, onRemove }: { files: Attachment[]; size: nu
       ) : kind === 'pdf' || file.pending ? (
         <PdfCard file={file} height={onRemove && size} removable={Boolean(onRemove)} />
       ) : (
-        <View style={[styles.item, styles.file, onRemove && { height: size }]}>
+        <View style={[styles.item, styles.file, onRemove && { height: size, paddingRight: 44 }]}>
           <Icon name="file" size={16} color={colors.muted} />
-          <Label kind="subheadline" numberOfLines={1} style={styles.name}>{name}</Label>
+          <Label kind="subheadline" numberOfLines={1} ellipsizeMode="middle" style={styles.name}>{name}</Label>
         </View>
       )}
       {onRemove && (
@@ -35,5 +35,5 @@ const styles = StyleSheet.create({
   item: { borderRadius: 16, borderCurve: 'continuous', backgroundColor: colors.pressed },
   file: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, maxWidth: 240, paddingHorizontal: 14 },
   name: { flexShrink: 1 },
-  remove: { position: 'absolute', top: 4, right: 4 },
+  remove: { position: 'absolute', top: 11, right: 11 },
 })

@@ -94,10 +94,10 @@ function Code({ language, code }: { language?: string; code: string }) {
         <Label kind="footnote" muted numberOfLines={1} style={styles.language}>{language}</Label>
         <Press
           label={copied ? t('Copied') : t('Copy')}
-          hitSlop={10}
+          style={styles.copy}
           onPress={() => void Clipboard.setStringAsync(code).then(() => setCopied(true), () => {})}
         >
-          <Icon name={copied ? 'check' : 'copy'} size={14} color={colors.muted} />
+          <Icon name={copied ? 'check' : 'copy'} size={16} color={copied ? colors.tint : colors.muted} />
         </Press>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.blockScroll} contentContainerStyle={styles.blockBody}>
@@ -142,13 +142,14 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '600' },
   italic: { fontStyle: 'italic' },
   struck: { textDecorationLine: 'line-through' },
-  link: { textDecorationLine: 'underline' },
+  link: { color: colors.tint, textDecorationLine: 'underline' },
   code: { fontFamily: mono, fontSize: type.subheadline.fontSize, backgroundColor: colors.pressed },
   block: { borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.pressed },
-  blockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingHorizontal: 12, paddingTop: 8 },
+  blockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 12 },
+  copy: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   language: { flexShrink: 1 },
   blockScroll: { flexGrow: 0 },
-  blockBody: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 12 },
+  blockBody: { paddingHorizontal: 12, paddingBottom: 12 },
   blockText: { color: colors.ink, fontFamily: mono, fontSize: type.footnote.fontSize, lineHeight: 20 },
   list: { gap: 5 },
   item: { flexDirection: 'row', gap: 8 },

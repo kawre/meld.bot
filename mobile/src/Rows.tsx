@@ -1,5 +1,6 @@
 import { memo } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { dot, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
 import type { Chat } from '../../src/types'
@@ -19,6 +20,7 @@ type RowProps = {
   about: string
   chat?: Chat
   text: string
+  query?: string
   lines?: number
   unread?: boolean
   working: boolean
@@ -28,20 +30,33 @@ type RowProps = {
 
 type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'>
 
+function highlight(text: string, query?: string) {
+  if (!query) return text
+  const at = text.toLocaleLowerCase().indexOf(query)
+  if (at < 0) return text
+  return <>{text.slice(0, at)}<Text style={styles.match}>{text.slice(at, at + query.length)}</Text>{text.slice(at + query.length)}</>
+}
+
 /** The shared look of rows: face, name with the time, and last message. */
-function Look({ agent, title, chat, text, lines = 1, unread, working }: LookProps) {
-  const { color } = useAgent(agent)
+function Look({ agent, title, chat, text, query, lines = 1, unread, working }: LookProps) {
   const time = chat && when(chat.updatedAt)
   return (
     <>
-      {unread && <View style={styles.dot}><Dot color={color} /></View>}
-      <Face agent={agent} size={60} />
+      <View>
+        <Face agent={agent} size={FACE} variant="flat" />
+        {unread && <View style={styles.dot}><Dot /></View>}
+      </View>
       <View style={styles.body}>
         <View style={styles.top}>
-          <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{title}</Label>
-          {time && <Label kind="footnote" muted>{time}</Label>}
+          <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{highlight(title, query)}</Label>
+          {time && <Label kind="footnote" muted numberOfLines={1} style={styles.time}>{time}</Label>}
         </View>
-        <Label kind="subheadline" muted={!unread} numberOfLines={lines} style={working && { color }}>{working ? `${t('working')}…` : text}</Label>
+        {working ? (
+          <View style={styles.progress}>
+            <ActivityIndicator size="small" color={colors.tint} />
+            <Label kind="subheadline" style={styles.working}>{t('Working')}…</Label>
+          </View>
+        ) : <Label kind="subheadline" muted={!unread} numberOfLines={lines}>{highlight(text, query)}</Label>}
       </View>
     </>
   )
@@ -53,10 +68,10 @@ function Row({ about, href, actions, ...look }: RowProps) {
   return <Held href={href} style={styles.row} label={label} actions={actions}><Look {...look} /></Held>
 }
 
-type ChatRowProps = { chat: Chat; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
+type ChatRowProps = { chat: Chat; match?: string; query?: string; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
 
 /** One chat: in search results and among an agent's previous chats. */
-export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsOf }: ChatRowProps) {
+export const ChatRow = memo(function ChatRow({ chat, match, query, working, onRemove, actionsOf }: ChatRowProps) {
   const { name } = useAgent(chat.agent)
   return (
     <Swipe onDelete={() => onRemove(chat)}>
@@ -65,10 +80,11 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
         title={chat.title}
         about={name}
         chat={chat}
-        text={preview(chat)}
+        text={match ?? preview(chat)}
+        query={query}
         lines={2}
         unread={chat.unread}
-        working={working}
+        working={working && match === undefined}
         href={{ pathname: '/chat', params: { id: chat.id } }}
         actions={actionsOf(chat)}
       />
@@ -76,11 +92,21 @@ export const ChatRow = memo(function ChatRow({ chat, working, onRemove, actionsO
   )
 })
 
+const FACE = 46
+const GAP = 14
+
+export const ChatDivider = () => <View style={styles.line} />
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 20, paddingVertical: 10, backgroundColor: colors.paper },
-  dot: { position: 'absolute', left: 6 },
-  body: { flex: 1, gap: 4, marginLeft: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: GAP, paddingHorizontal: side, paddingVertical: 14, backgroundColor: colors.paper },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: side + FACE + GAP, marginRight: side },
+  dot: { position: 'absolute', top: -1, right: -2, borderWidth: 2, borderRadius: dot / 2 + 2, borderColor: colors.paper },
+  body: { flex: 1, gap: 3 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  working: { fontWeight: '500', color: colors.tint },
+  time: { maxWidth: '44%', fontVariant: ['tabular-nums'] },
   top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   title: { flex: 1, fontWeight: '500', letterSpacing: -0.2 },
+  match: { fontWeight: '700', color: colors.tint },
   strong: { fontWeight: '700' },
 })

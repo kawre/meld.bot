@@ -11,7 +11,7 @@ import { statusOf } from '../../src/lib/activity'
 import { isNotice, noticeIcon, noticeTask } from '../../src/lib/background'
 import { taskId } from '../../src/lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
-import { motion } from '../../src/design/tokens'
+import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
 import { useRecent } from '../../src/lib/useRecent'
@@ -371,7 +371,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
                 {(working || chat.agent !== EDITOR) && <Companion agent={chat.agent} working={working} />}
               </View>
               {working && doing && (
-                <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(300)} style={styles.doing}>
+                <Animated.View key={doing} entering={still ? undefined : FadeIn.duration(180)} style={styles.doing}>
                   <Label kind="subheadline" muted numberOfLines={1}>{doing}</Label>
                 </Animated.View>
               )}
@@ -396,8 +396,8 @@ const NewLine = () => (
 )
 
 /** Bubble corners: the regular ones and those next to another message from the same person. */
-const ROUND = 21
-const TIGHT = 7
+const ROUND = 20
+const TIGHT = 8
 
 type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
@@ -477,7 +477,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   )
   return (
     <View>
-      {time && <Label kind="footnote" muted style={styles.time}>{stamp(time)}</Label>}
+      {time && <Label kind="caption1" muted style={styles.time}>{stamp(time)}</Label>}
       {enter ? <Reveal mine={mine}>{row}</Reveal> : row}
     </View>
   )
@@ -576,23 +576,23 @@ const styles = StyleSheet.create({
   inner: { position: 'absolute', top: 0, left: 0, right: 0 },
   fromLeft: { transformOrigin: 'left top' },
   fromRight: { transformOrigin: 'right top' },
-  near: { paddingTop: 6 },
-  far: { paddingTop: 18 },
-  time: { marginTop: 24, marginBottom: 4, textAlign: 'center' },
+  near: { paddingTop: 4 },
+  far: { paddingTop: 14 },
+  time: { marginTop: 14, marginBottom: 2, textAlign: 'center', fontWeight: '500', fontVariant: ['tabular-nums'] },
   newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
-  newRule: { flex: 1, height: 1, backgroundColor: colors.accent },
+  newRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: fade(colors.accent, 0.6) },
   newMark: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.accent },
   newText: { color: colors.onAccent, fontWeight: '600' },
   files: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, marginBottom: 6 },
   pictureCaption: { marginTop: 6 },
-  bubble: { gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderRadius: ROUND, borderCurve: 'continuous' },
-  mine: { maxWidth: '80%' },
+  bubble: { gap: 10, paddingHorizontal: 15, paddingVertical: 11, borderRadius: ROUND, borderCurve: 'continuous' },
+  mine: { maxWidth: '82%' },
   sending: { backgroundColor: colors.raised, borderColor: colors.edge },
   delivered: { backgroundColor: colors.mine, borderColor: colors.mine },
   paper: { ...StyleSheet.absoluteFill, borderRadius: ROUND, borderCurve: 'continuous', borderWidth: 1 },
-  bot: { maxWidth: '84%', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised },
+  bot: { maxWidth: '88%', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, backgroundColor: colors.raised },
   error: { color: colors.error },
-  flat: { maxWidth: '84%' },
+  flat: { maxWidth: '88%' },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },
   doing: { flex: 1, paddingRight: 14 },
   seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
