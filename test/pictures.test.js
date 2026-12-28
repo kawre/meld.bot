@@ -850,3 +850,18 @@ test('images out of sight are let go oldest first past the limit, and those on t
   shown()
   more()
 })
+
+test('openMedia exposes meta without disk reads and readAsync for async image loading', async (t) => {
+  const folder = temp(t)
+  const store = openStore(folder)
+  t.after(() => store.close())
+  const media = openMedia({ folder, store })
+  const data = png(12, 8)
+  const { id } = media.put({ data, type: 'image/png', width: 12, height: 8, chat: 'c1', at: 100 })
+  assert.deepEqual(media.meta(id), { id, type: 'image/png', width: 12, height: 8, size: data.length, at: 100, chat: 'c1' })
+  assert.equal(media.meta('invalid-id'), null)
+  const loaded = await media.readAsync(id)
+  assert.equal(loaded.type, 'image/png')
+  assert.deepEqual(loaded.data, data)
+  assert.equal(await media.readAsync('0'.repeat(32)), null)
+})

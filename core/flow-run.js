@@ -1,5 +1,6 @@
 // One run of a workflow: which steps can go now, what each of them gets, and how the run ends.
 // A run works on its own copy of the workflow, so changing the board does not change what is already under way.
+import { rest } from './background.js'
 import { ChatError } from './ports.js'
 
 /**
@@ -317,7 +318,7 @@ export function startFlowRun({ plan, run, ask, runScript, readLog, queue, onChan
       }
       logs.push(`Try ${tries}: ${next.error}${log ? `\n${log}` : ''}`)
       set({ [step.id]: { state: 'working', startedAt, tries: tries + 1, error: next.error, ...kept(), ...history(), ...(crashes && { crashes }) } })
-      await new Promise((resolve) => setTimeout(resolve, limits.pause * tries))
+      await rest(limits.pause * tries, signal)
       if (signal.aborted) return
     }
   }

@@ -40,7 +40,7 @@ const AUTH_REQUIRED = -32000
  * @param {(session: string) => string} [options.picturesOf] the folder where the agent leaves pictures it makes in a session
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf }) {
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf, maxSessions = 32 }) {
   // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
@@ -298,8 +298,19 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         session = { tools: servers.map(({ name }) => name), profile, instructions, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
           session.kept = true
+          sessions.delete(chat)
           sessions.set(chat, session)
+          for (const [oldChat, old] of sessions) {
+            if (sessions.size <= maxSessions) break
+            if (oldChat === chat || turns.has(old.id)) continue
+            sessions.delete(oldChat)
+            old.kept = false
+            close(old.link, old.id)
+          }
         }
+      } else if (chat) {
+        sessions.delete(chat)
+        sessions.set(chat, session)
       }
       await configure(link, session, model, think ? 'high' : effort)
       return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)

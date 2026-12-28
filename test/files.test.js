@@ -413,3 +413,24 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   for await (const part of reply) if (typeof part === 'string') said += part
   assert.equal(said, 'yes,no,yes,no,no')
 })
+
+test('openShelf caches unlocked state without re-reading store and throws not-found for unknown ids', (t) => {
+  const folder = temporary()
+  const rawStore = openStore(folder)
+  t.after(() => rawStore.close())
+  let docReads = 0
+  const store = {
+    ...rawStore,
+    readDoc(name) {
+      if (name === 'files') docReads++
+      return rawStore.readDoc(name)
+    },
+  }
+  const shelf = openShelf({ folder, store, vault: lockedVault() })
+  assert.equal(shelf.state(), 'on')
+  const readsAfterUnlock = docReads
+  assert.equal(shelf.state(), 'on')
+  assert.equal(shelf.state(), 'on')
+  assert.equal(docReads, readsAfterUnlock)
+  assert.throws(() => shelf.read('byte', 'missing-id'), { code: 'not-found' })
+})

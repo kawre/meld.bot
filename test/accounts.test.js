@@ -8,6 +8,7 @@ import { createChat } from '../core/chat.js'
 import { startRun } from '../core/run.js'
 import { createChatGPT } from '../providers/chatgpt.js'
 import { createAntigravity } from '../providers/antigravity.js'
+import { createConnection } from '../providers/process.js'
 import { toBlocks } from '../providers/transcript.js'
 import { createClaude } from '../providers/claude.js'
 
@@ -273,4 +274,53 @@ test('Claude: limit, signing out, crash and interruption', { timeout: 10_000 }, 
   const stop = new AbortController()
   setTimeout(() => stop.abort(), 300)
   assert.equal(await read(provider, [user('wait')], { signal: stop.signal }), '')
+})
+
+test('createConnection recovers after a failed greet and ignores errors from onNotify', { timeout: 10_000 }, async (t) => {
+  let starts = 0
+  let notified = 0
+  const script = `
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line)
+  if (method === 'greet') {
+    if (process.argv.includes('fail')) send({ id, error: { code: -1, message: 'bad init' } })
+    else {
+      send({ method: 'ping', params: {} })
+      send({ id, result: { ok: true } })
+    }
+  } else if (method === 'echo') send({ id, result: { ok: true } })
+})`
+  let fail = true
+  const connection = createConnection({
+    label: 'Test',
+    command: () => process.execPath,
+    args: ['-e', script, '--'],
+    folder: temp(t, () => connection.stop()),
+    greet: async (link) => {
+      starts++
+      if (fail) {
+        fail = false
+        throw new Error('greet failed')
+      }
+      await link.call('greet', {})
+    },
+    onNotify: () => {
+      notified++
+      throw new Error('notify boom')
+    },
+    onRequest: async () => undefined,
+  })
+  await assert.rejects(connection.get(), /greet failed/)
+  const link = await connection.get()
+  assert.deepEqual(await link.call('echo', {}), { ok: true })
+  assert.equal(starts, 2)
+  assert.equal(notified, 1)
+})
+
+test('Claude handles spawn errors cleanly without crashing', { timeout: 10_000 }, async (t) => {
+  const missingBinary = path.join(temp(t), 'does-not-exist-claude')
+  const provider = createClaude({ folder: temp(t), command: () => missingBinary })
+  await assert.rejects(provider.describe(), { code: 'setup' })
+  await assert.rejects(read(provider, [user('hi')]), { code: 'model' })
 })

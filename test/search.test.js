@@ -67,3 +67,11 @@ test('a long message is cut on both sides of the hit', () => {
   assert.equal(hit, 'needle')
   assert.equal(after, ` ${'b'.repeat(159)}`)
 })
+
+test('repeated queries reuse folded text safely and reflect message text changes', () => {
+  const one = chat('a', 'Alpha', 1, 'Plain ASCII Message', 'Za\u017c\u00f3\u0142\u0107')
+  assert.equal(findChats([one], 'ascii')[0].snippet[1], 'ASCII')
+  assert.equal(findChats([one], 'zazolc')[0].snippet[1], 'Za\u017c\u00f3\u0142\u0107')
+  one.messages[0].text = 'Updated ASCII Content'
+  assert.equal(findChats([one], 'updated')[0].snippet[1], 'Updated')
+})

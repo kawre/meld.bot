@@ -236,3 +236,43 @@ test("ACP: changing the profile separates sessions and keeps both agents' instru
     assert.equal(rules.split('\n')[0], id)
   }
 })
+
+test('ACP: evicts oldest idle kept sessions beyond maxSessions', async (t) => {
+  const program = `
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+let count = 0
+const closed = []
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  if (method === 'initialize') send({ id, result: {} })
+  else if (method === 'session/new') send({ id, result: { sessionId: 's' + ++count } })
+  else if (method === 'session/close') { closed.push(params.sessionId); send({ id, result: {} }) }
+  else if (method === 'session/prompt') {
+    send({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: '1', content: { type: 'text', text: JSON.stringify({ session: params.sessionId, closed }) } } } })
+    send({ id, result: { stopReason: 'end_turn' } })
+  } else if (id !== undefined) send({ id, result: {} })
+})`
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-lru-'))
+  const provider = createAcpProvider({
+    id: 'x', label: 'Agent', via: 'agent', login: 'agent login', install: 'https://example.com',
+    command: () => process.execPath, args: ['-e', program], folder, ask: () => assert.fail(), maxSessions: 2,
+  })
+  t.after(() => {
+    provider.stop()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  const askChat = async (chat, messages) => {
+    let text = ''
+    for await (const part of await provider.reply({ chat, messages, think: false, instructions: 'hi' }, {}, new AbortController().signal)) text += part
+    return JSON.parse(text)
+  }
+  const r1 = await askChat('c1', [user('a')])
+  const r2 = await askChat('c2', [user('b')])
+  const r3 = await askChat('c3', [user('c')])
+  assert.equal(r1.session, 's1')
+  assert.equal(r2.session, 's2')
+  assert.equal(r3.session, 's3')
+  const r4 = await askChat('c1', [user('a'), bot(JSON.stringify(r1)), user('again')])
+  assert.ok(r4.closed.includes('s1'))
+  assert.equal(r4.session, 's4')
+})

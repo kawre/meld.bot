@@ -280,7 +280,12 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     return chat.messages
   }
   function proceed(id) {
-    if (!runs.has(id)) queued.get(id)?.shift()?.()
+    if (runs.has(id)) return
+    const list = queued.get(id)
+    if (!list) return
+    const next = list.shift()
+    if (list.length === 0) queued.delete(id)
+    next?.()
   }
   function inTurn(id, start) {
     if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
@@ -682,7 +687,15 @@ function difference(before, { accepted, tail, writing, actions, feelings, doing 
   }
   return { ...base, from, tail: tail.slice(from) }
 }
-const same = ({ text: _a, ...a }, { text: _b, ...b }) => JSON.stringify(a) === JSON.stringify(b)
+function same(a, b) {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    if (key !== 'text' && !Object.is(a[key], b[key])) return false
+  }
+  return true
+}
 
 /** A chat from a device: only known fields are taken. */
 function readChat(raw, spare) {

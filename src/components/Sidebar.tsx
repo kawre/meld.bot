@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { type AgentId, LEAD, useAgents } from '../lib/agents'
 import {
@@ -118,7 +118,7 @@ export function Sidebar(props: Props) {
   /** While dragging, the list shows right away how it will look. */
   const shown =
     !drag || !spot || spot.into ? layout : held ? move(layout, held, spot.place, spot.before) : moveGroup(layout, drag.id, spot.before)
-  useFlow(root, drag, wide)
+  useFlow(root, drag, wide, shown)
   useLayoutEffect(() => {
     const id = fresh.current
     const head = id && root.current!.querySelector<HTMLElement>(`[data-head="${id}"]`)
@@ -166,11 +166,29 @@ export function Sidebar(props: Props) {
     onPointerLeave: () => setTip(null),
   })
 
+  const agentStates = useMemo(() => {
+    const busySet = new Set(busy)
+    const helpingSet = new Set(helping)
+    const states = new Map<AgentId, { unread: boolean; working: boolean }>()
+    for (const id of helpingSet) states.set(id, { unread: false, working: true })
+    for (const chat of chats) {
+      const id = agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD
+      const current = states.get(id)
+      const unread = Boolean(chat.unread)
+      const working = busySet.has(chat.id)
+      if (!unread && !working) continue
+      if (current) {
+        if (unread) current.unread = true
+        if (working) current.working = true
+      } else {
+        states.set(id, { unread, working })
+      }
+    }
+    return states
+  }, [chats, agents, busy, helping])
+
   /** The agent's state gathered from all its chats. */
-  const stateOf = (id: AgentId) => {
-    const own = chats.filter((chat) => (agents[chat.agent ?? LEAD] ? (chat.agent ?? LEAD) : LEAD) === id)
-    return { unread: own.some((chat) => chat.unread), working: helping.includes(id) || own.some((chat) => busy.includes(chat.id)) }
-  }
+  const stateOf = (id: AgentId) => agentStates.get(id) ?? { unread: false, working: false }
   /** The color of the light and whether it runs. */
   const workStyle = (id: AgentId | undefined, working: boolean) => ({
     'data-working': working || undefined,

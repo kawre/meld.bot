@@ -510,7 +510,9 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
           }
         }
         pending.set(place, wishes)
-        begin({ chat, workflow: id, rev, ...(made && { made }) }, hub().request({ chat: beside }, start))
+        begin({ chat, workflow: id, rev, ...(made && { made }) }, hub().request({ chat: beside }, start).finally(() => {
+          if (pending.get(place) === wishes) pending.delete(place)
+        }))
         return false
       }
 

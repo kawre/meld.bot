@@ -102,13 +102,10 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
     },
 
     async describe() {
-      const child = start(['auth', 'status'])
-      child.stdin.end()
-      let output = ''
-      for await (const chunk of child.stdout) output += chunk
+      const text = await output(program(['auth', 'status']))
       let account = {}
       try {
-        account = JSON.parse(output)
+        account = JSON.parse(text)
       } catch {
         // Without a readable answer the account is treated as signed out.
       }
@@ -125,6 +122,7 @@ export function createClaude({ folder, ask, computer, login = LOGIN, command = (
 }
 
 function answer(child, chat, consent, signal, onContext, onUsage, record, login, onAction, mark) {
+  child.on('error', () => {})
   const kill = () => killTree(child)
   signal.addEventListener('abort', kill, { once: true })
   if (signal.aborted) kill()

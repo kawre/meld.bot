@@ -8,6 +8,7 @@ import { createHub } from '../core/hub.js'
 import { createGrok } from './grok.js'
 import { createApi, doorAt, guard, isPrivate, toMiddleware } from '../server/api.js'
 import { createDevices } from '../server/devices.js'
+import { createTools } from '../server/tools.js'
 import { getStatus } from '../src/lib/api.ts'
 import { createSettings, plainVault } from '../server/settings.js'
 
@@ -351,4 +352,72 @@ test('a rejected status request cannot erase a newer device token', async () => 
   await pending
   assert.equal(connection.password, 'mdb_new')
   assert.deepEqual(changes, [])
+})
+
+test('toMiddleware with guard authenticates a device once per request and keeps pairing code until handled', { timeout: 10_000 }, async (t) => {
+  const store = memoryStore()
+  const raw = createDevices(store)
+  let authCalls = 0
+  const devices = {
+    ...raw,
+    authenticate(token) {
+      authCalls++
+      return raw.authenticate(token)
+    },
+  }
+  const { hub } = setup()
+  const api = guard(createApi({ hub, chat: { status: () => ({}) }, devices }), { password: 'master-password', devices })
+  const server = createServer(toMiddleware(api)).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    hub.close()
+    server.closeAllConnections()
+    server.close()
+  })
+  const base = `http://127.0.0.1:${server.address().port}`
+  const enrolled = await (await fetch(`${base}/api/device-connect`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer master-password' },
+    body: JSON.stringify({ name: 'Laptop' }),
+  })).json()
+  authCalls = 0
+  const status = await fetch(`${base}/api/status`, { headers: { authorization: `Bearer ${enrolled.token}` } })
+  assert.equal(status.status, 200)
+  assert.equal(authCalls, 1)
+
+  const { code } = await (await fetch(`${base}/api/device-pair`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${enrolled.token}` },
+    body: '{}',
+  })).json()
+  const paired = await fetch(`${base}/api/device-connect`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${code}` },
+    body: JSON.stringify({ name: 'Phone' }),
+  })
+  assert.equal(paired.status, 200)
+  const reused = await fetch(`${base}/api/device-connect`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${code}` },
+    body: JSON.stringify({ name: 'Phone 2' }),
+  })
+  assert.equal(reused.status, 401)
+})
+
+test('createTools evicts oldest resting desks beyond maxDesks without dropping active ones', async (t) => {
+  const tools = createTools({ maxDesks: 2 })
+  t.after(() => tools.close())
+  const desk = { list: [], call: async () => 'ok' }
+  const first = await tools.open('c1|a', desk)
+  const second = await tools.open('c2|a', desk)
+  first.close()
+  const third = await tools.open('c3|a', desk)
+  const ping = (url) => fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  })
+  assert.equal((await ping(first.url)).status, 404)
+  assert.equal((await ping(second.url)).status, 200)
+  assert.equal((await ping(third.url)).status, 200)
 })

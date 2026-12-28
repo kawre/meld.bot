@@ -43,6 +43,7 @@ export function openShelf({ folder, store, vault }) {
     return (key = fresh)
   }
   function state() {
+    if (key) return 'on'
     if (!vault) return 'off'
     const saved = store.readDoc(DOC)
     if (saved && saved.kind !== vault.kind) return 'sealed'
@@ -95,14 +96,20 @@ export function openShelf({ folder, store, vault }) {
   }
   /** Either the whole new file is there after a crash or the old one. */
   function writeWhole(file, data) {
-    const handle = openSync(`${file}.tmp`, 'w', 0o600)
+    const tmp = `${file}.tmp`
+    const handle = openSync(tmp, 'w', 0o600)
     try {
-      for (let at = 0; at < data.length;) at += writeSync(handle, data, at)
-      fsyncSync(handle)
-    } finally {
-      closeSync(handle)
+      try {
+        for (let at = 0; at < data.length;) at += writeSync(handle, data, at)
+        fsyncSync(handle)
+      } finally {
+        closeSync(handle)
+      }
+      renameSync(tmp, file)
+    } catch (error) {
+      rmSync(tmp, { force: true })
+      throw error
     }
-    renameSync(`${file}.tmp`, file)
   }
 
   /** The agent's list. `blob` is the name on disk and does not leave this file. */
@@ -142,8 +149,9 @@ export function openShelf({ folder, store, vault }) {
     state,
     list: (agent) => entries(agent).map(show),
     read(agent, id) {
-      const { blob } = entries(agent).find((one) => one.id === id)
-      return open(`${agent}/${blob}`, readFileSync(path.join(homeOf(agent), blob)))
+      const entry = entries(agent).find((one) => one.id === id)
+      if (!entry) throw new ChatError('not-found', 'This file no longer exists.')
+      return open(`${agent}/${entry.blob}`, readFileSync(path.join(homeOf(agent), entry.blob)))
     },
     put(agent, entry, data) {
       const list = entries(agent)
