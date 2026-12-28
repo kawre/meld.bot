@@ -352,15 +352,20 @@ test('a long context chart labels both ends without printing a number for every 
   const { ContextSheet } = await from('components/ContextSheet.tsx')
   const { analyzeContext } = await from('lib/context.ts')
   const job = { provider: 'claude', model: 'sonnet' }
-  const messages = Array.from({ length: 101 }, (_, i) => ({
+  const messages = Array.from({ length: 1000 }, (_, i) => ({
     id: String(i), role: 'assistant', text: 'Reply', context: { ...job, used: 1000 + i * 50, limit: 200000 },
   }))
   const html = draw(ContextSheet, { report: analyzeContext({ messages, job }), onClose() {} })
   const labels = [...html.matchAll(/<text [^>]*text-anchor="middle">(\d+)<\/text>/g)].map(match => Number(match[1]))
   assert.equal(labels[0], 1)
-  assert.equal(labels.at(-1), 101)
+  assert.equal(labels.at(-1), 1000)
   assert.ok(labels.length > 2 && labels.length < 12)
   assert.match(html, /To limit/)
+  assert.match(html, /Zoom in/)
+  assert.match(html, /aria-label="Go to turn"/)
+  assert.match(html, /991–1000/)
+  assert.equal(html.match(/class="ui-press context-turn"/g).length, 10)
+  assert.match(html, /aria-pressed="true"><small>1000<\/small>/)
 })
 
 test('the model name gets the version that wrote the last reply', async () => {
