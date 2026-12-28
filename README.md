@@ -342,6 +342,21 @@ Each server has its own code and its own copy of chats on the phone, so nothing 
 
 The connection on a home network is not encrypted, so do not use it on public Wi-Fi. The pairing code is in `~/.meldbot-phone/code.txt`; delete that file to disconnect the phones. If the computer is on several networks, give the address in the `MELDBOT_HOST` variable.
 
+**Optional dev preview on a Linux server.** Run `npm run phone` as an unprivileged user in a system service named `meldbot-phone.service`. After a successful hourly update, in-app update or `npm run deploy` (including `--full`), the updater restarts the service only if it is running. It leaves terminal sessions alone. A restart failure logs a warning and keeps the new server running. Check `journalctl -u meldbot-phone.service` for details.
+
+The server bundle excludes `mobile/`. Use a separate clone as the service’s working directory. For dev deploys, sync that clone separately. For a release-only preview, run this Bash script via `ExecStartPre` to check out the server’s release tag before starting Expo. Restart the preview once after the first release with this feature, since the previous updater installs the new hook.
+
+```bash
+set -e
+read -r state version < /var/lib/meldbot/updates/status
+if [[ $state =~ ^(done|current)$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  git fetch origin "refs/tags/v$version"
+  git switch --detach FETCH_HEAD
+  npm ci
+  npm ci --prefix mobile
+fi
+```
+
 In the "Agents" tab "+" adds an agent and the pencil turns on editing groups: agents and whole groups are dragged by the handle or after a long press, and you can add, rename and remove a group in place. Tapping the agent's name in a chat opens its window with settings and the commands of that chat.
 
 Open **Servers → Settings** to manage the selected server's accounts, limits, shared instructions, skills, vault, connected apps, pairing and updates. Available options depend on the server. Theme and language changes apply only to this phone and reload the app. Locking a server hides its offline copy until you enter the code again.

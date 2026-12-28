@@ -34,6 +34,16 @@ case "$1 ${2:-}" in
   *) echo "unexpected: docker $*" >&2; exit 1 ;;
 esac
 TEXT
+cat > "$root/bin/systemctl" <<'TEXT'
+#!/usr/bin/env bash
+case "$*" in
+  "is-active --quiet meldbot-phone.service") [ -e "$ROOT/phone" ] ;;
+  "try-restart meldbot-phone.service")
+    cat "$ROOT/running" >> "$ROOT/restarts"
+    [ ! -e "$ROOT/phone-error" ] ;;
+  *) echo "$*" >> "$ROOT/unexpected"; exit 1 ;;
+esac
+TEXT
 cat > "$root/bin/curl" <<'TEXT'
 #!/usr/bin/env bash
 if [[ $* == *url_effective* ]]; then printf 'https://releases.test/tag/%s' "$(cat "$ROOT/latest")"
@@ -85,7 +95,7 @@ recipe=$(printf 'compose\nserver\ncomputer\n' | sha256sum | cut -d' ' -f1)
 # send CONTENTS [NOW] [RECIPE]
 send() { { printf 'meldbot-dev %d 3 %s %d\n' "${#1}" "${3:-$recipe}" "${2:-0}"; printf '%spc!' "$1"; } | bash "$script" dev; }
 
-reset; echo v1.9.0 > "$root/latest"
+reset; echo v1.9.0 > "$root/latest"; touch "$root/phone"
 expect "the same release" 0 "1.9.0 is up to date" update
 reset; echo v1.8.7 > "$root/latest"
 expect "an older release" 0 "1.9.0 is up to date" update
@@ -95,11 +105,21 @@ expect "no version in the address" 1 "has no version" update
 status error
 [ ! -e "$root/installs" ] || fail "something was installed without need"
 
+[ ! -e "$root/restarts" ] || fail "a restart without an update"
+rm "$root/phone"
 reset; echo v1.10.0 > "$root/latest"
 expect "a newer release" 0 "1.10.0 is running" update
 status "done 1.10.0"
 same "where it came from" "$(cat "$root/installs")" "https://releases.test/download/v1.10.0 1"
 [ ! -e "$folder.old" ] || fail "the old folder was left behind"
+
+[ ! -e "$root/restarts" ] || fail "started an inactive preview"
+touch "$root/phone"
+reset; touch "$root/request" "$root/phone-error"
+expect "a failed phone restart after a requested update" 0 "could not restart the phone preview" asked
+status "done 1.10.0"
+same "the server when the preview restarted" "$(cat "$root/restarts")" new
+rm "$root/phone-error" "$root/restarts"
 
 ssh-keygen -q -t ed25519 -N '' -f "$root/mine"
 ssh-keygen -q -t ed25519 -N '' -f "$root/other"
@@ -118,6 +138,8 @@ cp "$root/mine.pub" "$root/release.pub"
 reset; publish 1.10.0 mine
 expect "a signed release" 0 "1.10.0 is running" update
 [[ $(cat "$root/installs") == file://* ]] || fail "it was downloaded again after the check"
+same "restart after a signed release" "$(cat "$root/restarts")" new
+rm "$root/restarts"
 reset; publish 1.10.0 other
 refused "a release signed with another key" "signature of Meldbot 1.10.0 is wrong"
 publish 1.10.0 mine; rm "$root/release/meldbot.sums.sig"
@@ -144,17 +166,20 @@ touch "$root/request"
 expect "the same broken release when asked for" 1 "so 1.9.0 is back" asked
 same "the number of attempts when asked" "$(wc -l < "$root/installs")" 2
 [ ! -e "$root/request" ] || fail "the request was left, so systemd would repeat it"
+[ ! -e "$root/restarts" ] || fail "restart after a rejected or rolled back release"
 echo v1.10.1 > "$root/latest"; rm "$root/broken"
 expect "the release that fixes it" 0 "1.10.1 is running" update
 
 reset; echo v1.10.0 > "$root/latest"; touch "$root/writing"
 expect "a release while agents write" 0 "waits for the next time" update
 status "later 1.10.0"
+same "no restart while agents write" "$(cat "$root/restarts")" new
 same "the version running while agents write" "$(cat "$root/running") $(cat "$root/tags/meldbot_server")" "old-server old-server"
 rm "$root/writing"
 expect "the next time" 0 "1.10.0 is running" update
 
 reset
+rm "$root/restarts"
 expect "a version in progress" 0 "This version is running" send one
 [[ $out != *Note:* ]] || fail "a note about nothing"
 same "the copy of the chats" "$(cat "$root"/state/backups/*/meldbot.db)" chats
@@ -162,6 +187,7 @@ same "everything in the copy" "$(cd "$root"/state/backups/* && find . -type f | 
 same "who can open the copy" "$(stat -c %a "$root"/state/backups/*)" 700
 same "the pictures on the server" "$(cat "$root/data/images/one" "$root/data/staging/two" | xargs)" "picture staged"
 first=$(cat "$root/running"); [[ $first == built-* ]] || fail "it does not run"
+same "restart after a dev deploy" "$(cat "$root/restarts")" "$first"
 expect "another one" 0 "This version is running" send two
 [ -e "$root/images/old-server" ] || fail "the base is gone"
 [ ! -e "$root/images/$first" ] || fail "the replaced image was left behind"
@@ -175,9 +201,11 @@ rm "$root/writing"
 
 before=$(cat "$root/running")
 echo "built-$( (cd "$root" && mkdir probe && printf five > probe/app.tgz && sed -n "/server\/Dockerfile/,/^TEXT/p" "$script" | sed '1d;$d' > probe/Dockerfile && cat probe/*) | sha256sum | cut -c1-8)" > "$root/broken"
+rm "$root/restarts"
 expect "a version in progress that does not start" 1 "the previous one is back" send five
 same "the version running after it" "$(cat "$root/running")" "$before"
 
+[ ! -e "$root/restarts" ] || fail "restart after a dev rollback"
 for day in 01 02 03 04 05 06; do mkdir -p "$root/state/backups/2020-01-$day-000000"; done
 expect "a version when there are many copies" 0 "This version is running" send six
 same "the number of copies" "$(find "$root/state/backups" -mindepth 1 -maxdepth 1 | wc -l)" 5
@@ -186,6 +214,8 @@ rm -rf "$root/state/backups"; touch "$root/state/backups"
 expect "a version when the chats cannot be copied" 1 "nothing was changed" send seven
 same "the version running without a copy" "$(cat "$root/running")" "$before"
 
+same "no restart after a failed backup" "$(cat "$root/restarts")" "$before"
+rm "$root/restarts"
 mkdir "$root/sent"; cp "$root/install.sh" "$root/sent/"; touch "$root/sent/meldbot-server.tgz"
 full() { bash "$script" full "$root/sent"; }
 reset; echo v1.9.0 > "$root/latest"
@@ -215,4 +245,6 @@ expect "two updates at once" 1 "another update is running" busy
 reset; echo v1.9.0 > "$root/latest"; mkdir "$root/precious"; touch "$root/precious/file"; ln -s "$root/precious" "$root/request"
 expect "a link instead of a request" 0 "up to date" asked
 [ -e "$root/precious/file" ] && [ ! -L "$root/request" ] || fail "the link was followed"
+same "only a successful full install restarts the preview" "$(cat "$root/restarts")" new
+[ ! -e "$root/unexpected" ] || fail "unexpected systemctl command"
 echo "All update checks passed."
