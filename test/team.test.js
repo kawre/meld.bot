@@ -139,8 +139,10 @@ test('Only the agent the user talks to speaks plainly and decides small things; 
     assert.match(instructions, plain)
     assert.match(instructions, decides)
   }
+  assert.match(helper.instructions, /Reply concisely, in the user's language/)
+  assert.match(step.instructions, /The task decides the form and the length/)
+  assert.doesNotMatch(step.instructions, /concisely/)
   for (const { instructions } of [helper, step]) {
-    assert.match(instructions, /Reply concisely, in the user's language/)
     assert.doesNotMatch(instructions, /everyday words|Decide small things/)
   }
 })
