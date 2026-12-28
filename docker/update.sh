@@ -33,6 +33,13 @@ die() { echo "Error: $*" >&2; exit 1; }
 compose() { (cd "$folder" && docker compose "$@"); }
 image() { docker image inspect -f '{{.Id}}' "$1"; }
 
+restart_phone() {
+  timeout 5s systemctl is-active --quiet meldbot-phone.service 2>/dev/null || return 0
+  echo "Restarting the phone preview."
+  timeout 60s systemctl try-restart meldbot-phone.service ||
+    echo "Warning: could not restart the phone preview. Check journalctl -u meldbot-phone.service." >&2
+}
+
 healthy() {
   local ready='for (const url of ["http://127.0.0.1:5173/api/info", "http://gateway:8931/health", "http://vault:8932/health"]) if (!(await fetch(url)).ok) process.exit(1)'
   for _ in $(seq 120); do
@@ -124,6 +131,7 @@ release() {
     rm -f "$state/failed"
     tell done "$latest"
     echo "Meldbot $latest is running."
+    restart_phone
     return
   fi
   if [ "$code" = "$later" ]; then
@@ -147,6 +155,7 @@ full() {
   [ "$code" != 1 ] || die "this version did not start, so the previous one is back."
   [ "$code" = 0 ] || die "this version did not start, and neither did the previous one."
   echo "This version is running."
+  restart_phone
 }
 
 # What arrives here is not trusted by this host: it only becomes files inside the containers. Nothing from it runs
@@ -210,6 +219,7 @@ TEXT
     [ "$(docker image inspect -f '{{len .RepoTags}}' "$old" 2>/dev/null)" != 0 ] || docker rmi "$old" &>/dev/null || true
   done
   echo "This version is running."
+  restart_phone
 }
 
 # A function, because an update replaces this file while it runs.
