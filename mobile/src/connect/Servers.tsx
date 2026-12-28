@@ -13,7 +13,7 @@ import { Button } from '../ui/Button'
 import { servers, session } from '../connection'
 import { ask } from '../ask'
 import { Face } from '../Face'
-import { Field } from '../ui/Field'
+import { Field, type FieldHandle } from '../ui/Field'
 import { haptics } from '../haptics'
 import { Icon } from '../ui/Icon'
 import { Label } from '../ui/Label'
@@ -83,16 +83,17 @@ type FlowProps = {
   onClose?(): void
   /** Another server is about to open. */
   onLeave(): void
-  onPair?(): void
+  onDevices?(): void
 }
 
 /** The same steps as on the computer: list → address and code from a QR code, or the address and, once the connection is checked, the code → opening. */
-export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: FlowProps) {
+export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onDevices }: FlowProps) {
   const still = useReducedMotion()
   const list = useSyncExternalStore(servers.subscribe, servers.all)
   const [step, setStep] = useState<Step>(renew || add ? { name: 'address' } : { name: 'list' })
   const [address, setAddress] = useState(renew ?? '')
   const [code, setCode] = useState('')
+  const codeField = useRef<FieldHandle>(null)
   const [busy, setBusy] = useState(false)
   const [switching, setSwitching] = useState<string>()
   const [error, setError] = useState('')
@@ -131,7 +132,7 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
       const server = await servers.check(text)
       const code = server.code || known
       if (server.open || code) {
-        await servers.connect(server.url, code)
+        await servers.connect(server.url, server.open ? '' : code)
         return finish()
       }
       setCode('')
@@ -156,6 +157,10 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
     go({ name: 'address', full: true })
     void check(found.url, found.code)
   }
+  function changeCode(text: string) {
+    setCode(text)
+    setError('')
+  }
   function submit({ url }: Found) {
     const text = code.trim()
     if (!text) return
@@ -167,10 +172,10 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
     })
   }
   function submitAddress() {
-    const text = code.trim()
     if (!target.server) return target.retry()
+    const text = target.server.open ? '' : code.trim()
     if (/^https?:\/\//i.test(text)) return scan(text)
-    if (!text && !target.server.open) return
+    if (!text && !target.server.open) return codeField.current?.focus()
     const { url } = target.server
     void run(async () => {
       await servers.connect(url, text)
@@ -181,13 +186,11 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
     Keyboard.dismiss()
     const { granted, blocked } = await askCamera()
     if (granted) return go({ name: 'scan', from: step })
-    if (step.name === 'list') setStep({ name: 'address' })
     setBlocked(blocked)
     setError(blocked ? t('The phone does not allow using the camera. Turn it on for Expo Go in the settings or enter the details by hand.') : t('Without camera access, enter the details by hand.'))
   }
   function pick({ id }: Server) {
     if (busy) return
-    if (id === servers.current()?.id) return onClose?.()
     void run(async () => {
       setSwitching(id)
       try {
@@ -228,6 +231,8 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
     ])
   }
 
+  const current = servers.current()?.id
+  const needsCode = target.server ? !target.server.open : step.name === 'address' && step.full && !!code
   const back = step.name === 'list' ? null : (): void => go(step.name === 'scan' ? step.from : step.name === 'code' ? { name: 'address' } : { name: 'list' })
   useImperativeHandle(ref, () => ({
     back() {
@@ -245,10 +250,7 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
       <View style={[styles.bar, onClose && styles.modalBar]}>
         <Bar
           title={back || onClose ? undefined : t('Servers')}
-          left={
-            back ? <Round icon="back" label={t('Back to the previous step')} onPress={back} />
-            : !onClose && <Round icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
-          }
+          left={back && <Round icon="back" label={t('Back to the previous step')} onPress={back} />}
           right={
             onClose ? <Round icon="close" label={t('Close')} onPress={onClose} />
             : !back && <Round icon="add" label={t('Connect to another server')} disabled={busy} onPress={() => go({ name: 'address' })} />
@@ -274,8 +276,8 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
                     server={server}
                     busy={busy}
                     switching={server.id === switching}
-                    current={server.id === servers.current()?.id}
-                    onPick={() => pick(server)}
+                    current={server.id === current}
+                    onPick={server.id === current ? onClose : () => pick(server)}
                     onRename={() => askName(server)}
                     onRemove={() => askRemove(server)}
                   />
@@ -284,7 +286,7 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
               {problem}
               <Label kind="subheadline" muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
               {!onClose && <Card divided>
-                {onPair && <Row icon="qr" title={t('Connect a device')} disabled={busy} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onPair} />}
+                {onDevices && <Row icon="qr" title={t('Devices')} disabled={busy} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onDevices} />}
                 <Row icon="tool" title={t('Settings')} disabled={busy} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push('/settings')} />
               </Card>}
               {/* In the tab, the button at the top does this. */}
@@ -302,7 +304,9 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
                 code
                 label={t('Server address')}
                 placeholder="meldbot.your-network.ts.net"
+                editable={!busy}
                 keyboardType="url"
+                returnKeyType={target.server && !target.server.open ? 'next' : 'go'}
                 value={address}
                 onChangeText={(text) => {
                   setAddress(text)
@@ -311,7 +315,9 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
                 }}
                 onSubmitEditing={submitAddress}
               />
-              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={submitAddress} editable={target.server !== undefined} style={!target.server && styles.locked} />
+              {needsCode && (
+                <Field ref={codeField} code label={t('Access code')} placeholder={t('Enter the code')} value={code} editable={!busy} onChangeText={changeCode} onSubmitEditing={submitAddress} />
+              )}
               {problem || (target.error !== '' && <Label kind="subheadline" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{fromServer(target.error)}</Label>)}
               {error === '' && !busy && (target.checking || target.server) && (
                 <View style={styles.connected} accessible accessibilityLiveRegion="polite">
@@ -321,13 +327,13 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
               )}
               {settings}
               {address.trim() !== '' && <Button label={busy ? t('Connecting…') : target.error ? t('Try again') : t('Connect')} disabled={target.checking || (target.server !== undefined && !target.server.open && code.trim() === '')} busy={busy} onPress={submitAddress} />}
-              <Hint />
+              {!target.server?.open && <Hint />}
             </>
           )}
           {step.name === 'code' && (
             <View style={styles.connected} accessible>
               <Icon name="check" size={14} color={colors.muted} />
-              <Label kind="subheadline" muted style={styles.shrink}>{t('Connected to {name}', { name: step.server.name })}</Label>
+              <Label kind="subheadline" muted style={styles.shrink}>{t('Server found: {name}', { name: step.server.name })}</Label>
             </View>
           )}
           {step.name === 'code' && (
@@ -335,7 +341,7 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onPair }: 
               <Label kind="title1" accessibilityRole="header" style={styles.center}>{t('Enter the access code')}</Label>
               <Button icon="qr" label={t('Scan the QR code')} disabled={busy} onPress={() => void openScanner()} />
               <Label kind="subheadline" muted>{t('or')}</Label>
-              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} onChangeText={setCode} onSubmitEditing={() => submit(step.server)} />
+              <Field code label={t('Access code')} placeholder={t('Enter the code')} value={code} editable={!busy} onChangeText={changeCode} onSubmitEditing={() => submit(step.server)} />
               {problem}
               {settings}
               {code.trim() !== '' && <Button label={busy ? t('Connecting…') : t('Connect')} busy={busy} onPress={() => submit(step.server)} />}
@@ -381,7 +387,7 @@ function Hint() {
   </>
 }
 
-type RowProps = { server: Server; busy: boolean; switching: boolean; current: boolean; onPick(): void; onRename(): void; onRemove(): void }
+type RowProps = { server: Server; busy: boolean; switching: boolean; current: boolean; onPick?(): void; onRename(): void; onRemove(): void }
 
 function ServerRow({ server, busy, switching, current, onPick, onRename, onRemove }: RowProps) {
   const name = titleOf(server)
@@ -405,7 +411,6 @@ const styles = StyleSheet.create({
   step: { alignItems: 'center', gap: 14 },
   left: { alignSelf: 'stretch' },
   center: { maxWidth: 340, textAlign: 'center' },
-  locked: { opacity: 0.65 },
   error: { maxWidth: 340, textAlign: 'center', color: colors.error },
   connected: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },

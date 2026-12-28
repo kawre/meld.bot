@@ -34,7 +34,7 @@ export function Aside({ open, onClose, children }: { open: boolean; onClose(): v
   return (
     <Modal transparent visible={shown} animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <Animated.View style={[styles.shade, shade]}>
-        <Press label={t('Close panel')} feedback="none" style={styles.fill} onPress={onClose} />
+        <Press accessible={false} importantForAccessibility="no" feedback="none" style={styles.fill} onPress={onClose} />
       </Animated.View>
       <Animated.View accessibilityLabel={t('Chat panel')} accessibilityViewIsModal style={[styles.panel, { width, paddingTop: drop }, slide]}>
         <Round icon="aside" label={t('Close panel')} onPress={onClose} />

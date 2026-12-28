@@ -29,7 +29,6 @@ export default function Chats() {
   // Someone may have removed the picked agent on another device.
   const agent = filter.agent && agents[filter.agent] ? filter.agent : undefined
   const narrowed = agent !== undefined || filter.unread
-  const filters = [agent && agents[agent].name, filter.unread && t('Unread only')].filter(Boolean).join(' · ')
   const results = useMemo(() => {
     const has = (text: string) => text.toLocaleLowerCase().includes(wanted)
     const all = agent ? chatsOf(chats, agents, agent) : chats
@@ -46,9 +45,12 @@ export default function Chats() {
         <SearchField label={t('Search chats')} value={query} onChange={setQuery}>
           <Bar
             title={t('Chats')}
-            left={<Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />}
+            left={<View style={styles.tools}>
+              <Round icon="filter" label={t('Filter chats')} marked={narrowed} onPress={() => router.push('/filter')} />
+              {status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />}
+            </View>}
             reserveSearch
-            right={status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />}
+            right={<Round icon="newChat" label={t('New chat')} onPress={() => router.push('/agents')} />}
           />
         </SearchField>
       }
@@ -62,7 +64,8 @@ export default function Chats() {
         ItemSeparatorComponent={ChatDivider}
         ListHeaderComponent={narrowed ? (
           <View style={styles.filter}>
-            <Button kind="raised" size="medium" icon="close" label={filters} about={`${t('Close')}: ${filters}`} onPress={() => setFilter({ unread: false })} />
+            {agent && <Button kind="raised" size="medium" icon="close" label={agents[agent].name} about={`${t('Close')}: ${agents[agent].name}`} onPress={() => setFilter({ unread: filter.unread })} />}
+            {filter.unread && <Button kind="raised" size="medium" icon="close" label={t('Unread only')} about={`${t('Close')}: ${t('Unread only')}`} onPress={() => setFilter({ agent, unread: false })} />}
           </View>
         ) : undefined}
         ListEmptyComponent={
@@ -78,5 +81,6 @@ export default function Chats() {
 }
 
 const styles = StyleSheet.create({
-  filter: { flexDirection: 'row', paddingHorizontal: side, paddingVertical: 6 },
+  tools: { flexDirection: 'row', gap: 8 },
+  filter: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: side, paddingVertical: 6 },
 })

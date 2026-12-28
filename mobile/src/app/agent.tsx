@@ -44,6 +44,7 @@ export default function AgentScreen() {
     <View style={styles.root}>
       <Top title={name} />
       <ScrollView contentContainerStyle={styles.closed}>
+        {id === EDITOR && chat && <AccessMode chat={chat} />}
         {talk}
         {id !== EDITOR && <Face agent={id} size={112} />}
         <Label muted style={styles.center}>{t('This agent cannot be changed from the phone.')}</Label>
@@ -90,12 +91,13 @@ function Talk({ agent, chat }: { agent: string; chat?: string }) {
   const agents = useAgents()
   const { chats, start, actionsOf } = useConversations()
   const current = chats.find(({ id }) => id === chat)
+  if (chat && !current) return null
   const actions: Command[] = [
     ...(current ? [{ title: t('New chat'), icon: 'newChat', onPress: () => {
       start(agent)
       close()
     } } as const] : []),
-    ...(chatsOf(chats, agents, agent).length > 0 ? [{ title: t('Previous chats'), icon: 'clock', onPress: () => {
+    ...(chatsOf(chats, agents, agent).some(other => other.id !== chat) ? [{ title: t('Previous chats'), icon: 'clock', onPress: () => {
       close()
       router.dismissTo({ pathname: '/history', params: { agent } })
     } } as const] : []),

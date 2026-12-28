@@ -35,7 +35,7 @@ export default function Settings() {
   const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
   const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
   if (!status) return null
-  const pages = [
+  const pages = ([
     { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
     { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
@@ -43,24 +43,24 @@ export default function Settings() {
     { id: 'dictation', title: t('Dictation'), icon: 'mic', body: status.editable && status.dictation !== undefined && <Dictation status={status} /> },
     { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
-  ] as const
+  ] as const).filter(p => p.body)
   const serverPage = page === 'server'
-  const current = pages.find(p => p.id === page && p.body)
+  const current = pages.find(p => p.id === page)
   const provider = status.providers.find(p => p.id === status.provider)
   return <Panel title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
-    {!online && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
+    {!online && (serverPage || current) && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
     {current ? current.body : serverPage ? <>
       <Group title={place}>
         <Label kind="subheadline" muted>{t('Everything here applies to all devices connected to this server.')}</Label>
         {!status.editable && provider && <Label>{summaryOf(status.ready, provider)}</Label>}
-        <Card divided>
-          {pages.map(p => p.body && <Row key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
-        </Card>
+        {pages.length > 0 && <Card divided>
+          {pages.map(p => <Row key={p.id} icon={p.icon} title={p.title} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push({ pathname: '/settings', params: { page: p.id } })} />)}
+        </Card>}
       </Group>
     </> : <>
-      <Card>
+      {(pages.length > 0 || provider) && <Card>
         <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
-      </Card>
+      </Card>}
       <Group title={t('Theme')}>
         <Card divided>
           {(['dark', 'light', 'system'] as const).map(value => <Row key={value} size="medium" title={t(value === 'dark' ? 'Dark' : value === 'light' ? 'Light' : 'System')}

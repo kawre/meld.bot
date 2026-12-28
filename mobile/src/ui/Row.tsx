@@ -16,8 +16,9 @@ type Props = RowProps<IconName> & PressExtras & {
 
 /** A clickable row of a list or menu. The selected one has a check mark. */
 export function Row({ title, note, icon, lead, trail, selected, size = 'large', danger, children, style, ...rest }: Props) {
-  return (
-    <Press selected={selected} feedback="fill" style={[styles.row, { minHeight: row.phone[size] }, style]} {...rest}>
+  const layout = [styles.row, { minHeight: row.phone[size] }, style]
+  const content = (
+    <>
       {icon ? <Icon name={icon} size={20} color={danger ? colors.danger : colors.muted} /> : lead}
       {children ?? (
         <View style={styles.text}>
@@ -27,8 +28,10 @@ export function Row({ title, note, icon, lead, trail, selected, size = 'large', 
       )}
       {trail}
       {selected && <Icon name="check" size={19} color={colors.tint} bold />}
-    </Press>
+    </>
   )
+  if (!rest.onPress && !rest.onLongPress) return <View accessible accessibilityLabel={rest.label} accessibilityState={{ selected }} style={layout}>{content}</View>
+  return <Press selected={selected} feedback="fill" style={layout} {...rest}>{content}</Press>
 }
 
 const styles = StyleSheet.create({

@@ -68,10 +68,10 @@ export default function List() {
   const agentActions = useCallback((id: string, any: boolean): HeldAction[] => {
     const place = placeOf(layout, id)
     const to = (where: string) => () => change((now) => move(now, id, where))
-    const actions: HeldAction[] = [
+    const actions: HeldAction[] = any ? [
       { title: t('New chat'), icon: 'newChat', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
-    ]
-    if (any) actions.push({ title: t('Previous chats'), icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) })
+      { title: t('Previous chats'), icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) },
+    ] : []
     return [
       ...actions,
       {

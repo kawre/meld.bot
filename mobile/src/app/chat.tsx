@@ -39,14 +39,7 @@ import { Welcome } from '../Welcome'
 
 /** Ties the keyboard-dismiss gesture to the message field. */
 const INPUT = 'composer'
-/** A shared draft for new chats on the server, so switching agents does not lose the text. */
-const NEW = 'new'
 const NONE: Ask[] = []
-
-function pickAgent() {
-  Keyboard.dismiss()
-  router.push('/agents')
-}
 
 export default function ChatScreen() {
   const { workflow } = useLocalSearchParams<{ workflow?: string }>()
@@ -87,7 +80,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     router.setParams({ id: undefined, agent: undefined })
   }, [id, fresh, isPreview]))
 
-  const slot = `${server.id}/${own ?? chat?.id ?? NEW}`
+  const draftId = own ?? chat?.id ?? `new/${agent}`
+  const slot = `${server.id}/${draftId}`
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
   if (shown !== slot) {
@@ -206,7 +200,6 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           rise={rise}
           think={think}
           onThink={() => setThink(!think)}
-          onAgent={board && status?.editor ? () => router.push({ pathname: '/agent', params: { id: EDITOR } }) : board ? () => router.push({ pathname: '/agents', params: { workflow: own } }) : pickAgent}
           onSend={({ text, files }) => {
             haptics.sent()
             closeTask()
@@ -229,6 +222,10 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
+        {own && !status?.editor && <Button kind="raised" size="small" icon="agent" label={t('Agents')} style={styles.computer} onPress={() => {
+          setAside(false)
+          router.push({ pathname: '/agents', params: { workflow: own } })
+        }} />}
         {!board && (status?.adapters || status?.workflows) && <ChatTasks tasks={chatTasks} focused={focused?.id} onOpen={openTask} />}
         {status?.desktop && <Button kind="raised" size="small" icon="computer" label={t('Show the whole computer')} style={styles.computer} onPress={() => {
           setAside(false)

@@ -80,6 +80,8 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
   const [input, set] = useState('')
   const [picked, pick] = useState('')
   const missing = problems(flow, status?.agents)
+  const files = Object.keys(flow.files)
+  const cleanup = tidy(flow)
   const active = runs.find(r => r.state === 'working')
   const run = active ?? runs.find(r => r.id === picked) ?? runs[0]
   const title = (id: string) => flow.steps.find(step => step.id === id)?.title ?? id
@@ -91,10 +93,10 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
     <Button label={t('Chat beside the board')} icon="chats" onPress={() => router.push({ pathname: '/chat', params: { workflow: flow.chat } })} />
     {flow.steps.length === 1 && <Label muted>{t('Write it in the chat, and the agent will draw it here.')}</Label>}
     <Board flow={flow} run={run} edit={id => open(flow.id, id)} />
-    <Group title={t('Code')}>
-      {Object.keys(flow.files).map(path => <Row key={path} icon="file" title={path} onPress={() => open(flow.id, path)} />)}
-    </Group>
-    <Action label={t('Tidy up')} disabled={!online || !tidy(flow).length} work={() => mirror.editWorkflow(flow.id, tidy(flow))} />
+    {files.length > 0 && <Group title={t('Code')}>
+      {files.map(path => <Row key={path} icon="file" title={path} onPress={() => open(flow.id, path)} />)}
+    </Group>}
+    {cleanup.length > 0 && <Action label={t('Tidy up')} disabled={!online} work={() => mirror.editWorkflow(flow.id, cleanup)} />}
     {!active && (missing.length ? <Group title={t('Before it can run:')}>
       {missing.map(({ step, text }, i) => <Label key={i} muted>{step && title(step) + ' · '}{fromServer(text)}</Label>)}
     </Group> : <>
@@ -127,10 +129,10 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
         onPress={() => void mirror.editWorkflow(flow.id, [{ op: 'own', agent: id }]).catch(() => {})} />)}
     </Group>
     <Field above label={t('Name of the workflow')} value={name ?? flow.name} onChangeText={rename} maxLength={LIMITS.name} />
-    <Action label={t('Rename')} disabled={!online || !name?.trim()} work={async () => {
-      await mirror.editWorkflow(flow.id, [{ op: 'rename', name: name! }])
+    {name !== undefined && name.trim() !== flow.name && <Action label={t('Rename')} disabled={!online || !name.trim()} work={async () => {
+      await mirror.editWorkflow(flow.id, [{ op: 'rename', name: name.trim() }])
       rename(undefined)
-    }} />
+    }} />}
     <Action danger label={t('Remove the workflow')} disabled={!online || !!active} work={async () => {
       await mirror.removeWorkflow(flow.id)
       router.back()
