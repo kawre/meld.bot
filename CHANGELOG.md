@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.1](https://github.com/kawre/meld.bot/compare/v1.33.0...v1.33.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* agents can run and schedule a workflow right after creating it ([#181](https://github.com/kawre/meld.bot/issues/181)) ([2b2b059](https://github.com/kawre/meld.bot/commit/2b2b0597c259ce1272fab5965587d5a66580350d))
+* agents create a workflow for recurring work instead of a script file ([#179](https://github.com/kawre/meld.bot/issues/179)) ([567a65f](https://github.com/kawre/meld.bot/commit/567a65f2e454643b813286e49ed081483c6b47d6))
+
 ## [1.33.0](https://github.com/kawre/meld.bot/compare/v1.32.0...v1.33.0) (2026-12-28)
 
 
