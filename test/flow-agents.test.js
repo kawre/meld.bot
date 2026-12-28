@@ -610,6 +610,11 @@ test('a run of a schedule shows a whole report in the chat, keeps quiet without 
   assert.equal(woken.length, 0)
   assert.deepEqual(await run('[{"price": 3}]'), ['Workflow finished: News', 'Told.'])
   assert.match(woken[0].note, /\[\{"price": 3\}\]/)
+
+  const cut = '\n@step\ndef best(work):\n    memory.later(work[2:])\n    return ", ".join(work[:2])\n'
+  const told = async () => (await run('memory.fresh(["a", "b", "c", "d", "e"], limit=4)', cut)).slice(1)
+  assert.deepEqual([await told(), await told(), await told(), await told()], [['a, b'], ['c, d'], ['e'], []])
+  assert.equal(woken.length, 1)
 })
 
 test('a run of a schedule that ends without a result wakes nobody', async (t) => {

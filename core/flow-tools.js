@@ -61,11 +61,13 @@ def articles(fetch):
     return parallel(lambda item: {**item, "text": get(item["url"]).words[:6000]}, fetch)
 
 enough = check("Anything new?", "Is there at least one item worth reading?", after=articles)
-rated = agent("Rate articles", """The whole task...""", each=articles, after=enough.yes, returns={"title": "text", "url": "text", "point": "text", "score": 1})
+rated = agent("Rate articles", """The whole task, with what each score from 1 to 10 means...""", each=articles, after=enough.yes, returns={"title": "text", "url": "text", "point": "text", "score": 1})
 
 @step
 def best(rated):
-    return sorted(rated or [], key=lambda one: -one["score"])[:5]
+    worth = sorted([one for one in rated or [] if one["score"] >= 7], key=lambda one: -one["score"])
+    memory.later(worth[5:], key="url")
+    return worth[:5]
 
 @step(title="Already told")
 def told(best):
@@ -93,7 +95,7 @@ result = end("Result", after=remember)
 - feed(url, hours=, limit=) reads RSS or Atom: a list of {"title", "url", "text", "time", "source"}, the newest first.
 - words(html) turns HTML into readable text.
 - parallel(function, items, at_once=8, strict=False) runs a function for all items at once, in order. Those that fail are left out and written to the log; it raises only when all fail, or any with strict=True.
-- memory lasts from one run to the next: memory.get(name, default), memory.set(name, value), and memory.fresh(items, key="url", limit=20), which gives only the items no earlier run has had; those over the limit wait for the next run, while anything you cut off afterwards never comes back. What a run remembers is kept once the whole run has succeeded, so nothing is lost with a failed one. Your tries and tests read it but do not change it. It holds 60,000 characters, and fresh the last 2,000 items.
+- memory lasts from one run to the next: memory.get(name, default), memory.set(name, value), and memory.fresh(items, key="url", limit=20), which gives only the items no earlier run has had; those over the limit wait for the next run. fresh takes everything it gives as told, so when a later step cuts the list, hand what it left out to memory.later(items, key="url"), with the same key, and the next run gets it again. What a run remembers is kept once the whole run has succeeded, so nothing is lost with a failed one. Your tries and tests read it but do not change it. It holds 60,000 characters, and fresh the last 2,000 items.
 - print(...) in a Python step goes to its log, which only you and the user see. Print what helps to find a mistake later: how many items came from where, what was dropped and why.
 - sh(command, input) runs a shell command and returns its output.
 Put longer code into other files, such as sources.py, and import it. A title has two to four words in the language of the user.
@@ -104,7 +106,7 @@ Take it that a workflow will run again, also when nobody has mentioned a schedul
 - The same matter comes back under another address, title or source, or with a small correction. fresh catches only the same key. For anything written in words also keep the last few results in memory and give them, in a step of their own as above, to the agent that chooses or writes, with the task to leave out what they already say and to tell only what has changed since.
 - Values the user wants to see every time are not a repetition. Show them briefly, with the change since the last result, worked out in Python from the value kept in memory. Alone they are no reason for a message, unless the user asked for them in every one.
 - Look back further than the time between two runs and let memory drop what was already told, so that nothing is lost when a run is late or missed. The first run has no past: give it a sensible beginning, not a whole archive.
-- Remember what was really told. Something left out for lack of room may still matter next time, something judged unimportant does not.
+- Remember only what was really told. What was left out for lack of room, at any step, goes to memory.later, as in best above, so that it comes back next time; what was judged unimportant does not. Cut lists in Python, never by asking an agent for "the top 5", or nobody knows what was left out.
 - When there is nothing new, return an empty result, also at the hours the user chose: a message that nothing has happened only disturbs them. Outside those hours return an empty one too. Write "nothing new" only when the user wants a sign of life every time. Never fill the space with old matters or with reworded ones.
 - Leave repetition in only where it is the purpose, such as a reminder, a checklist or a full overview the user asked for.
 - Try it as a second run too: give the steps after \`told\` a made-up earlier result that covers a part of today's material, and check that this part does not come back. With nothing new the result has to be empty.

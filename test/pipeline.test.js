@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -55,6 +56,13 @@ test('the example the editor learns from is a real workflow, and the next run kn
   assert.deepEqual(links.filter(({ to }) => to === 'summary').map(({ from }) => from), ['best', 'told'])
 
   const run = (step, given, memory) => pipeline.step({ workflow: 'example', run: 'r', files, step, given, memory })
+  const rated = [9, 3, 7, 8, 10, 7.5, 7.2].map((score) => ({ url: `/${score}`, score }))
+  const marks = rated.map(({ url }) => createHash('sha1').update(JSON.stringify(url)).digest('hex').slice(0, 12))
+  const best = await run('best', { rated }, { seen: marks })
+  assert.deepEqual(JSON.parse(best.text).map(({ score }) => score), [10, 9, 8, 7.5, 7.2])
+  assert.deepEqual(best.memory.seen, marks.filter((_, at) => rated[at].score !== 7))
+  const few = await run('best', { rated: [] }, { seen: marks })
+  assert.deepEqual([few.text, few.memory], ['[]', undefined])
   assert.deepEqual(JSON.parse((await run('told', { best: [] }, {})).text), [])
   const first = await run('remember', { summary: 'The bridge is closed.', told: [] }, {})
   assert.deepEqual(first.memory, { told: ['The bridge is closed.'] })
