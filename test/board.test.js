@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyOps, layout, newWorkflow, SIZE } from '../core/flow.js'
+import { applyOps, newWorkflow, tidy, SIZE } from '../core/flow.js'
 import { ease, gripOf, paceFor, perform, poseAt, travelTime } from '../src/lib/flow/cursor.ts'
-import { along, boundsOf, freeWay, into, linkCurve, linkId, linkPath, outOf, stepAt } from '../src/lib/flow/geometry.ts'
+import { along, boundsOf, freeWay, into, linkCurve, linkId, linkPath, linkRoutes, outOf, stepAt } from '../src/lib/flow/geometry.ts'
 import { difference, noHistory, record, redo, undo } from '../src/lib/flow/history.ts'
 import { arrive, begin, grab, own, played, settle, upcoming } from '../src/lib/flow/show.ts'
 import { linesAt, playOf, tokensOf } from '../src/lib/flow/typing.ts'
@@ -33,10 +33,11 @@ test('a link goes from the right edge to the left one, and each way out of a che
 
 test('a direct dependency across two columns follows the empty slots in one continuous path', () => {
   const flow = applyOps(board, [link('start', 'e')])
-  const { moves, routes } = layout(flow)
-  const clean = applyOps(flow, moves)
+  assert.equal(linkRoutes(flow), undefined)
+  const clean = applyOps(flow, tidy(flow))
+  const routes = linkRoutes(clean)
   const [start, a, check, end] = clean.steps
-  const via = routes.get(flow.links.at(-1))
+  const via = routes.get(clean.links.at(-1))
   assert.equal(routes.size, 1)
   assert.deepEqual(via.map(({ x }) => x), [a.x, check.x])
   assert.ok(via[0].y >= a.y + SIZE.height && via[1].y >= check.y + SIZE.height)

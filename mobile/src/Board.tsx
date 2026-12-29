@@ -1,9 +1,9 @@
 import { router } from 'expo-router'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { boundsOf, drawn, into, linkCurve, outOf } from '../../src/lib/flow/geometry'
+import { boundsOf, into, linkPath, linkRoutes, outOf } from '../../src/lib/flow/geometry'
 import { ScrollView, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { SIZE, snap } from '../../core/flow'
@@ -29,9 +29,10 @@ export function Board({ flow, run, edit }: { flow: Workflow; run?: FlowRun; edit
   const { mirror } = useConversations()
   const [scale, zoom] = useState(1)
   const [error, report] = useState('')
-  const { x, y, width, height } = boundsOf(steps)
+  const routes = useMemo(() => linkRoutes(flow), [flow])
+  const { x, y, width, height } = boundsOf(routes ? [...steps, ...Array.from(routes.values()).flat()] : steps)
   const nodes = steps.map(s => ({ ...s, x: s.x - x, y: s.y - y }))
-  const byId = new Map(nodes.map(s => [s.id, s]))
+  const byId = new Map(steps.map(s => [s.id, s]))
   return <>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
       <Round icon="less" label={t('Zoom out')} disabled={scale <= 0.4} onPress={() => zoom(Math.max(0.4, scale - 0.2))} />
@@ -42,10 +43,11 @@ export function Board({ flow, run, edit }: { flow: Workflow; run?: FlowRun; edit
     {width * height < 6000000 && <ScrollView horizontal nestedScrollEnabled>
       <ScrollView nestedScrollEnabled style={{ maxHeight: 340 }}>
         <View style={{ width: width * scale, height: height * scale }}>
-          <Svg width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`}>
-            {links.map(({ from, to, when }, i) => {
-              const curve = linkCurve(outOf(byId.get(from)!, when), into(byId.get(to)!))
-              return <Path key={i} d={drawn(curve) + ' m-7 -4 l7 4 -7 4'}
+          <Svg width={width * scale} height={height * scale} viewBox={`${x} ${y} ${width} ${height}`}>
+            {links.map((link, i) => {
+              const { from, to, when } = link
+              const path = linkPath(outOf(byId.get(from)!, when), into(byId.get(to)!), routes?.get(link))
+              return <Path key={i} d={path + ' m-7 -4 l7 4 -7 4'}
                 stroke={colors.muted} strokeWidth={2} strokeDasharray={when === 'no' ? '5 4' : undefined} fill="none" />
             })}
           </Svg>

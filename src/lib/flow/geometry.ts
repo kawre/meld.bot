@@ -1,4 +1,4 @@
-import { SIZE } from '../../../core/flow.js'
+import { layout, SIZE } from '../../../core/flow.js'
 import type { FlowLink, FlowStep, Workflow } from '../../types.ts'
 
 export type Point = { x: number; y: number }
@@ -32,6 +32,11 @@ export function along([a, b, c, d]: Curve, part: number): Point {
 
 const segment = ([, b, c, d]: Curve) =>
   `C${round(b.x)} ${round(b.y)} ${round(c.x)} ${round(c.y)} ${round(d.x)} ${round(d.y)}`
+
+export function linkRoutes(flow: Workflow): Map<FlowLink, Point[]> | undefined {
+  const { moves, routes } = layout(flow)
+  return moves.length ? undefined : routes
+}
 
 export function linkPath(from: Point, to: Point, via: Point[] = []) {
   let path = `M${round(from.x)} ${round(from.y)}`
