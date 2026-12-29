@@ -242,9 +242,14 @@ export function place({ steps, links }, { id, after = links.filter(({ to }) => t
  * @param {Workflow} workflow
  * @returns {Extract<FlowOp, {op: 'move'}>[]}
  */
-export function tidy({ steps, links }) {
+export function tidy(workflow) {
+  return layout(workflow).moves
+}
+
+export function layout({ steps, links }) {
+  const routes = new Map()
   const start = steps.find(({ kind }) => kind === 'start') ?? steps[0]
-  if (!start) return []
+  if (!start) return { moves: [], routes }
   const depths = new Map()
   const depth = (id) => {
     if (!depths.has(id)) {
@@ -260,11 +265,12 @@ export function tidy({ steps, links }) {
   const order = { yes: 0, no: 1 }
   for (const { id } of steps) put(depth(id), { id, before: [] })
   const slotOf = (id) => columns[depth(id)].find((slot) => slot.id === id)
-  for (const { from, to, when } of links) {
+  for (const link of links) {
+    const { from, to, when } = link
     let before = slotOf(from)
     // A link over several columns keeps a free spot in each, so that it does not run through other steps.
     for (let at = depth(from) + 1; at < depth(to); at++) {
-      const spot = { before: [{ slot: before, when }] }
+      const spot = { link, before: [{ slot: before, when }] }
       put(at, spot)
       before = spot
     }
@@ -280,14 +286,18 @@ export function tidy({ steps, links }) {
     column.sort((a, b) => (a.wish === b.wish ? 0 : a.wish - b.wish) || a.index - b.index)
     for (const [index, slot] of column.entries()) {
       slot.row = index - (column.length - 1) / 2
-      if (!slot.id) continue
-      const step = steps.find(({ id }) => id === slot.id)
       const x = snap(start.x + at * COLUMN)
       const y = snap(start.y + slot.row * ROW)
+      if (slot.link) {
+        if (!routes.has(slot.link)) routes.set(slot.link, [])
+        routes.get(slot.link).push({ x, y })
+        continue
+      }
+      const step = steps.find(({ id }) => id === slot.id)
       if (step.x !== x || step.y !== y) moves.push({ op: 'move', id: slot.id, x, y })
     }
   }
-  return moves
+  return { moves, routes }
 }
 
 /**

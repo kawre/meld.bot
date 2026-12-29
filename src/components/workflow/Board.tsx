@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { applyOps, GRID, SIZE, tidy } from '../../../core/flow.js'
+import { applyOps, GRID, layout, SIZE, tidy } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
 import { type AgentId, agentOf, useAgents } from '../../lib/agents'
 import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/flow/cursor'
@@ -437,6 +437,10 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   const { carried, fresh, typed, leaving } = pose ?? {}
   const placeOf = (step: FlowStep): Point => (drag?.id === step.id ? drag : carried?.[step.id] ?? slide?.[step.id] ?? step)
   const places = new Map(board.steps.map((step) => [step.id, placeOf(step)]))
+  const routes = useMemo(() => {
+    const { moves, routes } = layout(board)
+    return moves.length ? undefined : routes
+  }, [board])
   const titles = useMemo(() => new Map(board.steps.map(({ id, title }) => [id, title])), [board.steps])
   const pulling = pose?.pull
   const open = board.steps.find(({ id }) => id === selected)
@@ -464,7 +468,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
               if (!a || !b) return null
               const [from, to] = [outOf(a, link.when), into(b)]
               const id = linkId(link)
-              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} progress={progressOf(link, run)} />
+              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} via={drag || carried || slide ? undefined : routes?.get(link)} progress={progressOf(link, run)} />
             })}
             {pulling && <Link id="new" fromX={pulling.from.x} fromY={pulling.from.y} toX={pulling.to.x} toY={pulling.to.y} selected />}
           </svg>

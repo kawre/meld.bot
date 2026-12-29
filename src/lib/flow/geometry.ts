@@ -30,8 +30,18 @@ export function along([a, b, c, d]: Curve, part: number): Point {
   return { x: mix('x'), y: mix('y') }
 }
 
-export const drawn = ([a, b, c, d]: Curve) =>
-  `M${round(a.x)} ${round(a.y)}C${round(b.x)} ${round(b.y)} ${round(c.x)} ${round(c.y)} ${round(d.x)} ${round(d.y)}`
+const segment = ([, b, c, d]: Curve) =>
+  `C${round(b.x)} ${round(b.y)} ${round(c.x)} ${round(c.y)} ${round(d.x)} ${round(d.y)}`
+
+export function linkPath(from: Point, to: Point, via: Point[] = []) {
+  let path = `M${round(from.x)} ${round(from.y)}`
+  for (const slot of via) {
+    path += segment(linkCurve(from, into(slot)))
+    from = outOf(slot)
+    path += `H${from.x}`
+  }
+  return path + segment(linkCurve(from, to))
+}
 
 export const linkId = ({ from, to, when }: FlowLink) => `${from}>${to}>${when ?? ''}`
 
