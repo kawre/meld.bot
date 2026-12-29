@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.35.0](https://github.com/kawre/meld.bot/compare/v1.34.1...v1.35.0) (2026-12-29)
+
+
+### Features
+
+* restart the active phone preview after server updates ([#187](https://github.com/kawre/meld.bot/issues/187)) ([61c63d4](https://github.com/kawre/meld.bot/commit/61c63d49636867824bd8c1eec795558e9de90855))
+* show agent avatars in web and desktop notifications ([#190](https://github.com/kawre/meld.bot/issues/190)) ([9224020](https://github.com/kawre/meld.bot/commit/9224020049944c140640351a482daa5c5e9b6260))
+
+
+### Bug Fixes
+
+* keep dialog frames and actions steady as content changes ([#189](https://github.com/kawre/meld.bot/issues/189)) ([fbc6cac](https://github.com/kawre/meld.bot/commit/fbc6cac9c0e710ee863df75f2ea2c1b8bf75f9b6))
+* route long workflow links through reserved space ([#192](https://github.com/kawre/meld.bot/issues/192)) ([d12043c](https://github.com/kawre/meld.bot/commit/d12043ce0188b68ebc0656418c8783ff3af24282))
+* show update progress and recover from server disconnects ([#188](https://github.com/kawre/meld.bot/issues/188)) ([57c9bce](https://github.com/kawre/meld.bot/commit/57c9bce79010e320abb0170a4fda7d71c6929887))
+
 ## [1.34.1](https://github.com/kawre/meld.bot/compare/v1.34.0...v1.34.1) (2026-12-28)
 
 
