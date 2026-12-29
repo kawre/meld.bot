@@ -3,7 +3,7 @@ import { applyOps, GRID, SIZE, tidy } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
 import { type AgentId, agentOf, useAgents } from '../../lib/agents'
 import { type Act, ease, paceFor, perform, type Pose, poseAt } from '../../lib/flow/cursor'
-import { boundsOf, into, linkId, middleOf, outOf, type Point } from '../../lib/flow/geometry'
+import { boundsOf, into, linkId, linkRoutes, middleOf, outOf, type Point } from '../../lib/flow/geometry'
 import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
@@ -437,6 +437,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
   const { carried, fresh, typed, leaving } = pose ?? {}
   const placeOf = (step: FlowStep): Point => (drag?.id === step.id ? drag : carried?.[step.id] ?? slide?.[step.id] ?? step)
   const places = new Map(board.steps.map((step) => [step.id, placeOf(step)]))
+  const routes = useMemo(() => linkRoutes(board), [board])
   const titles = useMemo(() => new Map(board.steps.map(({ id, title }) => [id, title])), [board.steps])
   const pulling = pose?.pull
   const open = board.steps.find(({ id }) => id === selected)
@@ -464,7 +465,7 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
               if (!a || !b) return null
               const [from, to] = [outOf(a, link.when), into(b)]
               const id = linkId(link)
-              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} progress={progressOf(link, run)} />
+              return <Link key={id} id={id} fromX={from.x} fromY={from.y} toX={to.x} toY={to.y} via={drag || carried || slide ? undefined : routes?.get(link)} progress={progressOf(link, run)} />
             })}
             {pulling && <Link id="new" fromX={pulling.from.x} fromY={pulling.from.y} toX={pulling.to.x} toY={pulling.to.y} selected />}
           </svg>

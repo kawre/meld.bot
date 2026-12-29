@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { drawn, linkCurve } from '../../lib/flow/geometry'
+import { linkPath, type Point } from '../../lib/flow/geometry'
 import type { FlowLink, FlowRun } from '../../types'
 
 /** How far the work has got along a link. */
@@ -16,13 +16,14 @@ type Props = {
   fromY: number
   toX: number
   toY: number
+  via?: Point[]
   progress?: Progress
   selected?: boolean
 }
 
 /** One link. The coordinates come separately, so that only what moves is drawn again. */
-export const Link = memo(function Link({ id, fromX, fromY, toX, toY, progress, selected }: Props) {
-  const way = drawn(linkCurve({ x: fromX, y: fromY }, { x: toX, y: toY }))
+export const Link = memo(function Link({ id, fromX, fromY, toX, toY, via, progress, selected }: Props) {
+  const way = linkPath({ x: fromX, y: fromY }, { x: toX, y: toY }, via)
   return (
     <g className="flow-link" data-link={id} data-progress={progress} data-selected={selected || undefined}>
       <path className="flow-link-line" d={way} />

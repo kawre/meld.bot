@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyOps, newWorkflow, SIZE } from '../core/flow.js'
+import { applyOps, newWorkflow, tidy, SIZE } from '../core/flow.js'
 import { ease, gripOf, paceFor, perform, poseAt, travelTime } from '../src/lib/flow/cursor.ts'
-import { along, boundsOf, drawn, freeWay, into, linkCurve, linkId, outOf, stepAt } from '../src/lib/flow/geometry.ts'
+import { along, boundsOf, freeWay, into, linkCurve, linkId, linkPath, linkRoutes, outOf, stepAt } from '../src/lib/flow/geometry.ts'
 import { difference, noHistory, record, redo, undo } from '../src/lib/flow/history.ts'
 import { arrive, begin, grab, own, played, settle, upcoming } from '../src/lib/flow/show.ts'
 import { linesAt, playOf, tokensOf } from '../src/lib/flow/typing.ts'
@@ -24,11 +24,27 @@ test('a link goes from the right edge to the left one, and each way out of a che
   const curve = linkCurve(from, to)
   near(along(curve, 0), from)
   near(along(curve, 1), to)
-  assert.match(drawn(curve), /^M208 44C/)
+  assert.match(linkPath(from, to), /^M208 44C/)
   // Also backwards it leaves to the right and arrives from the left.
   const back = linkCurve(to, from)
   assert.ok(back[1].x > to.x && back[2].x < from.x)
   assert.equal(linkId({ from: 'a', to: 'b', when: 'no' }), 'a>b>no')
+})
+
+test('a direct dependency across two columns follows the empty slots in one continuous path', () => {
+  const flow = applyOps(board, [link('start', 'e')])
+  assert.equal(linkRoutes(flow), undefined)
+  const clean = applyOps(flow, tidy(flow))
+  const routes = linkRoutes(clean)
+  const [start, a, check, end] = clean.steps
+  const via = routes.get(clean.links.at(-1))
+  assert.equal(routes.size, 1)
+  assert.deepEqual(via.map(({ x }) => x), [a.x, check.x])
+  assert.ok(via[0].y >= a.y + SIZE.height && via[1].y >= check.y + SIZE.height)
+  const path = linkPath(outOf(start), into(end), via)
+  assert.equal(path.match(/M/g).length, 1)
+  for (const slot of via) assert.ok(path.includes(` ${slot.x} ${into(slot).y}H${outOf(slot).x}`))
+  assert.ok(path.endsWith(` ${end.x} ${into(end).y}`))
 })
 
 test('steps are found by place, and a new link knows which way it can take', () => {
