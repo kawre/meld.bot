@@ -1,16 +1,18 @@
 import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MAX_NOTES } from '../../core/skills'
 import { fade } from '../../src/design/tokens'
 import { fromServer, t } from '../../src/i18n'
 import { accents, LEAD } from '../../src/lib/agents'
-import { getMemory, saveAgents, saveMemory, saveShared } from '../../src/lib/api'
+import { saveAgents, saveShared } from '../../src/lib/api'
 import { useAccounts } from '../../src/lib/useAccounts'
 import { useBotLook } from '../../src/lib/useBotLook'
+import { useMemory } from '../../src/lib/useMemory'
 import { shapes } from '../../src/skin/bloub/values'
-import type { BotLook, Memory, Shared, Status } from '../../src/types'
+import type { BotLook, Shared, Status } from '../../src/types'
 import { Face } from './Face'
+import { Facts, Forgotten } from './Facts'
 import { ModelPicker } from './ModelPicker'
 import { Action, Problem } from './Panel'
 import { Skills } from './Skills'
@@ -50,31 +52,29 @@ export function BotPage({ page, status }: { page: string; status: Status }) {
 }
 
 function MemoryPage() {
-  const { connection, online } = useConversations()
-  const [memory, setMemory] = useState<Memory>()
-  const [text, setText] = useState('')
-  const [problem, setProblem] = useState('')
-  const show = (next: Memory) => {
-    setMemory(next)
-    setText(next.text)
-    setProblem('')
-  }
-  useEffect(() => {
-    if (!online || memory) return
-    let left = false
-    getMemory(connection).then((next) => left || show(next), (error: Error) => left || setProblem(error.message))
-    return () => {
-      left = true
-    }
-  }, [online, memory, connection])
-  if (problem) return <Problem message={problem} />
-  if (!memory) return online ? <Label>{t('Loading…')}</Label> : null
+  const { connection, online, chats } = useConversations()
+  const [draft, setDraft] = useState<string>()
+  const { memory, error, busy, forgotten, forget, bringBack, save } = useMemory(Boolean(online) && draft === undefined, connection)
+  if (!memory) return error ? <Problem message={error} /> : online ? <Label>{t('Loading…')}</Label> : null
   if (!memory.on) return <Label muted>{t('This server has no safe place for memory, so Meld Bot only knows what is said in a chat and in the instructions.')}</Label>
+  const text = draft ?? memory.text
+  const listed = draft === undefined && memory.facts && memory.facts.length > 0
   return <>
     <Label muted>{t('What Meld Bot remembers about you from the main chat and all threads. It keeps this up to date by itself, and you can correct or delete anything.')}</Label>
-    <Field above multiline label={t('Memory')} value={text} maxLength={memory.limit} placeholder={t('Nothing yet. It fills up as you talk.')} onChangeText={setText} />
-    <Label kind="footnote" muted>{t('{used} of {limit} characters', { used: text.length, limit: memory.limit })}</Label>
-    <Action label={t('Save')} disabled={!online || text === memory.text} work={async () => show(await saveMemory(text, memory.text, connection))} />
+    {listed ? <>
+      <Facts facts={memory.facts!} chats={chats} busy={busy || !online} onForget={(facts) => void forget(facts)} onSource={(id) => router.navigate({ pathname: '/chat', params: { id } })} />
+      <Button kind="raised" icon="edit" label={t('Edit as text')} disabled={!online} onPress={() => setDraft(memory.text)} />
+    </> : <>
+      <Field above multiline label={t('Memory')} value={text} maxLength={memory.limit} placeholder={t('Nothing yet. It fills up as you talk.')} onChangeText={setDraft} />
+      <Label kind="footnote" muted>{t('{used} of {limit} characters', { used: text.length, limit: memory.limit })}</Label>
+      <Action label={t('Save')} disabled={!online || text === memory.text} work={async () => {
+        await save(text)
+        setDraft(undefined)
+      }} />
+      {memory.facts && draft !== undefined && <Button kind="quiet" label={t('Cancel')} onPress={() => setDraft(undefined)} />}
+    </>}
+    <Forgotten count={forgotten} busy={busy} onUndo={() => void bringBack()} />
+    <Problem message={error} />
   </>
 }
 

@@ -3,6 +3,7 @@
 import { createChannel } from './channel.js'
 import { readChoice, SHOW_CHOICE } from './choice.js'
 import { readEmoji } from './emoji.js'
+import { isMemory } from './files.js'
 import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
@@ -81,7 +82,7 @@ const refuse = (text) => new Error(text)
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing where the title stays
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
+export function createDesk({ tools, thread, chat, local, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   const links = []
   let reads = 0
   let named = false
@@ -101,7 +102,8 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
   }
 
   function useFiles(tool, input) {
-    const { file, text, image } = files.call(agent, tool, input)
+    if (local && tool !== 'read_file' && isMemory(input?.name)) throw refuse('The user keeps this thread to itself, so nothing said here goes to your memory. They can change it in the settings of the thread, with the switch "Keep only in this thread".')
+    const { file, text, image } = files.call(agent, tool, input, chat)
     if (file) onAction({ id: `file-${++saves}`, agent, kind: 'files', detail: file.name, state: 'done' })
     return image ? { image } : text
   }

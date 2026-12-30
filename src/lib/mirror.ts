@@ -386,7 +386,11 @@ export async function openMirror(storage: Storage, to = api.here) {
     },
     async rename(id: string, title: string) {
       const chat = known(id)
-      if (chat) await change(id, { ...chat, title }, 'rename', { title })
+      if (chat) await change(id, { ...chat, title, renamed: undefined }, 'rename', { title })
+    },
+    async keepName(id: string) {
+      const chat = known(id)
+      if (chat) await change(id, { ...chat, renamed: undefined }, 'keep-name')
     },
     /** An empty thread that waits for the first message. */
     createThread: (id: string, thread: ThreadLook, origin?: Chat['origin']) => command('thread-create', { chat: id, ...thread, ...(origin && { origin }) }),

@@ -418,3 +418,15 @@ test('the list goes beside the memory to every model, and never into the instruc
     assert.doesNotMatch(JSON.stringify(await ask('')), /The threads/)
   }
 })
+
+test('a thread kept to itself is not seen from other chats, and sees them itself', () => {
+  const said = (text) => ({ messages: [{ id: 'q', role: 'user', text, at: 1 }] })
+  const all = { main: said('Oslo is nice'), own: said('Oslo hurts'), trip: said('Oslo trip') }
+  const chats = () => [{ id: 'main', title: 'Meld Bot', main: true, updatedAt: 1 }, { id: 'own', title: 'Zdrowie', goal: 'Oslo', local: true, updatedAt: 2 }, { id: 'trip', title: 'Podróże', updatedAt: 3 }]
+  const recall = createRecall({ store: { readBrief: (id) => ({ gist: `Gist of ${id}`, text: `Notes of ${id}` }) }, chat: () => ({}), read: (id) => all[id], chats })
+  assert.doesNotMatch(recall.list('main'), /Zdrowie/)
+  assert.doesNotMatch(recall.open('main').call({ chat: 'all', words: 'Oslo' }), /hurts|Zdrowie/)
+  for (const chat of ['own', 'Zdrowie']) assert.throws(() => recall.open('trip').call({ chat }), /no such chat/)
+  assert.match(recall.open('own').call({ chat: 'all', words: 'Oslo' }), /hurts[\s\S]*trip|trip[\s\S]*hurts/)
+  assert.match(recall.open('own').call({ chat: 'trip' }), /Notes of trip/)
+})

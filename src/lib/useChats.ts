@@ -195,6 +195,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     canEdit: Boolean(status?.shared) && online !== false,
     stop: (chat: string) => run(mirror.stop(chat)),
     rename: (chat: string, title: string) => run(mirror.rename(chat, title)),
+    keepName: (chat: string) => run(mirror.keepName(chat)),
     changeThread: (chat: string, look: ThreadLook) => run(mirror.changeThread(chat, look)),
     arrange: (order: string[]) => run(mirror.arrange(order)),
     restore: (chat: Chat) => run(mirror.restore(chat)),
