@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.37.0](https://github.com/kawre/meld.bot/compare/v1.36.0...v1.37.0) (2026-12-30)
+
+
+### Features
+
+* give every chat a short list of the latest threads ([#206](https://github.com/kawre/meld.bot/issues/206)) ([b303d46](https://github.com/kawre/meld.bot/commit/b303d468d8e13103b78b4189f048fbc886207e59))
+* keep about four times more of a chat word for word before summing it up ([#201](https://github.com/kawre/meld.bot/issues/201)) ([f11f997](https://github.com/kawre/meld.bot/commit/f11f997cfb9cd8325deb7b813026b946dc65c2f4))
+* keep notes on every thread that other chats can look up ([#203](https://github.com/kawre/meld.bot/issues/203)) ([863fde7](https://github.com/kawre/meld.bot/commit/863fde7da414c57260a32ea43331d7cad6c44ba3))
+* show a bar above the message field while a question waits for an answer ([#204](https://github.com/kawre/meld.bot/issues/204)) ([32698f8](https://github.com/kawre/meld.bot/commit/32698f85749476e06816646e89c7c9c24465a4f4))
+* show live sound waves while dictating and let Send finish the recording ([#200](https://github.com/kawre/meld.bot/issues/200)) ([5d3109d](https://github.com/kawre/meld.bot/commit/5d3109d25da093bb1a74d127ff4e7fd4d21fd37b))
+* show subscription limits at the top of the phone's settings ([#199](https://github.com/kawre/meld.bot/issues/199)) ([35f0c44](https://github.com/kawre/meld.bot/commit/35f0c4498e2a50239caf58fd141ba035960033e1))
+* show tool icons in the panel above the message field ([#202](https://github.com/kawre/meld.bot/issues/202)) ([8549c2c](https://github.com/kawre/meld.bot/commit/8549c2cc2ec155050d7644ca86df92ae0b1c1674))
+* show where facts come from and let users manage thread notes ([#207](https://github.com/kawre/meld.bot/issues/207)) ([8222e8d](https://github.com/kawre/meld.bot/commit/8222e8de77931341afa3f0dea74bc1f3eb6701ff))
+
+
+### Bug Fixes
+
+* distinguish side threads and let users customize Meld Bot ([#196](https://github.com/kawre/meld.bot/issues/196)) ([5cb6384](https://github.com/kawre/meld.bot/commit/5cb6384806ff04d972de56fedaf93e3d55668fd3))
+* keep every remembered fact and name threads by topic ([#198](https://github.com/kawre/meld.bot/issues/198)) ([0d0d7d0](https://github.com/kawre/meld.bot/commit/0d0d7d0b73ae88462e54c8a090df412ede295af8))
+* measure the context against where it is really compacted and show how close the chat summary is ([#205](https://github.com/kawre/meld.bot/issues/205)) ([08c9222](https://github.com/kawre/meld.bot/commit/08c9222927a0b2ea78d1606af9bb5bf7fe5b7b09))
+
 ## [1.36.0](https://github.com/kawre/meld.bot/compare/v1.35.0...v1.36.0) (2026-12-30)
 
 
