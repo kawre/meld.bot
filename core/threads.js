@@ -46,7 +46,7 @@ export const noteOf = (title) =>
 /**
  * @param {object} options
  * @param {ReturnType<import('./chat.js').createChat>} options.chat
- * @param {{title: string}} options.thread
+ * @param {{title: string, job?: import('../src/types.ts').ChatJob}} options.thread
  * @param {string} [options.opening] notes on its older part
  * @param {import('../src/types.ts').Message[]} options.messages
  * @param {AbortSignal} [signal]
@@ -65,7 +65,7 @@ export async function sumUp({ chat, thread, opening, messages }, signal) {
   const tag = randomBytes(6).toString('hex')
   const limit = AbortSignal.timeout(TIMEOUT)
   const text = await chat.complete({
-    profile: 'meldbot-report', instructions: INSTRUCTIONS,
+    profile: 'meldbot-report', instructions: INSTRUCTIONS, job: thread.job,
     text: `Sum up this thread, called ${JSON.stringify(thread.title)}.\n\n<thread-${tag}>\n${[opening, ...lines].filter(Boolean).join('\n\n')}\n</thread-${tag}>`,
   }, signal ? AbortSignal.any([signal, limit]) : limit)
   if (text === null) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')

@@ -12,12 +12,14 @@ import { Label } from './ui/Label'
 import { Row } from './ui/Row'
 import { Spinner } from './ui/Spinner'
 
-type Props = { status: Status; accounts: Account[]; value: Assignment; onChange(value: Assignment): void }
+type Props = { status: Status; accounts: Account[]; value: Assignment; onChange(value: Assignment): void; chat?: { common?: Assignment; own: boolean; onReset(): void } }
 
 /** Models from all working accounts in one list, as on the computer. */
-export function ModelPicker({ status, accounts, value, onChange }: Props) {
+export function ModelPicker({ status, accounts, value, onChange, chat }: Props) {
   const [open, setOpen] = useState(false)
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
+  const common = chat?.common && modelsOf(status, accounts, chat.common)
+  const inherits = Boolean(chat && !chat.own)
   const loading = accounts.some(({ details, error }) => !details && !error)
   return (
     <Card>
@@ -25,11 +27,24 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
         label={`Model: ${name}`}
         expanded={open}
         title={name}
-        note={provider}
+        note={inherits ? `${t('Same as Meld Bot')} · ${provider ?? ''}` : provider}
         style={styles.row}
         trail={<Icon name="chevronDown" size={16} color={colors.muted} />}
         onPress={() => setOpen(!open)}
       />
+      {open && chat && (
+        <Row
+          size="medium"
+          title={t('Same as Meld Bot')}
+          note={[common?.name, common?.provider].filter(Boolean).join(' · ')}
+          selected={inherits}
+          style={styles.row}
+          onPress={() => {
+            if (chat.own) chat.onReset()
+            setOpen(false)
+          }}
+        />
+      )}
       {open && groups.map(({ provider, models }) => (
         <View key={provider.id}>
           <Label kind="footnote" muted style={styles.provider}>{provider.label}</Label>
@@ -38,7 +53,7 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               key={item.value}
               size="medium"
               title={item.name}
-              selected={provider.id === value.provider && item.value === model}
+              selected={!inherits && provider.id === value.provider && item.value === model}
               style={styles.row}
               onPress={() => {
                 onChange({ provider: provider.id, model: item.value })

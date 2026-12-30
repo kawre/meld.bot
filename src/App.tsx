@@ -48,6 +48,7 @@ import type { Mirror } from './lib/mirror'
 import { flowAsks, waitingElsewhere } from './lib/asks'
 import { isNotice } from './lib/background'
 import { factsOnlyFrom } from './lib/facts'
+import { jobIn } from './lib/models'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
 import { markOf } from './lib/marks'
@@ -113,7 +114,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
-  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess, job: picked, setJob, canSetJob } =
     useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
@@ -148,6 +149,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const showAccounts = tuning || online !== false
   const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
   const agents = useAgents()
+  const { job, own } = jobIn(status, picked)
   if (focus && focus.chat !== active?.id) setFocus(null)
   const { list: chatTasks, focused, messages: focusedMessages } = useChatTasks({ workflows, runs, jobs, turns, tasks, references }, active, turn, focus?.id, aside && panelShown === 'tasks')
   if (focus && !focused) setFocus(null)
@@ -552,7 +554,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 {active?.main && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
               </>
             )}
-            <Island key={active?.id ?? 'new'} title={active ? side?.title : t('New thread')} look={active ? side : markOf(look, chats)} status={status} onMain={backToMain} onSettings={() => setTuning('memory')} />
+            <Island key={active?.id ?? 'new'} title={active ? side?.title : t('New thread')} look={active ? side : markOf(look, chats)} status={status} own={picked} onMain={backToMain} onSettings={() => setTuning('memory')} />
             {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
               {side ? (
@@ -633,7 +635,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
-                if (status && !(status.agents[LEAD] ?? status).ready) {
+                if (status && !(job ?? status).ready) {
                   openServerSettings('accounts')
                   return false
                 }
@@ -645,7 +647,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             />
             <div className="dock-foot">
               {canSetAccess && <AccessMode key={active?.id ?? 'new'} mode={access} safe={status?.safe ?? false} onChange={setAccess} />}
-              <ModelInfo job={status?.agents[LEAD]} accounts={accounts} messages={active?.messages} filled={active?.filled} status={status} think={think} onStatus={setStatus} />
+              <ModelInfo key={`model ${active?.id ?? 'new'}`} job={job} own={own} common={status?.agents[LEAD]} onJob={canSetJob ? setJob : undefined} accounts={accounts} messages={active?.messages} filled={active?.filled} status={status} think={think} onStatus={setStatus} />
             </div>
           </div>
           {first && active?.main && <Starters skills={status?.shared?.skills} insert={(text) => draft.current?.(text)} />}

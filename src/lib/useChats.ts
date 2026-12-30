@@ -1,7 +1,7 @@
 import { looksLikeEmoji, USER } from '../../core/reactions.js'
 import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Access, Answer, Attachment, Chat, ChoiceAnswer, Message, ThreadLook } from '../types'
+import type { Access, Answer, Attachment, Chat, ChatJob, ChoiceAnswer, Message, ThreadLook } from '../types'
 import type { ApiError } from './api'
 import { asksOf } from './asks'
 import type { Mirror } from './mirror'
@@ -50,6 +50,8 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   const line = useMemo(() => lineOf(reading, all.find(({ id }) => id === activeId), activeId ? turns[activeId] : undefined), [reading, all, turns, activeId])
   const [fresh, setFresh] = useState<Access>('normal')
   const access = active ? active.access ?? 'normal' : fresh
+  const [freshJob, setFreshJob] = useState<ChatJob>()
+  const job = active ? active.job : freshJob
   /** What the thread being started takes along. */
   const [origin, setOrigin] = useState<Chat['origin']>()
   /** Its name, icon, colour and purpose, as far as the user has chosen them. */
@@ -57,6 +59,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   /** Without a chat it is a new side thread, which begins with the first message. */
   const open = useCallback((id: string | null, from?: Chat['origin']) => {
     setFresh('normal')
+    setFreshJob(undefined)
     setOrigin(id ? undefined : from)
     setLook({})
     setActiveId(id)
@@ -100,9 +103,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   /** During a reply the server adds the message to it instead of starting a new one. */
   function send(text: string, files: Attachment[], think: boolean, agent: Chat['agent']) {
     const id = active?.id ?? own ?? newId()
-    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), ...(!active && origin && { origin }), ...(!active && !own && Object.keys(chosen(look)).length > 0 && { thread: chosen(look) }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
+    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), ...(!active && origin && { origin }), ...(!active && freshJob && { job: freshJob }), ...(!active && !own && Object.keys(chosen(look)).length > 0 && { thread: chosen(look) }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
     setActiveId(id)
     setFresh('normal')
+    setFreshJob(undefined)
     setOrigin(undefined)
     setLook({})
     asked.current = id
@@ -111,7 +115,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   async function create() {
     const id = newId()
     try {
-      await mirror.createThread(id, chosen(look), origin)
+      await mirror.createThread(id, chosen(look), origin, freshJob)
       setAwaited(id)
     } catch (error) {
       onProblem((error as Error).message)
@@ -188,6 +192,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     access,
     setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
     canSetAccess: Boolean(status?.modes) && online !== false,
+    job,
+    setJob: (next: ChatJob | null) => (active ? run(mirror.pickModel(active.id, next)) : setFreshJob(next ?? undefined)),
+    canSetJob: Boolean(status?.chatModels) && online !== false,
     open, send, retry, remove, archive, startFresh, report, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
     /** Older servers have no reactions. */
     canReact: Boolean(status?.reactions),

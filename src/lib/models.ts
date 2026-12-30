@@ -1,6 +1,15 @@
 import { t } from '../i18n/index.ts'
-import type { Assignment, Status } from '../types'
+import { LEAD } from '../../core/former.js'
+import type { Assignment, ChatJob, Status } from '../types'
 import type { Account } from './useAccounts'
+
+export function jobIn(status: Status | null | undefined, own?: ChatJob) {
+  const common = status?.agents[LEAD]
+  const provider = common && own && status.providers.find(({ id }) => id === own.provider)
+  if (!provider) return { job: common }
+  const ready = provider.fields.every(({ required, filled }) => !required || filled)
+  return { job: { ...common, provider: own.provider, model: own.model, think: !own.effort && common.think, ready }, own }
+}
 
 /** Models from all working accounts and what is selected now. */
 export function modelsOf(status: Status, accounts: Account[], value: Assignment) {
