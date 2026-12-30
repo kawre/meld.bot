@@ -4,7 +4,7 @@ import { fromServer, locale, t } from '../../src/i18n'
 import { nameDeed } from '../../src/lib/activity'
 import { agentOf, useAgents } from '../../src/lib/agents'
 import { deedStates, foldAt, foldText, iconOf, plainDetail } from '../../src/lib/deeds'
-import { lastLine } from '../../src/lib/threads'
+import { openedBy } from '../../src/lib/threads'
 import type { Chat, Deed } from '../../src/types'
 import { Raw, Technical } from './Technical'
 import { colors } from './theme'
@@ -23,7 +23,7 @@ export function Deeds({ deeds: every, talker, threadOf }: Props) {
   const agents = useAgents()
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  const opened = every.flatMap((deed) => threadOf?.(deed) ?? [])
+  const opened = openedBy(every, threadOf)
   const deeds = opened.length > 0 ? every.filter((deed) => !threadOf?.(deed)) : every
   const fold = foldAt(deeds)
   return (
@@ -78,12 +78,12 @@ export function Deeds({ deeds: every, talker, threadOf }: Props) {
           </View>
         )
       })}
-      {opened.map(({ chat, open }) => (
+      {opened.map(({ chat, open, note }) => (
         <Press key={chat.id} style={styles.opened} label={`${t('Thread')}: ${chat.title}`} onPress={open}>
           <ThreadIcon look={chat} size={34} />
           <View style={styles.text}>
             <Label numberOfLines={1} style={styles.name}>{chat.title}</Label>
-            <Label kind="footnote" muted numberOfLines={1}>{lastLine(chat) || chat.goal || t('Thread')}</Label>
+            <Label kind="footnote" muted numberOfLines={1}>{note}</Label>
           </View>
           <Icon name="chevronRight" size={14} color={colors.muted} />
         </Press>

@@ -3,7 +3,7 @@ import { fromServer, locale, t, useLanguage } from '../i18n'
 import { nameDeed } from '../lib/activity'
 import { agentOf, useAgents } from '../lib/agents'
 import { deedStates, foldAt, foldText, iconOf, plainDetail } from '../lib/deeds'
-import { lastLine } from '../lib/threads'
+import { openedBy } from '../lib/threads'
 import type { Chat, Deed } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -19,7 +19,7 @@ type Props = { deeds: Deed[]; talker: string; /** The thread an action has opene
 export function Deeds({ deeds: all, talker, threadOf, target }: Props) {
   useLanguage()
   const [open, setOpen] = useState(false)
-  const opened = all.flatMap((deed) => threadOf?.(deed) ?? [])
+  const opened = openedBy(all, threadOf)
   const deeds = opened.length > 0 ? all.filter((deed) => !threadOf?.(deed)) : all
   const fold = foldAt(deeds)
   const shown = open ? deeds : deeds.slice(fold)
@@ -44,13 +44,12 @@ export function Deeds({ deeds: all, talker, threadOf, target }: Props) {
   )
 }
 
-/** A thread that has been opened here, with the latest that was said in it. */
-function OpenedThread({ chat, open }: Opened) {
-  const note = lastLine(chat) || chat.goal
+/** A thread that has been opened here or given work, with the latest that was said in it. */
+function OpenedThread({ chat, open, note }: Opened & { note: string }) {
   return (
     <Press className="opened-thread" onPress={open}>
       <ThreadIcon look={chat} size={32} />
-      <span><strong>{chat.title}</strong><small>{note || t('Thread')}</small></span>
+      <span><strong>{chat.title}</strong><small>{note}</small></span>
       <Icon name="chevronRight" size={14} />
     </Press>
   )

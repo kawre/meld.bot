@@ -1,4 +1,5 @@
-import type { Chat, Message } from '../types.ts'
+import { t } from '../i18n/index.ts'
+import type { Chat, Deed, Message } from '../types.ts'
 
 /** A message in the main chat that a side thread has sent. */
 export const THREAD = 'thread'
@@ -34,3 +35,17 @@ export const hasOutcome = (chat: Chat) => !chat.main && !chat.workflow && chat.m
 
 /** The main chat goes by the name of the agent, whatever it was called before it became the main one. */
 export const nameOf = ({ main, title }: Pick<Chat, 'main' | 'title'>) => (main ? 'Meld Bot' : title)
+
+export const passedFrom = (chat?: Pick<Chat, 'main' | 'title'>) =>
+  chat?.main ? t('Passed on from the main chat') : chat ? t('Passed on from: {title}', { title: chat.title }) : t('Passed on from another chat')
+
+export function openedBy<T extends { chat: Chat }>(deeds: Deed[], threadOf?: (deed: Deed) => T | undefined) {
+  const found = new Map<string, T & { note: string }>()
+  for (const deed of deeds) {
+    const one = threadOf?.(deed)
+    if (!one) continue
+    const latest = lastLine(one.chat) || one.chat.goal
+    found.set(one.chat.id, { ...one, note: [deed.kind === 'message_thread' && t('Passed on here'), latest].filter(Boolean).join(' · ') || t('Thread') })
+  }
+  return [...found.values()]
+}
