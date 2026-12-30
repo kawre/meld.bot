@@ -1,7 +1,7 @@
 import { looksLikeEmoji, USER } from '../../core/reactions.js'
 import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { Access, Answer, Attachment, Chat, ChoiceAnswer, Message } from '../types'
+import type { Access, Answer, Attachment, Chat, ChoiceAnswer, Message, ThreadLook } from '../types'
 import type { ApiError } from './api'
 import { asksOf } from './asks'
 import type { Mirror } from './mirror'
@@ -9,6 +9,10 @@ import { follow, lineOf, unopened } from './reading'
 import { mainOf } from './threads'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+/** Only what was really filled in; the rest is up to the server. */
+const chosen = ({ title, icon, color, goal }: ThreadLook): ThreadLook =>
+  ({ ...(title?.trim() && { title: title.trim() }), ...(icon && { icon }), ...(color && { color }), ...(goal?.trim() && { goal: goal.trim() }) })
 
 type Options = {
   /** The user is looking at the app now, so the open chat counts as read. */
@@ -48,10 +52,13 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   const access = active ? active.access ?? 'normal' : fresh
   /** What the thread being started takes along. */
   const [origin, setOrigin] = useState<Chat['origin']>()
+  /** Its name, icon, colour and purpose, as far as the user has chosen them. */
+  const [look, setLook] = useState<ThreadLook>({})
   /** Without a chat it is a new side thread, which begins with the first message. */
   const open = useCallback((id: string | null, from?: Chat['origin']) => {
     setFresh('normal')
     setOrigin(id ? undefined : from)
+    setLook({})
     setActiveId(id)
   }, [])
   const asks = useMemo(() => asksOf(everyAsk, jobs, activeId), [everyAsk, jobs, activeId])
@@ -93,11 +100,22 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   /** During a reply the server adds the message to it instead of starting a new one. */
   function send(text: string, files: Attachment[], think: boolean, agent: Chat['agent']) {
     const id = active?.id ?? own ?? newId()
-    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), ...(!active && origin && { origin }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
+    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), ...(!active && origin && { origin }), ...(!active && !own && Object.keys(chosen(look)).length > 0 && { thread: chosen(look) }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
     setActiveId(id)
     setFresh('normal')
     setOrigin(undefined)
+    setLook({})
     asked.current = id
+  }
+  /** Makes the thread right away, so that it waits on the list for its first message. */
+  async function create() {
+    const id = newId()
+    try {
+      await mirror.createThread(id, chosen(look), origin)
+      setAwaited(id)
+    } catch (error) {
+      onProblem((error as Error).message)
+    }
   }
   function retry(think: boolean) {
     if (!active) return
@@ -166,7 +184,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   }
 
   return {
-    chats, main, active, origin, blocked, line, turn: active ? turns[active.id] : undefined, inFlight, replying, reporting, asks, files, status, online, loaded,
+    chats, main, active, origin, look, setLook, create, blocked, line, turn: active ? turns[active.id] : undefined, inFlight, replying, reporting, asks, files, status, online, loaded,
     access,
     setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
     canSetAccess: Boolean(status?.modes) && online !== false,
@@ -177,6 +195,8 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     canEdit: Boolean(status?.shared) && online !== false,
     stop: (chat: string) => run(mirror.stop(chat)),
     rename: (chat: string, title: string) => run(mirror.rename(chat, title)),
+    changeThread: (chat: string, look: ThreadLook) => run(mirror.changeThread(chat, look)),
+    arrange: (order: string[]) => run(mirror.arrange(order)),
     restore: (chat: Chat) => run(mirror.restore(chat)),
     // Someone may have answered on another device already; then the request disappears by itself.
     answer: (id: string, answer: Answer) => void command('answer', { id, answer }).catch((error: ApiError) => error.code !== 'conflict' && onProblem(error.message)),

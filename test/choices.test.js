@@ -70,7 +70,7 @@ test('a choice is answered once, also from two devices at the same moment', asyn
   const phone = await device()
   const pc = await device()
   const card = await say('Ask')
-  await until(() => pc.read().chats[0]?.messages.at(-1).choice && phone.read().chats[0]?.messages.at(-1).choice)
+  await until(() => pc.read().chats.find(({ id }) => id === 'c')?.messages.at(-1).choice && phone.read().chats.find(({ id }) => id === 'c')?.messages.at(-1).choice)
   net.slow = 5
   const both = await Promise.allSettled([
     phone.command('choose', { chat: 'c', message: card.id, picked: [0], reply: 'a' }),
@@ -80,7 +80,7 @@ test('a choice is answered once, also from two devices at the same moment', asyn
   assert.match(both.find(({ status }) => status === 'rejected').reason.message, /already been answered/)
   await idle(hub)
   const { answer } = cardOf(hub).choice
-  await until(() => [phone, pc].every((mirror) => mirror.read().chats[0].messages[1].choice.answer?.message === answer.message && !mirror.read().turns.c))
+  await until(() => [phone, pc].every((mirror) => mirror.read().chats.find(({ id }) => id === 'c').messages[1].choice.answer?.message === answer.message && !mirror.read().turns.c))
   assert.deepEqual(phone.read().chats, pc.read().chats)
 
   assert.equal((await post(api, 'choose', { chat: 'c', message: card.id, picked: answer.picked, reply: answer.message })).status, 200)
@@ -159,23 +159,15 @@ test('only one choice waits at a time, and no agent can answer one', async (t) =
   assert.equal(cardOf(hub).choice.answer.message, 'r')
 })
 
-test('an agent asked by another one cannot show a choice', async (t) => {
+test('a reply nobody asked for in person cannot show a choice', async (t) => {
   let asked
-  let helper
   const { hub, say } = space(t)(async (request, use) => {
-    if (request.place.agent === 'meldbot') {
-      helper = [(await use()).some(({ name }) => name === 'show_choice'), await use('show_choice', COLORS)]
-      return 'from Luna'
-    }
-    if (request.messages.at(-1).text === 'Help') await use('message_agent', { agent: 'meldbot', message: 'Hi' })
-    if (request.messages.at(-1).text === 'Agent asks') asked = await use('show_choice', COLORS)
+    if (request.messages.at(-1).text === 'Someone else asks') asked = await use('show_choice', COLORS)
     return 'done'
   })
-  await say('Help', { agent: 'meldbot' })
-  assert.equal(helper[0], false)
-  assert.match(helper[1], /^ERROR Only the agent/)
-  await hub.request({ chat: 'c', by: 'meldbot', text: 'Agent asks' })
-  assert.match(asked, /^ERROR .*Another agent asked/)
+  await say('Hi')
+  await hub.request({ chat: 'c', by: 'other', text: 'Someone else asks' })
+  assert.match(asked, /^ERROR .*not here to pick/)
   assert.equal(cardOf(hub), undefined)
 })
 

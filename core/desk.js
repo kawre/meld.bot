@@ -211,7 +211,7 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
       const own = app?.tools ?? []
       const apart = outside?.tools(linked) ?? []
       const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(onReact ? [REACT] : []), ...(onTitle ? [RENAME_CHAT] : []), ...(onChoice ? [SHOW_CHOICE] : []), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...(tokens ? toolsFor(held) : []), ...apart, ...own]
-      async function answer(name, input, stop) {
+      async function answer(name, input, stop, note) {
         if (name === READ_SKILL.name) return readSkill(input)
         if (name === SHOW_STATUS.name) return showStatus(input)
         if (name === EXPRESS.name) return express(input)
@@ -227,7 +227,7 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
         // Without tokens the agent has read: the user could not see them in what is sent.
         if (apart.some((tool) => tool.name === name)) return outside.call(linked, name, hide(Object(input)), stop)
         // What the user is asked about is what gets saved, and a token must not end up in the instructions.
-        if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), stop)
+        if (own.some((tool) => tool.name === name)) return app.call(name, hide(Object(input)), stop, note)
         throw refuse('There is no such tool.')
       }
       /** Every tool goes through here: the user agrees when the mode needs it, and sees what was done and what came of it. */
@@ -247,7 +247,7 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
             if (only.aborted) throw refuse('The reply has ended.')
             if (!agreed) throw refuse('The user did not agree. Do not try again unless the user asks for it.')
           }
-          const result = await answer(name, input, only)
+          const result = await answer(name, input, only, (more) => onRecord({ id, agent, ...more }))
           onRecord({ id, agent, state: 'done', result: name === REVEAL_TOKEN.name || result?.image ? undefined : result })
           return result
         } catch (error) {

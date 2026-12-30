@@ -4,21 +4,25 @@ import { Alert, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
+import { MAX_GOAL } from '../../../core/marks.js'
 import { side } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { useAgent } from '../../../src/lib/agents'
 import { saveAgents } from '../../../src/lib/api'
+import { markOf } from '../../../src/lib/marks'
 import { nameOf } from '../../../src/lib/threads'
 import { useAccounts } from '../../../src/lib/useAccounts'
-import type { Assignment, Status } from '../../../src/types'
+import type { Assignment, Chat, Status } from '../../../src/types'
 import { AccessMode } from '../AccessMode'
 import { BotRows } from '../Bot'
 import { useConversations } from '../chats'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
 import { colors, isIOS } from '../theme'
+import { LookPicker, ThreadIcon } from '../ThreadIcon'
 import { Bar } from '../ui/Bar'
 import { Card } from '../ui/Card'
+import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
@@ -27,10 +31,11 @@ const close = () => router.back()
 
 /** The sheet of the open chat: what can be done with it, its permissions and the way to Meld Bot's settings. */
 export default function TalkScreen() {
-  const { chat, editor } = useLocalSearchParams<{ chat?: string; /** Opened beside a board that has its own editor. */ editor?: string }>()
+  const { chat, editor, look } = useLocalSearchParams<{ chat?: string; /** Only the name, look and purpose. */ look?: string; /** Opened beside a board that has its own editor. */ editor?: string }>()
   const { status, chats, actionsOf } = useConversations()
   const current = chats.find(({ id }) => id === chat)
   if (editor && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} chat={chat} />
+  if (look && current) return <Look chat={current} />
   // After removal there is nothing left to show, so the chat disappears together with the sheet.
   const actions = current ? actionsOf(current, () => router.dismiss(2)) : []
   return (
@@ -56,6 +61,26 @@ export default function TalkScreen() {
           <Label kind="footnote" muted>{t('The same in the main chat and in all threads.')}</Label>
         </View>
       )}
+    </Sheet>
+  )
+}
+
+function Look({ chat }: { chat: Chat }) {
+  const { changeThread } = useConversations()
+  const [title, setTitle] = useState(chat.title)
+  const [goal, setGoal] = useState(chat.goal ?? '')
+  const [mark, setMark] = useState(() => markOf(chat))
+  function save() {
+    const name = title.trim()
+    changeThread(chat.id, { ...(name && name !== chat.title && { title: name }), ...mark, goal: goal.trim() })
+    close()
+  }
+  return (
+    <Sheet title={t('Thread')} onSave={save}>
+      <View style={styles.look}><ThreadIcon look={mark} size={76} /></View>
+      <Field above label={t('Name of the thread')} maxLength={80} value={title} onChangeText={setTitle} />
+      <Field above multiline label={t('Purpose')} maxLength={MAX_GOAL} value={goal} onChangeText={setGoal} placeholder={t('What this thread is for and what to keep to in it. Meld Bot has it in mind with every message.')} />
+      <LookPicker {...mark} onChange={(change) => setMark({ ...mark, ...change })} />
     </Sheet>
   )
 }
@@ -111,4 +136,5 @@ const styles = StyleSheet.create({
   bar: { paddingHorizontal: side, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   content: { gap: 18, paddingTop: 16, paddingHorizontal: side },
   group: { gap: 6 },
+  look: { alignItems: 'center' },
 })

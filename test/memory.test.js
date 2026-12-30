@@ -106,11 +106,11 @@ test('summarizes completed chats into .memory.md, which devices do not list', as
   assert.equal(summaryCalls[0].request.chat, '')
   assert.equal(summaryCalls[0].request.think, false)
   assert.equal(summaryCalls[0].request.tools, undefined)
-  assert.equal(summaryCalls[0].request.profile, 'byte-memory')
+  assert.equal(summaryCalls[0].request.profile, 'meldbot-memory')
   assert.match(summaryCalls[0].request.messages[0].text, /Always use TypeScript/)
   await pause()
   assert.deepEqual(fileEvents.at(-1), { meldbot: [] })
-  assert.deepEqual(hub.snapshot().files.byte, [])
+  assert.deepEqual(hub.snapshot().files.meldbot, [])
 })
 
 test('merges subsequent turns incrementally using only messages after the cursor', async (t) => {
@@ -137,16 +137,16 @@ test('NO_CHANGE skips writing .memory.md while still advancing the cursor', asyn
     reply: () => 'Hi there!',
     summarize: () => 'NO_CHANGE',
   })
-  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Hello!' } })
+  hub.send({ chat: 'c1', agent: 'luna', message: { id: 'm1', text: 'Hello!' } })
   await until(() => summaryCalls.length === 1 && store.readDoc('memory')?.c1, 'cursor advanced')
-  assert.equal(readMemory('meldbot'), null)
+  assert.equal(readMemory('luna'), null)
 
-  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm2', text: 'Thanks!' } })
+  hub.send({ chat: 'c1', agent: 'luna', message: { id: 'm2', text: 'Thanks!' } })
   await until(() => summaryCalls.length === 2, 'second summary')
   const secondConversation = summaryCalls[1].request.messages[0].text.match(/<conversation-[0-9a-f]+>([\s\S]*?)<\/conversation-[0-9a-f]+>/)[1]
   assert.doesNotMatch(secondConversation, /Hello!/)
   assert.match(secondConversation, /Thanks!/)
-  assert.equal(readMemory('meldbot'), null)
+  assert.equal(readMemory('luna'), null)
 })
 
 test('normalizeMemory unwraps code fences and enforces maxChars on line boundaries, and chat.complete hides secrets', async (t) => {
@@ -223,12 +223,12 @@ test('skips workflow chats and error replies', async (t) => {
   assert.equal(readMemory('meldbot'), null)
 })
 
-test('serializes concurrent chats for the same agent and skips writes if agent was removed', async (t) => {
+test('updates the memory after concurrent chats one at a time, so that none loses what another added', async (t) => {
   const seenExisting = []
   let releaseFirst
   const firstGate = new Promise((resolve) => (releaseFirst = resolve))
   let calls = 0
-  const { chat, files, hub, memory, summaryCalls, readMemory } = stage(t, {
+  const { hub, summaryCalls, readMemory } = stage(t, {
     limits: { delay: 10 },
     reply: () => 'Acknowledged.',
     summarize: async (request) => {
@@ -236,9 +236,7 @@ test('serializes concurrent chats for the same agent and skips writes if agent w
       seenExisting.push(request.messages[0].text)
       if (idx === 1) await firstGate
       if (idx === 1) return '## Facts\n- Fact A'
-      if (idx === 2) return '## Facts\n- Fact A\n- Fact B'
-      await removedGate
-      return '## Facts\n- Orphaned'
+      return '## Facts\n- Fact A\n- Fact B'
     },
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember Fact A' } })
@@ -251,26 +249,6 @@ test('serializes concurrent chats for the same agent and skips writes if agent w
   await until(() => summaryCalls.length === 2 && readMemory('meldbot')?.includes('Fact B'), 'second summary completed')
   assert.match(seenExisting[1], /Fact A/)
   assert.equal(readMemory('meldbot'), '## Facts\n- Fact A\n- Fact B')
-
-  // Custom agent removed mid-summarization must not get .memory.md written.
-  chat.assign({ 'agent-temp123': { provider: 'a', model: '', custom: { name: 'Temp', role: 'Helper', shape: 'cloud', color: '#73B7FF' } } })
-  let releaseRemoved
-  const removedGate = new Promise((resolve) => (releaseRemoved = resolve))
-  memory.note({
-    id: 'c3',
-    agent: 'agent-temp123',
-    title: 'Temp chat',
-    messages: [
-      { id: 'u1', role: 'user', text: 'Hi' },
-      { id: 'a1', role: 'assistant', text: 'Hello' },
-    ],
-  })
-  await until(() => summaryCalls.length === 3, 'third summary started')
-  chat.assign({ 'agent-temp123': null })
-  releaseRemoved()
-  await memory.idle()
-  assert.equal(readMemory('agent-temp123'), null)
-  assert.equal(files.holds('agent-temp123'), false)
 })
 
 test('aborts cleanly on hub.close() without writing .memory.md or advancing cursor', async (t) => {

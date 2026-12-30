@@ -21,11 +21,9 @@ import { openMirror } from '../../src/lib/mirror.ts'
  * @typedef {object} Scenario
  * @property {string} name
  * @property {string} seen where and when it happened, or what it protects against
- * @property {string} [agent] who the user is talking to; Byte by default
  * @property {Record<string, Function>} accounts account → behavior of the program. The function runs in a separate process,
  *   so it sees nothing outside itself. It gets `(event, io)`: `event.type` is `prompt`, `steer`, `cancel` or `permission`.
  *   For `grok` it is a plain `fetch`. The first account is the default.
- * @property {Record<string, string>} [team] agent → account
  * @property {(tool: object, signal: AbortSignal) => Promise<'once' | 'all' | false>} [permission] the permission dialog
  * @property {(app: ReturnType<typeof openStage>) => Promise<void>} play what the user does and should see
  */
@@ -107,7 +105,7 @@ lines.on('line', (line) => {
 const node = () => process.execPath
 
 /** Builds the whole app without a window and puts it behind the chat's `fetch`. */
-export async function openStage(t, { accounts, team = {}, agent = 'byte', permission = () => assert.fail('unexpected permission request') }) {
+export async function openStage(t, { accounts, permission = () => assert.fail('unexpected permission request') }) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-sesja-'))
   const build = {
     chatgpt: (play) => createChatGPT({ folder, ask: permission, command: node, before: ['-e', codex(play), '--'] }),
@@ -116,10 +114,7 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
     grok: (play) => createGrok({ fetch: play }),
   }
   const providers = Object.entries(accounts).map(([id, play]) => build[id](play))
-  const settings = {
-    values: { grok: { apiKey: 'key' } },
-    agents: Object.fromEntries(Object.entries(team).map(([id, provider]) => [id, { provider, model: '', think: false, notes: '' }])),
-  }
+  const settings = { values: { grok: { apiKey: 'key' } } }
   const chat = createChat({ providers, settings: { load: () => settings } })
   const hub = createHub({ chat, store: openStore(folder), asks: createAsks() })
   const handle = createApi({ hub, chat })
@@ -149,11 +144,11 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
   await until(() => mirror.read().online)
   const post = (text) => {
     sent.push(text)
-    mirror.send({ chat: 'chat', agent, think: false, message: { id: `w${++ids}`, role: 'user', text, at: 0 } })
+    mirror.send({ chat: 'chat', think: false, message: { id: `w${++ids}`, role: 'user', text, at: 0 } })
   }
   const app = {
     get messages() {
-      return mirror.read().chats[0]?.messages ?? []
+      return mirror.read().chats.find(({ id }) => id === 'chat')?.messages ?? []
     },
     get turn() {
       return mirror.read().turns.chat ?? null
@@ -172,7 +167,7 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
       await command('retry', { chat: 'chat', after: app.messages.at(-1).id })
       await until(() => app.turn)
     },
-    /** Waits until text appears on the screen, the team's work included. */
+    /** Waits until text appears on the screen. */
     sees: (text) => until(() => JSON.stringify([app.messages, app.turn?.tail ?? []]).includes(text)),
     /** Waits until the agent is in the middle of a message, which the user cannot see yet. */
     writes: () => until(() => app.turn?.writing),
@@ -180,8 +175,7 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
     finished: () => until(() => !app.turn),
     /** The chat in brief: `>` user, `~` progress note, `!` error, the rest are replies. */
     get screen() {
-      return app.messages.flatMap(({ role, text, step, team, error }) => [
-        ...(team ? [`[${team.map(({ agent, state }) => `${agent}: ${state}`).join(', ')}]`] : []),
+      return app.messages.flatMap(({ role, text, step, error }) => [
         ...(text ? [`${role === 'user' ? '> ' : step ? '~ ' : ''}${text}`] : []),
         ...(error ? [`! ${error}`] : []),
       ])
@@ -194,12 +188,9 @@ export async function openStage(t, { accounts, team = {}, agent = 'byte', permis
     const said = app.messages.filter(({ role }) => role === 'user')
     assert.deepEqual(said.map(({ text }) => text).sort(), [...sent].sort(), 'no user message is lost or repeated')
     for (const { text, delivery } of said) assert.ok(delivery, `the message "${text}" must not wait forever`)
-    for (const { text, team = [] } of app.messages) {
-      assert.doesNotMatch(text, /"tasks"\s*:|"message"\s*:|\[object Object\]/, 'the user sees no internal data')
-      for (const { state } of team) assert.notEqual(state, 'working', 'nobody is working once it is over')
-    }
+    for (const { text } of app.messages) assert.doesNotMatch(text, /"message"\s*:|\[object Object\]/, 'the user sees no internal data')
     // What the device assembled from changes must be the same as what the server has.
-    assert.deepEqual(app.messages, hub.snapshot().chats[0].messages)
+    assert.deepEqual(app.messages, hub.look('chat').messages)
     assert.throws(() => chat.steer({ chat: 'chat', message: { id: 'x', role: 'user', text: 'x' } }), { code: 'not-found' }, 'a finished reply takes no follow-ups')
   }
   return { app, check }

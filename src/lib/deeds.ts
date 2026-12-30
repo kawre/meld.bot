@@ -19,20 +19,21 @@ const icons = {
   agent: 'agent', message_agent: 'agent', message_task: 'agent',
   token: 'token', reveal_token: 'token', request_token: 'token',
   app: 'connections', list_tasks: 'connections', start_task: 'connections', read_task: 'connections', stop_task: 'connections', archive_task: 'connections',
-  title: 'rename', set_chat_title: 'rename',
+  open_thread: 'newChat', tell_main_chat: 'toMain', archive_chat: 'archive',
+  title: 'rename', set_chat_title: 'rename', set_thread: 'edit',
 } as const satisfies Record<string, IconName>
 
 export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
   Object.hasOwn(icons, kind) ? icons[kind as keyof typeof icons] : kind.includes('workflow') || ['try_step', 'read_run', 'clear_memory'].includes(kind) ? 'workflow' : 'tool'
 
-const CHANGES = ['create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
+const CHANGES = ['open_thread', 'tell_main_chat', 'archive_chat', 'set_model', 'set_thread', 'create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
 const NEWS = new Set([
   ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'delete_file',
   'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
 ])
 export const isNews = ({ kind }: Pick<Deed, 'kind'>) => NEWS.has(kind)
 
-const PLAIN = new Set(['search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
+const PLAIN = new Set(['open_thread', 'archive_chat', 'set_model', 'set_thread', 'search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
 const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
 const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
 const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!

@@ -1,12 +1,12 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, Turn } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, ThreadLook, Turn } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
-export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; error?: string }
+export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; thread?: ThreadLook; error?: string }
 
 /** What the device remembers between runs. Without `store` this is data from before the shared server: so far only here. */
 export type Cache = {
@@ -273,9 +273,9 @@ export async function openMirror(storage: Storage, to = api.here) {
         while (true) {
           const item = state.unsent.find((one) => one.chat === chat && !submitted.has(one))
           if (!item || item.error) return
-          const { agent, message: { id, text, files }, think, access, origin } = item
+          const { agent, message: { id, text, files }, think, access, origin, thread } = item
           try {
-            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), ...(origin && { origin }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), ...(origin && { origin }), ...(thread && { thread }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
             submitted.add(item)
             // Usually an event from the server has done this already; what remains here are messages that arrived twice.
             if (arrived(item, state.chats.find((one) => one.id === chat), state.turns[chat])) {
@@ -388,6 +388,29 @@ export async function openMirror(storage: Storage, to = api.here) {
       const chat = known(id)
       if (chat) await change(id, { ...chat, title }, 'rename', { title })
     },
+    /** An empty thread that waits for the first message. */
+    createThread: (id: string, thread: ThreadLook, origin?: Chat['origin']) => command('thread-create', { chat: id, ...thread, ...(origin && { origin }) }),
+    async changeThread(id: string, thread: ThreadLook) {
+      const chat = drafts.get(id) ?? known(id)
+      if (chat) await change(id, { ...chat, ...thread }, 'thread-change', thread)
+    },
+    /** `order` has the ids of the threads on the list, from the top. */
+    async arrange(order: string[]) {
+      const moved = new Map(order.flatMap((id, place) => {
+        const chat = drafts.get(id) ?? known(id)
+        return chat && chat.place !== place ? [[id, { ...chat, place }] as const] : []
+      }))
+      if (moved.size === 0) return
+      for (const [id, chat] of moved) drafts.set(id, chat)
+      set({})
+      try {
+        await command('thread-order', { order })
+      } catch (error) {
+        for (const [id, chat] of moved) if (drafts.get(id) === chat) drafts.delete(id)
+        set({})
+        throw error
+      }
+    },
     async archive(id: string, archived: boolean) {
       const chat = drafts.get(id) ?? known(id)
       if (chat) await change(id, { ...chat, archived: archived || undefined, ...(archived && { unread: undefined }) }, 'archive', { archived })
@@ -422,10 +445,11 @@ function withUnsent({ chats, turns, unsent }: State) {
   const all = new Map(chats.map((chat) => [chat.id, chat]))
   const busy = { ...turns }
   const paused = new Set<string>()
-  for (const { chat: id, agent, message, access, origin, error } of unsent) {
+  for (const { chat: id, agent, message, access, origin, thread, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
       title: titleOf(message),
+      ...thread,
       ...(access && { access }),
       ...(origin && { origin }),
     }

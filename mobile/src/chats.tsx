@@ -4,10 +4,9 @@ import { Alert, AppState, Share } from 'react-native'
 import { t } from '../../src/i18n'
 import type { Connection } from '../../src/lib/api'
 import type { Mirror } from '../../src/lib/mirror'
-import { hasOutcome, nameOf } from '../../src/lib/threads'
+import { hasOutcome, moved, nameOf, threadsOf } from '../../src/lib/threads'
 import { useChats } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
-import { ask } from './ask'
 import { haptics } from './haptics'
 import type { Command } from './ui/held-types'
 import type { Server } from './servers'
@@ -44,12 +43,13 @@ const isPresent = () => AppState.currentState === 'active'
 export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
   // A missing account or a limit is described by the reply itself, so we do not interrupt the chat with another screen.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
-  const { main, inFlight, reporting, rename, remove, archive, report, startFresh } = state
+  const { chats, main, inFlight, reporting, arrange, remove, archive, report, startFresh } = state
+  const order = threadsOf(chats).map(({ id }) => id).join(' ')
 
   // Stable functions: list rows are not redrawn with every word of a reply.
-  const latest = useRef({ main, remove, rename, archive, report, startFresh })
+  const latest = useRef({ main, remove, arrange, archive, report, startFresh })
   useEffect(() => {
-    latest.current = { main, remove, rename, archive, report, startFresh }
+    latest.current = { main, remove, arrange, archive, report, startFresh }
   })
   const askRemove = useCallback((chat: Chat, onRemoved?: () => void) => {
     Alert.alert(t('Delete the thread?'), chat.title, [
@@ -75,9 +75,13 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
         ]) },
       ]
     }
+    const ids = order.split(' ')
+    const at = ids.indexOf(chat.id)
     return [
       ...(hasOutcome(chat) && !busy.split(' ').includes(chat.id) ? [{ title: t('Send the outcome to the main chat'), icon: 'toMain' as const, leaves: true, onPress: () => void sendOutcome(chat) }] : []),
-      { title: t('Rename'), icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
+      { title: t('Name, icon and purpose'), icon: 'edit', leaves: true, onPress: () => router.push({ pathname: '/talk', params: { chat: chat.id, look: '1' } }) },
+      ...(at > 0 ? [{ title: t('Move up'), icon: 'chevronUp' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at - 1)) }] : []),
+      ...(at >= 0 && at < ids.length - 1 ? [{ title: t('Move down'), icon: 'chevronDown' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at + 1)) }] : []),
       { title: t('Share'), icon: 'share', onPress: () => share(chat) },
       { title: chat.archived ? t('Take out of the archive') : t('Archive'), icon: chat.archived ? 'unarchive' : 'archive', onPress: () => {
         latest.current.archive(chat, !chat.archived)
@@ -85,7 +89,7 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
       } },
       { title: t('Delete'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
     ]
-  }, [askRemove, busy])
+  }, [askRemove, busy, order])
   async function sendOutcome(chat: Chat) {
     if (!await latest.current.report(chat)) return
     haptics.finished()
@@ -97,18 +101,6 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
   }
 
   return <Context value={{ ...state, mirror, server, connection, setStatus: mirror.setStatus, askRemove, actionsOf }}>{children}</Context>
-}
-
-function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {
-  ask({
-    title: t('Rename'),
-    action: t('Save'),
-    value: title,
-    onAnswer: (text) => {
-      const name = text.slice(0, 80)
-      if (name !== title) rename(id, name)
-    },
-  })
 }
 
 /** The system share sheet for the whole chat as text, without progress notes. */

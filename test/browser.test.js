@@ -123,9 +123,9 @@ async function browser(t, tabs, { sockets = [], shot = (tab) => `${JPEG}${tab}` 
 test('the computer shows each agent\'s own tab and steps, without the typed text', { timeout: 10_000 }, async (t) => {
   const tabs = new Map([['one', 'First'], ['two', 'Second']])
   const screens = createScreens({ cdp: await browser(t, tabs), pace: 5 })
-  const byte = screens.open({ chat: 'c', agent: 'meldbot' })
-  const luna = screens.open({ chat: 'c', agent: 'meldbot' })
-  screens.open({ chat: 'other', agent: 'meldbot' }).begin('browser_navigate', { url: 'https://private.example/' })
+  const byte = screens.open({ chat: 'c', agent: 'byte' })
+  const luna = screens.open({ chat: 'c', agent: 'luna' })
+  screens.open({ chat: 'other', agent: 'atlas' }).begin('browser_navigate', { url: 'https://private.example/' })
   screens.open({ chat: '' }).begin('browser_navigate', {})(true)
 
   const gone = new AbortController()
@@ -137,20 +137,20 @@ test('the computer shows each agent\'s own tab and steps, without the typed text
   byte.show('one')
   const first = await next()
   assert.equal(first.image, `${JPEG}one`)
-  assert.deepEqual(first.screens.map(({ agent, title, url }) => [agent, title, url]), [['meldbot', 'First', 'https://one.example/']])
+  assert.deepEqual(first.screens.map(({ agent, title, url }) => [agent, title, url]), [['byte', 'First', 'https://one.example/']])
 
   // Another agent starts later, but the picture stays with the one being watched.
   luna.show('two')
   const end = luna.begin('browser_type', { element: 'Password', text: 'hunter2' })
   const second = await next()
-  assert.equal(second.agent, 'meldbot')
+  assert.equal(second.agent, 'byte')
   assert.ok(!('image' in second), 'an unchanged picture is not sent again')
   assert.deepEqual(second.screens[1].steps.map(({ tool, detail, state }) => [tool, detail, state]), [['browser_type', 'Password', 'working']])
   assert.doesNotMatch(JSON.stringify(second), /hunter2|private/)
   end(false)
   assert.equal((await next()).screens[1].steps[0].state, 'failed')
 
-  const other = screens.watch({ chat: 'c', agent: 'meldbot' }, gone.signal)
+  const other = screens.watch({ chat: 'c', agent: 'luna' }, gone.signal)
   assert.equal((await other.next()).value.image, `${JPEG}two`)
 
   tabs.delete('one')
@@ -165,7 +165,7 @@ test('a moving page is shown from frames, and a still one from a picture', { tim
   const sockets = []
   let still = `${JPEG}still1`
   const screens = createScreens({ cdp: await browser(t, new Map([['one', 'First']]), { sockets, shot: () => still }), pace: 400 })
-  screens.open({ chat: 'c', agent: 'meldbot' }).show('one')
+  screens.open({ chat: 'c', agent: 'byte' }).show('one')
   const gone = new AbortController()
   t.after(() => gone.abort())
   const events = screens.watch({ chat: 'c' }, gone.signal)
@@ -191,14 +191,14 @@ test('a moving page is shown from frames, and a still one from a picture', { tim
 
 test('the server lets through only short texts and JPEG pictures', async (t) => {
   const lines = [
-    { agent: 'meldbot', screens: [{ agent: 'meldbot', title: 'x'.repeat(5000), url: { evil: 1 }, steps: [{ id: '7', tool: 'browser_click', detail: null, state: 'odd', more: 1 }] }], image: JPEG, extra: 'no' },
+    { agent: 'byte', screens: [{ agent: 'byte', title: 'x'.repeat(5000), url: { evil: 1 }, steps: [{ id: '7', tool: 'browser_click', detail: null, state: 'odd', more: 1 }] }], image: JPEG, extra: 'no' },
     { agent: 5, screens: 'no', image: 'PHN2Zz4=' },
     null,
   ]
   const address = await listen(t, (_req, res) => res.end(lines.map((line) => `${JSON.stringify(line)}\n`).join('')))
   const events = await Array.fromAsync(await createViewer({ address })({ chat: 'c' }, new AbortController().signal))
   assert.deepEqual(events, [
-    { agent: 'meldbot', screens: [{ agent: 'meldbot', title: 'x'.repeat(300), url: '', steps: [{ id: 7, tool: 'browser_click', detail: '', state: 'done' }] }], image: JPEG },
+    { agent: 'byte', screens: [{ agent: 'byte', title: 'x'.repeat(300), url: '', steps: [{ id: 7, tool: 'browser_click', detail: '', state: 'done' }] }], image: JPEG },
     { agent: null, screens: [] },
     { agent: null, screens: [] },
   ])
@@ -236,7 +236,7 @@ test('a device gets the view with the access code, and leaving ends it on the co
   const computer = await listen(t, (req, res) => {
     asked.resolve(req.url)
     res.on('close', left.resolve)
-    res.write(`${JSON.stringify({ agent: 'meldbot', screens: [], image: JPEG })}\n`)
+    res.write(`${JSON.stringify({ agent: 'byte', screens: [], image: JPEG })}\n`)
   })
   const origin = await serve(t, `${computer}/mcp`)
   const get = (path, code) => fetch(origin + path, { headers: code ? { authorization: `Bearer ${code}` } : {} })
@@ -244,8 +244,8 @@ test('a device gets the view with the access code, and leaving ends it on the co
   assert.equal((await (await get('/api/status', 'secret')).json()).browser, true)
 
   const controller = new AbortController()
-  const events = watchBrowser('a&b', 'meldbot', controller.signal, () => {}, { origin, password: 'secret', fetch })
-  assert.deepEqual((await events.next()).value, { agent: 'meldbot', screens: [], image: JPEG })
+  const events = watchBrowser('a&b', 'byte', controller.signal, () => {}, { origin, password: 'secret', fetch })
+  assert.deepEqual((await events.next()).value, { agent: 'byte', screens: [], image: JPEG })
   assert.equal(await asked.promise, '/watch?chat=a%26b&agent=byte')
   controller.abort()
   await assert.rejects(events.next())
@@ -260,9 +260,9 @@ test('a server without a computer for the agents has no view', async (t) => {
 })
 
 test('the tools\' address says whose work it is', () => {
-  assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'a&b', agent: 'meldbot' }), 'http://gateway:8931/mcp?chat=a%26b&agent=byte')
+  assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'a&b', agent: 'byte' }), 'http://gateway:8931/mcp?chat=a%26b&agent=byte')
   assert.equal(computerOf('http://gateway:8931/mcp', { chat: 'c', agent: 'editor', browser: false }), 'http://gateway:8931/mcp?chat=c&agent=editor&tools=shell')
-  assert.equal(computerOf('http://gateway:8931/mcp', { chat: '', agent: 'meldbot' }), 'http://gateway:8931/mcp')
+  assert.equal(computerOf('http://gateway:8931/mcp', { chat: '', agent: 'byte' }), 'http://gateway:8931/mcp')
   assert.equal(computerOf('http://gateway:8931/mcp'), 'http://gateway:8931/mcp')
 })
 
@@ -272,15 +272,15 @@ test('every step has a name, also from a tool we do not know', () => {
 })
 
 test('the panel waits for the first picture, but not when nobody has a browser open', () => {
-  const screens = [{ agent: 'meldbot' }]
+  const screens = [{ agent: 'byte' }]
   assert.equal(isComing(null), true)
-  assert.equal(isComing({ agent: 'meldbot', screens }), true)
-  assert.equal(isComing({ agent: 'meldbot', screens, image: null }), false)
+  assert.equal(isComing({ agent: 'byte', screens }), true)
+  assert.equal(isComing({ agent: 'byte', screens, image: null }), false)
   assert.equal(isComing({ agent: null, screens: [] }), false)
 })
 
 test('chat keeps the browser through other tools, interruptions and reply completion until dismissed', () => {
-  const action = { id: '1', at: 1, kind: 'browser', agent: 'meldbot', state: 'working' }
+  const action = { id: '1', at: 1, kind: 'browser', agent: 'byte', state: 'working' }
   const done = { ...action, state: 'done' }
   const command = { kind: 'command', state: 'working' }
   const active = nextPreview(undefined, [action])
@@ -289,7 +289,7 @@ test('chat keeps the browser through other tools, interruptions and reply comple
   assert.equal(nextPreview(active, [done, command]).action, done)
   assert.equal(nextPreview(active, [command]), active)
   assert.equal(nextPreview(active), active)
-  assert.equal(nextPreview(active, [{ ...action, state: 'failed' }]).action.agent, 'meldbot')
+  assert.equal(nextPreview(active, [{ ...action, state: 'failed' }]).action.agent, 'byte')
   const dismissed = { ...active, dismissed: true }
   assert.equal(nextPreview(dismissed, [done]), dismissed)
   assert.equal(nextPreview(dismissed, [{ ...action, at: 2 }]).dismissed, undefined)
@@ -312,7 +312,7 @@ test('one missing tab listing does not interrupt a live picture', { timeout: 500
     },
   }
   const screens = createScreens({ cdp: await browser(t, tabs), pace: 5 })
-  const screen = screens.open({ chat: 'c', agent: 'meldbot' })
+  const screen = screens.open({ chat: 'c', agent: 'byte' })
   screen.show('one')
   const events = screens.watch({ chat: 'c' }, new AbortController().signal)
   assert.equal((await events.next()).value.image, JPEG + 'one')
@@ -324,7 +324,7 @@ test('one missing tab listing does not interrupt a live picture', { timeout: 500
 
 test('the inline browser starts expanded and waits for a live handoff before allowing control', () => {
   function Preview({ active }) {
-    const view = useBrowser('chat', active, undefined, { kind: 'browser', agent: 'meldbot', state: 'working' })
+    const view = useBrowser('chat', active, undefined, { kind: 'browser', agent: 'byte', state: 'working' })
     assert.equal(view.collapsed, false)
     assert.equal(view.loading, active)
     assert.equal(view.image, null)

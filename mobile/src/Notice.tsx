@@ -1,13 +1,14 @@
+import type { ReactNode } from 'react'
 import { StyleSheet, View, type ViewStyle } from 'react-native'
 import { colors } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Press } from './ui/Press'
 
-export function Notice({ icon, text, bad, style, onPress }: { icon: IconName; text: string; bad?: boolean; style?: ViewStyle; onPress?(): void }) {
+export function Notice({ icon, lead, text, bad, style, onPress }: { icon: IconName; /** Drawn in place of the icon. */ lead?: ReactNode; text: string; bad?: boolean; style?: ViewStyle; onPress?(): void }) {
   const about = (
     <>
-      <Icon name={icon} size={13} color={bad ? colors.error : colors.muted} />
+      {lead ?? <Icon name={icon} size={13} color={bad ? colors.error : colors.muted} />}
       <Label kind="footnote" muted style={[styles.text, bad && styles.bad]} accessibilityRole={bad ? 'alert' : undefined}>{text}</Label>
     </>
   )

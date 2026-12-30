@@ -99,7 +99,7 @@ async function talk(api, body = {}) {
   }
 }
 
-test('the profile picks the instruction; unknown and older chats use Meld Bot', async () => {
+test('every chat talks to Meld Bot, also one with an agent that is no longer there', async () => {
   let instructions
   const api = setup({
     fetch: async (_, init) => {
@@ -107,12 +107,9 @@ test('the profile picks the instruction; unknown and older chats use Meld Bot', 
       return new Response('data: {"type":"response.completed"}\n\n')
     },
   })
-  for (const [agent, expected] of [
-    ['meldbot', /Byte.*programming/], ['meldbot', /Luna.*editing/], ['meldbot', /Atlas.*planning/],
-    ['meldbot', /Meld Bot[\s\S]*meldbot: programming/], ['lead', /Meld Bot/], [undefined, /Meld Bot/],
-  ]) {
+  for (const agent of ['meldbot', 'byte', 'agent-abcdef', 'lead', undefined]) {
     await talk(api, { agent })
-    assert.match(instructions, expected)
+    assert.match(instructions, /^You are Meld Bot, .*the only agent in this app/)
   }
 })
 
@@ -255,13 +252,9 @@ test("saving over an old version of an agent or account is rejected instead of o
   assert.equal(first.agents.meldbot.rev, 1)
   const [status, { code }] = await save({ agents: { meldbot: { ...job, notes: 'phone', rev: 0 } } })
   assert.deepEqual([status, code], [409, 'conflict'])
-  // Another agent is a separate version.
-  assert.equal((await save({ agents: { meldbot: { ...job, rev: 0 } } }))[0], 200)
-
-  const custom = { name: 'Spark', role: 'Learning', shape: 'ghost', color: '#ffffff' }
-  await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 0 } } })
-  await save({ agents: { 'agent-iskra1': null } })
-  assert.equal((await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 1 } } }))[0], 409, 'saving does not bring back a removed agent')
+  // The editor is a separate version.
+  assert.equal((await save({ agents: { editor: { ...job, rev: 0 } } }))[0], 200)
+  assert.equal((await save({ agents: { byte: { ...job, rev: 0 } } }))[0], 404, 'a device from before does not bring back a former agent')
 
   assert.equal((await save({ provider: 'grok', values: { model: 'x' }, rev: 0 }))[0], 200)
   assert.equal((await save({ provider: 'grok', values: { model: 'y' }, rev: 0 }))[0], 409)
@@ -334,7 +327,7 @@ test('disconnecting a device does not interrupt the reply', { timeout: 10_000 },
   await new Promise((resolve) => setTimeout(resolve, 50))
   stream.enqueue(new TextEncoder().encode('data: {"type":"response.output_text.delta","delta":"Here"}\n\ndata: {"type":"response.completed"}\n\n'))
   while (api.hub.working) await new Promise((resolve) => setTimeout(resolve, 5))
-  const [chat] = api.hub.snapshot().chats
+  const chat = api.hub.look('c')
   assert.equal(chat.messages.at(-1).text, 'Here')
   assert.equal(chat.unread, true)
   server.closeAllConnections()

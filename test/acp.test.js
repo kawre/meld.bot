@@ -183,7 +183,7 @@ test('Gemini: each session has its own instructions, and no file shows them to t
     provider.stop()
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
-  const files = ['meldbot', 'meldbot'].map((id) => path.join(folder, `profile-${id}`, 'AGENTS.md'))
+  const files = ['byte', 'luna'].map((id) => path.join(folder, `profile-${id}`, 'AGENTS.md'))
   // Left by an older version.
   mkdirSync(path.dirname(files[0]), { recursive: true })
   writeFileSync(files[0], 'old')
@@ -193,11 +193,11 @@ test('Gemini: each session has its own instructions, and no file shows them to t
     return text
   }
   const rulesOf = (reply) => JSON.parse(reply).rules.split('\n')[0]
-  const first = await ask('c', 'meldbot', [user('one')])
-  assert.equal(rulesOf(first), 'meldbot')
-  assert.equal(rulesOf(await ask('d', 'meldbot', [user('one')])), 'meldbot')
-  assert.equal(rulesOf(await ask('c', 'meldbot', [user('one'), bot(first), user('two')])), 'meldbot', 'a kept session keeps its own')
-  assert.equal(rulesOf(await ask('c', 'meldbot', [user('one'), bot(first), user('two')], 'byte with a new note')), 'byte with a new note')
+  const first = await ask('c', 'byte', [user('one')])
+  assert.equal(rulesOf(first), 'byte')
+  assert.equal(rulesOf(await ask('d', 'luna', [user('one')])), 'luna')
+  assert.equal(rulesOf(await ask('c', 'byte', [user('one'), bot(first), user('two')])), 'byte', 'a kept session keeps its own')
+  assert.equal(rulesOf(await ask('c', 'byte', [user('one'), bot(first), user('two')], 'byte with a new note')), 'byte with a new note')
   assert.ok(files.every((file) => !existsSync(file)))
 })
 
@@ -222,7 +222,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   })
   const open = async (options) => {
     let text = ''
-    for await (const part of await provider.reply({ messages: [user('one')], think: false, instructions: 'meldbot', ...options }, {}, new AbortController().signal)) text += part
+    for await (const part of await provider.reply({ messages: [user('one')], think: false, instructions: 'byte', ...options }, {}, new AbortController().signal)) text += part
     const { mcpServers, _meta: { antigravity } } = JSON.parse(text)
     assert.deepEqual(Object.keys(antigravity), ['systemPrompt'], 'which tools are loaded up front is said by the tools themselves')
     return { names: mcpServers.map(({ name }) => name), append: antigravity.systemPrompt.append }
@@ -239,10 +239,10 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 test("ACP: changing the profile separates sessions and keeps both agents' instructions", async (t) => {
   const { readFile } = await import('node:fs/promises')
   const { reply, folder } = start(t)
-  const first = await reply([user('one')], { profile: 'meldbot' })
-  const second = await reply([user('one'), bot(first), user('two')], { profile: 'meldbot' })
+  const first = await reply([user('one')], { profile: 'byte' })
+  const second = await reply([user('one'), bot(first), user('two')], { profile: 'luna' })
   assert.notEqual(JSON.parse(first).session, JSON.parse(second).session)
-  for (const id of ['meldbot', 'meldbot']) {
+  for (const id of ['byte', 'luna']) {
     const rules = await readFile(path.join(folder, 'profile-' + id, 'AGENTS.md'), 'utf8')
     assert.equal(rules.split('\n')[0], id)
   }

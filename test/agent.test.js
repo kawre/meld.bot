@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createChat } from '../core/chat.js'
+
+const memory = (state = { values: {} }) => ({ load: () => state, save: (next) => void (state = next) })
+const signal = new AbortController().signal
+const messages = [{ role: 'user', text: 'Make a page' }]
+
+/** A provider whose reply the test computes. */
+const fake = (id, answer, calls = []) => ({
+  id,
+  label: id.toUpperCase(),
+  fields: [{ name: 'model', label: 'Model', type: 'select' }],
+  calls,
+  reply: async (request, config) => {
+    calls.push({ profile: request.profile, model: config.model, text: request.messages.at(-1).text, instructions: request.instructions })
+    return (async function* () {
+      yield await answer(request)
+    })()
+  },
+})
+
+async function run(chat, agent) {
+  const parts = []
+  for await (const part of await chat.reply({ chat: 'c', messages, agent }, signal)) parts.push(part)
+  return parts
+}
+
+test('a setting with a fixed list is saved alone and takes no other value', () => {
+  const effort = { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'high'] }
+  const a = { ...fake('a'), fields: [...fake('a').fields, effort] }
+  const chat = createChat({ providers: [a], settings: memory({ values: { a: { model: 'a1' } } }) })
+  const shown = () => Object.fromEntries(chat.status().providers[0].fields.map(({ name, value }) => [name, value]))
+
+  assert.deepEqual(shown(), { model: 'a1', effort: 'low' })
+  chat.configure({ provider: 'a', values: { effort: 'high' } })
+  assert.deepEqual(shown(), { model: 'a1', effort: 'high' })
+  assert.throws(() => chat.configure({ provider: 'a', values: { effort: 'huge' } }), { code: 'invalid' })
+  assert.deepEqual(chat.status().providers[0].fields[1].options, ['low', 'high'])
+})
+
+test('the agent and the workflow editor have an account and a model of their own, and otherwise use the default', async () => {
+  const a = fake('a', () => 'z a')
+  const b = fake('b', () => 'z b')
+  const settings = memory({ provider: 'a', values: { a: { model: 'a1' }, b: { model: 'b1' } } })
+  const chat = createChat({ providers: [a, b], settings, flows: { open: () => undefined } })
+  assert.deepEqual(await run(chat), ['z a'])
+  assert.deepEqual(chat.status().agents, { meldbot: { provider: 'a', model: 'a1', ready: true, assigned: false, think: false, notes: '', rev: 0 } })
+  assert.equal(chat.status().editor.model, 'a1')
+
+  chat.assign({ meldbot: { provider: 'b', model: 'b2' } })
+  assert.deepEqual(await run(chat), ['z b'])
+  assert.deepEqual(chat.status().agents.meldbot, { provider: 'b', model: 'b2', ready: true, assigned: true, think: false, notes: '', rev: 1 })
+  assert.equal(chat.status().editor.model, 'b2', 'the editor follows the agent until it is given its own')
+  chat.assign({ editor: { provider: 'a', model: '' } })
+  assert.deepEqual([chat.status().editor.model, chat.status().agents.meldbot.model], ['a1', 'b2'])
+
+  chat.configure({ provider: 'b', values: { model: 'b3' } })
+  assert.equal(chat.status().agents.meldbot.model, 'b2')
+  assert.equal(chat.status().provider, 'a')
+})
+
+test('instructions and longer thinking reach the agent and survive a model change', async () => {
+  const seen = []
+  const a = { ...fake('a'), reply: async ({ think, instructions }) => (seen.push([think, instructions]), (async function* () { yield 'ok' })()) }
+  const chat = createChat({ providers: [a], settings: memory() })
+  await run(chat)
+  chat.share({ notes: '  Be informal.  ' })
+  chat.assign({ meldbot: { provider: 'a', model: 'm', think: true } })
+  chat.assign({ meldbot: { provider: 'a', model: 'm2' } })
+  await run(chat)
+  assert.deepEqual(seen.map(([think]) => think), [false, true])
+  assert.doesNotMatch(seen[0][1], /The user's instructions/)
+  assert.match(seen[1][1], /The user's instructions: Be informal\.$/)
+})
+
+test('a chat that still names a former agent is answered by the only one', async () => {
+  const a = fake('a', () => 'ok')
+  const chat = createChat({ providers: [a], settings: memory({ values: {}, agents: { byte: { provider: 'a', model: 'old', notes: 'Use tabs.' } } }) })
+  await run(chat, 'byte')
+  await run(chat, 'agent-gone')
+  for (const { profile, model, instructions } of a.calls) {
+    assert.deepEqual([profile, model], ['meldbot', ''])
+    assert.doesNotMatch(instructions, /Use tabs|Byte/)
+  }
+})
+
+test('a step of an older workflow keeps the model and the notes of the agent it names', async () => {
+  const a = fake('a', () => 'ok')
+  const b = fake('b', () => 'ok')
+  const custom = { name: 'Spark', role: 'Learning languages', shape: 'droplet', color: '#73B7FF' }
+  const chat = createChat({ providers: [a, b], settings: memory({ values: {}, agents: { 'agent-abc12345': { provider: 'b', model: 'b2', notes: 'Teach Spanish.', custom } } }) })
+  const step = async (agent) => {
+    for await (const _ of await chat.reply({ messages, agent, task: { id: 'step' } }, signal)) continue
+  }
+  await step('agent-abc12345')
+  assert.equal(b.calls[0].model, 'b2')
+  assert.match(b.calls[0].instructions, /You are Meld Bot[\s\S]*the part of Spark: Learning languages[\s\S]*Teach Spanish/)
+  await step('luna')
+  assert.match(a.calls[0].instructions, /the part of Luna/, 'without settings of its own it works on the account of the agent')
+  await step('agent-never-seen')
+  assert.doesNotMatch(a.calls[1].instructions, /the part of/)
+})
+
+test('does not save an unknown agent or account', () => {
+  const chat = createChat({ providers: [fake('a')], settings: memory() })
+  for (const team of [{ meldbot: { provider: 'x', model: '' } }, { meldbot: { provider: 'a' } }, { meldbot: null }]) {
+    assert.throws(() => chat.assign(team), { code: 'invalid' })
+  }
+  for (const id of ['foreign', 'byte']) assert.throws(() => chat.assign({ [id]: { provider: 'a', model: '' } }), { code: 'not-found' })
+  assert.equal(chat.status().agents.meldbot.assigned, false)
+})
+
+test('the agent speaks plainly and decides small things, and a step of a workflow keeps the details', async () => {
+  const a = fake('a', () => 'Done.')
+  const chat = createChat({ providers: [a], settings: memory() })
+  await run(chat)
+  for await (const _ of await chat.reply({ messages, task: { id: 'step' } }, signal)) continue
+  const [direct, step] = a.calls
+  assert.match(direct.instructions, /everyday words[\s\S]*behind the scenes[\s\S]*unless the user asks for them[\s\S]*is no exception[\s\S]*not by its number[\s\S]*do not copy them[\s\S]*Always say what failed[\s\S]*done beyond the request/)
+  assert.match(direct.instructions, /Decide small things yourself[\s\S]*opening a pull request[\s\S]*Ask, one question at a time[\s\S]*merging[\s\S]*deleting data[\s\S]*Only the user can allow these[\s\S]*refusal by the user always stands/)
+  assert.match(step.instructions, /The task decides the form and the length/)
+  assert.doesNotMatch(step.instructions, /everyday words|Decide small things|concisely/)
+})
+
+test('a reply streams in pieces as it is, also when it looks like a plan from the time of several agents', async () => {
+  const say = (...parts) => run(createChat({ providers: [{ ...fake('a'), reply: async () => (async function* () { yield* parts })() }], settings: memory() }))
+  assert.deepEqual(await say('Hello', ', how are you?'), ['Hello', ', how are you?'])
+  assert.deepEqual(await say('{"tasks":[{"agent":"byte",', '"task":"x"}]}'), ['{"tasks":[{"agent":"byte",', '"task":"x"}]}'])
+})

@@ -28,6 +28,7 @@ import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { captionOf } from '../lib/pictures'
+import { ThreadIcon } from './ThreadIcon'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
 import { Trouble } from './Technical'
@@ -80,7 +81,7 @@ type ThreadProps = {
   /** Opens a clean side thread that takes only this passage along. */
   onThread?(message: Message): void
   /** Opens the thread an outcome came from. Missing when it no longer exists. */
-  threadOf?(message: Message): (() => void) | undefined
+  threadOf?(from: { thread?: string }): { chat: Chat; open(): void } | undefined
   /** What stands at the very top instead of the greeting. */
   head?: ReactNode
   /** A message found in the search: it is shown first. */
@@ -342,8 +343,8 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                   {separator}
                   <p id={`message-${message.id}`} className="notice">
                     {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
-                    <Icon name={noticeIcon(message)} size={14} />
-                    {thread ? <Press onPress={thread}>{noticeText(message)}</Press> : task && openTask && !only
+                    {thread ? <ThreadIcon look={thread.chat} size={20} /> : <Icon name={noticeIcon(message)} size={14} />}
+                    {thread ? <Press onPress={thread.open}>{noticeText(message)}</Press> : task && openTask && !only
                       ? <Press onPress={() => openTask(taskId(task.number), message.id)}>{noticeText(message)}</Press>
                       : <span>{noticeText(message)}</span>}
                   </p>
@@ -356,7 +357,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                   {separator}
                   {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                   <div className={`row assistant${isLast ? ' is-last' : ''}`} data-step="true">
-                    <Deeds deeds={deeds} talker={agent} target={isLast ? target : undefined} />
+                    <Deeds deeds={deeds} talker={agent} threadOf={threadOf} target={isLast ? target : undefined} />
                   </div>
                 </Fragment>
               )

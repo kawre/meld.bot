@@ -8,7 +8,7 @@ import { ACCESS, COMMANDS, READS } from '../core/access.js'
 import { createAsks } from '../core/asks.js'
 import { describeSettings } from '../core/catalog.js'
 import { createChat } from '../core/chat.js'
-import { CHANGE_APP, COLORS, createControl, reach, SHAPES } from '../core/control.js'
+import { CHANGE_APP, createControl, reach } from '../core/control.js'
 import { createHub } from '../core/hub.js'
 import { createApi } from '../server/api.js'
 import { createSettings, plainVault } from '../server/settings.js'
@@ -17,9 +17,7 @@ import { createTools } from '../server/tools.js'
 import { fromServer, setLanguage } from '../src/i18n/index.ts'
 import { server as serverTexts, ui } from '../src/i18n/pl.ts'
 import { describeAction } from '../src/lib/activity.ts'
-import { agentColors } from '../src/lib/agents.ts'
 import { changesOf, writeAsk } from '../src/lib/asks.ts'
-import { shapes } from '../src/skin/bloub/values.ts'
 
 const root = path.join(import.meta.dirname, '..')
 const read = (file) => readFileSync(path.join(root, file), 'utf8')
@@ -89,11 +87,10 @@ function serve(t, { env, files, tokens } = {}) {
     for (const turn of Object.values(event?.turns ?? {})) if (turn?.actions) steps.push(...turn.actions)
     if (event?.asks) seen.push(...event.asks.filter(({ id }) => !seen.some((one) => one.id === id)))
   })
-  /** One message to an agent; \`answers\` are the user's answers to the requests, in order. */
-  async function talk(todo, { agent = 'byte', chat: id = 'c', answers = [], access } = {}) {
+  /** One message to the agent; \`answers\` are the user's answers to the requests, in order. */
+  async function talk(todo, { chat: id = 'c', answers = [], access } = {}) {
     let result
     act = async (use, request) => {
-      if (request.place.agent !== agent) return 'helper'
       result = await todo(use, request)
       await pause(80)
       return 'Done'
@@ -103,7 +100,7 @@ function serve(t, { env, files, tokens } = {}) {
       const [one] = asks.list
       if (one && queue.length > 0) hub.approve({ id: one.id, answer: queue.shift() })
     }, 2)
-    hub.send({ chat: id, agent, access, message: { id: `m${++messages}`, text: 'Do it' } })
+    hub.send({ chat: id, access, message: { id: `m${++messages}`, text: 'Do it' } })
     await until(() => !hub.titles().some((one) => one.id === id && one.working && !one.removed))
     clearInterval(timer)
     return result
@@ -114,8 +111,9 @@ function serve(t, { env, files, tokens } = {}) {
     return text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text
   }
   const status = () => chat.status()
-  const agent = (name) => Object.entries(status().agents).find(([, { custom }]) => custom?.name === name)
-  return { hub, chat, asks, seen, steps, calls, settings, control, folder, talk, change, look, status, agent }
+  /** Threads as everyone sees them; the main chat is always beside them. */
+  const threads = () => hub.titles().filter(({ main }) => !main)
+  return { hub, chat, asks, seen, steps, calls, settings, control, folder, talk, change, look, status, threads }
 }
 
 // ── The table ──
@@ -141,7 +139,7 @@ test('the tools reach only what the table allows, and every action is in it', ()
   const nothing = {}
   const { commands, ...rest } = reach({ chat: nothing, hub: nothing })
   for (const name of Object.keys(commands)) assert.match(ACCESS[name].level, /^(free|ask)$/, name)
-  assert.deepEqual(Object.keys(rest).sort(), ['chats', 'editable', 'facts', 'kept', 'layout', 'limits', 'models', 'status'])
+  assert.deepEqual(Object.keys(rest).sort(), ['chats', 'editable', 'facts', 'limits', 'models', 'status'])
   const allowed = Object.entries(ACCESS).filter(([, { level }]) => level === 'free' || level === 'ask')
   assert.deepEqual(allowed.map(([name]) => name).sort(), Object.keys(commands).sort())
   const actions = CHANGE_APP.inputSchema.properties.action.enum
@@ -158,17 +156,14 @@ test('the settings an agent can describe are those of the interface', (t) => {
   const texts = { ...ui, ...serverTexts }
   for (const { name, does, where, value } of all) {
     assert.ok(name && does && value, name)
-    for (const step of where) assert.ok(Object.hasOwn(texts, step), `the interface has no "${step}"`)
+    // The name of the app is the same in every language.
+    for (const step of where) assert.ok(step === 'Meld Bot' || Object.hasOwn(texts, step), `the interface has no "${step}"`)
   }
   const pages = [...read('src/components/ServerSettings.tsx').matchAll(/\{ id: '\w+', label: '([^']+)'/g)].map(([, label]) => label)
   assert.ok(pages.length >= 4)
   assert.deepEqual(pages.filter((page) => !all.some(({ where }) => where[0] === 'Server settings' && where[1] === page)), [], 'a page of the settings is missing in core/catalog.js')
   const own = [...read('src/components/UserSettings.tsx').matchAll(/aria-label=\{t\('([^']+)'\)\}|label=\{t\('([^']+)'\)\}/g)].map(([, a, b]) => a ?? b).filter((label) => label !== 'System')
   assert.deepEqual(own.filter((label) => !all.some(({ where }) => where[1] === label)), [])
-})
-
-test('agents choose from the same shapes and colors as the user', () => {
-  assert.deepEqual([SHAPES, COLORS], [shapes, agentColors])
 })
 
 // ── Settings ──
@@ -179,66 +174,65 @@ test('an agent sees the settings without keys, addresses and codes', async (t) =
   const text = JSON.stringify(settings)
   for (const secret of [...Object.values(SECRETS), 'private.example', os.hostname()]) assert.ok(!text.includes(secret), secret)
   const value = (name) => settings.find((one) => one.name === name).value
-  assert.equal(value('Account: Account A'), 'signed in, plan Pro; API key: set; Address: set; Model: small; used by: meldbot, byte, luna, atlas')
+  assert.equal(value('Account: Account A'), 'signed in, plan Pro; API key: set; Address: set; Model: small; used by: Meld Bot')
   assert.match(value('Account: Account B'), /^not responding; Model: default; used by: nobody$/)
   assert.equal(value('Access code and devices'), 'access code: set')
   assert.match(value('Version and updates'), /1\.2\.3/)
   assert.match(value('Theme'), /cannot see/)
   assert.deepEqual(await look({ about: 'limits' }), { a: { fiveHours: '40% used, resets 2027-01-15T08:00' }, b: {} })
-  assert.deepEqual(await look({ about: 'models' }), { a: [{ model: 'small', name: 'Small' }, { model: 'big', name: 'Big One' }], b: 'not responding' })
+  assert.deepEqual(await look({ about: 'models' }), { now: 'Account A · small', thinksLonger: false, a: [{ model: 'small', name: 'Small' }, { model: 'big', name: 'Big One' }], b: 'not responding' })
 })
 
 test('nothing an agent sends to the tools changes a setting, answers a request or speaks as the user', async (t) => {
-  const { talk, settings, hub, asks } = serve(t)
+  const { talk, settings, asks, threads } = serve(t)
   const before = structuredClone({ provider: settings.load().provider, rev: settings.load().rev, values: settings.load().values })
   const answers = await talk(async (use) => {
     const said = []
     for (const action of [...Object.keys(COMMANDS), 'settings', 'configure', 'approve', 'constructor', '__proto__', undefined]) said.push(await use('change_app', { action, provider: 'b', values: { apiKey: 'x' }, id: 'x', answer: 'once', chat: 'c', message: { id: 'x', text: 'x' } }))
-    for (const extra of [{ provider: 'b' }, { values: { apiKey: 'x' } }, { rev: 9 }, { theme: 'light' }, { job: { provider: 'b' } }]) said.push(await use('change_app', { action: 'edit_agent', agent: 'byte', ...extra }))
-    said.push(await use('change_app', { action: 'edit_agent', agent: 'settings', think: true }), await use('settings', {}), await use('read_app', { about: 'keys' }), await use('read_app', { about: 'agents', agent: 5 }))
+    for (const extra of [{ provider: 'b' }, { values: { apiKey: 'x' } }, { rev: 9 }, { theme: 'light' }, { job: { provider: 'b' } }]) said.push(await use('change_app', { action: 'set_model', think: true, ...extra }))
+    said.push(await use('settings', {}), await use('read_app', { about: 'keys' }), await use('read_app', { about: 'skills', name: 5 }))
     return said
   })
-  for (const answer of answers) assert.match(answer, /^ERROR (There is no|`about` is|`agent` must|edit_agent takes)/)
+  for (const answer of answers) assert.match(answer, /^ERROR (There is no|`about` is|`name` must|set_model takes)/)
   const { provider, rev, values } = settings.load()
   assert.deepEqual({ provider, rev, values }, before)
-  assert.deepEqual([asks.list, hub.titles().length], [[], 1])
+  assert.deepEqual([asks.list, threads().length], [[], 1])
 })
 
 test('all allowed changes together leave accounts and keys as they were', async (t) => {
-  const { talk, settings, seen, hub } = serve(t)
+  const { talk, settings, seen, threads } = serve(t)
   const { provider, rev, values } = structuredClone(settings.load())
   await talk(async (use) => {
-    const id = /id is (\S+)\./.exec(await use('change_app', { action: 'create_agent', name: 'Spark', role: 'Spanish', instructions: 'Teach.' }))[1]
     for (const input of [
-      { action: 'edit_agent', agent: id, model: 'Big One' }, { action: 'save_skill', agent: 'all', skill: 'Menu', about: 'Cooking', text: 'Plan.' },
-      { action: 'set_instructions', agent: 'all', instructions: 'Be brief.' }, { action: 'remove_agent', agent: id },
+      { action: 'set_model', model: 'Big One' }, { action: 'save_skill', skill: 'Menu', about: 'Cooking', text: 'Plan.' },
+      { action: 'set_instructions', instructions: 'Be brief.' }, { action: 'remove_skill', skill: 'Menu' },
     ]) assert.doesNotMatch(await use('change_app', input), /^ERROR/, input.action)
-  }, { answers: Array(5).fill('once') })
-  assert.equal(seen.length, 5)
+  }, { answers: Array(4).fill('once') })
+  assert.equal(seen.length, 4)
   const now = settings.load()
   assert.deepEqual([now.provider, now.rev, now.values], [provider, rev, values])
-  assert.equal(hub.titles().length, 1)
+  assert.equal(threads().length, 1)
 })
 
 // ── Permission ──
 
 test('changed instructions show the old and the new text, and wait for a yes', async (t) => {
   const { change, chat, seen, status, steps } = serve(t)
-  chat.assign({ luna: { provider: 'a', model: 'small', notes: 'Be formal.' } })
-  assert.match(await change({ action: 'set_instructions', agent: 'Luna', instructions: 'Be\u202E informal.\u200B\n\n\n\n\nAlways.' }, { answers: ['once'] }), /^Changed/)
+  chat.share({ notes: 'Be formal.' })
+  assert.match(await change({ action: 'set_instructions', instructions: 'Be\u202E informal.\u200B\n\n\n\n\nAlways.' }, { answers: ['once'] }), /^Changed/)
   const [{ id: _, detail, ...ask }] = seen
   assert.deepEqual(ask, {
-    title: 'Byte wants to change instructions', once: true, chat: 'c',
-    changes: [{ label: 'Agent', value: 'Luna' }, { label: 'Instructions', before: 'Be formal.', after: 'Be informal.\n\nAlways.' }],
+    title: 'Meld Bot wants to change instructions', once: true, chat: 'c',
+    changes: [{ label: 'Instructions', before: 'Be formal.', after: 'Be informal.\n\nAlways.' }],
   })
-  assert.equal(detail, 'Agent: Luna\n\nInstructions\n- Be formal.\n+ Be informal.\n\nAlways.', 'for an app that does not know changes')
-  assert.deepEqual([status().agents.luna.notes, status().agents.byte.notes], ['Be informal.\n\nAlways.', ''])
-  assert.deepEqual([...new Set(steps.map(({ kind, detail, state }) => `${kind} ${detail} ${state}`))], ['set_instructions Luna done'])
+  assert.equal(detail, 'Instructions\n- Be formal.\n+ Be informal.\n\nAlways.', 'for an app that does not know changes')
+  assert.equal(status().shared.notes, 'Be informal.\n\nAlways.')
+  assert.deepEqual([...new Set(steps.map(({ kind, state }) => `${kind} ${state}`))], ['set_instructions done'])
 })
 
 test('a yes "until the reply ends" covers one change, and refusals end the asking', async (t) => {
   const { talk, seen, status, steps } = serve(t)
-  const set = (use, instructions) => use('change_app', { action: 'set_instructions', agent: 'all', instructions })
+  const set = (use, instructions) => use('change_app', { action: 'set_instructions', instructions })
   const said = await talk(async (use) => [await set(use, 'One'), await set(use, 'Two'), await set(use, 'Three'), await set(use, 'Four'), await set(use, 'Five')], { answers: ['all', false, false, false] })
   assert.deepEqual(said.map((one) => one.slice(0, 22)), ['Changed. They apply fr', ...Array(3).fill('ERROR The user did not'), 'ERROR The user keeps r'])
   assert.deepEqual([seen.length, status().shared.notes], [4, 'One'])
@@ -246,18 +240,17 @@ test('a yes "until the reply ends" covers one change, and refusals end the askin
 })
 
 test('the mode of the chat decides which changes in the app ask', async (t) => {
-  const { change, seen, agent } = serve(t)
-  const made = { action: 'create_agent', name: 'Spark', role: 'Spanish' }
-  assert.match(await change({ action: 'new_chat', agent: 'byte', title: 'Trip' }, { chat: 'strict', access: 'ask', answers: [false] }), /ERROR The user did not agree/)
-  assert.deepEqual([seen.length, seen[0].title], [1, 'Byte wants to change something in the app'])
-  assert.doesNotMatch(await change(made, { chat: 'free', access: 'full' }), /ERROR/)
+  const { change, seen, status } = serve(t)
+  assert.match(await change({ action: 'open_thread', title: 'Trip' }, { chat: 'strict', access: 'ask', answers: [false] }), /ERROR The user did not agree/)
+  assert.deepEqual([seen.length, seen[0].title], [1, 'Meld Bot wants to change something in the app'])
+  assert.doesNotMatch(await change({ action: 'set_model', think: true }, { chat: 'free', access: 'full' }), /ERROR/)
   assert.equal(seen.length, 1)
-  assert.ok(agent('Spark'))
+  assert.equal(status().agents.meldbot.think, true)
 })
 
 test('nothing happens when the reply is stopped before the answer', async (t) => {
   const { talk, asks, hub, status } = serve(t)
-  const work = talk((use) => use('change_app', { action: 'set_instructions', agent: 'all', instructions: 'Late' }).catch(() => 'cut'))
+  const work = talk((use) => use('change_app', { action: 'set_instructions', instructions: 'Late' }).catch(() => 'cut'))
   await until(() => asks.list.length === 1)
   hub.stop({ chat: 'c' })
   await work
@@ -267,7 +260,7 @@ test('nothing happens when the reply is stopped before the answer', async (t) =>
 
 test('a change made while the user was deciding is not overwritten', async (t) => {
   const { talk, asks, hub, chat, status } = serve(t)
-  const work = talk((use) => use('change_app', { action: 'set_instructions', agent: 'all', instructions: 'Agent' }))
+  const work = talk((use) => use('change_app', { action: 'set_instructions', instructions: 'Agent' }))
   await until(() => asks.list.length === 1)
   hub.share({ notes: 'User', rev: chat.status().shared.rev })
   hub.approve({ id: asks.list[0].id, answer: 'once' })
@@ -275,89 +268,45 @@ test('a change made while the user was deciding is not overwritten', async (t) =
   assert.equal(status().shared.notes, 'User')
 })
 
-test('only the agent the user talks to has these tools, and only inside a chat', async (t) => {
+test('these tools are there only inside a chat', async (t) => {
   const { talk, calls, chat } = serve(t)
-  const [own, helper] = await talk(async (use) => {
-    const mine = await use.list()
-    await use('message_agent', { agent: 'luna', message: 'Hi' })
-    return [mine, calls.at(-1)]
-  })
+  const own = await talk((use) => use.list())
   assert.deepEqual(own.slice(-2), ['read_app', 'change_app'])
-  assert.equal(helper.place.agent, 'luna')
-  assert.doesNotMatch(helper.instructions, /change_app/)
   assert.match(calls[0].instructions, /change_app/)
-  for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'byte' }, new AbortController().signal));
-  assert.doesNotMatch(calls.at(-1).instructions, /change_app/)
-})
-
-test('a helper that calls the tools anyway gets nothing', async (t) => {
-  const tools = createTools()
-  t.after(() => tools.close())
-  const control = { open: () => ({ tools: [{ name: 'change_app' }], call: () => 'changed' }) }
-  const said = {}
-  const provider = {
-    id: 'a', label: 'A', fields: [],
-    reply: async ({ tools: own, place }) => (async function* () {
-      const call = async (name, args) => (await (await fetch(own.url, { method: 'POST', body: JSON.stringify({ id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result.content[0].text
-      said[place.agent] = await call('change_app', {})
-      if (place.agent === 'byte') await call('message_agent', { agent: 'luna', message: 'x' })
-      yield 'ok'
-    })(),
+  for (const more of [{}, { task: { id: 'step' } }]) {
+    for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], ...more }, new AbortController().signal));
+    assert.doesNotMatch(calls.at(-1).instructions, /change_app/)
   }
-  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) }, tools, control })
-  for await (const _ of await chat.reply({ chat: 'c', messages: [{ role: 'user', text: 'x' }], agent: 'byte' }, new AbortController().signal));
-  assert.deepEqual(said, { byte: 'changed', luna: 'There is no such tool.' })
 })
 
-// ── Agents, instructions and skills ──
+// ── Model, instructions and skills ──
 
-test('an agent is created like in the interface, changed and removed, and devices hear of it', async (t) => {
-  const { talk, change, agent, seen, hub, look } = serve(t)
+test('the model is checked with the account and changed after a yes, and devices hear of it', async (t) => {
+  const { change, seen, hub, look, status } = serve(t)
   let news = 0
   hub.subscribe((event) => event?.status && news++)
-  await change({ action: 'create_agent', name: ' Spark ', role: 'Spanish', instructions: 'Teach me.', model: 'big', think: true, color: '#ff8a65', shape: 'cloud' }, { answers: ['once'] })
-  const [id, job] = agent('Spark')
-  assert.match(id, /^agent-[a-z0-9]{12}$/)
-  assert.deepEqual([job.provider, job.model, job.think, job.notes, job.custom], ['a', 'big', true, 'Teach me.', { name: 'Spark', role: 'Spanish', shape: 'cloud', color: '#FF8A65' }])
-  assert.deepEqual(seen[0].changes.map(({ label, after }) => [label, after]),
-    [['Name', 'Spark'], ['What it helps with', 'Spanish'], ['Instructions', 'Teach me.'], ['Model', 'Account A · big'], ['Always think longer', true]])
-
-  await change({ action: 'edit_agent', agent: 'spark', name: 'Flash', think: false }, { answers: ['once'] })
-  assert.deepEqual(seen[1].changes, [{ label: 'Agent', value: 'Spark' }, { label: 'Name', before: 'Spark', after: 'Flash' }, { label: 'Always think longer', before: true, after: false }])
-  assert.equal(agent('Flash')[1].notes, 'Teach me.', 'what was not mentioned stays')
-  const { agents } = await look({ about: 'agents' })
-  assert.deepEqual(agents.find((one) => one.name === 'Flash'), { id, name: 'Flash', role: 'Spanish', builtIn: false, model: 'Account A · big', thinksLonger: false, group: 'none', hasInstructions: true, skills: [], color: '#FF8A65', shape: 'cloud' })
-  assert.equal(agents.find((one) => one.you).id, 'byte')
-
-  const gone = await talk(async (use) => [await use('change_app', { action: 'remove_agent', agent: id }), await use('message_agent', { agent: id, message: 'Hi' })], { answers: ['once'] })
-  assert.deepEqual(gone, ['Removed.', 'ERROR This agent no longer exists.'])
-  assert.match(seen[2].note, /cannot be undone/)
-  assert.deepEqual([agent('Flash'), news], [undefined, 3])
+  assert.match(await change({ action: 'set_model', model: 'big', think: true }, { answers: ['once'] }), /^Changed/)
+  assert.deepEqual([seen[0].title, seen[0].changes], ['Meld Bot wants to use another model', [
+    { label: 'Model', before: 'Account A · small', after: 'Account A · big' }, { label: 'Always think longer', before: false, after: true },
+  ]])
+  const { provider, model, think } = status().agents.meldbot
+  assert.deepEqual([provider, model, think, news], ['a', 'big', true, 1])
+  await change({ action: 'set_model', think: false }, { answers: ['once'] })
+  assert.deepEqual([status().agents.meldbot.model, (await look({ about: 'models' })).now], ['big', 'Account A · big'], 'what was not mentioned stays')
 })
 
-test('an agent that changes itself finishes its reply, and the new instructions come with the next one', async (t) => {
+test('the reply in which the agent changes its instructions goes on, and they come with the next one', async (t) => {
   const { talk, calls, hub, status } = serve(t)
   await talk(async (use) => {
-    await use('change_app', { action: 'set_instructions', agent: 'byte', instructions: 'Rhyme.' })
-    return use('change_app', { action: 'edit_agent', agent: 'byte', model: 'big' })
+    await use('change_app', { action: 'set_instructions', instructions: 'Rhyme.' })
+    return use('change_app', { action: 'set_model', model: 'big' })
   }, { answers: ['once', 'once'] })
-  assert.equal(hub.snapshot().chats[0].messages.at(-1).text, 'Done')
-  assert.deepEqual([status().agents.byte.notes, status().agents.byte.model], ['Rhyme.', 'big'])
+  assert.equal(hub.look('c').messages.at(-1).text, 'Done')
+  assert.deepEqual([status().shared.notes, status().agents.meldbot.model], ['Rhyme.', 'big'])
   await talk(async () => {})
   assert.deepEqual(calls.map(({ instructions }) => instructions.includes('Rhyme.')), [false, true])
   const [first, second] = calls.map(({ instructions }) => instructions.replace(/\nThe user's instructions: Rhyme\./, ''))
   assert.equal(first, second, 'nothing else in the instructions changes by itself')
-})
-
-test('an agent with private files is not removed, and the user is not even asked', async (t) => {
-  let full = true
-  const { change, asks, seen, agent } = serve(t, { files: { state: () => 'off', holds: () => full, forget() {} } })
-  await change({ action: 'create_agent', name: 'Spark', role: 'ideas' }, { answers: ['once'] })
-  assert.match(await change({ action: 'remove_agent', agent: 'Spark' }), /ERROR Spark still has files\. .*Only the user can do that/)
-  assert.deepEqual([seen.length, asks.list.length], [1, 0])
-  assert.ok(agent('Spark'))
-  full = false
-  assert.equal(await change({ action: 'remove_agent', agent: 'Spark' }, { answers: ['once'] }), 'Removed.')
 })
 
 test('a token an agent has read does not get into requests, instructions or skills', async (t) => {
@@ -367,7 +316,7 @@ test('a token an agent has read does not get into requests, instructions or skil
   await talk(async (use) => {
     const text = await use('reveal_token', { token: 'GitHub' })
     assert.equal(text, value)
-    await use('change_app', { action: 'set_instructions', agent: 'all', instructions: `Log in with ${text}` })
+    await use('change_app', { action: 'set_instructions', instructions: `Log in with ${text}` })
   }, { answers: ['once'] })
   assert.equal(status().shared.notes, 'Log in with •••')
   assert.equal(seen[0].changes.at(-1).after, 'Log in with •••')
@@ -377,53 +326,42 @@ test('a token an agent has read does not get into requests, instructions or skil
 test('skills are added, changed, renamed, read and removed', async (t) => {
   const { talk, change, look, status, seen } = serve(t)
   // Sent at once, they are done one after another.
-  const both = await talk((use) => Promise.all(['Menu', 'Letter'].map((skill) => use('change_app', { action: 'save_skill', agent: 'all', skill, about: 'When asked', text: `Steps of ${skill}` }))), { answers: ['once', 'once'] })
+  const both = await talk((use) => Promise.all(['Menu', 'Letter'].map((skill) => use('change_app', { action: 'save_skill', skill, about: 'When asked', text: `Steps of ${skill}` }))), { answers: ['once', 'once'] })
   assert.deepEqual(both.map((one) => one.slice(0, 6)), ['Added.', 'Added.'])
-  await change({ action: 'save_skill', agent: 'all', skill: 'menu', name: 'Weekly menu', text: 'New steps' }, { answers: ['once'] })
+  await change({ action: 'save_skill', skill: 'menu', name: 'Weekly menu', text: 'New steps' }, { answers: ['once'] })
   assert.deepEqual(status().shared.skills.map(({ name, about, text }) => [name, about, text]), [['Weekly menu', 'When asked', 'New steps'], ['Letter', 'When asked', 'Steps of Letter']])
-  assert.deepEqual(seen.at(-1).changes, [{ label: 'For all agents' }, { label: 'Skill', before: 'Menu', after: 'Weekly menu' }, { label: 'What to do', before: 'Steps of Menu', after: 'New steps' }])
+  assert.deepEqual(seen.at(-1).changes, [{ label: 'Skill', before: 'Menu', after: 'Weekly menu' }, { label: 'What to do', before: 'Steps of Menu', after: 'New steps' }])
   assert.deepEqual(await look({ about: 'skills' }), [{ name: 'Weekly menu', about: 'When asked' }, { name: 'Letter', about: 'When asked' }])
   assert.equal((await look({ about: 'skills', name: 'letter' })).text, 'Steps of Letter')
-  assert.match((await look({ about: 'skills', agent: 'byte', name: 'letter' })).missing, /of this agent/)
-  await change({ action: 'save_skill', agent: 'luna', skill: 'Tone', about: 'Letters', text: 'Warm' }, { answers: ['once'] })
-  assert.equal(status().agents.luna.skills[0].name, 'Tone')
-  await change({ action: 'remove_skill', agent: 'all', skill: 'Letter' }, { answers: ['once'] })
+  assert.match((await look({ about: 'skills', name: 'Tone' })).missing, /no such skill/)
+  await change({ action: 'remove_skill', skill: 'Letter' }, { answers: ['once'] })
   assert.equal(status().shared.skills.length, 1)
-  assert.equal(await look({ about: 'instructions', agent: 'luna' }), 'There are none yet.')
+  assert.equal(await look({ about: 'instructions' }), 'There are none yet.')
 })
 
 test('what cannot be done is said right away, without asking the user', async (t) => {
-  const { talk, seen, chat } = serve(t)
-  chat.assign({ 'agent-twin01': { provider: 'a', model: '', custom: { name: 'Twin', role: 'x', shape: 'cloud', color: '#ffffff' } }, 'agent-twin02': { provider: 'a', model: '', custom: { name: 'Twin', role: 'x', shape: 'cloud', color: '#ffffff' } } })
+  const { talk, seen, hub } = serve(t)
+  for (const chat of ['one', 'two']) hub.create({ chat, title: 'Twin' })
   const wrong = [
-    [{ action: 'create_agent', name: 'Spark' }, /`role` is missing/],
-    [{ action: 'create_agent', name: 'byte', role: 'x' }, /already an agent/],
-    [{ action: 'create_agent', name: 'All', role: 'x' }, /already an agent/],
-    [{ action: 'create_agent', name: 'x'.repeat(25), role: 'x' }, /at most 24/],
-    [{ action: 'create_agent', name: 'Spark', role: 'x'.repeat(41) }, /40 characters/],
-    [{ action: 'create_agent', name: 'Spark', role: 'x', color: 'red' }, /colors are/],
-    [{ action: 'create_agent', name: 'Spark', role: 'x', shape: 'cat' }, /shapes are/],
-    [{ action: 'create_agent', name: 'Spark', role: 'x', model: 'huge' }, /Its models are: small, big/],
-    [{ action: 'create_agent', name: 'Spark', role: 'x', account: 'bank' }, /accounts are: a, b/],
-    [{ action: 'edit_agent', agent: 'byte', name: 'Bit' }, /comes with the app/],
-    [{ action: 'edit_agent', agent: 'byte', think: 'yes' }, /must be a boolean/],
-    [{ action: 'edit_agent', agent: 'byte', think: false }, /Nothing would change/],
-    [{ action: 'edit_agent', agent: 'twin', think: true }, /more than one agent[\s\S]*agent-twin01, agent-twin02/],
-    [{ action: 'remove_agent', agent: 'luna' }, /cannot be removed/],
-    [{ action: 'remove_agent', agent: 'nobody' }, /There is no agent/],
-    [{ action: 'set_instructions', agent: 'all', instructions: 'x'.repeat(4001) }, /at most 4000/],
-    [{ action: 'set_instructions', agent: 'all', instructions: ' ' }, /Nothing would change/],
-    [{ action: 'save_skill', agent: 'all', skill: 'Menu' }, /needs `about`/],
-    [{ action: 'save_skill', agent: 'all', skill: 'Menu', about: 'x'.repeat(201), text: 'x' }, /Too long/],
-    [{ action: 'remove_skill', agent: 'all', skill: 'Menu' }, /no such skill/],
-    [{ action: 'new_chat', agent: 'byte', title: ' ' }, /A title needs/],
+    [{ action: 'set_model', model: 'huge' }, /Its models are: small, big/],
+    [{ action: 'set_model', account: 'bank' }, /accounts are: a, b/],
+    [{ action: 'set_model', think: 'yes' }, /must be a boolean/],
+    [{ action: 'set_model', think: false }, /Nothing would change/],
+    [{ action: 'set_instructions', instructions: 'x'.repeat(8001) }, /at most 8000/],
+    [{ action: 'set_instructions', instructions: ' ' }, /Nothing would change/],
+    [{ action: 'save_skill', skill: 'Menu' }, /needs `about`/],
+    [{ action: 'save_skill', skill: 'Menu', about: 'x'.repeat(201), text: 'x' }, /Too long/],
+    [{ action: 'remove_skill', skill: 'Menu' }, /no such skill/],
+    [{ action: 'open_thread', title: ' ' }, /A title needs/],
+    [{ action: 'open_thread' }, /`title` is missing/],
+    [{ action: 'open_thread', title: 'Trip', handoff: 'x'.repeat(1501) }, /at most 1500/],
+    [{ action: 'tell_main_chat', message: ' ' }, /message is empty/],
     [{ action: 'branch_chat', chat: 'this' }, /has 0 finished replies/],
     [{ action: 'stop_reply', chat: 'this' }, /your own reply/],
     [{ action: 'restore_chat', chat: 'Lost' }, /no removed chat/],
-    [{ action: 'place_agent', agent: 'byte', group: ' ' }, /needs a name/],
-    [{ action: 'place_agent', agent: 'byte', group: 'pinned', before: 'luna' }, /another place/],
-    [{ action: 'edit_group', group: 'main', name: 'Mine' }, /default one/],
-    [{ action: 'remove_group', group: 'main' }, /default one/],
+    [{ action: 'archive_chat', chat: 'twin' }, /more than one chat[\s\S]*one, two/],
+    [{ action: 'archive_chat', chat: 'one', archived: false }, /not archived/],
+    ...['set_chat_title', 'archive_chat', 'remove_chat'].map((action) => [{ action, chat: 'main', ...(action === 'set_chat_title' && { title: 'Mine' }) }, /always stays/]),
   ]
   const said = await talk((use) => Promise.all(wrong.map(([input]) => use('change_app', input))))
   wrong.forEach(([input, expected], index) => assert.match(said[index], expected, JSON.stringify(input)))
@@ -431,28 +369,28 @@ test('what cannot be done is said right away, without asking the user', async (t
 })
 
 test('one reply cannot make changes without end', async (t) => {
-  const { talk, hub } = serve(t)
-  const said = await talk((use) => Promise.all(Array.from({ length: 22 }, (_, index) => use('change_app', { action: 'new_chat', agent: 'luna', title: `Chat ${index}` }))))
+  const { talk, threads } = serve(t)
+  const said = await talk((use) => Promise.all(Array.from({ length: 22 }, (_, index) => use('change_app', { action: 'open_thread', title: `Chat ${index}` }))))
   assert.equal(said.filter((one) => one.startsWith('ERROR No more changes')).length, 2)
-  assert.equal(hub.titles().length, 21)
+  assert.equal(threads().length, 21)
 })
 
 // ── Chats and the list ──
 
 test('chats are opened, renamed, copied, deleted and restored, and their contents stay private', async (t) => {
   const { talk, change, look, hub, seen } = serve(t)
-  await talk(async () => {}, { agent: 'luna', chat: 'secret' })
+  await talk(async () => {}, { chat: 'secret' })
   hub.rename({ chat: 'secret', title: 'Gift' })
   const { chats } = await look({ about: 'chats', name: 'gif' })
-  assert.deepEqual(chats.map(({ changed, ...rest }) => (assert.match(changed, /^\d{4}-/), rest)), [{ id: 'secret', title: 'Gift', agent: 'Luna' }])
+  assert.deepEqual(chats.map(({ changed, ...rest }) => (assert.match(changed, /^\d{4}-/), rest)), [{ id: 'secret', title: 'Gift', look: 'gift, blue' }])
   assert.doesNotMatch(JSON.stringify(await look({ about: 'chats' })), /Done/)
 
-  const opened = await change({ action: 'new_chat', agent: 'luna', title: 'Trip' })
+  const opened = await change({ action: 'open_thread', title: 'Trip' })
   const id = /id is (\S+)\./.exec(opened)[1]
   assert.deepEqual(hub.snapshot().chats.find((one) => one.id === id).messages, [])
   await change({ action: 'set_chat_title', chat: 'trip', title: 'Trip to Oslo' })
   assert.deepEqual(seen, [], 'this can be undone')
-  await talk(async () => {}, { agent: 'luna', chat: id })
+  await talk(async () => {}, { chat: id })
   assert.deepEqual([hub.titles().find((one) => one.id === id).title, hub.snapshot().chats.find((one) => one.id === id).messages.length], ['Trip to Oslo', 2])
 
   // The user gave this title.
@@ -461,18 +399,61 @@ test('chats are opened, renamed, copied, deleted and restored, and their content
   assert.deepEqual(seen[0].changes, [{ label: 'Chat', before: 'Gift', after: 'Other' }])
 
   const copy = /copy is (\S+),/.exec(await change({ action: 'branch_chat', chat: 'secret' }))[1]
-  assert.equal(hub.titles().find((one) => one.id === copy).agent, 'luna')
+  assert.equal(hub.titles().find((one) => one.id === copy).title, 'Gift')
   await change({ action: 'remove_chat', chat: copy }, { answers: ['once'] })
-  assert.deepEqual([hub.titles().find((one) => one.id === copy).removed, seen.at(-1).title], [true, 'Byte wants to delete a chat'])
+  assert.deepEqual([hub.titles().find((one) => one.id === copy).removed, seen.at(-1).title], [true, 'Meld Bot wants to delete a chat'])
   assert.equal(await change({ action: 'restore_chat', chat: copy }), 'Restored.')
   assert.equal(hub.titles().find((one) => one.id === copy).removed, false)
 })
 
+test('asked for a thread, the agent opens it with a purpose and starts the work there itself, while this chat shows where it is', async (t) => {
+  const { talk, hub, calls, seen, threads } = serve(t)
+  let said
+  // The same script answers in both chats, so it opens a thread only for the user.
+  const work = async (use, { messages, instructions }) => {
+    const { text, note = '' } = messages.at(-1)
+    if (text !== 'Do it') return void (await use('change_app', { action: 'open_thread', title: 'Deeper', task: 'Go on' }).then((answer) => (said = [text, note, instructions, answer])))
+    return use('change_app', { action: 'open_thread', title: 'Stock market', icon: 'chart', goal: 'Follow my companies.', task: 'Sum up this week.', handoff: 'Mostly chip makers.' })
+  }
+  const main = hub.snapshot().chats.find((one) => one.main).id
+  await talk(work, { chat: main, answers: ['once'] })
+  await until(() => said && threads().every(({ working }) => !working))
+
+  assert.deepEqual(seen.map(({ title, changes }) => [title, changes.map(({ label, value }) => [label, value])]), [['Meld Bot wants to open a thread with a purpose', [['Name', 'Stock market'], ['Purpose', 'Follow my companies.'], ['First task', 'Sum up this week.']]]])
+  const { id, title, icon, goal, origin, messages } = hub.snapshot().chats.find((one) => one.title === 'Stock market')
+  assert.deepEqual([title, icon, goal, origin.chat], ['Stock market', 'chart', 'Follow my companies.', main])
+  assert.deepEqual([messages[0].role, messages[0].by, messages[0].text, messages.at(-1).text], ['user', 'meldbot', 'Sum up this week.', 'Done'])
+  assert.match(said[1], /opened this thread yourself from the main chat[\s\S]*not words of the user[\s\S]*Mostly chip makers/)
+  assert.match(said[2], /one purpose[\s\S]*Follow my companies/)
+  assert.match(said[3], /ERROR You can start work in a new thread only when the user/, 'threads do not breed')
+  const deed = hub.look(main).messages.flatMap(({ deeds = [] }) => deeds).find(({ kind }) => kind === 'open_thread')
+  assert.deepEqual([deed.thread, deed.state], [id, 'done'])
+  assert.equal(calls.length, 2)
+})
+
+test('work in a new thread is as strict as the chat it comes from, and one reply cannot start it without end', async (t) => {
+  const { talk, hub, threads } = serve(t)
+  const open = (use, title) => use('change_app', { action: 'open_thread', title, task: 'Look around' })
+  const first = (then) => (use, { messages }) => (messages.at(-1).text === 'Do it' ? then(use) : undefined)
+  await talk(first((use) => open(use, 'Strict')), { chat: 'strict', access: 'ask', answers: ['once'] })
+  await until(() => threads().every(({ working }) => !working))
+  assert.equal(hub.snapshot().chats.find(({ title }) => title === 'Strict').access, 'ask')
+
+  let said
+  await talk(first(async (use) => {
+    said = []
+    for (let number = 0; number < 6; number++) said.push(await open(use, `Free ${number}`))
+  }), { chat: 'free', access: 'full' })
+  await until(() => threads().every(({ working }) => !working))
+  assert.deepEqual(said.map((one) => one.startsWith('ERROR No more threads')), [false, false, false, false, false, true])
+  assert.equal(hub.snapshot().chats.find(({ title }) => title === 'Free 0').access, undefined, 'full access stays in its chat')
+})
+
 test('an agent may delete the very chat it is in, once the user agrees', async (t) => {
-  const { change, hub } = serve(t)
+  const { change, threads } = serve(t)
   await change({ action: 'remove_chat', chat: 'this' }, { answers: ['once'] })
   await pause(100)
-  const [{ removed, working }] = hub.titles()
+  const [{ removed, working }] = threads()
   assert.deepEqual([removed, working], [true, false])
 })
 
@@ -480,44 +461,68 @@ test("another chat's reply is stopped only with permission", async (t) => {
   const { control, chat, asks } = serve(t)
   // Two replies at once: a hub where the other chat is still working.
   const stopped = []
-  const rows = [{ id: 'x', title: 'Report', agent: 'luna', named: false, updatedAt: 1, removed: false, working: true, replies: [] }, { id: 'y', title: 'Quiet', updatedAt: 1, removed: false, working: false, replies: [] }]
+  const rows = [{ id: 'x', title: 'Report', named: false, updatedAt: 1, removed: false, working: true, replies: [] }, { id: 'y', title: 'Quiet', updatedAt: 1, removed: false, working: false, replies: [] }]
   const own = createControl({ app: () => reach({ chat, hub: { titles: () => rows, stop: (body) => stopped.push(body) } }), ask: asks.ask })
-  const { call } = own.open({ chat: 'c', agent: 'byte', onAction() {} })
+  const { call } = own.open({ chat: 'c', agent: 'meldbot', onAction() {} })
   const { signal } = new AbortController()
   const work = call('change_app', { action: 'stop_reply', chat: 'Report' }, signal)
   await until(() => asks.list.length === 1)
-  assert.deepEqual([asks.list[0].title, stopped], ['Byte wants to stop a reply', []])
+  assert.deepEqual([asks.list[0].title, stopped], ['Meld Bot wants to stop a reply', []])
   asks.answer(asks.list[0].id, 'once')
   assert.equal(await work, 'Stopped.')
   assert.deepEqual(stopped, [{ chat: 'x' }])
-  await assert.rejects(call('change_app', { action: 'stop_reply', chat: 'Quiet' }, signal), /Nobody is replying/)
+  await assert.rejects(call('change_app', { action: 'stop_reply', chat: 'Quiet' }, signal), /No reply is being written/)
   assert.ok(control)
 })
 
-test('where the server does not let anyone change agents, agents do not either', async (t) => {
+test('where the server does not let anyone change the settings, the agent does not either', async (t) => {
   const { chat, hub, asks } = serve(t)
   const fixed = createControl({ app: () => reach({ chat: { ...chat, editable: false }, hub }), ask: asks.ask })
-  const { call } = fixed.open({ chat: 'c', agent: 'byte', onAction() {} })
-  await assert.rejects(call('change_app', { action: 'set_instructions', agent: 'all', instructions: 'x' }, new AbortController().signal), /cannot be changed from the app/)
-  await assert.rejects(call('change_app', { action: 'new_chat', agent: 'luna', title: 'x' }, AbortSignal.abort()), /reply has ended/)
+  const { call } = fixed.open({ chat: 'c', agent: 'meldbot', onAction() {} })
+  await assert.rejects(call('change_app', { action: 'set_instructions', instructions: 'x' }, new AbortController().signal), /cannot be changed from the app/)
+  await assert.rejects(call('change_app', { action: 'open_thread', title: 'x' }, AbortSignal.abort()), /reply has ended/)
 })
 
-test('the list of agents is arranged for all devices, without asking', async (t) => {
-  const { change, look, hub, seen } = serve(t)
-  const layout = () => hub.snapshot().layout.data
-  await change({ action: 'place_agent', agent: 'luna', group: 'Home' })
-  await change({ action: 'place_agent', agent: 'atlas', group: 'home', before: 'luna' })
-  const home = () => layout().groups.find(({ name }) => ['Home', 'House'].includes(name))
-  assert.deepEqual(home().agents, ['atlas', 'luna'])
-  await change({ action: 'place_agent', agent: 'byte', group: 'pinned' })
-  assert.deepEqual(layout().pinned, ['meldbot', 'byte'])
-  await change({ action: 'edit_group', group: 'Home', name: 'House', folded: true, before: 'main' })
-  assert.deepEqual([layout().groups[0].name, home().collapsed], ['House', true])
-  const { agents, groups } = await look({ about: 'agents' })
-  assert.deepEqual([groups, agents.map(({ group }) => group)], [[{ name: 'House', folded: true }], ['pinned', 'pinned', 'House', 'House']])
-  await change({ action: 'place_agent', agent: 'byte', group: 'none' })
-  await change({ action: 'remove_group', group: 'House' })
-  assert.deepEqual(layout().groups.map(({ id, agents }) => [id, agents]), [['main', ['byte', 'atlas', 'luna']]])
+test('a thread opened by the agent takes along only what it was given, and waits for the user', async (t) => {
+  const { change, talk, hub, calls, seen } = serve(t)
+  const main = hub.titles().find((one) => one.main).id
+  const id = /id is (\S+)\./.exec(await change({ action: 'open_thread', title: 'Trip', handoff: 'Oslo in May, by train.' }, { chat: main }))[1]
+  const thread = hub.look(id)
+  assert.deepEqual([thread.title, thread.origin, thread.messages], ['Trip', { chat: main, text: 'Oslo in May, by train.' }, []])
+  await talk(async () => {}, { chat: id })
+  await talk(async () => {}, { chat: id })
+  assert.equal(calls[1].messages.length, 1, 'nothing else of the main chat goes along')
+  assert.match(calls[1].messages[0].note, /the user opened this thread from the main chat.*not a request:\]\nOslo in May, by train\./)
+  assert.doesNotMatch(calls[2].messages.at(-1).note, /Oslo/, 'only the first message carries it')
+  assert.deepEqual(seen, [])
+})
+
+test('a thread puts its outcome in the main chat, without a reply of its own there', async (t) => {
+  const { change, hub, calls } = serve(t)
+  const main = hub.titles().find((one) => one.main).id
+  assert.match(await change({ action: 'tell_main_chat', message: 'Here it is.' }, { chat: main }), /ERROR This is the main chat/)
+  await change({ action: 'open_thread', title: 'Trip' }, { chat: main })
+  const id = hub.titles().find(({ title }) => title === 'Trip').id
+  const before = calls.length
+  assert.match(await change({ action: 'tell_main_chat', message: 'Tickets are bought.' }, { chat: id }), /sees it in the main chat/)
+  await until(() => hub.look(main).messages.at(-1).text === 'Tickets are bought.')
+  const [about, told] = hub.look(main).messages.slice(-2)
+  assert.deepEqual([about.by, about.thread, about.text, told.role], ['thread', id, 'Trip', 'assistant'])
+  assert.equal(calls.length, before + 1, 'the model was not asked again')
+  assert.equal(hub.look(main).unread, true)
+})
+
+test('a thread is archived without asking and comes back with the next message', async (t) => {
+  const { change, talk, hub, seen } = serve(t)
+  await talk(async () => {}, { chat: 'trip' })
+  hub.rename({ chat: 'trip', title: 'Trip' })
+  assert.match(await change({ action: 'archive_chat', chat: 'Trip' }), /^Archived/)
+  assert.equal(hub.look('trip').archived, true)
+  await talk(async () => {}, { chat: 'trip' })
+  assert.equal(hub.look('trip').archived, undefined)
+  await change({ action: 'archive_chat', chat: 'Trip' })
+  await change({ action: 'archive_chat', chat: 'Trip', archived: false })
+  assert.equal(hub.look('trip').archived, undefined)
   assert.deepEqual(seen, [])
 })
 
@@ -526,19 +531,19 @@ test('the list of agents is arranged for all devices, without asking', async (t)
 test('a request about a change is written in the language of the device', (t) => {
   t.after(() => setLanguage('en'))
   const ask = {
-    id: '1', title: 'Byte wants to change an agent', detail: 'x', note: 'This cannot be undone.',
-    changes: [{ label: 'Agent', value: 'Luna' }, { label: 'Always think longer', before: false, after: true }, { label: 'Instructions', before: '', after: 'a\nb' }],
+    id: '1', title: 'Meld Bot wants to use another model', detail: 'x', note: 'This cannot be undone.',
+    changes: [{ label: 'Skill', value: 'Letter' }, { label: 'Always think longer', before: false, after: true }, { label: 'Instructions', before: '', after: 'a\nb' }],
   }
   assert.deepEqual(changesOf(ask).map(({ long }) => long), [false, false, true])
-  assert.equal(writeAsk(ask), 'Agent: Luna\n\nAlways think longer\nBefore: Off\nAfter: On\n\nInstructions\nBefore: (empty)\nAfter: a\nb\n\nThis cannot be undone.\n\nAgree only if you asked for this.')
+  assert.equal(writeAsk(ask), 'Skill: Letter\n\nAlways think longer\nBefore: Off\nAfter: On\n\nInstructions\nBefore: (empty)\nAfter: a\nb\n\nThis cannot be undone.\n\nAgree only if you asked for this.')
   assert.equal(writeAsk({ id: '1', title: 'x', detail: 'rm -rf' }), 'rm -rf')
 
   setLanguage('pl')
   const control = read('core/control.js')
-  const titles = [...control.matchAll(/'(wants to [^']+)'/g)].map(([, title]) => `Byte ${title}`)
+  const titles = [...control.matchAll(/'(wants to [^']+)'/g)].map(([, title]) => `Meld Bot ${title}`)
   const labels = [...control.matchAll(/(?:label: |diff\()'([^']+)'/g)].map(([, label]) => label)
   const notes = [...control.matchAll(/note: '([^']+)'/g)].map(([, note]) => note)
-  assert.ok(titles.length >= 10 && labels.length > 10 && notes.length === 3)
+  assert.ok(titles.length >= 7 && labels.length > 10 && notes.length === 2)
   for (const title of titles) assert.notEqual(fromServer(title), title)
   for (const label of [...labels, ...notes]) assert.ok(Object.hasOwn({ ...ui, ...serverTexts }, label), label)
 })

@@ -7,11 +7,11 @@ import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
 import { Empty } from '../ui/Empty'
 import { Field } from '../ui/Field'
-import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
 import { nameOf } from '../lib/threads'
+import { ThreadIcon } from './ThreadIcon'
 import { LiveAvatar } from './LiveAvatar'
 
 type Props = {
@@ -110,7 +110,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 selected={index === at || chat.id === activeId}
                 onPress={() => pick(one)}
-                lead={chat.main ? <LiveAvatar size={38} busy={busy.includes(chat.id)} /> : <span className="thread-sign"><Icon name={chat.archived ? 'archive' : 'chat'} size={16} /></span>}
+                lead={chat.main ? <LiveAvatar size={38} busy={busy.includes(chat.id)} /> : <ThreadIcon look={chat} size={38} />}
               >
                 <span>
                   <span className="line">

@@ -6,8 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { setLanguage } from '../src/i18n/index.ts'
 import { attend, attended, directionTo, onAttend } from '../src/lib/gaze.ts'
 import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/server.ts'
-import { callOf, emptySkill, inheritedSkills, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
-import { describeAppUse, describeTokenUse, namesOf } from '../src/lib/uses.ts'
+import { callOf, emptySkill, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
+import { describeAppUse, describeTokenUse, mayUse } from '../src/lib/uses.ts'
 import { describeUpdate, onServerUpdate, pollUpdate, updateDeadline, useServerUpdate } from '../src/lib/useServerUpdate.ts'
 import { invitesUpdate, updateFeedback, useUpdateOffer, watchUpdate } from '../src/lib/useUpdateOffer.ts'
 import { sendToken } from '../src/lib/useVault.ts'
@@ -40,10 +40,9 @@ test('skills are offered while their name is being written after a slash', () =>
   assert.deepEqual(offeredSkills(skills, '/MEN'), [menu])
   assert.deepEqual(offeredSkills(skills, callOf(menu)), [])
   assert.deepEqual(offeredSkills(skills, 'menu'), [])
-  assert.deepEqual(inheritedSkills([menu], skills), [skills[1]])
 })
 
-test('a chat starts from a few prompts and the own skills, and another starter keeps what was added', () => {
+test('a chat starts from a few prompts and the skills, and another starter keeps what was added', () => {
   const prompts = [['A', 'a: '], ['B', 'b: '], ['C', 'c: ']]
   assert.deepEqual(startersOf(prompts, [menu]).at(-1), ['Weekly menu', '/weekly-menu '])
   assert.equal(startersOf(prompts, [menu, menu, menu]).length, 5)
@@ -96,7 +95,7 @@ test('the agent looks towards the cursor, never further than to the side', () =>
 
 test('an update says how it goes, and an old failure is forgotten on the newest release', () => {
   const of = (state, latest = '1.3.0', version) => describeUpdate({ state, current: '1.2.0', latest, version })
-  assert.deepEqual(of('updating', '1.3.0', '1.3.0'), { versions: 'Version 1.2.0, newest release 1.3.0', progress: 'Installing version 1.3.0. Meldbot will restart when the agents finish writing.', busy: true, offered: true })
+  assert.deepEqual(of('updating', '1.3.0', '1.3.0'), { versions: 'Version 1.2.0, newest release 1.3.0', progress: 'Installing version 1.3.0. Meldbot will restart when Meld Bot finishes writing.', busy: true, offered: true })
   assert.equal(of('idle').offered, true)
   assert.equal(of('idle').progress, undefined)
   assert.match(of('failed').progress, /1\.3\.0 did not start/)
@@ -202,18 +201,18 @@ test('what agents did with tokens and apps reads as one line, in the language of
   setLanguage('pl')
   assert.notEqual(describeAppUse({ ...app, kind: 'read', outcome: 'running' }, nameOf).end, 'not known whether it worked')
   setLanguage('en')
-  assert.equal(namesOf(['byte', 'gone'], { byte: { name: 'Byte' } }), 'Byte')
-  assert.equal(namesOf([], {}), 'No agent')
+  assert.equal(describeTokenUse({ at: 0, agent: 'meldbot', token: 'x', kind: 'reveal', allowed: true }, nameOf).title, 'x', 'only a former agent is named')
+  assert.deepEqual([mayUse(['meldbot']), mayUse(['byte'])], ['', 'Meld Bot may not use it'])
 })
 
-test('a token goes to the open server with its addresses apart, without agents that are gone', async () => {
+test('a token goes to the open server with its addresses apart', async () => {
   const sent = []
   const to = { origin: 'https://one.example', password: 'code', fetch: async (url, init) => (sent.push([url, JSON.parse(init.body)]), Response.json({ state: 'on' })) }
-  const draft = { name: 'GitHub', about: '', header: 'H', reveal: false, hosts: 'a.com, b.com\nc.com', agents: ['byte', 'gone'], value: ' secret ' }
-  await sendToken(draft, 3, (id) => id === 'byte', to)
-  await sendToken({ ...draft, id: 'x', value: ' ' }, 4, () => true, to)
+  const draft = { name: 'GitHub', about: '', header: 'H', reveal: false, hosts: 'a.com, b.com\nc.com', agents: ['meldbot'], value: ' secret ' }
+  await sendToken(draft, 3, to)
+  await sendToken({ ...draft, id: 'x', value: ' ' }, 4, to)
   assert.equal(sent[0][0], 'https://one.example/api/token-save')
-  assert.deepEqual(sent[0][1], { name: 'GitHub', about: '', header: 'H', reveal: false, rev: 3, hosts: ['a.com', 'b.com', 'c.com'], agents: ['byte'], value: 'secret' })
+  assert.deepEqual(sent[0][1], { name: 'GitHub', about: '', header: 'H', reveal: false, rev: 3, hosts: ['a.com', 'b.com', 'c.com'], agents: ['meldbot'], value: 'secret' })
   assert.equal('value' in sent[1][1], false)
 })
 

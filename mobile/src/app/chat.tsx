@@ -14,7 +14,7 @@ import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
 import { nameOf, quoteOf } from '../../../src/lib/threads'
-import type { Ask, Chat, Message } from '../../../src/types'
+import type { Ask, Chat, Message, ThreadLook } from '../../../src/types'
 import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
@@ -33,11 +33,12 @@ import { Label } from '../ui/Label'
 import { Shade } from '../ui/Shade'
 import { Thread, type ThreadHandle } from '../Thread'
 import { colors, isIOS } from '../theme'
+import { ThreadIcon } from '../ThreadIcon'
 import { TokenRequest } from '../TokenRequest'
 import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Origin } from '../Origin'
-import { NewThread, Welcome } from '../Welcome'
+import { NewThread, ThreadStart, Welcome } from '../Welcome'
 
 /** Ties the keyboard-dismiss gesture to the message field. */
 const INPUT = 'composer'
@@ -61,7 +62,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const main = useConversations()
   const { server } = main
   const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, origin, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
+  const { chats, active, origin, look, setLook, create, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const { workflows, runs, jobs, turns, tasks, references } = shared
   const [think, setThink] = useState(false)
   const isPreview = useIsPreview()
@@ -151,17 +152,25 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     Keyboard.dismiss()
     router.push({ pathname: '/talk', params: { ...(chatId && { chat: chatId }), ...(board && status?.editor && { editor: '1' }) } })
   }
+  const shape = (chat: string) => {
+    Keyboard.dismiss()
+    router.push({ pathname: '/talk', params: { chat, look: '1' } })
+  }
   const settling = useRef(settle)
   useEffect(() => {
     settling.current = settle
   })
   const faced = agent === LEAD && Boolean(board || chat?.main)
-  const title = useMemo(() => () => <Title name={name} faced={faced} onPress={() => settling.current()} />, [name, faced])
+  const { icon, color } = !board && chat ? chat : {}
+  const title = useMemo(() => () => <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />, [name, faced, icon, color])
   /** A clean thread about one message: only the message goes along. */
   const openThread = (message: Message) => {
     if (chat) open(null, { chat: chat.id, message: message.id, text: quoteOf(message) })
   }
-  const threadOf = ({ thread }: Message) => (thread && chats.some((one) => one.id === thread) ? () => open(thread) : undefined)
+  const threadOf = ({ thread }: { thread?: string }) => {
+    const found = thread && chats.find((one) => one.id === thread)
+    return found ? { chat: found, open: () => open(found.id) } : undefined
+  }
   const source = (chat: Chat) => {
     const from = chats.find((one) => one.id === chat.origin?.chat)
     return from ? { source: nameOf(from), onSource: () => open(from.id) } : undefined
@@ -175,16 +184,18 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
-        {chat && !(chat.main && chat.messages.length === 0 && !current) ? (
+        {chat && (chat.messages.length > 0 || current) ? (
           <HeaderHeightContext value={focused ? 0 : top}>
             {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
             <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
-            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={!board && !chat.main && <Origin chat={chat} {...source(chat)} />} react={canReact && chat === active ? react : undefined} />
+            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={!board && !chat.main && <Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} />} react={canReact && chat === active ? react : undefined} />
           </HeaderHeightContext>
         ) : !board && !chat ? (
-          <NewThread quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
+          <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
+        ) : !board && chat && !chat.main ? (
+          <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} /></ThreadStart>
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -259,13 +270,13 @@ function Fade() {
   return <Shade height={height + 20} />
 }
 
-/** A capsule with the name of the chat in the navigation bar; tapping it opens a sheet with what can be done with it. Only the main chat shows the face. */
-function Title({ name, faced, onPress }: { name: string; faced: boolean; onPress(): void }) {
+/** A capsule with the name of the chat in the navigation bar; tapping it opens a sheet with what can be done with it. The main chat shows the face and a thread its icon. */
+function Title({ name, faced, look, onPress }: { name: string; faced: boolean; look?: ThreadLook; onPress(): void }) {
   const { width } = useWindowDimensions()
   return (
     <Press label={t('{name}, chat settings', { name })} hitSlop={8} feedback="glass" onPress={onPress}>
-      <Glass style={{ ...styles.title, ...(!faced && { paddingLeft: 16 }), maxWidth: width - 150 }}>
-        {faced && <Face agent={LEAD} size={26} variant="flat" />}
+      <Glass style={{ ...styles.title, ...(!faced && !look && { paddingLeft: 16 }), maxWidth: width - 150 }}>
+        {faced ? <Face agent={LEAD} size={26} variant="flat" /> : look && <ThreadIcon look={look} size={26} />}
         {/* The navigation bar does not grow, so, like the system, it limits text enlargement. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>
@@ -278,6 +289,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   mode: { alignSelf: 'flex-start', marginBottom: 6 },
-  title: { flexDirection: 'row', alignItems: 'center', gap: 4, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 6, height: round.float.box, paddingLeft: 6, paddingRight: 16, borderRadius: round.float.box / 2, borderCurve: 'continuous' },
   name: { flexShrink: 1, fontWeight: '600', letterSpacing: -0.25 },
 })

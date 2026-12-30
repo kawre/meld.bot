@@ -64,7 +64,7 @@ test('news the agent could not take in is repeated in place until it does', asyn
   await server.say('Go', { agent: 'meldbot' })
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1 && jobs(server).length === 0)
-  const { messages } = server.hub.snapshot().chats[0]
+  const { messages } = server.hub.look('c')
   assert.equal(messages.filter(({ by }) => by === 'background').length, 1)
   assert.equal(messages.find(({ by }) => by === 'background').delivery, 'received')
   assert.ok(!messages.some(({ error }) => error))
@@ -75,7 +75,7 @@ test('news the agent has read is not repeated when the mark itself was lost', as
   await server.say('Go', { agent: 'meldbot' })
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1 && jobs(server).length === 0)
-  const { id, text, note } = server.hub.snapshot().chats[0].messages.find(({ by }) => by === 'background')
+  const { id, text, note } = server.hub.look('c').messages.find(({ by }) => by === 'background')
   server.store.writeDoc('adapter-tasks', [{ id: 'j', chat: 'c', ended: true, news: [{ id, text, note }] }])
   shut(server)
   const next = serve()
@@ -158,10 +158,10 @@ test('a stop that did not arrive leaves the task followed', async (t) => {
   const { t3, server, woken } = await stage(t)
   await server.say('Go', { agent: 'meldbot' })
   const said = []
-  const call = server.adapters.open({ chat: 'c', nameOf: (id) => id, onAction: () => {} })
+  const call = server.adapters.open({ chat: 'c', onAction: () => {} })
   t3.cut = (tool) => tool === 't3_thread_interrupt'
   t3.end = ((end) => (id, text, status) => status === 'interrupted' ? undefined : end(id, text, status))(t3.end)
-  await call(['meldbot'], server.links.held('meldbot'), 'stop_task', { task: '#1' }, new AbortController().signal).catch(({ message }) => said.push(message))
+  await call(server.links.held('meldbot'), 'stop_task', { task: '#1' }, new AbortController().signal).catch(({ message }) => said.push(message))
   assert.match(said[0], /not responding/)
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1)
@@ -198,7 +198,7 @@ test('a finished text is shown in the chat once, after the reply in progress, an
   assert.equal(await hub.bring(news), true)
   assert.equal(await hub.bring({ ...news, chat: 'gone' }), true)
   assert.equal(asked, 1)
-  assert.deepEqual(hub.snapshot().chats[0].messages.map(({ text }) => text), ['First', 'Done.', 'Workflow finished: News', 'The report.'])
+  assert.deepEqual(hub.look('c').messages.map(({ text }) => text), ['First', 'Done.', 'Workflow finished: News', 'The report.'])
 })
 
 test('what the user adds during a reply, and a picture from an agent, survive a crash', async (t) => {
@@ -211,13 +211,13 @@ test('what the user adds during a reply, and a picture from an agent, survive a 
   server.store.close()
 
   const next = start(async ({ messages }) => messages.map(({ text }) => text).join('|'))
-  const { messages } = next.hub.snapshot().chats[0]
+  const { messages } = next.hub.look('c')
   assert.deepEqual(messages.map(({ text, delivery, files }) => [text, delivery, files?.[0].name]), [['First', 'failed', undefined], ['And also this', 'failed', undefined], ['', undefined, 'shot'], ['', undefined, undefined]])
   assert.match(messages.at(-1).error, /closed during the reply/)
   assert.deepEqual(next.store.readDoc('coming'), {})
   next.hub.retry({ chat: 'c', after: messages.at(-1).id })
   await until(() => !next.hub.snapshot().turns.c)
-  assert.equal(next.hub.snapshot().chats[0].messages.at(-1).text, 'First|And also this')
+  assert.equal(next.hub.look('c').messages.at(-1).text, 'First|And also this')
 })
 
 test('a finished reply leaves nothing waiting', async (t) => {
@@ -229,5 +229,5 @@ test('a finished reply leaves nothing waiting', async (t) => {
   assert.equal(store.readDoc('coming').c.length, 1)
   await until(() => (go(), !hub.snapshot().turns.c))
   assert.deepEqual(store.readDoc('coming'), {})
-  assert.equal(hub.snapshot().chats[0].messages.filter(({ id }) => id === 'two').length, 1)
+  assert.equal(hub.look('c').messages.filter(({ id }) => id === 'two').length, 1)
 })

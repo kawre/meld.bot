@@ -42,7 +42,8 @@ test('steps run in order, side by side where they can, and each gets the results
   assert.equal(run.steps.start.text, 'Space')
   // Nobody remembers a run as a chat, and the browser shows beside the board.
   assert.ok(calls.every(({ chat, place }) => chat === '' && place.chat === 'flow-w'))
-  assert.deepEqual(calls.map(({ place }) => place.agent).sort(), ['byte', 'luna', 'meldbot', 'meldbot', 'meldbot'])
+  assert.ok(calls.every(({ place }) => place.agent === 'meldbot'))
+  assert.deepEqual(calls.map(({ profile }) => profile).sort(), ['byte', 'luna', 'meldbot', 'meldbot', 'meldbot'], 'a step of an older workflow still takes the part it was given')
 })
 
 test('a check picks one way, the other is skipped, and what was checked goes on with the verdict', async (t) => {
@@ -68,7 +69,7 @@ test('a verdict is read only when it is clear', () => {
 })
 
 test('a failed step says why, what depends on it is skipped and the rest goes on', async (t) => {
-  const { make, flows, ended, states, chat } = space(t)(async (request) => {
+  const { make, flows, ended, states } = space(t)(async (request) => {
     const task = taskOf(request)
     if (task === 'bad') throw new ChatError('limit', 'The limit is used up.')
     if (task === 'mute') return ' '
@@ -77,19 +78,16 @@ test('a failed step says why, what depends on it is skipped and the rest goes on
     return `result of ${task}`
   })
   t.mock.method(console, 'error', () => {})
-  chat.assign({ 'agent-abcdef': { provider: 'a', model: '', custom: { name: 'Temp', role: 'x', shape: 'ghost', color: '#ffffff' } } })
   await make([
-    add('bad'), add('mute'), add('vague', { kind: 'check' }), add('long'), add('fired', { agent: 'agent-abcdef' }), add('after'), add('join'), add('fine'),
+    add('bad'), add('mute'), add('vague', { kind: 'check' }), add('long'), add('after'), add('join'), add('fine'),
     link('start', 'bad'), link('start', 'mute'), link('start', 'vague'), link('start', 'long'),
-    link('bad', 'after'), link('vague', 'join', 'yes'), link('long', 'join'), link('long', 'fired'), link('long', 'fine'),
+    link('bad', 'after'), link('vague', 'join', 'yes'), link('long', 'join'), link('long', 'fine'),
   ])
   flows.start({ id: 'w', run: 'r' })
-  chat.assign({ 'agent-abcdef': null })
   const run = await ended('r')
   assert.equal(run.state, 'failed')
-  assert.deepEqual(states(run), { start: 'done', bad: 'failed', mute: 'failed', vague: 'failed', long: 'done', fired: 'failed', after: 'skipped', join: 'skipped', fine: 'done' })
+  assert.deepEqual(states(run), { start: 'done', bad: 'failed', mute: 'failed', vague: 'failed', long: 'done', after: 'skipped', join: 'skipped', fine: 'done' })
   assert.equal(run.steps.bad.error, 'The limit is used up.')
-  assert.match(run.steps.fired.error, /no longer exists/)
   assert.ok(run.steps.after.error && run.steps.join.error)
   assert.equal(run.result, 'result of fine')
   setLanguage('pl')
@@ -101,11 +99,11 @@ test('a workflow that is not ready does not start', async (t) => {
   const { make, flows, hub, chat } = space(t)()
   hub.addWorkflow({ id: 'empty', name: 'Empty' })
   assert.throws(() => flows.start({ id: 'empty', run: 'r' }), /cannot run yet/)
-  await make([add('a', { agent: 'byte' }), link('start', 'a')])
-  chat.assign({ byte: { provider: 'b', model: '' } })
-  assert.deepEqual(problems(flows.get('w'), chat.status().agents), [{ step: 'a', text: 'This agent has no working account.' }])
+  await make([add('a'), link('start', 'a')])
+  chat.assign({ meldbot: { provider: 'b', model: '' } })
+  assert.deepEqual(problems(flows.get('w'), chat.status().agents), [{ step: 'a', text: 'Meld Bot has no working account.' }])
   assert.throws(() => flows.start({ id: 'w', run: 'r' }), /cannot run yet/)
-  chat.assign({ byte: { provider: 'a', model: '' } })
+  chat.assign({ meldbot: { provider: 'a', model: '' } })
   assert.throws(() => flows.start({ id: 'w', run: 'r', input: 'x'.repeat(20_001) }), /20000/)
   assert.throws(() => flows.start({ id: 'w', run: '../' }), /Invalid/)
   assert.throws(() => flows.start({ id: 'gone', run: 'r' }), /no longer exists/)
@@ -200,12 +198,12 @@ test('a crash between saving a workflow and its chat is repaired', async (t) => 
   first.store.writeDoc('workflows', [...first.flows.list, { ...first.flows.list[0], id: 'v', chat: 'flow-v' }])
   first.close()
   const second = start()
-  const chats = () => second.hub.snapshot().chats.map(({ id }) => id).sort()
+  const chats = () => second.hub.snapshot().chats.filter(({ main }) => !main).map(({ id }) => id).sort()
   assert.deepEqual(chats(), ['flow-v', 'flow-w'])
   second.store.writeDoc('workflows', [second.flows.get('v')])
   second.close()
   const third = start()
-  assert.deepEqual(third.hub.snapshot().chats.map(({ id }) => id), ['flow-v'])
+  assert.deepEqual(third.hub.snapshot().chats.filter(({ main }) => !main).map(({ id }) => id), ['flow-v'])
 })
 
 test('a token an agent has read in a step is neither saved nor passed on', async (t) => {
@@ -217,12 +215,12 @@ test('a token an agent has read in a step is neither saved nor passed on', async
   assert.ok(!JSON.stringify([calls[1].messages, flows.runs]).includes('hunter2'))
 })
 
-test('in a step an agent has its own connected apps, not those of others, and nothing for the app itself', async (t) => {
+test('a step has the connected apps, whoever does it, and nothing for the app itself', async (t) => {
   const connected = {
-    held: async (agent) => (agent === 'byte' ? [{ id: 'mail', name: 'Mail' }] : []),
+    held: async (agent) => (agent === 'meldbot' ? [{ id: 'mail', name: 'Mail' }] : []),
     tools: (held) => held.map(() => ({ name: 'use_app', inputSchema: { type: 'object' } })),
     describe: (held) => held.map(({ name }) => name).join(),
-    open: () => async (chain, held) => `${chain} ${held[0].id}`,
+    open: () => async (held) => held[0].id,
   }
   const { make, flows, ended } = space(t)(async (_request, use) => {
     const names = (await use()).map(({ name }) => name)
@@ -232,8 +230,7 @@ test('in a step an agent has its own connected apps, not those of others, and no
   await make([add('a', { agent: 'byte' }), add('b', { agent: 'luna' }), link('start', 'a'), link('a', 'b')])
   flows.start({ id: 'w', run: 'r' })
   const { steps } = await ended('r')
-  assert.equal(steps.a.text, 'byte mail')
-  assert.match(steps.b.text, /ERROR There is no such tool/)
+  assert.deepEqual([steps.a.text, steps.b.text], ['mail', 'mail'])
 })
 
 test('after a restart what was done stays, and the interrupted step starts again', async (t) => {

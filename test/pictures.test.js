@@ -597,13 +597,13 @@ test('a token an agent was given does not leave in the address of a picture', as
 })
 
 test('an agent shows a picture from its own files, and never from those of another', async (t) => {
-  const said = {}
+  const said = []
   const provider = {
     id: 'a', label: 'A', fields: [],
-    reply: async ({ place, tools }) => (async function* () {
-      for (const file of ['map.png', 'notes.md', '/etc/map.png']) {
+    reply: async ({ tools }) => (async function* () {
+      for (const file of ['map.png', 'notes.md', '/etc/map.png', 'plan.png']) {
         const response = await fetch(tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'show_image', arguments: { file, caption: 'A map' } } }) })
-        ;(said[place.agent] ??= []).push((await response.json()).result.content[0].text)
+        said.push((await response.json()).result.content[0].text)
       }
       yield 'Done'
     })(),
@@ -615,15 +615,14 @@ test('an agent shows a picture from its own files, and never from those of anoth
   const post = (name, body) => backend.api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
   await post('file-add', { agent: 'meldbot', name: 'map.png', data: png().toString('base64') })
   await post('file-add', { agent: 'meldbot', name: 'notes.md', data: Buffer.from('x').toString('base64') })
-  for (const agent of ['meldbot', 'meldbot']) assert.equal((await post('send', { chat: agent, agent, message: { id: 'q', text: 'Show it' } })).status, 200)
-  await until(() => backend.hub.snapshot().chats.length === 2 && Object.keys(backend.hub.snapshot().turns).length === 0)
-  const pictures = (id) => backend.hub.snapshot().chats.find((one) => one.id === id).messages.flatMap(({ files }) => files ?? [])
-  assert.equal(said.byte[0], 'Shown.')
-  assert.match(said.byte[1], /no such picture/)
-  assert.match(said.byte[2], /not allowed/)
-  assert.deepEqual(pictures('meldbot').map(({ name, width }) => [name, width]), [['A map', 3]])
-  assert.match(said.luna[0], /no such file/)
-  assert.deepEqual(pictures('meldbot'), [])
+  assert.equal((await post('send', { chat: 'c', message: { id: 'q', text: 'Show it' } })).status, 200)
+  await until(() => said.length === 4 && Object.keys(backend.hub.snapshot().turns).length === 0)
+  const pictures = backend.hub.look('c').messages.flatMap(({ files }) => files ?? [])
+  assert.equal(said[0], 'Shown.')
+  assert.match(said[1], /no such picture/)
+  assert.match(said[2], /not allowed/)
+  assert.match(said[3], /no such file/)
+  assert.deepEqual(pictures.map(({ name, width }) => [name, width]), [['A map', 3]])
 })
 
 test('show_image supports staging into an ordered batch and committing together with a caption', async () => {

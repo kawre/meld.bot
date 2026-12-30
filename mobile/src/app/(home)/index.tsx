@@ -2,9 +2,9 @@ import { router } from 'expo-router'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { SectionList, StyleSheet } from 'react-native'
 import { side } from '../../../../src/design/tokens'
-import { t, type Text } from '../../../../src/i18n'
+import { t } from '../../../../src/i18n'
 import { asksOf } from '../../../../src/lib/asks'
-import { type Age, byAge, nameOf, threadsOf } from '../../../../src/lib/threads'
+import { nameOf, threadsOf } from '../../../../src/lib/threads'
 import type { Chat } from '../../../../src/types'
 import { newThread, useConversations } from '../../chats'
 import { waiting as needsAnswer } from '../../flow'
@@ -19,11 +19,9 @@ import { Round } from '../../ui/Round'
 import { SearchField } from '../../ui/SearchField'
 import { Spinner } from '../../ui/Spinner'
 
-const ages: Record<Age, Text> = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', older: 'Older' }
-
 type Found = { chat: Chat; match?: string }
 
-/** The main chat on top and side threads below, newest first. Search covers their whole content. */
+/** The main chat on top and side threads below, in the user's own order. Search covers their whole content. */
 export default function Home() {
   const { mirror, status, chats, main, loaded, inFlight, askRemove, actionsOf } = useConversations()
   const { runs, asks, jobs } = useSyncExternalStore(mirror.subscribe, mirror.read)
@@ -32,11 +30,12 @@ export default function Home() {
   const [unfolded, unfold] = useState(false)
   const list = usePageList()
   const wanted = query.trim().toLocaleLowerCase()
+  const threads = useMemo(() => threadsOf(chats), [chats])
   const archived = useMemo(() => threadsOf(chats, true), [chats])
   const sections = useMemo<{ title?: string; data: Found[] }[]>(() => {
     if (!wanted) {
       return [
-        ...byAge(threadsOf(chats)).map(([age, data]) => ({ title: t(ages[age]), data: data.map((chat) => ({ chat })) })),
+        ...(threads.length > 0 ? [{ title: t('Threads'), data: threads.map((chat) => ({ chat })) }] : []),
         ...(unfolded && archived.length > 0 ? [{ title: t('Archived'), data: archived.map((chat) => ({ chat })) }] : []),
       ]
     }
@@ -46,7 +45,7 @@ export default function Home() {
       return match === undefined ? [] : [{ chat, match }]
     }).sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
     return data.length > 0 ? [{ data }] : []
-  }, [chats, archived, unfolded, wanted])
+  }, [chats, threads, archived, unfolded, wanted])
   const asking = (chat: Chat) => asksOf(asks, jobs, chat.id).some((ask) => ask.chat)
   return (
     <Page
@@ -77,7 +76,7 @@ export default function Home() {
         ListEmptyComponent={
           !loaded ? <Spinner caption size="large" label={t('Loading chats…')} />
           : wanted ? <Empty icon="search" text={t('No results')} />
-          : <Empty icon="chats" text={t('A thread is a clean place for a separate topic. Meld Bot knows the same about you in each of them.')} />
+          : <Empty icon="chats" text={t('Threads are for matters you come back to, like the stock market or a trip. Each has its own purpose and stays here.')} />
         }
         renderItem={({ item: { chat, match } }) => <ThreadRow chat={chat} match={match} query={wanted} asking={asking(chat)} working={inFlight.includes(chat.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />

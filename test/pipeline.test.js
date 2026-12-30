@@ -34,7 +34,7 @@ test('main.py is read as a board without running it', async () => {
   const { steps, links } = await pipeline.plan({ 'main.py': `${NEWS}\nraise SystemExit("ran")\n` })
   assert.deepEqual(steps.map(({ id, kind }) => `${id}:${kind}`), ['start:start', 'fetch:script', 'count:script', 'good:check', 'summary:agent', 'more:ask', 'result:end'])
   assert.deepEqual(links.map(({ from, to, when }) => [from, to, when].filter(Boolean).join(' ')), ['start fetch', 'fetch count', 'count good', 'good summary yes', 'good more no', 'summary result', 'more result'])
-  assert.deepEqual([steps[0].text, steps[1].retries, steps[1].takes, steps[4].agent, steps[4].text, steps[4].title], ['Topic', 2, ['input'], 'meldbot', 'Summarize https://example.com', 'Write summary'])
+  assert.deepEqual([steps[0].text, steps[1].retries, steps[1].takes, steps[4].agent, steps[4].text, steps[4].title], ['Topic', 2, ['input'], 'luna', 'Summarize https://example.com', 'Write summary'])
   assert.match(steps[1].text, /^@step\(retries=2\)\ndef fetch/)
 })
 
@@ -44,7 +44,7 @@ test('the example the editor learns from is a real workflow, and the next run kn
     guide ||= request.instructions
     return 'Done.'
   })
-  box.hub.addWorkflow({ id: 'f', name: 'News', owner: 'meldbot' })
+  box.hub.addWorkflow({ id: 'f', name: 'News', owner: 'byte' })
   const { chat } = box.flows.list[0]
   box.hub.send({ chat, message: { id: 'q', text: 'Make it' } })
   await until(() => guide)
@@ -73,7 +73,7 @@ test('the example the editor learns from is a real workflow, and the next run kn
     if (task === 'Write report') return `Report ${asked.length}`
     return JSON.stringify([...text.matchAll(/"title": "Title (\d)"[\s\S]*?"n": (\d+)/g)].map(([, title, n]) => ({ matter: `Matter ${title}.`, items: [Number(n), 99], score: title === '8' ? 3 : 10 - Number(title) / 10 })))
   })
-  next.hub.addWorkflow({ id: 'w', name: 'News', owner: 'meldbot' })
+  next.hub.addWorkflow({ id: 'w', name: 'News', owner: 'byte' })
   await next.flows.write({ id: 'w', files: { 'main.py': code.replace('https://example.com/rss', `http://127.0.0.1:${server.address().port}/rss`) } }, 'user')
   const run = async (id) => {
     asked.length = 0

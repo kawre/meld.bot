@@ -60,7 +60,7 @@ test('the editor beside the board writes the code, tries it, and every change of
   assert.equal(asks.list.length, 0)
   const workflow = flows.get('w')
   assert.deepEqual([workflow.files['main.py'], workflow.error.line], ['def', 1])
-  assert.deepEqual(workflow.steps.map(({ id, agent }) => [id, agent]), [['start', undefined], ['fetch', undefined], ['count', undefined], ['good', 'meldbot'], ['write', 'meldbot'], ['result', undefined]])
+  assert.deepEqual(workflow.steps.map(({ id, agent }) => [id, agent]), [['start', undefined], ['fetch', undefined], ['count', undefined], ['good', 'meldbot'], ['write', 'luna'], ['result', undefined]])
   assert.deepEqual(workflow.steps.map(({ x }) => x), [0, 280, 560, 840, 1120, 1400])
   assert.deepEqual([workflow.code.fetch.line, workflow.code.count.takes], [3, ['fetch']])
   const edits = events.flatMap((event) => event.edits?.w ?? [])
@@ -68,7 +68,7 @@ test('the editor beside the board writes the code, tries it, and every change of
   assert.deepEqual(edits.slice(0, 5).map(({ op }) => op.op), ['write', 'add', 'link', 'add', 'link'])
   assert.ok(edits.every(({ by }) => by === 'editor'))
   const beside = hub.snapshot().chats.find(({ id }) => id === 'flow-w')
-  assert.deepEqual([beside.agent, beside.workflow, beside.title, hub.titles()], ['editor', 'w', 'News', []])
+  assert.deepEqual([beside.agent, beside.workflow, beside.title, hub.titles().filter(({ main }) => !main)], ['editor', 'w', 'News', []])
   hub.branch({ chat: 'flow-w', after: beside.messages.at(-1).id, copy: 'copy' })
   const copy = hub.snapshot().chats.find(({ id }) => id === 'copy')
   assert.deepEqual([copy.workflow, copy.agent], [undefined, 'meldbot'])
@@ -118,8 +118,8 @@ test('the editor builds alone beside a board, without handing out work', async (
   assert.doesNotMatch(calls[0].instructions, /You lead a team/)
 })
 
-test('the editor has its own model, starts with that of the lead, and is not one of the agents', async (t) => {
-  const { chat, hub, store, make } = space(t)()
+test('the editor has its own model, starts with that of Meld Bot, and is not one of the agents', async (t) => {
+  const { chat, hub, store } = space(t)()
   const { editor, agents } = chat.status()
   assert.deepEqual([editor.provider, editor.ready, editor.assigned, editor.rev, Object.keys(agents).includes('editor')], ['a', true, false, 0, false])
   hub.assign({ meldbot: { provider: 'a', model: 'small' } })
@@ -128,8 +128,6 @@ test('the editor has its own model, starts with that of the lead, and is not one
   assert.deepEqual([chat.status().editor.model, chat.status().agents.meldbot.model, chat.agents().includes('editor')], ['big', 'small', false])
   assert.throws(() => hub.assign({ editor: { provider: 'a', model: 'other', rev: 0 } }), /changed on another device/)
   assert.equal(store.readDoc('settings').agents.editor.model, 'big')
-  await make([add('a', { agent: 'editor' }), link('start', 'a')])
-  assert.match(problems(hub.snapshot().workflows[0], chat.status().agents)[0].text, /no longer exists/)
 })
 
 test('chats beside boards from an older version move to the editor', async (t) => {
@@ -179,7 +177,7 @@ test('an agent asks the editor for a change, which applies right away, and both 
   const [[names, question]] = asked
   assert.ok(names.includes('write_file') && !['request_workflow_edit', 'create_workflow', 'run_workflow', 'schedule_workflow', 'message_agent', 'change_app'].some((name) => names.includes(name)))
   assert.equal(question.text, 'Check the facts too')
-  assert.match(question.note, /comes from Byte.*cannot give the user's permission/)
+  assert.match(question.note, /comes from Meld Bot.*cannot give the user's permission/)
   assert.equal(calls.find(isEditor).messages.length, 1)
   const beside = hub.snapshot().chats.find(({ id }) => id === 'flow-w')
   assert.deepEqual(beside.messages.filter(({ deeds }) => !deeds).map(({ role, by, text }) => [role, by, text]), [['user', 'meldbot', 'Check the facts too'], ['assistant', undefined, 'Added a step.']])
@@ -329,7 +327,7 @@ test('an agent creates a workflow only after a yes, and the editor builds it in 
   assert.ok(['create_workflow', 'run_workflow', 'schedule_workflow', 'request_workflow_edit'].every((name) => listed.includes(name)))
   assert.match(described, /repeated, regular or automatic, even when they call it a script/)
   assert.match(described, /Do not write a script file .* unless they clearly say that they want a file to run outside Meldbot/)
-  assert.deepEqual([seen[0].title, seen[0].once, seen[0].changes], ['Byte wants to create a workflow', true, [{ label: 'Workflow', value: 'Morning news' }, { label: 'What it should do', value: 'Find the news' }]])
+  assert.deepEqual([seen[0].title, seen[0].once, seen[0].changes], ['Meld Bot wants to create a workflow', true, [{ label: 'Workflow', value: 'Morning news' }, { label: 'What it should do', value: 'Find the news' }]])
   assert.match(results[0], /ERROR The user did not agree/)
   assert.deepEqual([flows.list.length, calls.filter(isEditor).length], [0, 0])
   await Promise.all([say('Make it now', { agent: 'meldbot' }), reply(hub, asks, 'once')])
@@ -675,7 +673,7 @@ test('a run of a schedule that ends without a result wakes nobody', async (t) =>
   assert.equal(woken, 0)
 })
 
-test('an agent sees, runs, changes and schedules only its own workflows, and the lead is no exception', async (t) => {
+test('every chat sees, runs, changes and schedules all workflows, whoever made them', async (t) => {
   let work
   const { flows, asks, hub, schedules, say, api } = space(t)(async (request, use) => {
     if (isEditor(request)) return 'Fine.'
@@ -684,52 +682,28 @@ test('an agent sees, runs, changes and schedules only its own workflows, and the
     return work(use)
   })
   let result
-  let tools
-  const create = async (use) => {
+  work = async (use) => {
     result = [await use('create_workflow', { name: 'News' })]
     return 'ok'
   }
-  const manage = async (use) => {
+  await Promise.all([say('Create', { chat: 'one' }), reply(hub, asks, 'once')])
+  const [{ id }] = flows.list
+  assert.ok(!('owner' in flows.list[0]))
+  await flows.write({ id, files: { 'main.py': 'from meldbot import *\na = agent("a", "do a")\n' } }, 'user')
+  assert.equal((await post(api, 'workflow-create', { id: 'own', name: 'By the user' })).workflow.owner, undefined)
+
+  let tools
+  work = async (use) => {
     tools = await use()
     result = [await use('run_workflow', { workflow: 'News' }), await use('request_workflow_edit', { workflow: 'News', change: 'x' }), await use('schedule_workflow', { workflow: 'News', time: '08:00' }), await use('schedule_workflow', { workflow: 'News' })]
     return 'ok'
   }
-  const has = (name) => tools.some((one) => one.name === name)
-  const refused = () => {
-    assert.ok(result.every((one) => one.startsWith('ERROR')), result.join())
-    assert.doesNotMatch(result.join(), /Byte|\(w\)/)
-    assert.doesNotMatch(JSON.stringify(tools), /\\"News\\"/)
-    assert.deepEqual([flows.runs.length, schedules.list.length], [0, 0])
-  }
-  work = create
-  await Promise.all([say('Create', { agent: 'meldbot' }), reply(hub, asks, 'once')])
-  const [{ id, owner }] = flows.list
-  assert.equal(owner, 'meldbot')
-  await flows.write({ id, files: { 'main.py': 'from meldbot import *\na = agent("a", "do a")\n' } }, 'user')
-
-  work = manage
-  await say('As Luna', { agent: 'meldbot', chat: 'l' })
-  refused()
-  assert.ok(['create_workflow', 'run_workflow', 'request_workflow_edit', 'schedule_workflow'].every(has))
-  hub.addWorkflow({ id: 'mine', name: 'By the user' })
-  await say('As the lead', { chat: 'm' })
-  refused()
-  assert.match(tools.find(({ name }) => name === 'run_workflow').description, /"By the user"/)
-
-  work = create
-  await Promise.all([say('Another with this name', { agent: 'meldbot', chat: 'l' }), reply(hub, asks, 'once')])
-  assert.match(result[0], /^Created/)
-  hub.removeWorkflow({ id: flows.list.find((one) => one.owner === 'meldbot').id })
-
-  work = manage
-  const { rev } = flows.get(id)
-  assert.equal((await post(api, 'workflow-edit', { id, rev, ops: [{ op: 'own', agent: 'nobody' }] })).status, 404)
-  await post(api, 'workflow-edit', { id, rev, ops: [{ op: 'own', agent: 'meldbot' }] })
-  await say('As Byte again', { agent: 'meldbot' })
-  refused()
-  await say('As Luna again', { agent: 'meldbot', chat: 'l' })
+  await say('In another thread', { chat: 'two' })
   assert.ok(result.every((one) => !one.startsWith('ERROR')), result.join())
-  assert.equal((await post(api, 'workflow-create', { id: 'own', name: 'Mine', owner: 'meldbot' })).workflow.owner, undefined)
+  assert.match(tools.find(({ name }) => name === 'run_workflow').description, /"News".*"By the user"|"By the user".*"News"/)
+  assert.equal(flows.runs.length, 1)
+  assert.equal((await post(api, 'workflow-edit', { id, rev: flows.get(id).rev, ops: [{ op: 'own', agent: 'meldbot' }] })).status, 400)
+  assert.deepEqual(schedules.list.map(({ id: workflow, time }) => [workflow, time]), [[id, '08:00']])
 })
 
 const LIST = `from meldbot import *

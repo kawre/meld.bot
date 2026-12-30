@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { useDismiss } from '../lib/useDismiss'
 import { Field } from '../ui/Field'
@@ -8,6 +8,8 @@ import type { MenuItem } from './ContextMenu'
 
 type Props = {
   title: string
+  /** Drawn before the title. */
+  lead?: ReactNode
   /** Name of the field and of the menu. */
   about: { name: string; actions: string }
   /** Missing when the name is fixed, like that of the main chat. */
@@ -16,7 +18,7 @@ type Props = {
 }
 
 /** Title of the open chat or workflow and its action menu. */
-export function ChatTitle({ title, about, onRename, items }: Props) {
+export function ChatTitle({ title, lead, about, onRename, items }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
 
   function save() {
@@ -46,6 +48,7 @@ export function ChatTitle({ title, about, onRename, items }: Props) {
   }
   return (
     <div className="chat-title">
+      {lead}
       <h1>{title}</h1>
       <Actions label={about.actions} items={[...(onRename ? [{ label: t('Rename'), icon: 'rename' as const, run: () => setDraft(title) }] : []), ...items]} />
     </div>

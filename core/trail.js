@@ -18,10 +18,10 @@ export function createTrail({ report, now, hide = (data) => data }) {
     return { text: cutAt(clean, limit), cut: clean.length > limit || text.length > READ }
   }
 
-  return function record({ id, agent, kind, detail, target, state, input, result, marked }) {
+  return function record({ id, agent, kind, detail, target, state, input, result, marked, thread }) {
     const before = known.get(id)
     if (!before && !kind) return
-    const next = { at: now(), detail: '', ...before, id, agent, ...(kind && { kind }), ...(target && { target }), ...(marked && { marked }) }
+    const next = { at: now(), detail: '', ...before, id, agent, ...(kind && { kind }), ...(target && { target }), ...(marked && { marked }), ...(thread && { thread }) }
     if (detail) next.detail = shorten(detail, LIMITS.detail).text.replace(/\s+/g, ' ').trim()
     if (!before || !isOver(before)) next.state = state ?? before?.state ?? 'working'
     for (const [part, value] of Object.entries({ input, result })) {
@@ -117,11 +117,12 @@ export function showGiven(input) {
 }
 
 const STATES = ['waiting', 'working', 'done', 'failed', 'refused']
-export const readDeeds = (deeds) => deeds.flatMap(({ id, agent, kind, detail, state, at, ended, input, result, cut }) => ([id, agent, kind].every((one) => typeof one === 'string') ? [{
+export const readDeeds = (deeds) => deeds.flatMap(({ id, agent, kind, detail, state, at, ended, input, result, cut, thread }) => ([id, agent, kind].every((one) => typeof one === 'string') ? [{
   id, agent, kind: kind.slice(0, 40), detail: String(detail ?? '').slice(0, LIMITS.detail), at: Number(at) || 0,
   state: ['waiting', 'working'].includes(state) || !STATES.includes(state) ? 'failed' : state,
   ...(Number.isFinite(ended) && { ended }),
   ...(typeof input === 'string' && { input: input.slice(0, LIMITS.text) }),
   ...(typeof result === 'string' && { result: result.slice(0, LIMITS.text) }),
   ...(cut === true && { cut }),
+  ...(typeof thread === 'string' && { thread: thread.slice(0, 64) }),
 }] : []))

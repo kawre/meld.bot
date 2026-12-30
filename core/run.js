@@ -4,6 +4,7 @@ import { forModel as withChoice, isOpen } from './choice.js'
 import { estimateDeeds } from './context.js'
 import { createEnding } from './ending.js'
 import { EDITOR } from './flow.js'
+import { LEAD } from './former.js'
 import { forModel } from './pictures.js'
 import { ChatError } from './ports.js'
 import { createTimeline } from './timeline.js'
@@ -24,12 +25,13 @@ const TOGETHER = 1500
  * @param {import('../src/types.ts').Message[]} options.history the chat including the question
  * @param {boolean} options.think
  * @param {boolean} [options.main] this is the main chat, which has no title
+ * @param {string} [options.goal] what the thread is for
  * @param {(title: string, first?: boolean) => boolean} options.onTitle an agent names the chat; false when it may not. `first` means only a chat without a title of its own
  * @param {(message: string) => void} options.onNext an agent suggests what the user may write next
  * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, view = (messages) => ({ messages }), think, main, access, newId, now, onTitle, onNext, onReaction, onChange }) {
+export function startRun({ chat, id, agent, history, view = (messages) => ({ messages }), think, main, goal, access, newId, now, onTitle, onNext, onReaction, onChange }) {
   const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
@@ -99,7 +101,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
   }
   function reportChoice(choice) {
     if (over || signal.aborted) return 'The reply has ended.'
-    if (prompt.by && ![NEWS, EDITOR].includes(prompt.by)) return 'The user did not ask for this reply, so they are not here to pick. Decide yourself, or say in your answer what is missing.'
+    if (prompt.by && ![NEWS, EDITOR].includes(prompt.by) && !(prompt.by === LEAD && agent === LEAD)) return 'The user did not ask for this reply, so they are not here to pick. Decide yourself, or say in your answer what is missing.'
     const all = [...earlier, ...timeline.tail]
     if (all.some((message) => isOpen(message.choice))) return 'A choice already waits for the user. Only one can be open at a time, so end your reply now.'
     if (timeline.tail.some(({ role, delivery }) => role === 'user' && !delivery)) return 'The user has just written something new. Read it first.'
@@ -162,7 +164,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
       compacted = Number.isSafeInteger(omitted) && omitted > 0 ? omitted : 0
       const said = recent.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
       const messages = opening ? [{ role: 'assistant', text: opening, files: [] }, ...said] : said
-      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, main, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, ...(!main && { title: reportTitle }), react: reportReaction, choice: reportChoice })
+      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, main, goal, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, ...(!main && { title: reportTitle }), react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()

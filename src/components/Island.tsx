@@ -2,17 +2,18 @@ import { fromServer, t } from '../i18n'
 import { LEAD, useAgent } from '../lib/agents'
 import { cachedDetails, problemOf, useDetails } from '../lib/useAccounts'
 import { useIsland } from '../lib/useIsland'
-import type { Status } from '../types'
+import type { Status, ThreadLook } from '../types'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
 import { DynamicIsland } from '../ui/DynamicIsland'
 import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
+import { ThreadIcon } from './ThreadIcon'
 
-type Props = { /** Title of the side thread; the main chat goes by the name of the agent. */ title?: string; status: Status | null; onSettings(): void }
+type Props = { /** Title of the side thread; the main chat goes by the name of the agent. */ title?: string; look?: ThreadLook; status: Status | null; onSettings(): void }
 
 /** Where the user is: with Meld Bot in the main chat or in a thread. It expands on hover into a card with the account and model. */
-export function Island({ title, status, onSettings }: Props) {
+export function Island({ title, look, status, onSettings }: Props) {
   const state = useIsland()
   const { open, close } = state
   const { name, role } = useAgent(LEAD)
@@ -31,7 +32,7 @@ export function Island({ title, status, onSettings }: Props) {
       className="island"
       anchor="top-center"
       label={title ?? name}
-      trigger={<><Avatar size={26} agent={LEAD} glance={open ? 'avatar' : 'off'} /><span>{title ?? name}</span></>}
+      trigger={<>{look ? <ThreadIcon look={look} size={24} /> : <Avatar size={26} agent={LEAD} glance={open ? 'avatar' : 'off'} />}<span>{title ?? name}</span></>}
       extra={!title && <span className="agent-tag" title={role}>{role}</span>}
     >
       <dl>

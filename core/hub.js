@@ -7,6 +7,7 @@ import { NEWS } from './background.js'
 import { EDITOR } from './flow.js'
 import { LEAD } from './former.js'
 import { isWider, MODES, modeOf } from './guard.js'
+import { dressed, iconFor, readLook } from './marks.js'
 import { noticeFace } from './appearance.js'
 import { createNotices } from './notices.js'
 import { loadPicture, readSavedPicture } from './pictures.js'
@@ -14,7 +15,7 @@ import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
-import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
+import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteForTask, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
 import { isUnnamed, titleOf } from './title.js'
 import { readDeeds } from './trail.js'
 
@@ -71,8 +72,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   for (const { chat } of [...rows.values()]) if (chat?.workflow && !flows?.list.some(({ id }) => id === chat.workflow) && !rows.get(chat.id).removed) write(chat, now())
   for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
   for (const { chat, removed } of [...rows.values()]) if (chat?.workflow && !removed && chat.agent !== EDITOR) write({ ...chat, agent: EDITOR })
-  for (const { chat, removed } of [...rows.values()]) if (chat && ours(chat) !== chat) write(ours(chat), removed)
+  settleFormer(write)
   keepMain(write)
+  for (const { chat, removed } of [...rows.values()].sort((a, b) => (b.chat?.updatedAt ?? 0) - (a.chat?.updatedAt ?? 0))) if (chat && dress(chat) !== chat) write(dress(chat), removed)
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
 
@@ -85,13 +87,37 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   function formerName(agent) {
     return chat.status().former?.[agent]
   }
+  /**
+   * The latest talk with each former agent takes its place on the side, and an agent the user made gives it its name and purpose.
+   * Older ones go to the archive, unless the user named them. The latest is written last, so that an interrupted start can be repeated.
+   */
+  function settleFormer(put) {
+    const waiting = [...rows.values()].filter(({ chat }) => chat && ours(chat) !== chat).sort((a, b) => a.chat.updatedAt - b.chat.updatedAt)
+    for (const [at, { chat: old, removed }] of waiting.entries()) {
+      const latest = !removed && !waiting.slice(at + 1).some(({ chat, removed }) => !removed && chat.agent === old.agent)
+      const custom = latest && chat.made?.(old.agent)
+      put({
+        ...ours(old),
+        ...(custom && !old.named && { title: nameFrom(custom.name), named: true }),
+        ...(custom?.role && { goal: custom.role }),
+        ...(!latest && !old.named && { archived: true }),
+      }, removed)
+    }
+  }
+  function threads() {
+    return [...rows.values()].flatMap(({ chat, removed }) => (chat && !removed && isThread(chat) ? [chat] : []))
+  }
+  function dress(chat) {
+    return isThread(chat) ? dressed(chat, threads().filter(({ id }) => id !== chat.id)) : chat
+  }
   /** There is always exactly one main chat. The first one is the latest conversation with the agent itself. */
   function keepMain(put) {
     const all = [...rows.values()].flatMap(({ chat, removed }) => (chat && !removed && !chat.workflow ? [chat] : []))
     const [first, ...others] = all.filter(({ main }) => main).sort((a, b) => b.updatedAt - a.updatedAt)
     for (const { main: _, ...chat } of others) put(chat)
     if (first) return
-    const last = all.filter(({ former, archived, origin }) => !former && !archived && !origin).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    const [last, ...older] = all.filter(({ former, archived, origin }) => !former && !archived && !origin).sort((a, b) => b.updatedAt - a.updatedAt)
+    for (const chat of older) if (!chat.named) put({ ...chat, archived: true })
     put(last ? { ...last, main: true } : blank(newId()))
   }
   function blank(id) {
@@ -144,7 +170,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     find: (id) => find(id), asks, pause: noticePause,
     tell(notice) {
       const about = find(notice.chat)
-      const face = about && noticeFace(about.workflow ? EDITOR : LEAD)
+      const face = about && (isThread(about) ? { icon: about.icon, color: about.color } : noticeFace(about.workflow ? EDITOR : LEAD))
       if (face) notice.face = face
       flush()
       for (const listener of listeners) listener({ seq, notice })
@@ -175,7 +201,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     return row
   }
   function save(chat, removed) {
-    write(chat, removed)
+    write(dress(chat), removed)
     touch('chats', chat.id)
   }
   function purge() {
@@ -224,7 +250,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const messages = chat.messages.map(next)
     if (messages.some((message, at) => message !== chat.messages[at])) save({ ...chat, messages })
   }
-  function say(id, next, think, settle, { agent, access, origin } = {}) {
+  function say(id, next, think, settle, { agent, access, origin, thread } = {}) {
     const run = runs.get(id)
     if (run) {
       expect(id, next)
@@ -236,7 +262,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return run.steer(told.at(-1))
     }
     if (rows.has(id)) get(id)
-    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...(origin && { origin }), ...(access && access !== 'normal' && { access }) }
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(access && access !== 'normal' && { access }) }
     const text = chat.messages.length === 0 && chat.origin?.text
     const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
     save({ ...here(heard(read(chat))), messages, updatedAt: now() })
@@ -253,12 +279,13 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         const mode = modeOf(find(id))
         return lent && mode === 'full' ? 'normal' : mode
       },
-      chat, id, agent: get(id).agent, main: Boolean(get(id).main), history, think, newId, now,
+      chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, history, think, newId, now,
       view: recall && ((messages) => recall.view(id, messages)),
       onTitle(title, first) {
         const chat = get(id)
         if (chat.main || chat.named || (first && !isUnnamed(chat))) return false
-        save({ ...chat, title: nameFrom(title) })
+        const name = nameFrom(title)
+        save(titled(chat, name))
         return true
       },
       onNext(message) {
@@ -368,6 +395,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
       id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
+      ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
@@ -381,14 +409,27 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
 
     /** An empty thread that waits for the user's first message. */
-    create({ chat: id, title, origin: given }) {
-      const name = nameFrom(title)
+    create({ chat: id, origin: given, ...look }) {
+      const thread = readThread(look)
       const origin = readOrigin(given)
-      if (!ID.test(id) || !name || rows.has(id)) throw invalid()
-      save({ id, agent: LEAD, title: name, ...(origin && { origin }), updatedAt: now(), messages: [] })
+      if (!ID.test(id) || !thread.title) throw invalid()
+      if (rows.has(id)) return
+      save({ id, agent: LEAD, ...thread, ...(origin && { origin }), updatedAt: now(), messages: [] })
+    },
+    /** A thread the agent opens and names when the user wants it. With a `task` it starts the work there itself, never more freely than in the chat it comes from. */
+    begin({ task, ...thread }) {
+      const { chat: id } = thread
+      if (rows.has(id)) return
+      this.create(thread)
+      const { named: _, access: __, ...chat } = get(id)
+      const { origin } = chat
+      save(lessFree({ ...chat, access: find(origin?.chat)?.access }))
+      if (!task) return
+      const from = find(origin?.chat)
+      post(id, { by: LEAD, text: task, note: noteForTask(origin?.text, from) })
     },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
-    send({ chat: id, agent, message, think, access, origin, safe = true }) {
+    send({ chat: id, agent, message, think, access, origin, thread, safe = true }) {
       if (!ID.test(id) || !ID.test(message?.id)) throw invalid()
       const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
       if (!text && files.length === 0) throw invalid()
@@ -397,7 +438,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       if (!known && access !== undefined) checkMode(access, 'normal', safe)
-      say(id, next, think, shut, { agent: agent === EDITOR ? EDITOR : LEAD, access, origin: known ? undefined : readOrigin(origin) })
+      say(id, next, think, shut, { agent: agent === EDITOR ? EDITOR : LEAD, access, ...(!known && { origin: readOrigin(origin), thread: readThread(thread) }) })
     },
     choose({ chat: id, message, picked, other, reply, think }) {
       if (!ID.test(reply)) throw invalid()
@@ -594,7 +635,20 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     rename({ chat: id, title }) {
       const name = nameFrom(title)
       if (!name || get(id).main) throw invalid()
-      save({ ...get(id), title: name, named: true })
+      save({ ...titled(get(id), name), named: true })
+    },
+    /** The name, icon, colour and purpose of a thread. An omitted part stays unchanged. */
+    change({ chat: id, ...look }) {
+      const chat = get(id)
+      const next = readThread(look)
+      if (!isThread(chat)) throw invalid()
+      save({ ...chat, ...next })
+    },
+    /** The user's own order of threads. Those not named keep theirs after the named ones. */
+    arrange({ order }) {
+      if (!Array.isArray(order) || !order.every((id) => ID.test(id))) throw invalid()
+      const placeOf = ({ id, place = Infinity }) => (order.includes(id) ? order.indexOf(id) : order.length + place)
+      for (const [place, chat] of threads().sort((a, b) => placeOf(a) - placeOf(b)).entries()) if (chat.place !== place) save({ ...chat, place })
     },
     access({ chat: id, mode }, safe = true) {
       const { access: _, ...chat } = get(id)
@@ -708,11 +762,19 @@ function without(messages, at) {
 }
 /** The chat beside a board. It has a name already, so agents do not give it one. */
 const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title: name, named: true, workflow: id, updatedAt: at, messages: [] })
+/** A thread whose icon says nothing yet gets one with its new name. */
+const titled = (chat, title) => ({ ...chat, title, ...(chat.icon === 'chat' && { icon: iconFor(title) }) })
+const isThread = ({ main, workflow }) => !main && !workflow
 /** A copy is always a thread, also of the main chat or of one from beside a board. */
-const copyOf = ({ workflow: _, main: __, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
+const copyOf = ({ workflow: _, main: __, color: ___, place: ____, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
 /** Anything new brings an archived thread back. */
 const here = ({ archived: _, ...chat }) => chat
 const lessFree = ({ access, ...chat }) => ({ ...chat, ...(access === 'ask' && { access }) })
+function readThread({ title, ...look } = {}) {
+  const name = title === undefined ? undefined : nameFrom(title)
+  if (name === '' || name === false) throw invalid()
+  return { ...(name && { title: name, named: true }), ...readLook(look) }
+}
 function checkMode(mode, before, safe) {
   if (!MODES.includes(mode)) throw invalid()
   if (isWider(mode, before) && !safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')

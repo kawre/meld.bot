@@ -3,18 +3,24 @@ import { fromServer, locale, t, useLanguage } from '../i18n'
 import { nameDeed } from '../lib/activity'
 import { agentOf, useAgents } from '../lib/agents'
 import { deedStates, foldAt, foldText, iconOf, plainDetail } from '../lib/deeds'
-import type { Deed } from '../types'
+import { lastLine } from '../lib/threads'
+import type { Chat, Deed } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
 import { Avatar } from './Agents'
 import { Technical } from './Technical'
+import { ThreadIcon } from './ThreadIcon'
 
-type Props = { deeds: Deed[]; talker: string; target?: RefObject<HTMLDivElement | null> }
+type Opened = { chat: Chat; open(): void }
+type Props = { deeds: Deed[]; talker: string; /** The thread an action has opened, when it is still there. */ threadOf?(deed: Deed): Opened | undefined; target?: RefObject<HTMLDivElement | null> }
 
-export function Deeds({ deeds, talker, target }: Props) {
+export function Deeds({ deeds: all, talker, threadOf, target }: Props) {
   useLanguage()
   const [open, setOpen] = useState(false)
+  const opened = all.flatMap((deed) => threadOf?.(deed) ?? [])
+  const deeds = opened.length > 0 ? all.filter((deed) => !threadOf?.(deed)) : all
   const fold = foldAt(deeds)
   const shown = open ? deeds : deeds.slice(fold)
   return (
@@ -32,8 +38,21 @@ export function Deeds({ deeds, talker, target }: Props) {
       )}
       <ul>
         {shown.map((deed) => <Line key={deed.id + deed.at} deed={deed} helper={deed.agent !== talker} />)}
+        {opened.map((one) => <li key={one.chat.id}><OpenedThread {...one} /></li>)}
       </ul>
     </div>
+  )
+}
+
+/** A thread that has been opened here, with the latest that was said in it. */
+function OpenedThread({ chat, open }: Opened) {
+  const note = lastLine(chat) || chat.goal
+  return (
+    <Press className="opened-thread" onPress={open}>
+      <ThreadIcon look={chat} size={32} />
+      <span><strong>{chat.title}</strong><small>{note || t('Thread')}</small></span>
+      <Icon name="chevronRight" size={14} />
+    </Press>
   )
 }
 

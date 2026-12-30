@@ -27,6 +27,9 @@ export const COMMANDS = {
   'settings shared': ask('Changes how the agent behaves in every chat.', 'set_instructions', 'save_skill', 'remove_skill'),
   'settings account': never('A setting: accounts and keys.'),
   rename: free('Easy to undo. A title the user gave needs their yes.', 'set_chat_title'),
+  'thread-create': free('Only adds a thread. The agent can start work there, never more freely than in the chat it comes from. A purpose needs their yes, because it holds for every message.', 'open_thread'),
+  'thread-change': free('Easy to undo. A purpose needs their yes, because it holds for every message.', 'set_thread'),
+  'thread-order': never('The order of the list belongs to the user.'),
   branch: free('Only adds a copy.', 'branch_chat'),
   restore: free('Brings back what was deleted.', 'restore_chat'),
   remove: ask('After an hour nothing can bring the chat back.', 'remove_chat'),
@@ -114,7 +117,6 @@ export const READS = {
 
 /** What happens on the device alone, without a command. */
 export const DEVICE = {
-  'new chat': free('An empty thread with a title; the first message is up to the user.', 'open_thread'),
   'open or search chats': never('What is on the screen is up to the user.'),
   'share a chat': never('Copies what was said in a chat out of the app.'),
   'attachments, dictation and longer thinking': never("Part of the user's message."),

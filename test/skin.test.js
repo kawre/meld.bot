@@ -60,37 +60,40 @@ test('the whole app works with another look, without changes in components', asy
 
   const { Avatar, Face } = await from('components/Agents.tsx')
   const { Welcome } = await from('components/Welcome.tsx')
-  assert.match(draw(Avatar, { agent: 'byte', size: 20 }), /data-letters="flat".*#58DFBD.*>a</)
-  assert.match(draw(Avatar, { agent: 'byte', size: 20, busy: true }), />…</)
+  assert.match(draw(Avatar, { agent: 'meldbot', size: 20 }), /data-letters="flat".*#B49AFF.*>a</)
+  assert.match(draw(Avatar, { agent: 'meldbot', size: 20, busy: true }), />…</)
   assert.match(draw(Face, { look: { ...look, shape: 'c' }, size: 20 }), />c</)
-  assert.match(draw(Welcome, { agent: 'luna' }), /data-letters="companion"/)
+  assert.match(draw(Welcome), /data-letters="companion"/)
   const { Companion } = await from('components/Companion.tsx')
-  assert.match(draw(Companion, { agent: 'atlas', working: true }), /data-letters="companion".*>…</)
+  assert.match(draw(Companion, { agent: 'meldbot', working: true }), /data-letters="companion".*>…</)
   const { LiveAvatar } = await from('components/LiveAvatar.tsx')
-  assert.match(draw(LiveAvatar, { agent: 'atlas', size: 20, busy: true }), />a<.*data-letters="working"/)
-
-  const { AgentEditor } = await from('components/AgentEditor.tsx')
-  const status = { agents: { meldbot: { provider: 'a', model: 'm' } }, providers: [] }
-  const editor = draw(AgentEditor, { status, accounts: [], onStatus() {}, onCreated() {}, onClose() {} })
-  assert.equal(editor.match(/aria-label="Shape \d/g).length, 3)
-  assert.match(editor, /aria-label="Shape 2" aria-pressed="true"/)
+  assert.match(draw(LiveAvatar, { agent: 'meldbot', size: 20, busy: true }), />a<.*data-letters="working"/)
 })
 
-test('the pinned ones are a section like any other, and the lead can be unpinned from it', async () => {
+const talk = (id, more) => ({ id, title: `About ${id}`, icon: 'chat', color: 'slate', updatedAt: 1, messages: [], ...more })
+const side = (Sidebar, props) => draw(Sidebar, {
+  open: true, narrow: false, active: null, busy: [], onToggle() {}, onSearch() {}, onOpen() {}, onNew() {}, actionsOf: () => [], onEdit() {}, onArrange() {}, ...props,
+})
+
+test('the main chat stands above the threads, which keep the order of the user and not that of their last messages', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
-  const panel = (layout, open = true) => draw(Sidebar, {
-    open, chats: [], latest: new Map(), agent: 'byte', busy: [], helping: [], layout,
-  })
-  const group = { id: 'g1', name: 'Crew', agents: [] }
-  const order = (html) => [...html.matchAll(/data-(place|agent)="([^"]+)"/g)].map(([, , id]) => id)
-  const layout = { pinned: ['meldbot', 'byte'], groups: [{ id: 'main', name: 'No group', agents: ['atlas'] }, { ...group, agents: ['luna'] }] }
-  // The same sections at both widths, and each agent once.
-  for (const open of [true, false]) assert.deepEqual(order(panel(layout, open)), ['pinned', 'meldbot', 'byte', 'main', 'atlas', 'g1', 'luna'])
-  assert.equal(panel(layout).match(/class="[^"]*home[^"]*"/g).length, 2)
-  const loose = panel({ pinned: [], groups: [{ id: 'main', name: 'No group', agents: ['meldbot', 'byte', 'atlas', 'luna'] }, group] })
-  assert.deepEqual(order(loose), ['pinned', 'main', 'meldbot', 'byte', 'atlas', 'luna', 'g1'])
-  assert.match(loose, /data-place="pinned".*Drop here to pin.*data-head="main".*No group.*data-head="g1".*Drag an agent here/)
+  const main = talk('m', { main: true, updatedAt: 1 })
+  const chats = [
+    talk('late', { place: 2, updatedAt: 9 }), main, talk('stocks', { place: 0, icon: 'chart', color: 'green', goal: 'Follow my companies.', updatedAt: 2 }), talk('trip', { place: 1, updatedAt: 5 }),
+    talk('gone', { place: 3, archived: true }), talk('board', { workflow: 'w' }),
+  ]
+  for (const open of [true, false]) {
+    const html = side(Sidebar, { open, chats, main })
+    assert.deepEqual([...html.matchAll(/data-chat="([^"]+)"/g)].map(([, id]) => id), ['m', 'stocks', 'trip', 'late'])
+    assert.equal(html.match(/class="thread-icon"/g).length, 3)
+    assert.match(html, /data-chat="stocks"[\s\S]*?--tone:#55B96A/i)
+    assert.doesNotMatch(html, /Today|Yesterday|Older/)
+  }
+  const wide = side(Sidebar, { chats, main })
+  assert.match(wide, /Follow my companies\./)
+  assert.match(wide, /aria-expanded="false"[^>]*>.*Archived.*<small>1</)
+  assert.match(side(Sidebar, { chats: [main], main }), /Threads are for matters you come back to/)
 })
 
 test('background work folds into a summary, and the device remembers it', async (t) => {
@@ -120,16 +123,27 @@ test('background work folds into a summary, and the device remembers it', async 
 test('the open chat is marked in the sidebar, and the light runs only for whoever is working', async () => {
   const { from } = await load()
   const { Sidebar } = await from('components/Sidebar.tsx')
+  const main = talk('m', { main: true })
   for (const open of [true, false]) {
-    const html = draw(Sidebar, {
-      open, chats: [{ id: 'c1', agent: 'luna' }], latest: new Map(), agent: 'byte', busy: ['c1'], helping: [],
-      layout: { pinned: ['meldbot'], groups: [{ id: 'main', name: 'No group', agents: ['byte', 'luna', 'atlas'] }] },
-    })
-    const tag = (id) => html.match(new RegExp(`<button[^>]*data-agent="${id}"[^>]*>`))[0]
-    assert.match(tag('byte'), /aria-current="true"/)
-    assert.deepEqual(['meldbot', 'byte', 'luna', 'atlas'].filter((id) => tag(id).includes('data-working')), ['luna'])
-    assert.equal(html.match(/class="mark"/g).length, 4)
+    const html = side(Sidebar, { open, chats: [main, talk('a'), talk('b', { unread: true })], main, active: 'a', busy: ['b'] })
+    const tag = (id) => html.match(new RegExp(`<button[^>]*data-chat="${id}"[^>]*>`))[0]
+    assert.match(tag('a'), /aria-current="true"/)
+    assert.match(tag('b'), /aria-label="About b, Working, New reply"/)
+    assert.deepEqual(['m', 'a', 'b'].filter((id) => tag(id).includes('data-working')), ['b'])
+    assert.equal(html.match(/class="mark"/g).length, 3)
   }
+})
+
+test('a new thread asks for its name, look and purpose, and offers a few to start with', async () => {
+  const { from } = await load()
+  const { NewThread } = await from('components/Welcome.tsx')
+  const page = (look, more) => draw(NewThread, { look, others: [talk('a', { color: 'blue' })], onChange() {}, onCreate() {}, ...more })
+  assert.match(page({}), /aria-label="Name of the thread"[\s\S]*aria-label="Purpose"[\s\S]*Stock market/)
+  assert.match(page({}), /--tone:#2FB8A6/i, 'a colour nobody has yet')
+  const named = page({ title: 'Trip to Rome' })
+  assert.match(named, /Add to the list/)
+  assert.doesNotMatch(named, /Stock market/)
+  assert.doesNotMatch(page({}, { quote: 'The valve' }), /Stock market/)
 })
 
 test('islands keep fixed content outside the button, and a closed card does not take focus', async () => {
@@ -139,7 +153,7 @@ test('islands keep fixed content outside the button, and a closed card does not 
   const { Titlebar } = await from('components/Titlebar.tsx')
   const accounts = [{ provider: { id: 'claude', label: 'Claude' }, details: {} }]
   for (const [anchor, html] of [
-    ['top-center', draw(Island, { agent: 'byte', status: null })],
+    ['top-center', draw(Island, { status: null })],
     ['bottom-left', draw(ServerIsland, { servers: [], name: 'Ten komputer', online: true, update: false })],
     ['top-right', draw(Titlebar, { accounts, narrow: false })],
   ]) {
@@ -180,19 +194,19 @@ test('the window bar shows only connected subscriptions and leaves the panel but
   assert.doesNotMatch(bar, /Claude|Chat panel/)
   assert.doesNotMatch(draw(Titlebar, { accounts, narrow: true }), /titlebar-account/)
 
-  const agentsBar = draw(Titlebar, { accounts, narrow: false, view: 'agents', hasWorkflows: true, hasConnections: true, onSidebar() {} })
+  const chatsBar = draw(Titlebar, { accounts, narrow: false, view: 'chats', hasWorkflows: true, hasConnections: true, onSidebar() {} })
   const labels = (html) => [...html.matchAll(/aria-label="([^"]+)"/g)].map(([, label]) => label)
-  assert.deepEqual(labels(agentsBar).slice(0, 7), ['Agents panel', 'Views', 'Agents', 'Workflows', 'Connections', 'Back', 'Forward'])
-  assert.match(agentsBar, /aria-label="Agents"[^>]*aria-pressed="true"/)
-  assert.match(agentsBar, /aria-label="Workflows"[^>]*aria-pressed="false"/)
-  assert.match(agentsBar, /aria-label="Connections"[^>]*aria-pressed="false"/)
-  assert.doesNotMatch(agentsBar, /aria-label="Agents panel"[^>]*disabled/)
+  assert.deepEqual(labels(chatsBar).slice(0, 7), ['Chats panel', 'Views', 'Chats', 'Workflows', 'Connections', 'Back', 'Forward'])
+  assert.match(chatsBar, /aria-label="Chats"[^>]*aria-pressed="true"/)
+  assert.match(chatsBar, /aria-label="Workflows"[^>]*aria-pressed="false"/)
+  assert.match(chatsBar, /aria-label="Connections"[^>]*aria-pressed="false"/)
+  assert.doesNotMatch(chatsBar, /aria-label="Chats panel"[^>]*disabled/)
 
   for (const [view, label] of [['workflows', 'Workflows'], ['connections', 'Connections']]) {
     const html = draw(Titlebar, { accounts, narrow: false, view, hasWorkflows: true, hasConnections: true, onSidebar() {} })
-    assert.deepEqual(labels(html).slice(0, 7), ['Agents panel', 'Views', 'Agents', 'Workflows', 'Connections', 'Back', 'Forward'])
+    assert.deepEqual(labels(html).slice(0, 7), ['Chats panel', 'Views', 'Chats', 'Workflows', 'Connections', 'Back', 'Forward'])
     assert.match(html, new RegExp(`aria-label="${label}"[^>]*aria-pressed="true"`))
-    assert.match(html, /aria-label="Agents panel"[^>]*disabled/)
+    assert.match(html, /aria-label="Chats panel"[^>]*disabled/)
   }
 })
 
@@ -202,9 +216,9 @@ test('workflows landing page lists workflows with a new button, and connections 
   const { Connections } = await from('components/Connections.tsx')
   const home = draw(Home, {
     narrow: false,
-    workflows: [{ id: 'w1', name: 'Morning brief', steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }, { id: 'a', kind: 'agent', title: 'Read', text: '', agent: 'meldbot', x: 100, y: 0 }], links: [], rev: 1, chat: 'flow-w1', updatedAt: 1, owner: 'byte' }, ...[['w2', 'Older', 2], ['w3', 'Newer', 3]].map(([id, name, updatedAt]) => ({ id, name, steps: [], links: [], rev: 1, chat: `flow-${id}`, updatedAt, owner: 'removed' }))],
+    workflows: [{ id: 'w1', name: 'Morning brief', steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }, { id: 'a', kind: 'agent', title: 'Read', text: '', agent: 'meldbot', x: 100, y: 0 }], links: [], rev: 1, chat: 'flow-w1', updatedAt: 1 }, ...[['w2', 'Older', 2], ['w3', 'Newer', 3]].map(([id, name, updatedAt]) => ({ id, name, steps: [], links: [], rev: 1, chat: `flow-${id}`, updatedAt }))],
     runs: [{ id: 'r', workflow: 'w1', by: 'user', state: 'working', input: '', startedAt: 1, steps: { start: { state: 'done' }, a: { state: 'working' } } }],
-    schedules: [{ kind: 'workflow', id: 'w1', on: true, every: 'day', time: '08:00', days: [1], zone: 'UTC', input: '', next: Date.now() + 1e9, by: 'byte' }],
+    schedules: [{ kind: 'workflow', id: 'w1', on: true, every: 'day', time: '08:00', days: [1], zone: 'UTC', input: '', next: Date.now() + 1e9, by: 'meldbot' }],
     status: { workflows: true, safe: true },
     asks: [],
     onAnswer() {},
@@ -214,9 +228,8 @@ test('workflows landing page lists workflows with a new button, and connections 
   })
   assert.match(home, /<h1>Workflows<\/h1>/)
   assert.match(home, /Morning brief/)
-  assert.match(home, /Running now<\/h2>[\s\S]*Managed by you · 1 of 2[\s\S]*Scheduled<\/h2>[\s\S]*Managed by Byte · Mon, 08:00 · Next run: /)
-  assert.match(home, /Meld Bot<\/h2>[\s\S]*Newer[\s\S]*Older[\s\S]*Byte<\/h2>[\s\S]*Morning brief/)
-  assert.doesNotMatch(home, /Luna<\/h2>/)
+  assert.match(home, /Running now<\/h2>[\s\S]*1 of 2[\s\S]*Scheduled<\/h2>[\s\S]*Mon, 08:00 · Next run: /)
+  assert.match(home, /All workflows<\/h2>[\s\S]*Newer[\s\S]*Older[\s\S]*Morning brief/)
   assert.match(home, /New workflow/)
   assert.doesNotMatch(home, /composer/)
 
@@ -397,7 +410,7 @@ test('the effort level shows between the model name and the context', async () =
   assert.doesNotMatch(fixed, /effort-picker|aria-label="Effort/)
 })
 
-test('saved sidebar width is applied without transition when reopening agents view', async () => {
+test('saved sidebar width is applied without transition when reopening the chats', async () => {
   const { from } = await load()
   const { applySidebarWidth, readSavedWidth } = await from('components/PanelResize.tsx')
   const original = globalThis.localStorage

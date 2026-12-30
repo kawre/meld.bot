@@ -167,7 +167,7 @@ test('staging multiple pictures in order and committing hands them to the agent,
   assert.equal(fetched.status, 200)
   assert.equal(fetched.headers.get('content-type'), 'image/png')
   assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), png(10, 10))
-  assert.equal(stages.server.hub.snapshot().chats[0].unread, true)
+  assert.equal(stages.server.hub.look('c').unread, true)
   assert.deepEqual(stages.server.hub.filesOf('c').map(({ name, from }) => [name, from]), [
     ['Pierwszy ekran', 'agent'],
     ['Drugi ekran', 'agent'],

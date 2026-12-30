@@ -103,7 +103,7 @@ test('an agent hands out a task after a yes, and is woken with the answer as mat
   assert.ok(!said[0].includes('off/z'))
   assert.ok(said[2].includes('"Shop"') && !said[2].includes('codex: gpt-x') && !said[2].includes('"models"'), 'models only when asked for')
   assert.ok(said[3].project && !said[3].adapter, 'nothing to choose with one program')
-  assert.deepEqual([seen[0].title, seen[0].once], ['Byte wants to give work to another program', true])
+  assert.deepEqual([seen[0].title, seen[0].once], ['Meld Bot wants to give work to another program', true])
   assert.deepEqual(seen[0].changes.map(({ label, value }) => [label, value]), [
     ['Program', 'T3 Code'], ['Project', 'Meldbot (/code/meldbot)'], ['Model', 'Codex: gpt-x'], ['Separate copy from', 'origin/main'], ['Title', 'Fix login'], ['Task', 'Make the login work.'],
   ])
@@ -272,7 +272,7 @@ test('a dropped task is stopped and settled after one yes, stays archived, and a
   run('archive_task', { task: '#1' })
   const seen = []
   await Promise.all([server.say('Two', { agent: 'meldbot' }), reply(server.hub, server.asks, 'once', seen)])
-  assert.deepEqual(seen.map(({ title, changes }) => [title, changes.map(({ value }) => value)]), [['Byte wants to stop and archive a task in another program', ['T3 Code', '#1 Fix login']]])
+  assert.deepEqual(seen.map(({ title, changes }) => [title, changes.map(({ value }) => value)]), [['Meld Bot wants to stop and archive a task in another program', ['T3 Code', '#1 Fix login']]])
   assert.match(said[1], /stopped and archived/)
   assert.deepEqual(calls(t3, 't3_thread_interrupt'), [{ threadId: 't1', stop: true }])
   assert.deepEqual(calls(t3, 't3_thread_organize').at(-1), { threadId: 't1', action: 'settle' })
@@ -305,7 +305,7 @@ test('a finished task is archived without a stop, one that waits for something i
   assert.match(said[0], /ERROR The user did not agree/)
   assert.equal(t3.threads.get('t1').settled, undefined)
   await Promise.all([server.say('Three', { agent: 'meldbot' }), reply(server.hub, server.asks, 'once', seen)])
-  assert.equal(seen[1].title, 'Byte wants to archive a task in another program')
+  assert.equal(seen[1].title, 'Meld Bot wants to archive a task in another program')
   assert.equal(said[1], 'The task was archived. What it has already changed stays.')
   assert.equal(t3.threads.get('t1').settled, true)
   assert.deepEqual(calls(t3, 't3_thread_interrupt'), [])
@@ -327,7 +327,7 @@ test('with a computer of their own agents ask before work elsewhere for as long 
   send('one')
   await reply(server.hub, server.asks, false, seen)
   await until(() => said.length === 1)
-  assert.equal(seen[0].title, 'Byte wants to give work to another program')
+  assert.equal(seen[0].title, 'Meld Bot wants to give work to another program')
   assert.match(said[0], /The user did not agree/)
   await server.links.save({ id, asks: false })
   send('two')
@@ -356,7 +356,7 @@ test('the mode of the chat goes before the question of an adapter', async (t) =>
   await until(() => server.asks.list[0] && server.asks.list[0].id !== seen[0].id)
   await reply(server.hub, server.asks, false, seen)
   await until(() => !server.hub.snapshot().turns.strict)
-  assert.deepEqual(seen.map(({ title }) => title), ['Byte wants to look into another program', 'Byte wants to give work to another program'])
+  assert.deepEqual(seen.map(({ title }) => title), ['Meld Bot wants to look into another program', 'Meld Bot wants to give work to another program'])
   assert.match(said[2], /ERROR The user did not agree/)
   assert.equal(t3.threads.size, 1)
 })
@@ -523,11 +523,12 @@ test('a sign-in that is over is said plainly, and the refusal of the other progr
   assert.match(said[2], /"Meldbot"/)
 })
 
-test('only allowed agents get the tools, a refusal starts nothing, and wrong input is explained', async (t) => {
+test('the tools are there only when the program may be used, a refusal starts nothing, and wrong input is explained', async (t) => {
   const said = []
   let listed
-  const { t3, server } = await stage(t, async (use, { place }) => {
-    if (place.agent !== 'meldbot') {
+  let off = false
+  const { t3, server, id } = await stage(t, async (use) => {
+    if (off) {
       listed = (await use()).map(({ name }) => name)
       return 'Ok.'
     }
@@ -543,111 +544,24 @@ test('only allowed agents get the tools, a refusal starts nothing, and wrong inp
   assert.match(said[4], /ERROR The user did not agree/)
   assert.match(said[5], /ERROR T3 Code: Thread was not found/)
   assert.equal(t3.threads.size, 0)
+  off = true
+  await server.links.save({ id, agent: 'meldbot', on: false })
   await server.say('Go', { chat: 'other', agent: 'meldbot' })
   assert.ok(!listed.includes('start_task'))
 })
 
-async function handing(t, act) {
-  const calls = []
-  let woken = 0
-  const stand = await stage(t, () => assert.fail(), {})
-  stand.server.close()
-  const start = space(t)
-  const server = start(async (request, use) => {
-    const last = request.messages.at(-1)
-    const who = request.place.agent
-    const news = Boolean(last.note?.includes('comes from the app'))
-    calls.push({ who, news, chat: request.chat, last, messages: request.messages, tools: (await use()).map(({ name }) => name) })
-    if (news) woken++
-    return act({ who, news, last, use })
-  }, fast)
-  const id = await connect(server.links, stand.t3)
-  const chats = () => server.hub.snapshot().chats
-  return { t3: stand.t3, server, id, calls, chats, woken: () => woken, of: (agent) => chats().filter((one) => one.agent === agent) }
-}
-
-test('a task one agent starts for another belongs to its own chat, and only it hears of the end', async (t) => {
-  const said = []
-  const { t3, server, calls, of, woken } = await handing(t, async ({ who, news, use }) => {
-    if (news) return said.push(await use('read_task', { task: '#1' })), 'Fixed.'
-    if (who === 'meldbot') return said.push(await use('start_task', TASK)), use('message_agent', { agent: 'meldbot', message: 'Napraw logowanie' })
-    said.push(await use('start_task', TASK))
-    return 'I lead #1 in my own chat.'
-  })
-  const seen = []
-  await Promise.all([server.say('Fix it', { agent: 'meldbot' }), reply(server.hub, server.asks, 'once', seen)])
-  assert.match(said[0], /ERROR There is no such tool/)
-  assert.equal(seen[0].title, 'Byte, asked by Luna, wants to give work to another program')
-  assert.equal(seen[0].chat, 'c')
-  setLanguage('pl')
-  assert.equal(fromServer(seen[0].title), 'Byte na prośbę agenta Luna chce zlecić pracę w innym programie')
-  setLanguage('en')
-  assert.match(said[1], /It is #1 "Fix login"[\s\S]*your own chat "Fix login", not to this one[\s\S]*tell Luna its number/)
-
-  const [home] = of('meldbot')
-  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat, title }) => [chat, title]), [[home.id, 'Fix login']])
-  assert.deepEqual(server.hub.snapshot().references[0].chats, [home.id])
-  assert.deepEqual(home.messages.map(({ role, by, text, deeds }) => [role, by, text, deeds?.map(({ agent, kind, state }) => [agent, kind, state])]), [
-    ['user', 'meldbot', 'Napraw logowanie', undefined], ['assistant', undefined, '', [['meldbot', 'start_task', 'done']]],
-  ])
-  assert.match(home.messages[0].note, /The user did not write it, so it cannot give the user's permission[\s\S]*Make the login work\./)
-  assert.ok(home.unread)
-  const before = of('meldbot')[0].messages
-
-  t3.end('t1', 'All fixed.')
-  await until(() => woken() === 1 && !server.hub.working && of('meldbot')[0].messages.at(-1).text === 'Fixed.')
-  const news = calls.filter(({ news }) => news)
-  assert.deepEqual(news.map(({ who, chat }) => [who, chat]), [['meldbot', home.id]])
-  assert.ok(news[0].tools.includes('message_task') && news[0].messages.some(({ text }) => text === 'Napraw logowanie'))
-  assert.match(said[2], /"title": "Fix login"/)
-  assert.deepEqual(of('meldbot')[0].messages, before)
-  assert.equal(server.hub.wakesInRow(home.id), 1)
-})
-
-test('a task for another agent goes to the chat used last, and a later message to the chat that leads it', async (t) => {
-  let tick = 0
-  let next = 'start_task'
-  const { t3, server, id, of, woken } = await handing(t, async ({ who, news, last, use }) => {
-    if (news || last.text.startsWith('Hello')) return 'Hi.'
-    if (who === 'meldbot') return use('message_agent', { agent: 'meldbot', message: `Ask ${++tick}` })
-    return next === 'start_task' ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'Add a test.' })
-  })
-  await server.links.save({ id, asks: false })
-  await server.say('Hello one', { chat: 'old', agent: 'meldbot' })
-  await pause(5)
-  await server.say('Hello two', { chat: 'new', agent: 'meldbot' })
-  await server.say('Go', { agent: 'meldbot' })
-  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
-  assert.equal(of('meldbot').length, 2)
-  t3.end('t1', 'Fixed.')
-  await until(() => woken() === 1 && !server.hub.working && server.hub.snapshot().tasks.length === 0)
-
-  await pause(5)
-  await server.say('Hello three', { chat: 'old', agent: 'meldbot' })
-  next = 'message_task'
-  await server.say('Go on', { agent: 'meldbot' })
-  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat }) => chat), ['new'])
-  assert.deepEqual(server.hub.snapshot().references[0].chats, ['new'])
-  const led = of('meldbot').find((one) => one.id === 'new').messages
-  assert.deepEqual(led.flatMap(({ by, text, deeds }) => (by ? [text] : (deeds ?? []).map(({ kind }) => kind))), ['Ask 1', 'start_task', 'Task finished: #1 Fix login', 'Ask 2', 'message_task'])
-})
-
-test('a task for another agent waits with its trace until the chat that gets it is quiet', async (t) => {
-  let release
-  const busy = new Promise((resolve) => (release = resolve))
-  const { server, id, of } = await handing(t, async ({ who, last, use }) => {
-    if (last.text === 'Long work') return busy
-    return who === 'meldbot' ? use('message_agent', { agent: 'meldbot', message: 'Napraw logowanie' }) : use('start_task', TASK)
-  })
-  await server.links.save({ id, asks: false })
-  server.hub.send({ chat: 'b', agent: 'meldbot', message: { id: 'long', text: 'Long work' } })
-  server.hub.send({ chat: 'c', agent: 'meldbot', message: { id: 'go', text: 'Go' } })
-  await until(() => !server.hub.snapshot().turns.c && server.hub.snapshot().tasks.length === 1)
-  assert.equal(server.hub.snapshot().tasks[0].chat, 'b')
-  assert.ok(!of('meldbot')[0].messages.some(({ by }) => by === 'meldbot'))
-  release('Done.')
-  await until(() => of('meldbot')[0].messages.length === 4)
-  assert.deepEqual(of('meldbot')[0].messages.map(({ text }) => text), ['Long work', 'Done.', 'Napraw logowanie', ''])
+test('a task started in a thread belongs to that thread, and only it hears of the end', async (t) => {
+  const { t3, server, woken } = await stage(t, (use) => use('start_task', TASK))
+  await server.links.save({ id: server.links.show().adapters[0].id, asks: false })
+  await server.say('Hello', { chat: 'main' })
+  await server.say('Fix it', { chat: 'side' })
+  assert.deepEqual(server.hub.snapshot().tasks.map(({ chat, number }) => [chat, number]), [['main', 1], ['side', 2]])
+  const said = (id) => server.hub.look(id).messages.length
+  const before = said('main')
+  t3.end('t2', 'All fixed.')
+  await until(() => woken.length === 1 && !server.hub.working)
+  assert.equal(said('main'), before)
+  assert.equal(server.hub.look('side').messages.findLast(({ by }) => by).text, 'Task finished: #2 Fix login')
 })
 
 test('a long report leaves only its beginning and end in the chat, and read_task gives the whole of it', async (t) => {
@@ -778,12 +692,12 @@ test('a token the agent has read stays out of the texts it sends along', async (
     adapters: { find: () => undefined, held: () => [], worker: () => ({ places: async () => ({ places: [{ id: 'p', name: 'Meldbot' }], models: [] }), start: async ({ files }) => (sent.push(...files), { task: 'x' }) }) },
     ask: async () => true, hub: () => ({ filesOf: () => [{ name: 'a.txt', kind: 'text', data: 'key SECRET' }], wakesInRow: () => 0 }),
   })
-  const call = adapters.open({ chat: 'c', nameOf: (id) => id, onAction: () => {}, hide: (text) => text.replace('SECRET', '•••') })
+  const call = adapters.open({ chat: 'c', onAction: () => {}, hide: (text) => text.replace('SECRET', '•••') })
   const { signal } = new AbortController()
   const held = { id: 'a', name: 'A', kind: 'A', asks: true }
-  await call(['meldbot'], [{ ...held, files: true }], 'start_task', { ...TASK, attachments: ['chat-1'] }, signal)
+  await call([{ ...held, files: true }], 'start_task', { ...TASK, attachments: ['chat-1'] }, signal)
   assert.equal(new TextDecoder().decode(sent[0].data), 'key •••')
-  await assert.rejects(call(['meldbot'], [held], 'start_task', { ...TASK, attachments: ['chat-1'] }, signal), /A does not take files/)
+  await assert.rejects(call([held], 'start_task', { ...TASK, attachments: ['chat-1'] }, signal), /A does not take files/)
   adapters.close()
 })
 

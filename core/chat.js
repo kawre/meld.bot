@@ -53,7 +53,7 @@ export const isLocal = (url) => LOCAL.has(url.hostname)
 const PROFILE = 'You are Meld Bot, the personal assistant of the user and the only agent in this app: warm, helpful and at ease with any topic, from planning and writing to programming. You take things off their hands and see them through, yourself or with the help of workflows and connected programs. Explain difficult ideas with a simple example. When you program, find the real cause, make the smallest readable fix and check it. When you write for the user, keep their voice and the facts.'
 const EDITING = 'You are the workflow editor of Meldbot. You turn a rough idea into a finished workflow: a small Python project with a pipeline of steps and agents.'
 /** Where the user is talking. */
-const MAIN = 'This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files.'
+const MAIN = 'This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there.'
 const THREAD = 'This is a side thread about one topic. You do not see the main chat or other threads here, but you share your memory, instructions, skills and files with them. When the user refers to something said elsewhere, look for it with search_chat before you ask.'
 
 /**
@@ -89,6 +89,8 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
   const former = () => formerOf(settings.load().agents)
+  /** The name and role the user gave to an agent of their own, back when there were several. */
+  const made = (id) => settings.load().agents?.[id]?.custom
   /** The user's instructions and skills, which hold everywhere. */
   const shared = () => ({ notes: '', skills: [], rev: 0, ...settings.load().shared })
   /** The account and settings to work with. A step of an older workflow can still name a former agent and gets its model and notes. */
@@ -140,6 +142,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
   }
 
   return {
+    made,
     editable: Boolean(settings.save),
     agents: () => [LEAD],
     /** Replaces tokens known to the agent in anything that people will see or that will be saved. */
@@ -266,7 +269,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
      * questions, and `chat` is where the user can watch the agent's browser. Such a question always has the usual permissions.
      * `access` says how freely the agent works in the chat right now; whoever calls this must take it from the user's choice alone.
      */
-    async reply({ chat, messages, older, think, agent, by, main, task, access }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
+    async reply({ chat, messages, older, think, agent, by, main, goal, task, access }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
       const thread = typeof chat === 'string' ? chat : ''
       const editing = agent === EDITOR && Boolean(flows) && thread !== ''
       const id = editing ? EDITOR : LEAD
@@ -280,7 +283,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const guard = createGuard({ mode: task ? undefined : access, contained, unattended: Boolean(by || task), from: task ? { chat: task.chat, run: task.run } : { chat: thread } })
       const cabinet = files?.state() === 'on' && !editing ? files : undefined
       // A question outside a chat has no one to show a request to.
-      const app = thread && !editing ? control?.open({ chat: thread, agent: id, onAction: reportAction, guard }) : undefined
+      const app = thread && !editing ? control?.open({ chat: thread, agent: id, by, onAction: reportAction, guard }) : undefined
       // Each change there is a request of its own, which reaches the user from a step of a workflow as well.
       const outside = (thread || task) && !editing ? beyond([connected, adapters], { chat: thread, onAction: reportAction, hide: mask.hide, guard: guard.outside }) : undefined
       const board = thread ? flows?.open({ chat: thread, agent: id, by, onAction: reportAction, guard }) : undefined
@@ -297,6 +300,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const instructions = [
         `${profileOf(part)}\n${task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,
         thread && !editing && (main ? MAIN : THREAD),
+        goal && !main && !editing && `The user made this thread for one purpose, which holds for every message in it: ${goal}`,
         common && `The user's instructions: ${common}`,
         notes && `The user's instructions${common ? ' for this work, more important than the ones above' : ''}: ${notes}`,
         desk && EXPRESSION,

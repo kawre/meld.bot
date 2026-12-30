@@ -29,6 +29,8 @@ import { ShowTechnical, Thread } from './components/Thread'
 import { ServerNotice } from './components/Update'
 import { Titlebar, type View } from './components/Titlebar'
 import { NewThread, Starters, Welcome } from './components/Welcome'
+import { ThreadEditor } from './components/ThreadEditor'
+import { ThreadIcon } from './components/ThreadIcon'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
@@ -44,6 +46,7 @@ import { flowAsks, waitingElsewhere } from './lib/asks'
 import { isNotice } from './lib/background'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
+import { markOf } from './lib/marks'
 import { hasOutcome, nameOf, quoteOf } from './lib/threads'
 import { useChats } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
@@ -94,13 +97,15 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [focus, setFocus] = useState<Focus | null>(null)
   /** The window with what concerns the agent. */
   const [tuning, setTuning] = useState<BotPage | null>(null)
+  /** The thread whose name, look and purpose are being changed. */
+  const [shaping, setShaping] = useState<string | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
-  const { chats, main, active, origin, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
@@ -154,6 +159,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** Nothing has been said yet, in the main chat or in a new thread. */
   const first = known && !turn && !active?.messages.length
   const side = active && !active.main ? active : undefined
+  const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
   const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
   // The app opens where the user left off.
@@ -446,9 +452,10 @@ export function App({ mirror }: { mirror: Mirror }) {
             <ChatTitle
               key={active.id}
               title={nameOf(active)}
+              lead={side && <ThreadIcon look={side} size={22} />}
               about={{ name: t('Name of the thread'), actions: t('Chat actions') }}
               onRename={side && ((title) => rename(active.id, title))}
-              items={actionsOf(active)}
+              items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]}
             />
           )}
         </Titlebar>
@@ -474,7 +481,8 @@ export function App({ mirror }: { mirror: Mirror }) {
               onNew={() => go(null)}
               onSettings={status ? () => setTuning('memory') : undefined}
               actionsOf={actionsOf}
-              onRename={(chat, title) => rename(chat.id, title)}
+              onEdit={(chat) => setShaping(chat.id)}
+              onArrange={arrange}
               foot={<ServerIsland name={server} servers={servers} online={online !== false} update={updates.offered} updating={Boolean(updates.progress)} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
             />
             {sidebar && !narrow && <PanelResize side="left" />}
@@ -525,17 +533,19 @@ export function App({ mirror }: { mirror: Mirror }) {
                 {active && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
               </>
             )}
-            <Island key={active?.id ?? 'new'} title={!active ? t('New thread') : titlebar ? undefined : side?.title} status={status} onSettings={() => setTuning('memory')} />
+            <Island key={active?.id ?? 'new'} title={!active ? t('New thread') : titlebar ? undefined : side?.title} look={!active ? markOf(look, chats) : titlebar ? undefined : side} status={status} onSettings={() => setTuning('memory')} />
             {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
               {side && !narrow && hasOutcome(side) && <Round kind="floating" size="large" icon="toMain" label={t('Send the outcome to the main chat')} busy={reporting.includes(side.id)} disabled={Boolean(turn)} onPress={() => void sendOutcome(side)} />}
-              {active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={actionsOf(active)} />}
+              {active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]} />}
               <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>
 
           {first ? (
-            active?.main ? <Welcome /> : <NewThread quote={(side ?? { origin }).origin?.text} onDrop={side ? undefined : () => open(null)} />
+            active?.main ? <Welcome />
+              : side ? <div className="thread-begins column"><Origin chat={side} source={source && nameOf(source)} onSource={source && (() => go(source.id))} onEdit={() => setShaping(side.id)} /></div>
+                : <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} />
           ) : known || active ? (
             <TaskReferences value={mentionable}>
               {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
@@ -543,9 +553,12 @@ export function App({ mirror }: { mirror: Mirror }) {
                 head={side && <Origin chat={side} source={source && nameOf(source)} onSource={source && (() => {
                   go(source.id)
                   setGoal(side.origin?.message)
-                })} />}
+                })} onEdit={() => setShaping(side.id)} />}
                 onThread={online === false ? undefined : openThread}
-                threadOf={({ thread }) => (thread && chats.some(({ id }) => id === thread) ? () => go(thread) : undefined)} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
+                threadOf={({ thread }) => {
+                  const chat = thread && chats.find(({ id }) => id === thread)
+                  return chat ? { chat, open: () => go(chat.id) } : undefined
+                }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
                 if (focus) closeTask()
                 retry(think)
               }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(() => focus && closeTask())} react={canReact ? react : undefined}
@@ -574,7 +587,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 className="elsewhere"
                 kind="raised"
                 size="tiny"
-                lead={elsewhere.main ? <LiveAvatar size={20} /> : <Icon name="chat" size={16} />}
+                lead={elsewhere.main ? <LiveAvatar size={20} /> : <ThreadIcon look={elsewhere} size={20} />}
                 label={nameOf(elsewhere)}
                 trail={<small>{waiting ? t('Waits for you') : elsewhere.unread ? t('new reply') : t('writing…')}</small>}
                 onPress={() => go(elsewhere.id)}
@@ -667,6 +680,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           onClose={() => setSearching(false)}
         />
       )}
+      {shaped && <ThreadEditor key={shaped.id} chat={shaped} onSave={(look) => changeThread(shaped.id, look)} onClose={() => setShaping(null)} />}
       {tuning && status && (
         <BotSettings page={tuning} status={status} online={online !== false} accounts={accounts} onStatus={setStatus} onClose={() => setTuning(null)} />
       )}

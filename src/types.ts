@@ -141,6 +141,8 @@ export type Deed = {
   input?: string
   result?: string
   cut?: boolean
+  /** The thread it has opened. */
+  thread?: string
 }
 
 /** Instructions for a particular task. `about` says when to use them. */
@@ -191,7 +193,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * With `once` it cannot be allowed until the reply ends.
  */
 export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
-export type Notice = { face?: import('./skin/contract').Appearance; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
+export type Notice = { face?: import('./skin/contract').Appearance | import('./skin/contract').Mark; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
@@ -262,6 +264,13 @@ export type Chat = {
   archived?: boolean
   /** The name of the agent it was with, back when there were several. */
   former?: string
+  /** How the user recognizes a thread everywhere: an icon and a colour from `core/marks.js`. */
+  icon?: string
+  color?: string
+  /** What a thread is always for; the agent gets it with every message. */
+  goal?: string
+  /** Its place on the list, in the order the user chose. */
+  place?: number
   /** The user gave the title, so the agent leaves it alone. */
   named?: boolean
   updatedAt: number
@@ -275,6 +284,9 @@ export type Chat = {
   access?: Access
   messages: Message[]
 }
+
+/** What the user decides about a thread: before it begins or at any time later. */
+export type ThreadLook = Partial<Pick<Chat, 'title' | 'icon' | 'color' | 'goal'>>
 
 export type StepKind = 'start' | 'agent' | 'script' | 'check' | 'ask' | 'end'
 export type FlowStep = {

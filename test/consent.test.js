@@ -73,7 +73,7 @@ test('the server says which chat and which run a request is from', () => {
   stop.abort()
 })
 
-test('switching between agents shows only the requests and the running workflow of each', async (t) => {
+test('each chat shows only its own requests and its own running workflow', async (t) => {
   let finish
   const held = new Promise((resolve) => (finish = resolve))
   const server = space(t)(async (request, use) => {
@@ -82,31 +82,31 @@ test('switching between agents shows only the requests and the running workflow 
       return 'done'
     }
     if (request.messages.at(-1).note?.includes('there is news of work')) return 'Noted'
-    if (request.place.agent === 'meldbot') await use('run_workflow', { workflow: 'News' })
-    return use('create_workflow', { name: request.place.agent })
+    if (request.place.chat === 'b') await use('run_workflow', { workflow: 'News' })
+    return use('create_workflow', { name: request.place.chat })
   }, { trusts: true })
   await server.make([add('write'), link('start', 'write')])
   const { device } = devices(t, server)
   const mirror = await device()
-  const send = (chat, agent) => server.hub.send({ chat, agent, message: { id: `q-${chat}`, text: 'Go' } })
-  send('b', 'meldbot')
-  send('l', 'meldbot')
+  const send = (chat) => server.hub.send({ chat, message: { id: `q-${chat}`, text: 'Go' } })
+  send('b')
+  send('l')
   await until(() => mirror.read().asks.length === 2 && mirror.read().jobs.length === 1)
 
   const view = (chat, { asks, jobs, workflows, runs, turns, tasks } = mirror.read()) => ({
     asks: asksOf(asks, jobs, chat).map(({ title }) => title),
     steps: backgroundOf(workflows, runs, turns, tasks, chat, jobs).map(({ name }) => name),
   })
-  const byte = { asks: ['Byte wants to create a workflow'], steps: ['News'] }
-  const luna = { asks: ['Luna wants to create a workflow'], steps: [] }
-  assert.deepEqual([view('b'), view('l'), view('b'), view(null)], [byte, luna, byte, { asks: [], steps: [] }])
+  const first = { asks: ['Meld Bot wants to create a workflow'], steps: ['News'] }
+  const second = { asks: ['Meld Bot wants to create a workflow'], steps: [] }
+  assert.deepEqual([view('b'), view('l'), view('b'), view(null)], [first, second, first, { asks: [], steps: [] }])
   const late = await device()
-  assert.deepEqual([view('b', late.read()), view('l', late.read())], [byte, luna], 'also on a device that connects later')
+  assert.deepEqual([view('b', late.read()), view('l', late.read())], [first, second], 'also on a device that connects later')
 
   const { asks } = mirror.read()
   server.hub.approve({ id: asks.find(({ chat }) => chat === 'l').id, answer: false })
   await until(() => mirror.read().asks.length === 1)
-  assert.deepEqual([view('l').asks, view('b')], [[], byte])
+  assert.deepEqual([view('l').asks, view('b')], [[], first])
 
   await reply(server.hub, server.asks, false)
   finish()

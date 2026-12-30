@@ -14,6 +14,7 @@ import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
+import { ThreadIcon } from './ThreadIcon'
 import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, ChoiceAnswer, Member, Message, TaskReference, Turn } from '../../src/types'
@@ -83,7 +84,7 @@ type Props = {
   /** Opens a clean side thread that takes only this passage along. */
   onThread?(message: Message): void
   /** Opens the thread an outcome came from. Missing when it no longer exists. */
-  threadOf?(message: Message): (() => void) | undefined
+  threadOf?(from: { thread?: string }): { chat: Chat; open(): void } | undefined
   /** What stands at the very top. */
   head?: ReactNode
   /** Puts the user's reaction on a message or takes it back. Missing in the list preview and when the server has no reactions. */
@@ -274,12 +275,13 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   const draw = (item: Message, index: number) => {
     if (isNotice(item)) {
       const task = onTask && !only && noticeTask(item, references)
-      return <Notice icon={noticeIcon(item)} text={noticeText(item)} style={styles.news} onPress={threadOf?.(item) ?? (task ? () => onTask(taskId(task.number)) : undefined)} />
+      const thread = threadOf?.(item)
+      return <Notice icon={noticeIcon(item)} lead={thread && <ThreadIcon look={thread.chat} size={20} />} text={noticeText(item)} style={styles.news} onPress={thread?.open ?? (task ? () => onTask(taskId(task.number)) : undefined)} />
     }
     if (item.deeds) {
       return (
         <View style={joined(index) ? styles.near : styles.far}>
-          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
+          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} threadOf={threadOf} />
         </View>
       )
     }

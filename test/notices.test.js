@@ -48,8 +48,7 @@ test('only the appearance of a known agent travels with notifications', () => {
   assert.equal(noticeFace('missing'), undefined)
   assert.equal(noticeFace('constructor'), undefined)
   assert.equal(noticeFace('editor'), faces.editor)
-  const custom = { name: 'Spark', role: 'Writing', shape: 'cloud', color: '#123456' }
-  assert.deepEqual(noticeFace('agent-spark', custom), { shape: 'cloud', color: '#123456', expression: 'curious' })
+  assert.equal(noticeFace('meldbot'), faces.meldbot)
 })
 
 test('desktop accepts a decoded 192px PNG and falls back on missing or broken images', () => {
@@ -67,7 +66,7 @@ test('desktop accepts a decoded 192px PNG and falls back on missing or broken im
 
 test('icons fall back when drawing is unavailable, invalid or fails', async (t) => {
   assert.equal(await notificationIcon(), undefined)
-  assert.equal(await notificationIcon(faces.byte), undefined)
+  assert.equal(await notificationIcon(faces.meldbot), undefined)
   let attempts = 0
   globalThis.OffscreenCanvas = class {
     constructor() {
@@ -76,11 +75,11 @@ test('icons fall back when drawing is unavailable, invalid or fails', async (t) 
     }
   }
   t.after(() => delete globalThis.OffscreenCanvas)
-  assert.equal(await notificationIcon({ ...faces.byte, shape: 'missing' }), undefined)
-  assert.equal(await notificationIcon({ ...faces.byte, color: 'invalid' }), undefined)
+  assert.equal(await notificationIcon({ ...faces.meldbot, shape: 'missing' }), undefined)
+  assert.equal(await notificationIcon({ ...faces.meldbot, color: 'invalid' }), undefined)
   assert.equal(attempts, 0)
-  assert.equal(await notificationIcon(faces.byte), undefined)
-  assert.equal(await notificationIcon(faces.byte), undefined)
+  assert.equal(await notificationIcon(faces.meldbot), undefined)
+  assert.equal(await notificationIcon(faces.meldbot), undefined)
   assert.equal(attempts, 2)
 })
 
@@ -122,16 +121,16 @@ test('agent icons draw a silhouette and two eyes, share renders and retry after 
     delete globalThis.FileReader
   })
   const png = 'data:image/png;base64,cG5n'
-  assert.deepEqual(await Promise.all([notificationIcon(faces.luna), notificationIcon({ ...faces.luna })]), [png, png])
-  assert.equal(await notificationIcon(faces.luna), png)
+  assert.deepEqual(await Promise.all([notificationIcon(faces.meldbot), notificationIcon({ ...faces.meldbot })]), [png, png])
+  assert.equal(await notificationIcon(faces.meldbot), png)
   assert.equal(frames.length, 1)
   const [{ width, height, fills, strokes }] = frames
   assert.deepEqual([width, height], [192, 192])
   assert.equal(new Set(strokes).size, 2)
-  assert.equal(fills[0][0], faces.luna.color)
+  assert.equal(fills[0][0], faces.meldbot.color)
   assert.equal(fills.length, 4)
   for (const [, path] of fills) assert.match(path, /^M/)
-  const custom = { ...faces.luna, color: '#123456' }
+  const custom = { ...faces.meldbot, color: '#123456' }
   stalled = true
   const pending = notificationIcon(custom)
   t.mock.timers.tick(150)
@@ -149,7 +148,7 @@ test('a reply nobody has seen is announced once, with its text without marks', a
   assert.deepEqual(notices, [])
   await until(() => notices.length > 0)
   await pause(80)
-  assert.deepEqual(notices, [{ kind: 'reply', title: 'Luna', chat: 'c', face: faces.luna, text: 'Hello there' }])
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Hi', chat: 'c', face: { icon: 'chat', color: 'blue' }, text: 'Hello there' }])
 })
 
 test('a chat read in the meantime, a deleted one and a stopped reply stay quiet', async (t) => {
@@ -166,7 +165,7 @@ test('a chat read in the meantime, a deleted one and a stopped reply stay quiet'
 
   const slow = serve(t, { reply: async function* (_request, _config, signal) { await new Promise((resolve) => signal.addEventListener('abort', resolve)) } })
   slow.send()
-  await until(() => slow.hub.titles()[0]?.working)
+  await until(() => slow.hub.titles().some(({ working }) => working))
   slow.hub.stop({ chat: 'c' })
   await pause(100)
   assert.deepEqual(slow.notices, [])
@@ -184,18 +183,18 @@ test('a failed reply says so', async (t) => {
 test('a choice left open is announced as a question', async () => {
   const choice = { question: 'Which one?', kind: 'one', options: [{ label: 'A' }, { label: 'B' }] }
   const told = []
-  createNotices({ find: () => ({ unread: true, messages: [{ role: 'assistant', text: '', choice }] }), nameOf: () => 'Byte', asks: createAsks(), tell: (notice) => told.push(notice), pause: 1 }).reply('q')
+  createNotices({ find: () => ({ main: true, unread: true, messages: [{ role: 'assistant', text: '', choice }] }), asks: createAsks(), tell: (notice) => told.push(notice), pause: 1 }).reply('q')
   await until(() => told.length > 0)
-  assert.deepEqual(told, [{ kind: 'question', title: 'Byte', chat: 'q', text: 'Which one?' }])
+  assert.deepEqual(told, [{ kind: 'question', title: 'Meld Bot', chat: 'q', text: 'Which one?' }])
   assert.equal(bodyOf(told[0], words), 'Which one?')
 })
 
 test('a picture without words is announced too', async (t) => {
   const { hub, notices } = serve(t)
-  hub.create({ chat: 'q', agent: 'meldbot', title: 'Q' })
+  hub.create({ chat: 'q', title: 'Q', icon: 'gift', color: 'pink' })
   hub.show({ chat: 'q', picture: { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' } })
   await until(() => notices.length > 0)
-  assert.deepEqual(notices, [{ kind: 'reply', title: 'Byte', chat: 'q', face: faces.byte }])
+  assert.deepEqual(notices, [{ kind: 'reply', title: 'Q', chat: 'q', face: { icon: 'gift', color: 'pink' } }])
   assert.equal(bodyOf(notices[0], words), 'New reply')
 })
 
@@ -211,7 +210,7 @@ test('a request is announced only while it waits and nobody looks at it', async 
   void asks.ask({ title: 'Token', detail: '', chat: 'c', enter: async () => {} }, signal)
   await until(() => notices.length > 0)
   await pause(80)
-  assert.deepEqual(notices, [{ kind: 'token', title: 'Meldbot', chat: 'c' }])
+  assert.deepEqual(notices, [{ kind: 'token', title: 'Meld Bot', chat: 'c' }])
   assert.throws(() => hub.seen({}), { code: 'invalid' })
 })
 
@@ -222,12 +221,12 @@ test('a notice reaches a device only after the reply it is about', async (t) => 
   const mirror = await openMirror({ load: async () => ({}), save() {} })
   t.after(() => mirror.close())
   const heard = []
-  const leave = mirror.onNotice((notice) => heard.push([notice.kind, mirror.read().chats.length]))
+  const leave = mirror.onNotice((notice) => heard.push([notice.kind, mirror.read().chats.some(({ id }) => id === 'c')]))
   mirror.start()
   await until(() => mirror.read().online)
   send()
   await until(() => heard.length > 0)
-  assert.deepEqual(heard, [['reply', 1]])
+  assert.deepEqual(heard, [['reply', true]])
   leave()
 })
 
@@ -271,7 +270,7 @@ function sender({ store = memoryStore(), status = 201, isKnown = () => true, all
   }
   return { store, sent, push: createPush({ store, isKnown, allow, request, fetch, now: () => 1_000_000 }), count: () => store.docs.get('push').targets.length }
 }
-const notice = { kind: 'reply', title: 'Luna', chat: 'c', face: faces.luna, text: 'Secret words' }
+const notice = { kind: 'reply', title: 'Trip', chat: 'c', face: faces.meldbot, text: 'Secret words' }
 
 test('a browser gets the text encrypted, with a pass signed by the key of the server', async () => {
   const { store, sent, push } = sender()
@@ -282,7 +281,7 @@ test('a browser gets the text encrypted, with a pass signed by the key of the se
   assert.equal(sent.length, 1)
   const [{ host, servername, path, headers, body }] = sent
   assert.deepEqual([host, servername, path, headers['content-encoding']], ['192.0.2.1', 'push.example', '/one', 'aes128gcm'])
-  assert.deepEqual(open(body), { title: 'Luna', body: 'Secret words', chat: 'c', face: faces.luna })
+  assert.deepEqual(open(body), { title: 'Trip', body: 'Secret words', chat: 'c', face: faces.meldbot })
   const [, claims, signature, key] = /^vapid t=([\w-]+\.[\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(headers.authorization)
   assert.equal(key, push.key)
   assert.deepEqual(JSON.parse(Buffer.from(claims.split('.')[1], 'base64url')), { aud: 'https://push.example', exp: 1000 + 12 * 3600, sub: 'https://github.com/kawre/meld.bot' })
@@ -297,7 +296,7 @@ test('a phone app gets no text of the reply, because others carry it', async () 
   push.save({ kind: 'expo', token: 'ExponentPushToken[abc-1]', place: 's1', words })
   await push.send(notice)
   assert.equal(sent[0].url, 'https://exp.host/--/api/v2/push/send')
-  assert.deepEqual([sent[0].body.title, sent[0].body.body, sent[0].body.data], ['Luna', 'New reply', { place: 's1', chat: 'c' }])
+  assert.deepEqual([sent[0].body.title, sent[0].body.body, sent[0].body.data], ['Trip', 'New reply', { place: 's1', chat: 'c' }])
   assert.doesNotMatch(JSON.stringify(sent), /Secret/)
   assert.equal(count(), 0)
 })
@@ -366,9 +365,9 @@ test('the worker uses the PNG and retries with the app icon if it is rejected', 
   }
   vm.runInNewContext(readFileSync(new URL('../public/push.js', import.meta.url), 'utf8'), { self })
   const push = face => new Promise(resolve => self.push({ data: { json: () => ({ face }) }, waitUntil: resolve }))
-  await push(faces.luna)
+  await push(faces.meldbot)
   await push()
-  await push(faces.byte)
+  await push(faces.meldbot)
   assert.deepEqual(icons, ['data:image/png;base64,abc', '/pwa-192x192.png', '/pwa-192x192.png', 'data:image/png;base64,abc'])
 })
 
@@ -383,12 +382,12 @@ test('the service worker shows a notification, and a click opens the chat in the
   }
   vm.runInNewContext(readFileSync(new URL('../public/push.js', import.meta.url), 'utf8'), { self, URL, encodeURIComponent })
   const fire = (name, event) => new Promise((resolve) => listeners[name]({ ...event, waitUntil: resolve })).then((work) => work)
-  await fire('push', { data: { json: () => ({ title: 'Luna', body: 'Hi', chat: 'c 1' }) } })
+  await fire('push', { data: { json: () => ({ title: 'Trip', body: 'Hi', chat: 'c 1' }) } })
   const notification = { data: { chat: 'c 1' }, close: () => done.push(['close']) }
   await fire('notificationclick', { notification })
   pages = [{ url: 'https://chat.example/?x', postMessage: ({ openChat }) => done.push(['message', openChat]), focus: async () => void done.push(['focus']) }]
   await fire('notificationclick', { notification })
-  assert.deepEqual(done, [['show', 'Luna', 'Hi', 'c 1'], ['close'], ['open', '/?chat=c%201'], ['close'], ['message', 'c 1'], ['focus']])
+  assert.deepEqual(done, [['show', 'Trip', 'Hi', 'c 1'], ['close'], ['open', '/?chat=c%201'], ['close'], ['message', 'c 1'], ['focus']])
 })
 
 test('a late expiry cannot remove a replacement registration', async () => {

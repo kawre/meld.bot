@@ -1,7 +1,9 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { locale, t, type Text } from '../i18n'
+import { t } from '../i18n'
 import { LEAD, useAgent } from '../lib/agents'
-import { type Age, byAge, lastLine, threadsOf } from '../lib/threads'
+import { hexOf, markOf } from '../lib/marks'
+import { lastLine, moved, threadsOf } from '../lib/threads'
+import { useReorder } from '../lib/useReorder'
 import type { Chat } from '../types'
 import { Dot } from '../ui/Dot'
 import { Icon } from '../ui/Icon'
@@ -10,6 +12,7 @@ import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { LiveAvatar } from './LiveAvatar'
+import { ThreadIcon } from './ThreadIcon'
 
 type Props = {
   open: boolean
@@ -34,30 +37,28 @@ type Props = {
   onSettings?(): void
   /** What can be done with a chat besides opening and renaming it. */
   actionsOf(chat: Chat): MenuItem[]
-  onRename(chat: Chat, title: string): void
+  /** Opens the window with the name, look and purpose of a thread. */
+  onEdit(chat: Chat): void
+  /** The threads on the list in a new order. */
+  onArrange(ids: string[]): void
   /** The server and settings at the bottom of the sidebar. */
   foot: ReactNode
 }
 
-type Menu = { x: number; y: number; keyboard: boolean; id: string; view: 'list' | 'name'; opener: HTMLElement | null }
+type Menu = { x: number; y: number; keyboard: boolean; id: string; opener: HTMLElement | null }
 type Tip = { title: string; text: string; top: number; left: number }
 
-const ages: Record<Age, Text> = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', older: 'Older' }
 /** Background and frame of the open chat and, while working, a light running along the frame. */
 const mark = <span className="mark"><i /></span>
 
-/** The hour for today, the weekday for this week and the date before that. */
-export function shortTime(time: number) {
-  const midnight = new Date().setHours(0, 0, 0, 0)
-  return new Date(time).toLocaleString(locale(), time >= midnight ? { hour: '2-digit', minute: '2-digit' } : time >= midnight - 6 * 864e5 ? { weekday: 'short' } : { day: 'numeric', month: 'short' })
-}
-
 /** The one agent with its main chat on top, and side threads below. */
-export function Sidebar({ open, narrow, chats, main, active, busy, doing, onToggle, onSearch, onWorkflows, onConnections, onOpen, onNew, onSettings, actionsOf, onRename, foot }: Props) {
+export function Sidebar({ open, narrow, chats, main, active, busy, doing, onToggle, onSearch, onWorkflows, onConnections, onOpen, onNew, onSettings, actionsOf, onEdit, onArrange, foot }: Props) {
   const wide = open || narrow
   const { name, role, color } = useAgent(LEAD)
   const threads = threadsOf(chats)
   const archived = threadsOf(chats, true)
+  const ids = threads.map(({ id }) => id)
+  const { held, of } = useReorder(ids, onArrange)
   const [unfolded, unfold] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -73,7 +74,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
     const row = target.closest<HTMLElement>('[data-chat]')
     if (!row) return false
     setTip(null)
-    setMenu({ x, y, keyboard, id: row.dataset.chat!, view: 'list', opener: row })
+    setMenu({ x, y, keyboard, id: row.dataset.chat!, opener: row })
     return true
   }
   const choose = (id: string) => {
@@ -82,7 +83,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
   }
   const hover = (title: string, text: string) => ({
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType !== 'mouse' || menu) return
+      if (event.pointerType !== 'mouse' || menu || held) return
       const box = event.currentTarget.getBoundingClientRect()
       setTip({ title, text, top: Math.min(box.top, innerHeight - 100), left: box.right + 8 })
     },
@@ -94,7 +95,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
       'data-chat': chat.id,
       'data-menu': menu?.id === chat.id || undefined,
       'data-working': working || undefined,
-      style: { '--agent-color': color } as CSSProperties,
+      style: { '--agent-color': chat.main ? color : hexOf(markOf(chat).color) } as CSSProperties,
       'aria-current': chat.id === active ? ('true' as const) : undefined,
       label: [title, working && t('Working'), chat.unread && t('New reply')].filter(Boolean).join(', '),
       onPress: () => choose(chat.id),
@@ -122,35 +123,31 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
 
   const row = (chat: Chat) => {
     const working = busy.includes(chat.id)
+    const hold = chat.archived ? undefined : of(chat.id)
+    const icon = <span className="thread-seat"><ThreadIcon look={chat} />{chat.unread && <Dot ring />}</span>
     if (!wide) {
       return (
-        <li key={chat.id}>
+        <li key={chat.id} {...hold}>
           <Press className="tile" {...common(chat, chat.title)} {...hover(chat.title, lastLine(chat))}>
             {mark}
-            <span className="thread-sign">{[...chat.title.trim()][0]?.toUpperCase()}{chat.unread && <Dot ring />}</span>
+            {icon}
           </Press>
         </li>
       )
     }
     return (
-      <li key={chat.id}>
-        <Row {...common(chat, chat.title)} className="thread-row" lead={mark}>
+      <li key={chat.id} {...hold}>
+        <Row {...common(chat, chat.title)} className="thread-row" lead={<>{mark}{icon}</>}>
           <span className="thread-text">
-            <span className="thread-title">
-              <strong data-unread={chat.unread || undefined} title={chat.title}>{chat.title}</strong>
-              {chat.unread ? <Dot /> : <time>{shortTime(chat.updatedAt)}</time>}
-            </span>
-            <small>
-              {chat.former && <span className="agent-tag" title={t('Once a chat with {name}', { name: chat.former })}>{chat.former}</span>}
-              <span>{working ? t('Writing…') : lastLine(chat)}</span>
-            </small>
+            <strong data-unread={chat.unread || undefined} title={chat.title}>{chat.title}</strong>
+            <small>{working ? t('Writing…') : lastLine(chat) || chat.goal || t('Nothing said yet')}</small>
           </span>
         </Row>
       </li>
     )
   }
 
-  function renderMenu({ x, y, keyboard, id, view, opener }: Menu) {
+  function renderMenu({ x, y, keyboard, id, opener }: Menu) {
     const chat = chats.find((one) => one.id === id)
     if (!chat) return null
     const place = {
@@ -160,12 +157,14 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
         setMenu(null)
       },
     }
-    if (view === 'name') {
-      return <ContextMenu key="name" {...place} label={t('Rename')} items={[]} naming={{ value: chat.title, action: t('Save'), save: (title) => title !== chat.title && onRename(chat, title) }} />
-    }
+    const at = ids.indexOf(id)
     const items: MenuItem[] = [
       { label: t('Open'), icon: 'chat', run: () => choose(id) },
-      ...(chat.main ? [] : [{ label: t('Rename'), icon: 'rename' as const, stay: true, run: () => setMenu((now) => now && { ...now, view: 'name' }) }]),
+      ...(chat.main ? [] : [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => onEdit(chat) }]),
+      ...(at < 0 ? [] : [
+        { label: t('Move up'), icon: 'up' as const, stay: true, off: at === 0, run: () => onArrange(moved(ids, id, at - 1)) },
+        { label: t('Move down'), icon: 'down' as const, stay: true, off: at === ids.length - 1, run: () => onArrange(moved(ids, id, at + 1)) },
+      ]),
       ...actionsOf(chat),
     ]
     return <ContextMenu key={`${x} ${y} ${id}`} {...place} label={chat.main ? name : chat.title} items={items} />
@@ -215,13 +214,8 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
         <><i className="rail-line" />{start}</>
       )}
       <nav className={wide ? undefined : 'tiles'} aria-label={t('Threads')} onScroll={() => setTip(null)}>
-        {threads.length === 0 && wide && <p className="threads-empty">{t('A thread is a clean place for a separate topic. Meld Bot knows the same about you in each of them.')}</p>}
-        {wide ? byAge(threads).map(([age, group]) => (
-          <section key={age} className="threads">
-            <h3>{t(ages[age])}</h3>
-            <ul>{group.map(row)}</ul>
-          </section>
-        )) : <ul>{threads.map(row)}</ul>}
+        {threads.length === 0 && wide && <p className="threads-empty">{t('Threads are for matters you come back to, like the stock market or a trip. Each has its own purpose and stays here.')}</p>}
+        {threads.length > 0 && <section className="threads" data-dragging={held ? true : undefined}><ul>{threads.map(row)}</ul></section>}
         {fold}
       </nav>
       <div className="sidebar-foot">{foot}</div>

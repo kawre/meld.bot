@@ -71,12 +71,15 @@ function serve({ folder, use }, { provider } = dictated()) {
   return { hub, api: createApi({ hub, chat }) }
 }
 
+/** The main chat is always there, and here it stays empty. */
+const threads = ({ chats }) => chats.filter(({ main }) => !main)
+
 /** A device with its own storage; `net.api` is the server, and null means no network. */
 async function device(use, cache = {}) {
   const memory = { cache }
   const mirror = use(await openMirror({ load: async () => memory.cache, save: (next) => void (memory.cache = next) }))
   mirror.start()
-  return { mirror, memory, see: () => mirror.read(), texts: () => mirror.read().chats.flatMap(({ messages }) => messages.map(({ text, error }) => error ?? text)) }
+  return { mirror, memory, see: () => ({ ...mirror.read(), chats: threads(mirror.read()) }), texts: () => threads(mirror.read()).flatMap(({ messages }) => messages.map(({ text, error }) => error ?? text)) }
 }
 function network(t, api) {
   const net = { api }
@@ -114,7 +117,7 @@ test('two devices see the same, and either can add to the reply or stop it', asy
   await until(() => !phone.see().turns.c)
   assert.deepEqual(phone.see().chats, pc.see().chats)
   // Fields without a value do not cross the network.
-  assert.deepEqual(phone.see().chats, JSON.parse(JSON.stringify(hub.snapshot().chats)))
+  assert.deepEqual(phone.see().chats, JSON.parse(JSON.stringify(threads(hub.snapshot()))))
   assert.ok(model.talks.at(-1).signal.aborted)
 })
 
@@ -167,19 +170,6 @@ test('the unread part starts at the first message nobody has read, until someone
   hub.read({ chat: 'c' })
   hub.show({ chat: 'c', picture: { name: 'a.png', kind: 'image', data: 'x' }, caption: 'Look' })
   assert.equal(textAt(chat().unreadFrom), 'Look')
-})
-
-test('a layout changed on two devices at once keeps both changes', async (t) => {
-  const space = temp(t)
-  network(t, serve(space).api)
-  const a = await device(space.use)
-  const b = await device(space.use)
-  await until(() => a.see().online && b.see().online)
-  const add = (what) => (layout) => ({ list: [...(layout?.list ?? []), what] })
-  await Promise.all([a.mirror.arrange(add('a1')), b.mirror.arrange(add('b1')), a.mirror.arrange(add('a2')), b.mirror.arrange(add('b2'))])
-  await until(() => a.see().layout.list.length === 4 && b.see().layout.list.length === 4)
-  assert.deepEqual(a.see().layout, b.see().layout)
-  assert.deepEqual([...a.see().layout.list].sort(), ['a1', 'a2', 'b1', 'b2'])
 })
 
 test('offline the history is visible, and an unsent message waits for "Retry" and is not duplicated', async (t) => {
@@ -255,15 +245,13 @@ test('old chats from a device reach the server once, and a new database recovers
   const space = temp(t)
   const before = serve(space)
   const net = network(t, before.api)
-  const old = { chats: [{ id: 'old', title: 'Old', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hey' }] }], layout: { main: ['meldbot'] } }
+  const old = { chats: [{ id: 'old', title: 'Old', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hey' }] }] }
   const pc = await device(space.use, old)
   await until(() => pc.see().online && pc.see().chats.length === 1)
   assert.match(pc.see().chats[0].messages.at(-1).error, /[Tt]ry again/, 'an interrupted question can be retried')
-  assert.deepEqual(before.hub.snapshot().layout, { rev: 1, data: old.layout })
-  // Another device with its own layout overwrites nothing.
-  const phone = await device(space.use, { ...old, layout: { main: ['meldbot'] } })
+  // Another device with the same chats adds nothing.
+  const phone = await device(space.use, structuredClone(old))
   await until(() => phone.see().online)
-  assert.deepEqual(phone.see().layout, old.layout)
   assert.equal(phone.see().chats.length, 1)
   before.hub.remove({ chat: 'old' })
   await until(() => pc.see().chats.length === 0)
@@ -274,14 +262,14 @@ test('old chats from a device reach the server once, and a new database recovers
   const fresh = serve(temp(t))
   net.api = fresh.api
   before.hub.close()
-  await until(() => fresh.hub.snapshot().chats.length === 1 && pc.see().online && phone.see().online)
+  await until(() => threads(fresh.hub.snapshot()).length === 1 && pc.see().online && phone.see().online)
   assert.equal(pc.see().chats[0].title, 'Old')
 })
 
 test('after a crash during a reply the chat says what happened and can be retried once', async (t) => {
   const space = temp(t)
   const store = openStore(space.folder)
-  store.writeChat({ id: 'c', rev: 7, removed: null, chat: { id: 'c', title: 'C', updatedAt: 1, messages: [{ id: 'p', role: 'user', text: 'Question' }] } })
+  store.writeChat({ id: 'c', rev: 7, removed: null, chat: { id: 'c', main: true, title: 'C', updatedAt: 1, messages: [{ id: 'p', role: 'user', text: 'Question' }] } })
   store.close()
   const model = dictated()
   const { hub } = serve(space, model)
@@ -317,7 +305,7 @@ test('a deleted chat leaves the database only once the time to undo has passed',
   hub.remove({ chat: 'a' })
   now += 2 * 3600e3
   hub.remove({ chat: 'b' })
-  assert.deepEqual(store.readChats().map(({ id, chat }) => [id, Boolean(chat)]).sort(), [['a', false], ['b', true]])
+  assert.deepEqual(store.readChats().filter(({ chat }) => !chat?.main).map(({ id, chat }) => [id, Boolean(chat)]).sort(), [['a', false], ['b', true]])
   assert.throws(() => hub.restore({ chat: 'a' }), { code: 'not-found' })
   assert.throws(() => hub.send({ chat: 'a', message: { id: 'x', text: 'x' } }), { code: 'not-found' })
 })
@@ -345,7 +333,7 @@ test('the second program forwards requests to the first and takes over the serve
 
   const events = (await ask(phone, 'events')).body.getReader()
   const read = async () => JSON.parse(new TextDecoder().decode((await events.read()).value).slice(5))
-  assert.equal((await read()).chats.length, 1)
+  assert.deepEqual(threads(await read()).map(({ id }) => id), ['a'])
   await ask(window, 'rename', { chat: 'a', title: 'B' })
   assert.equal((await read()).chats[0].title, 'B')
 
