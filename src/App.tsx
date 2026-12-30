@@ -19,7 +19,7 @@ import { DesktopButton } from './components/Desktop'
 import { Island } from './components/Island'
 import { LiveAvatar } from './components/LiveAvatar'
 import { ModelInfo } from './components/ModelInfo'
-import { Origin, ThreadBar } from './components/Origin'
+import { Origin } from './components/Origin'
 import { Pairing } from './components/Pairing'
 import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
@@ -159,6 +159,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** Nothing has been said yet, in the main chat or in a new thread. */
   const first = known && !turn && !active?.messages.length
   const side = active && !active.main ? active : undefined
+  const backToMain = side && main ? () => go(main.id) : undefined
   const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
   const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
@@ -516,7 +517,10 @@ export function App({ mirror }: { mirror: Mirror }) {
         ) : (
         <>
         <main className="main" data-empty={first || undefined}>
-          <header className={side ? 'topbar thread-bar' : 'topbar'}>
+          <header className="topbar" data-thread={side ? true : undefined}>
+            {backToMain && (narrow
+              ? <Round kind="floating" size="large" icon="back" label={t('Main chat')} onPress={backToMain} />
+              : <Button className="thread-back" kind="quiet" size="small" icon="back" label={t('Main chat')} about={t('Main chat')} onPress={backToMain} />)}
             {narrow && (
               <>
                 <Round
@@ -528,18 +532,16 @@ export function App({ mirror }: { mirror: Mirror }) {
                   aria-controls="history"
                   onPress={() => toggleSidebar(true)}
                 />
-                {active && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
+                {active?.main && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
               </>
             )}
-            {side
-              ? <ThreadBar chat={side} onEdit={() => setShaping(side.id)} onMain={main && (() => go(main.id))} />
-              : <Island key={active?.id ?? 'new'} title={!active ? t('New thread') : undefined} look={!active ? markOf(look, chats) : undefined} status={status} onSettings={() => setTuning('memory')} />}
+            <Island key={active?.id ?? 'new'} title={active ? side?.title : t('New thread')} look={active ? side : markOf(look, chats)} status={status} onMain={backToMain} onSettings={() => setTuning('memory')} />
             {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
               {side ? (
                 <Actions key={side.id} large label={t('Chat actions')} items={[
                   { label: t('Name, icon and purpose'), icon: 'edit', run: () => setShaping(side.id) },
-                  ...(status ? [{ label: t('Meld Bot settings'), icon: 'settings' as const, run: () => setTuning('memory') }] : []),
+                  ...(narrow ? [{ label: t('New thread'), icon: 'newChat' as const, run: () => go(null) }] : []),
                   ...actionsOf(side),
                 ]} />
               ) : active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={actionsOf(active)} />}

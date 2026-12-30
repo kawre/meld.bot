@@ -60,7 +60,7 @@ function BoardChat({ own }: { own: string }) {
 function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own?: string }) {
   const { id, fresh } = useLocalSearchParams<{ id?: string; /** Begins a new thread. */ fresh?: string }>()
   const main = useConversations()
-  const { server, main: home } = main
+  const { server } = main
   const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
   const { chats, active, origin, look, setLook, create, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const { workflows, runs, jobs, turns, tasks, references } = shared
@@ -163,11 +163,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const side = !board && chat && !chat.main ? chat : undefined
   const faced = agent === LEAD && Boolean(board || chat?.main)
   const { icon, color } = side ?? {}
-  const homeId = side && home?.id
-  const title = useMemo(() => () => homeId
-    ? <Button kind="quiet" size="small" icon="back" label={t('Main chat')} onPress={() => open(homeId)} />
-    : <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />,
-    [name, faced, icon, color, homeId, open])
+  const title = useMemo(() => () => <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />, [name, faced, icon, color])
   /** A clean thread about one message: only the message goes along. */
   const openThread = (message: Message) => {
     if (chat) open(null, { chat: chat.id, message: message.id, text: quoteOf(message) })
@@ -189,18 +185,9 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
-        {side && (
-          <Press style={[styles.threadBar, { marginTop: isIOS ? top : 0 }]} label={t('{name}, chat settings', { name })} onPress={settle}>
-            <ThreadIcon look={side} size={38} />
-            <View style={styles.details}>
-              <Label kind="title3" numberOfLines={1}>{name}</Label>
-              {side.goal && <Label kind="footnote" muted numberOfLines={2}>{side.goal}</Label>}
-            </View>
-          </Press>
-        )}
         {chat && (chat.messages.length > 0 || current) ? (
-          <HeaderHeightContext value={focused || side ? 0 : top}>
-            {focused && <TaskBar task={focused} top={isIOS && !side ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
+          <HeaderHeightContext value={focused ? 0 : top}>
+            {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
             <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
@@ -209,13 +196,11 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         ) : !board && !chat ? (
           <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
         ) : side ? (
-          <HeaderHeightContext value={0}>
-            <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} /></ThreadStart>
-          </HeaderHeightContext>
+          <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} /></ThreadStart>
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
-        {isIOS && !side && <Fade />}
+        {isIOS && <Fade />}
         {chat && away && (
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Glass cannot stand transparency, so the button grows instead of fading in. */}
@@ -301,8 +286,6 @@ function Title({ name, faced, look, onPress }: { name: string; faced: boolean; l
 }
 
 const styles = StyleSheet.create({
-  threadBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  details: { flex: 1, gap: 2 },
   computer: { alignSelf: 'flex-start', marginBottom: 12 },
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },

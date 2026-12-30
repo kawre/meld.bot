@@ -143,7 +143,9 @@ test('a new thread asks for its name, look and purpose, and offers a few to star
   const named = page({ title: 'Trip to Rome' })
   assert.match(named, /Add to the list/)
   assert.doesNotMatch(named, /Stock market/)
-  assert.doesNotMatch(page({}, { quote: 'The valve' }), /Stock market/)
+  const quoted = page({}, { quote: 'The valve' })
+  assert.doesNotMatch(quoted, /Stock market/)
+  for (const html of [page({}), quoted]) assert.match(html, /placeholder="e\.g\. Travel"/)
 })
 
 test('islands keep fixed content outside the button, and a closed card does not take focus', async () => {
@@ -571,17 +573,18 @@ test('a report has separate scrollable blocks but one message and one set of act
 
 test('a thread has a way back, its own name and optional purpose, and keeps the source passage', async () => {
   const { from } = await load()
-  const { ThreadBar, Origin } = await from('components/Origin.tsx')
+  const { Origin } = await from('components/Origin.tsx')
+  const { Island } = await from('components/Island.tsx')
   const chat = talk('trip', { icon: 'travel', color: 'green', goal: 'Visit Rome.', messages: [{ text: 'Hi' }] })
   const props = { chat, onEdit() {}, onMain() {} }
-  const header = draw(ThreadBar, props)
-  assert.match(header, /Main chat.*<h1.*About trip.*Visit Rome\./)
+  const header = draw(Island, { title: chat.title, look: chat, status: null, onMain() {} })
+  assert.match(header, /class="island-trigger".*About trip.*class="island-content".*Visit Rome\..*Main chat/)
   assert.doesNotMatch(header, /Side thread/)
-  const withoutGoal = draw(ThreadBar, { chat: talk('work') })
-  assert.match(withoutGoal, /<strong>About work<\/strong>/)
-  assert.doesNotMatch(withoutGoal, /thread-purpose|Main chat/)
+  const withoutGoal = draw(Island, { title: 'Travel', look: talk('work'), status: null })
+  assert.match(withoutGoal, /class="island-trigger".*>Travel</)
+  assert.doesNotMatch(withoutGoal, /island-goal|Main chat/)
   assert.equal(draw(Origin, props), '')
-  assert.equal(draw(Origin, { chat: { ...chat, messages: [] } }), '')
+  assert.match(draw(Origin, { chat: { ...chat, messages: [] } }), /Visit Rome\./)
   assert.match(draw(Origin, { chat: { ...chat, origin: { text: 'By train' } } }), /By train/)
   assert.match(draw(Origin, { chat: talk('work') }), /Say what this thread is for/)
 })
