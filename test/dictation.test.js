@@ -11,7 +11,7 @@ import { createBackend } from '../server/backend.js'
 import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
-import { dictationControl, voiceLevel } from '../src/lib/dictation.ts'
+import { dictationControl, drawWaveform, voiceLevel } from '../src/lib/dictation.ts'
 import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
 
 const docs = () => {
@@ -252,4 +252,22 @@ test('empty speech, failure and manual Stop leave the draft unsent', () => {
   assert.equal(session.complete(true), false)
   session.listen(() => {})
   assert.equal(session.complete(true), false)
+})
+
+test('sound waves are redrawn on one canvas, with the newest sound at the right edge', () => {
+  let shapes = []
+  const context = {
+    clearRect: () => { shapes = [] },
+    beginPath() {},
+    roundRect: (left, top, width, height) => shapes.push({ left, top, width, height }),
+    fill() {},
+  }
+  const bars = [...Array(87).fill(0), 1]
+  for (let frame = 0; frame < 100; frame++) drawWaveform(context, bars, 90, 26)
+  assert.equal(shapes.length, 15)
+  assert.deepEqual(shapes[0], { left: 87, top: 0, width: 3, height: 26 })
+  assert.deepEqual(shapes[1], { left: 81, top: 11.5, width: 3, height: 3 })
+  drawWaveform(context, bars, 1000, 26)
+  assert.equal(shapes.length, 88)
+  assert.ok(Math.abs(shapes.at(-1).left) < 1e-6)
 })
