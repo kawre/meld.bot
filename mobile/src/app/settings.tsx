@@ -7,24 +7,22 @@ import { SvgXml } from 'react-native-svg'
 import { side } from '../../../src/design/tokens'
 import { makeLink } from '../../../core/link'
 import { languages, t } from '../../../src/i18n'
-import { pairDevice, saveShared } from '../../../src/lib/api'
+import { pairDevice } from '../../../src/lib/api'
 import { describeDevice, useDevices } from '../../../src/lib/useDevices'
 import { isEncrypted, summaryOf } from '../../../src/lib/server'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
-import type { Shared } from '../../../src/types'
 import { Accounts } from '../Accounts'
 import { Apps, Vault } from '../Access'
+import { BotPage, botPages, BotRows } from '../Bot'
 import { servers, session } from '../connection'
 import { useConversations } from '../chats'
 import { Dictation } from '../Dictation'
 import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
-import { Skills } from '../Skills'
 import { colors } from '../theme'
 import { Card } from '../ui/Card'
 import { Icon } from '../ui/Icon'
-import { Field } from '../ui/Field'
 import { Label } from '../ui/Label'
 import { Row } from '../ui/Row'
 import { Switch } from '../ui/Switch'
@@ -37,7 +35,6 @@ export default function Settings() {
   if (!status) return null
   const pages = ([
     { id: 'accounts', title: t('Accounts'), icon: 'agent', body: status.editable && <Accounts status={status} /> },
-    { id: 'shared', title: t('Instructions and skills'), icon: 'skill', body: status.editable && status.shared && <Instructions initial={status.shared} /> },
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
     { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
     { id: 'dictation', title: t('Dictation'), icon: 'mic', body: status.editable && status.dictation !== undefined && <Dictation status={status} /> },
@@ -45,7 +42,8 @@ export default function Settings() {
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const).filter(p => p.body)
   const serverPage = page === 'server'
-  const current = pages.find(p => p.id === page)
+  const bot = botPages(status).find(p => p.id === page)
+  const current = bot ? { title: bot.title, body: <BotPage page={bot.id} status={status} /> } : pages.find(p => p.id === page)
   const provider = status.providers.find(p => p.id === status.provider)
   return <Panel title={current?.title ?? t(serverPage ? 'Server settings' : 'Settings')}>
     {!online && (serverPage || current) && <Problem message={t('No connection to the server. Changes cannot be saved now.')} />}
@@ -58,6 +56,10 @@ export default function Settings() {
         </Card>}
       </Group>
     </> : <>
+      <Group title="Meld Bot">
+        <BotRows status={status} onOpen={(page) => router.push({ pathname: '/settings', params: { page } })} />
+        <Label kind="footnote" muted>{t('The same in the main chat and in all threads.')}</Label>
+      </Group>
       {(pages.length > 0 || provider) && <Card>
         <Row icon="server" trail={<Icon name="chevronRight" size={16} color={colors.muted} />} title={t('Server settings')} note={place} onPress={() => router.push({ pathname: '/settings', params: { page: 'server' } })} />
       </Card>}
@@ -103,21 +105,6 @@ function Notifications() {
   return <>
     <Switch inset label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
     {problem && <View style={{ paddingHorizontal: side, paddingBottom: 12 }}><Problem message={problem} /></View>}
-  </>
-}
-
-function Instructions({ initial }: { initial: Shared }) {
-  const { connection, setStatus, online } = useConversations()
-  const [draft, set] = useState(initial)
-  const [editingSkill, editing] = useState(false)
-  return <>
-    <Label muted>{t("Every agent gets these. An agent's own instructions and skills come first and are in that agent's settings.")}</Label>
-    <Field above multiline label={t('Instructions')} value={draft.notes} maxLength={4000} onChangeText={notes => set({ ...draft, notes })} />
-    <Skills editing={editing} skills={draft.skills} change={skills => set({ ...draft, skills })} />
-    <Action label={t('Save')} disabled={!online || editingSkill} work={async () => {
-      setStatus(await saveShared(draft, connection))
-      router.back()
-    }} />
   </>
 }
 

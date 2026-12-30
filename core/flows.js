@@ -13,7 +13,6 @@ const PARALLEL = 4
 export const RUNNING = 3
 export const MAX_LINE = 30
 const ID = /^[\w-]{1,64}$/
-const LEAD = 'meldbot'
 const invalid = (message = 'Invalid data.') => new ChatError('invalid', message)
 const gone = () => new ChatError('not-found', 'This workflow no longer exists.')
 const docOf = (id) => `runs:${id}`
@@ -118,7 +117,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
   }
   function changed(run) {
     if (closed) return
-    // An agent may have been given a token, and its results are shown and saved.
+    // The agent may have been given a token, and its results are shown and saved.
     const shown = chat().hide(run)
     try {
       keep(shown)
@@ -135,9 +134,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
   }
 
   async function ask(plan, run, step, question, signal) {
-    const { agent = LEAD } = step
-    // Otherwise the lead would quietly take over its work.
-    if (!chat().agents().includes(agent)) throw new ChatError('not-found', 'This agent no longer exists. Choose another one.')
+    const { agent } = step
     const did = []
     const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
     let text = ''
@@ -309,10 +306,10 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
     },
 
     /** A repeated request changes nothing. */
-    create({ id, name, owner }) {
+    create({ id, name }) {
       const known = all.get(id)
       if (known) return known
-      const workflow = newWorkflow({ id, name, now: now(), owner })
+      const workflow = newWorkflow({ id, name, now: now() })
       if (all.size >= MAX_WORKFLOWS) throw new ChatError('limit', 'There can be at most 100 workflows. Remove some first.')
       save(workflow)
       trust(id, true)
@@ -326,8 +323,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
     edit({ id, rev, ops }, by = 'user') {
       const workflow = get(id)
       if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_OPS) throw invalid()
-      if (ops.some((op) => !['move', 'rename', 'own'].includes(op?.op))) throw invalid('Workflows are changed in their code now. Update the app to see it.')
-      if (ops.some((op) => op.op === 'own' && !chat().agents().includes(op.agent))) throw new ChatError('not-found', 'This agent no longer exists. Choose another one.')
+      if (ops.some((op) => !['move', 'rename'].includes(op?.op))) throw invalid('Workflows are changed in their code now. Update the app to see it.')
       if (rev !== workflow.rev) throw new ChatError('conflict', 'Someone has just changed this workflow. Try again.')
       return commit(workflow, ops, by)
     },

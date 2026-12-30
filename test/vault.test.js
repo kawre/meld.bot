@@ -44,7 +44,7 @@ function memory() {
   const files = new Map()
   return { files, read: (name) => files.get(name), write: (name, text) => void files.set(name, text) }
 }
-const entry = (more) => ({ name: 'GitHub', about: 'Issues', hosts: ['api.example.com'], agents: ['luna'], reveal: false, value: SECRET, rev: 0, ...more })
+const entry = (more) => ({ name: 'GitHub', about: 'Issues', hosts: ['api.example.com'], agents: ['meldbot'], reveal: false, value: SECRET, rev: 0, ...more })
 
 /** A website that tells what it received, reached under any allowed name. */
 async function website(t, answer = (req, res, body) => res.end(JSON.stringify({ method: req.method, url: req.url, headers: req.headers, body }))) {
@@ -57,7 +57,7 @@ async function website(t, answer = (req, res, body) => res.end(JSON.stringify({ 
   const send = createSender({ allow: async () => '127.0.0.1', request: (options, done) => httpRequest({ ...options, port }, done), patience: 1000 })
   return { seen, send }
 }
-const ask = (more) => ({ agent: 'luna', token: 'github', url: 'https://api.example.com/user', ...more })
+const ask = (more) => ({ agent: 'meldbot', token: 'github', url: 'https://api.example.com/user', ...more })
 
 test('an allowed agent uses a token without seeing it', async (t) => {
   const { seen, send } = await website(t)
@@ -69,7 +69,7 @@ test('an allowed agent uses a token without seeing it', async (t) => {
   assert.deepEqual([seen[0].url, seen[0].headers.host, seen[0].headers['x-version'], seen[0].headers['content-type'], seen[0].body], ['/issues?a=1', 'api.example.com', '2', 'application/json', '{"a":1}'])
   assert.equal(JSON.parse(text).headers.authorization, 'Bearer •••', 'the website repeated it, and the vault hid it')
   assert.ok(!text.includes(SECRET))
-  assert.deepEqual(vault.show().log.map(({ at: _, ...use }) => use), [{ agent: 'luna', token: 'GitHub', kind: 'request', host: 'api.example.com', allowed: true }])
+  assert.deepEqual(vault.show().log.map(({ at: _, ...use }) => use), [{ agent: 'meldbot', token: 'GitHub', kind: 'request', host: 'api.example.com', allowed: true }])
 })
 
 test('an agent without permission learns nothing, not even that the token exists', async (t) => {
@@ -77,18 +77,18 @@ test('an agent without permission learns nothing, not even that the token exists
   const vault = createVault({ storage: memory(), send })
   vault.save(entry())
   const errors = []
-  for (const claim of [ask({ agent: 'atlas' }), ask({ agent: undefined }), ask({ token: 'Unknown' }), ask({ agent: 'atlas', asker: 'luna' })]) {
+  for (const claim of [ask({ agent: 'meldbot' }), ask({ agent: undefined }), ask({ token: 'Unknown' }), ask({ agent: 'meldbot', asker: 'meldbot' })]) {
     await assert.rejects(vault.use(claim), (error) => errors.push(error.message) && error.code === 'forbidden')
     assert.throws(() => vault.reveal(claim), forbidden)
   }
   assert.deepEqual(new Set(errors), new Set(['You have no such token.']))
   assert.equal(seen.length, 0)
-  assert.deepEqual(vault.held({ agent: 'atlas' }), [])
-  assert.deepEqual(vault.held({ agent: 'luna' }), [{ name: 'GitHub', about: 'Issues', hosts: ['api.example.com'], reveal: false }])
+  assert.deepEqual(vault.held({ agent: 'meldbot' }), [])
+  assert.deepEqual(vault.held({ agent: 'meldbot' }), [{ name: 'GitHub', about: 'Issues', hosts: ['api.example.com'], reveal: false }])
   const { log } = vault.show()
   assert.equal(log.length, 8)
   assert.ok(log.every(({ allowed }) => !allowed))
-  assert.equal(log[0].asker, 'luna')
+  assert.equal(log[0].asker, 'meldbot')
 })
 
 test('reading the text of a token is a separate permission', (t) => {
@@ -99,7 +99,7 @@ test('reading the text of a token is a separate permission', (t) => {
   assert.throws(() => vault.save(entry({ id, rev: 1, value: undefined, reveal: true })), /Paste the token again/)
   vault.save(entry({ id, rev: 1, reveal: true }))
   assert.deepEqual(vault.reveal(ask()), { value: SECRET })
-  assert.throws(() => vault.reveal(ask({ agent: 'atlas' })), forbidden)
+  assert.throws(() => vault.reveal(ask({ agent: 'meldbot' })), forbidden)
   assert.deepEqual(vault.show().log.map(({ kind, allowed }) => [kind, allowed]), [['reveal', false], ['reveal', true], ['reveal', false]])
 })
 
@@ -197,7 +197,7 @@ test('a saved token is never given back, and cannot be sent elsewhere without pa
   assert.throws(() => change({ header: 'X-Key: {token}' }), /Paste the token again/)
   assert.throws(() => change({ rev: 0 }), { code: 'conflict' })
   assert.throws(() => change({ id: 'other' }), { code: 'not-found' })
-  assert.deepEqual(change({ agents: ['atlas'], about: 'New' }).tokens[0].agents, ['atlas'])
+  assert.deepEqual(change({ agents: ['meldbot'], about: 'New' }).tokens[0].agents, ['meldbot'])
   assert.throws(() => vault.save(entry({ rev: 2 })), /already a token named "GitHub"/)
   for (const wrong of [{ value: '' }, { value: 'short' }, { value: 'with a space' }, { value: 'zażółć-gęślą' }, { name: ' ' }, { hosts: [] }, { agents: ['../x'] }, { header: 'Host: {token}' }, { header: 'X: none' }, { header: 'X: {token} {token}' }, { header: 'X: a\r\nY: {token}' }]) {
     assert.throws(() => vault.save(entry({ name: 'Other', rev: 2, ...wrong })), { code: 'invalid' }, JSON.stringify(wrong))
@@ -214,14 +214,14 @@ test('the files are encrypted, and without the key they can only be deleted', (t
   assert.deepEqual(readdirSync(folder).sort(), ['log', 'tokens'])
   for (const name of readdirSync(folder)) {
     const text = readFileSync(path.join(folder, name), 'utf8')
-    for (const word of [SECRET, 'GitHub', 'luna', 'example']) assert.ok(!text.includes(word) && !Buffer.from(text, 'base64').includes(word), `${name}: ${word}`)
+    for (const word of [SECRET, 'GitHub', 'meldbot', 'example']) assert.ok(!text.includes(word) && !Buffer.from(text, 'base64').includes(word), `${name}: ${word}`)
   }
   assert.deepEqual(open(KEY).reveal(ask()), { value: SECRET })
   assert.throws(() => open(KEY).reset(), { code: 'invalid' }, 'a vault that works is not wiped')
 
   const other = open('x'.repeat(64))
   assert.deepEqual(other.show(), { state: 'sealed', rev: 0, tokens: [], log: [] })
-  assert.deepEqual(other.held({ agent: 'luna' }), [])
+  assert.deepEqual(other.held({ agent: 'meldbot' }), [])
   assert.throws(() => other.reveal(ask()), { code: 'missing' })
   assert.throws(() => other.save(entry()), { code: 'missing' })
   assert.equal(other.reset().state, 'on')
@@ -348,17 +348,17 @@ async function stage(t, act) {
 
 test('an agent asked by another one uses its own tokens, never those of the one who asks', async (t) => {
   const { call, talk, seen, requests, events } = await stage(t, async ({ place }, use) => {
-    const own = await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user', agent: 'luna', asker: 'x' })
-    if (place.agent === 'luna') return own.split('\n')[0]
-    return `${own} / ${await use('message_agent', { agent: 'luna', message: 'Look it up' })}`
+    const own = await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user', agent: 'meldbot', asker: 'x' })
+    if (place.agent === 'meldbot') return own.split('\n')[0]
+    return `${own} / ${await use('message_agent', { agent: 'meldbot', message: 'Look it up' })}`
   })
   assert.equal((await call('status')).vault, 'apart')
   await call('token-save', entry())
-  const { messages } = await talk('atlas', 'Hey')
+  const { messages } = await talk('meldbot', 'Hey')
   assert.equal(messages.at(-1).text, 'ERROR You have no such token. / HTTP 200')
   assert.equal(seen.length, 1)
   const { log } = await call('tokens')
-  assert.deepEqual(log.map(({ agent, asker, allowed }) => [agent, asker, allowed]), [['luna', 'atlas', true], ['atlas', undefined, false]])
+  assert.deepEqual(log.map(({ agent, asker, allowed }) => [agent, asker, allowed]), [['meldbot', 'meldbot', true], ['meldbot', undefined, false]])
   const [atlas, luna] = requests.map(({ instructions }) => instructions)
   assert.doesNotMatch(atlas, /GitHub/)
   assert.match(luna, /- GitHub: Issues \(api\.example\.com\)/)
@@ -376,7 +376,7 @@ test('a token an agent has read reaches neither devices nor the database', async
     return `Here it is: ${text}`
   })
   await call('token-save', entry({ reveal: true }))
-  const { title, messages } = await talk('luna', 'Hey')
+  const { title, messages } = await talk('meldbot', 'Hey')
   assert.equal(title, 'About •••')
   assert.equal(messages.at(-1).text, 'Here it is: •••')
   assert.ok(events.some((event) => event.includes('Bearer •••')))
@@ -385,12 +385,12 @@ test('a token an agent has read reaches neither devices nor the database', async
 
 test('a token one agent may read does not travel to another in their messages', async (t) => {
   const { call, talk, requests } = await stage(t, async ({ place, messages }, use) => {
-    if (place.agent === 'atlas') return messages.at(-1).text
+    if (place.agent === 'meldbot') return messages.at(-1).text
     const text = await use('reveal_token', { token: 'github' })
-    return use('message_agent', { agent: 'atlas', message: `Use ${text} for it` })
+    return use('message_agent', { agent: 'meldbot', message: `Use ${text} for it` })
   })
   await call('token-save', entry({ reveal: true }))
-  await talk('luna', 'Hey')
+  await talk('meldbot', 'Hey')
   assert.match(requests.at(-1).messages.at(-1).text, /Use ••• for it/)
   assert.ok(!JSON.stringify(requests).includes('tok_Made'))
 })
@@ -398,12 +398,12 @@ test('a token one agent may read does not travel to another in their messages', 
 test('the answer of another agent comes without the token it read', async (t) => {
   const got = []
   const { call, talk } = await stage(t, async ({ place }, use) => {
-    if (place.agent === 'luna') return `It is ${await use('reveal_token', { token: 'github' })}`
-    got.push(await use('message_agent', { agent: 'luna', message: 'What is the token?' }))
+    if (place.agent === 'meldbot') return `It is ${await use('reveal_token', { token: 'github' })}`
+    got.push(await use('message_agent', { agent: 'meldbot', message: 'What is the token?' }))
     return 'ok'
   })
   await call('token-save', entry({ reveal: true }))
-  await talk('atlas', 'Hey')
+  await talk('meldbot', 'Hey')
   assert.deepEqual(got, ['It is •••'])
 })
 
@@ -421,11 +421,11 @@ const WANTED = { name: 'GitHub', about: 'Read issues', hosts: ['https://API.exam
 test('a token the user enters in the chat goes to the vault, works at once and shows up nowhere else', async (t) => {
   const got = []
   const { call, talk, asked, asks, seen, requests, events, store } = await stage(t, async (_request, use) => {
-    got.push(await use('request_token', { ...WANTED, agents: ['atlas'], reveal: true }))
+    got.push(await use('request_token', { ...WANTED, agents: ['meldbot'], reveal: true }))
     got.push(await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user' }))
     return got[0]
   })
-  const talking = talk('luna', 'Check my issues')
+  const talking = talk('meldbot', 'Check my issues')
   const request = await asked()
   assert.deepEqual([request.secret, request.once, request.enter, request.title], [true, true, undefined, 'Luna asks for a private token'])
   assert.deepEqual(request.changes, [{ label: 'Token name', value: 'GitHub' }, { label: 'What it is for', value: 'Read issues' }, { label: 'Addresses it may be sent to', value: 'api.example.com' }])
@@ -443,14 +443,14 @@ test('a token the user enters in the chat goes to the vault, works at once and s
   assert.match(got[1], /^HTTP 200/)
   assert.equal(seen[0].headers.authorization, `Bearer ${SECRET}`)
   const saved = await call('tokens')
-  assert.deepEqual(saved.tokens.map(({ agents, reveal, hosts }) => [agents, reveal, hosts]), [[['luna'], false, ['api.example.com']]])
+  assert.deepEqual(saved.tokens.map(({ agents, reveal, hosts }) => [agents, reveal, hosts]), [[['meldbot'], false, ['api.example.com']]])
   assert.deepEqual(messages.flatMap(({ deeds = [] }) => deeds).map(({ kind, detail, state }) => [kind, detail, state])[0], ['request_token', 'GitHub', 'done'])
   assert.doesNotMatch([...events, ...got].join() + JSON.stringify([requests, store.readChats(), saved]), /tok_Made/)
 })
 
 test('a request for a token waits for the user also with full access, and a cancelled one saves nothing', async (t) => {
   const { call, talk, asked } = await stage(t, (_request, use) => use('request_token', WANTED))
-  const talking = talk('luna', 'Go', { access: 'full' })
+  const talking = talk('meldbot', 'Go', { access: 'full' })
   const { id } = await asked()
   await call('answer', { id, answer: false })
   const { messages } = await talking
@@ -460,7 +460,7 @@ test('a request for a token waits for the user also with full access, and a canc
 
 test('a request for a token closes with the reply', async (t) => {
   const { call, talk, asked, asks } = await stage(t, (_request, use) => use('request_token', WANTED))
-  const talking = talk('luna', 'Go')
+  const talking = talk('meldbot', 'Go')
   const { id } = await asked()
   await call('stop', { chat: 'c-luna' })
   await talking
@@ -476,7 +476,7 @@ test('an agent cannot ask for a token it has, in a wrong or misleading way', asy
     return 'ok'
   })
   await call('token-save', entry())
-  await talk('luna', 'Go')
+  await talk('meldbot', 'Go')
   assert.equal(asks.list.length, 0)
   assert.match(got[0], /already have a token/)
   assert.ok(got.length === 6 && got.every((text) => text.startsWith('ERROR ')), got.join('\n'))

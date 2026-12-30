@@ -3,7 +3,7 @@ import type { Access } from '../types.ts'
 
 export const modes: { mode: Access; name: Text; about: Text }[] = [
   { mode: 'ask', name: 'Ask about everything', about: 'Every action that changes something or reaches outside waits for your yes.' },
-  { mode: 'normal', name: 'Usual permissions', about: 'Agents ask before risky steps, such as commands on your computer or changes in your apps.' },
+  { mode: 'normal', name: 'Usual permissions', about: 'Meld Bot asks before risky steps, such as commands on your computer or changes in your apps.' },
   { mode: 'full', name: 'Full access', about: 'Nothing waits for your yes. You still see every action here.' },
 ]
 const rank = (mode: Access) => modes.findIndex((one) => one.mode === mode)

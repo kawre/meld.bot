@@ -12,6 +12,7 @@ import { createMemory } from '../core/memory.js'
 import { createPapers } from '../core/papers.js'
 import { createRecall } from '../core/recall.js'
 import { createScheduler } from '../core/scheduler.js'
+import { createUnion } from '../core/unite.js'
 import app from '../package.json' with { type: 'json' }
 import { createAccounts } from '../providers/accounts.js'
 import { openAdapters } from './adapters.js'
@@ -58,7 +59,8 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const media = openMedia({ folder, store, maxBytes: parseMaxBytes(env?.MELDBOT_IMAGES_MAX_BYTES) })
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
-  const files = createFiles({ shelf: openShelf({ folder, store, vault: apart ? vault : undefined }), agents: () => chat.agents() })
+  const shelf = openShelf({ folder, store, vault: apart ? vault : undefined })
+  const files = createFiles({ shelf, agents: () => chat.agents() })
   const allow = createFilter(env?.MELDBOT_HOST_ADDRESSES?.split(/[\s,]+/).filter(Boolean))
   const pictures = createPictures({
     allow,
@@ -73,7 +75,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
   // Only names, and a vault that is down must not hide the other settings.
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
-  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place, dictation: dictation.ready() })
+  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place, files: files.state() === 'on', dictation: dictation.ready() })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, pipeline: createPipeline({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
@@ -81,9 +83,12 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const links = openAdapters({ store, vault })
   const dictation = openDictation({ store, vault, env })
   const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
-  const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), papers })
-  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings: createSettings({ store, providers, vault, env, legacy: legacy?.() }) })
+  const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), chats: () => hub.titles(), papers })
+  const settings = createSettings({ store, providers, vault, env, legacy: legacy?.() })
+  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings })
   const memory = createMemory({ store, chat: () => chat, files })
+  const union = createUnion({ store, settings, shelf, memory, tokens: vaulted.tokens, apps: vaulted.apps, adapters: links })
+  void union.begin()
   const hub = createHub({ chat, store, asks, papers, media, files, pictures, flows, flowTools, schedules, adapters, memory, recall })
   const devices = createDevices(store)
   const push = createPush({ store, isKnown: devices.has, allow })
@@ -94,7 +99,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
     returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
+      hub, chat, memory, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
       serverUrl: serverOrigin(env ?? {}),
       serverName: env?.MELDBOT_NAME || undefined,
       view: computer ? createViewer({ address: computer }) : undefined,
@@ -103,6 +108,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
       modes: !computer,
     }),
     close() {
+      union.close()
       adapters.close()
       hub.close()
       tools.close()

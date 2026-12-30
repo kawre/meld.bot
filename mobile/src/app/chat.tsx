@@ -13,7 +13,8 @@ import { nameOfMode } from '../../../src/lib/access'
 import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
-import type { Ask, Message } from '../../../src/types'
+import { nameOf, quoteOf } from '../../../src/lib/threads'
+import type { Ask, Chat, Message } from '../../../src/types'
 import { Background } from '../Background'
 import { AgentFiles } from '../AgentFiles'
 import { Aside } from '../Aside'
@@ -35,7 +36,8 @@ import { colors, isIOS } from '../theme'
 import { TokenRequest } from '../TokenRequest'
 import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
-import { Welcome } from '../Welcome'
+import { Origin } from '../Origin'
+import { NewThread, Welcome } from '../Welcome'
 
 /** Ties the keyboard-dismiss gesture to the message field. */
 const INPUT = 'composer'
@@ -55,32 +57,31 @@ function BoardChat({ own }: { own: string }) {
 }
 
 function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own?: string }) {
-  const { id, agent: fresh } = useLocalSearchParams<{ id?: string; agent?: string }>()
+  const { id, fresh } = useLocalSearchParams<{ id?: string; /** Begins a new thread. */ fresh?: string }>()
   const main = useConversations()
-  const { server, picked, start } = main
+  const { server } = main
   const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
+  const { chats, active, origin, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const { workflows, runs, jobs, turns, tasks, references } = shared
   const [think, setThink] = useState(false)
-  const { builder } = useLocalSearchParams<{ builder?: string }>()
   const isPreview = useIsPreview()
-  // The list passes a chat, or an agent for a new one, in the address; once open, the screen shows whichever is active.
+  // The list passes a chat in the address; once open, the screen shows whichever is active.
   const chat = board ? active : id ? chats.find((one) => one.id === id) ?? null : fresh ? null : active
   const current = chat === active ? turn : undefined
-  const agent = board ? (status?.editor && EDITOR) || builder || chat?.agent || LEAD : chat ? chat.agent ?? LEAD : fresh ?? picked
-  const { name } = useAgent(agent)
+  const agent = board && status?.editor ? EDITOR : LEAD
+  const { name: editor } = useAgent(EDITOR)
+  const name = board ? agent === EDITOR ? editor : 'Meld Bot' : chat ? nameOf(chat) : t('New thread')
   const waiting = !isPreview && chat === active ? asks : NONE
   const token = status?.safe && waiting[0]?.secret ? waiting[0] : undefined
   useConsent(token ? NONE : waiting, status?.safe ?? false, answer)
 
   useFocusEffect(useCallback(() => {
     if (board || isPreview || !(id || fresh)) return
-    if (id) open(id)
-    else start(fresh!)
-    router.setParams({ id: undefined, agent: undefined })
+    open(id ?? null)
+    router.setParams({ id: undefined, fresh: undefined })
   }, [id, fresh, isPreview]))
 
-  const draftId = own ?? chat?.id ?? `new/${agent}`
+  const draftId = own ?? chat?.id ?? 'new'
   const slot = `${server.id}/${draftId}`
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
@@ -148,11 +149,25 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   }
   const settle = () => {
     Keyboard.dismiss()
-    router.push({ pathname: '/agent', params: { id: agent, ...(chatId && { chat: chatId }) } })
+    router.push({ pathname: '/talk', params: { ...(chatId && { chat: chatId }), ...(board && status?.editor && { editor: '1' }) } })
   }
-  const title = useMemo(() => () => <Title agent={agent} chat={chatId} />, [agent, chatId])
+  const settling = useRef(settle)
+  useEffect(() => {
+    settling.current = settle
+  })
+  const faced = agent === LEAD && Boolean(board || chat?.main)
+  const title = useMemo(() => () => <Title name={name} faced={faced} onPress={() => settling.current()} />, [name, faced])
+  /** A clean thread about one message: only the message goes along. */
+  const openThread = (message: Message) => {
+    if (chat) open(null, { chat: chat.id, message: message.id, text: quoteOf(message) })
+  }
+  const threadOf = ({ thread }: Message) => (thread && chats.some((one) => one.id === thread) ? () => open(thread) : undefined)
+  const source = (chat: Chat) => {
+    const from = chats.find((one) => one.id === chat.origin?.chat)
+    return from ? { source: nameOf(from), onSource: () => open(from.id) } : undefined
+  }
 
-  if (isPreview) return <View style={styles.root}>{chat ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
+  if (isPreview) return <View style={styles.root}>{chat && !(chat.main && chat.messages.length === 0) ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
     <>
       {/*
@@ -160,14 +175,16 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
-        {chat ? (
+        {chat && !(chat.main && chat.messages.length === 0 && !current) ? (
           <HeaderHeightContext value={focused ? 0 : top}>
             {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
             <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
-            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} react={canReact && chat === active ? react : undefined} />
+            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={!board && !chat.main && <Origin chat={chat} {...source(chat)} />} react={canReact && chat === active ? react : undefined} />
           </HeaderHeightContext>
+        ) : !board && !chat ? (
+          <NewThread quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
@@ -222,19 +239,15 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         />
       </Stack.Toolbar>
       <Aside open={aside} onClose={() => setAside(false)}>
-        {own && !status?.editor && <Button kind="raised" size="small" icon="agent" label={t('Agents')} style={styles.computer} onPress={() => {
-          setAside(false)
-          router.push({ pathname: '/agents', params: { workflow: own } })
-        }} />}
         {!board && (status?.adapters || status?.workflows) && <ChatTasks tasks={chatTasks} focused={focused?.id} onOpen={openTask} />}
         {status?.desktop && <Button kind="raised" size="small" icon="computer" label={t('Show the whole computer')} style={styles.computer} onPress={() => {
           setAside(false)
           router.push('/computer')
         }} />}
         {(status?.browser || !status?.files) && <Browser key={chatId} chat={chatId ?? undefined} open={aside} />}
-        {status?.files === 'on' && <AgentFiles key={agent} agent={agent} />}
-        {status?.files === 'off' && <Label muted>{t('Agents cannot keep files here, because nothing on this server would protect them from other agents.')}</Label>}
-        {status?.files === 'sealed' && <Label muted>{t("Agents' files are locked with a key that cannot be opened now. They open in the Meldbot window on the computer and account where they were saved.")}</Label>}
+        {status?.files === 'on' && <AgentFiles />}
+        {status?.files === 'off' && <Label muted>{t('Meld Bot cannot keep files here, because nothing on this server would protect them.')}</Label>}
+        {status?.files === 'sealed' && <Label muted>{t("Meld Bot's files are locked with a key that cannot be opened now. They open in the Meldbot window on the computer and account where they were saved.")}</Label>}
       </Aside>
     </>
   )
@@ -246,18 +259,13 @@ function Fade() {
   return <Shade height={height + 20} />
 }
 
-/** A capsule with the agent in the navigation bar; tapping it opens a sheet with the chat's actions and agent editing. */
-function Title({ agent, chat }: { agent: string; chat: string | null }) {
-  const { name } = useAgent(agent)
+/** A capsule with the name of the chat in the navigation bar; tapping it opens a sheet with what can be done with it. Only the main chat shows the face. */
+function Title({ name, faced, onPress }: { name: string; faced: boolean; onPress(): void }) {
   const { width } = useWindowDimensions()
-  function edit() {
-    Keyboard.dismiss()
-    router.push({ pathname: '/agent', params: { id: agent, ...(chat && { chat }) } })
-  }
   return (
-    <Press label={t(chat ? '{name}, chat and agent settings' : '{name}, agent settings', { name })} hitSlop={8} feedback="glass" onPress={edit}>
-      <Glass style={{ ...styles.title, ...(agent === EDITOR && { paddingLeft: 16 }), maxWidth: width - 150 }}>
-        {agent !== EDITOR && <Face agent={agent} size={26} variant="flat" />}
+    <Press label={t('{name}, chat settings', { name })} hitSlop={8} feedback="glass" onPress={onPress}>
+      <Glass style={{ ...styles.title, ...(!faced && { paddingLeft: 16 }), maxWidth: width - 150 }}>
+        {faced && <Face agent={LEAD} size={26} variant="flat" />}
         {/* The navigation bar does not grow, so, like the system, it limits text enlargement. */}
         <Label kind="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.name}>{name}</Label>
       </Glass>

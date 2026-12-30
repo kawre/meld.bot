@@ -1,18 +1,17 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, Turn, Versioned } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, Turn } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
-export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; error?: string }
+export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; error?: string }
 
 /** What the device remembers between runs. Without `store` this is data from before the shared server: so far only here. */
 export type Cache = {
   chats: Chat[]
-  layout?: unknown
-  /** The last known state, so agents are visible offline too. */
+  /** The last known state, so that the app looks the same offline. */
   status?: Status
   store?: string
   seq: number
@@ -26,13 +25,12 @@ export type Storage = { load(): Promise<Partial<Cache>>; save(cache: Cache): voi
 type State = {
   chats: Chat[]
   turns: Record<string, Turn>
-  layout: Versioned<unknown>
   asks: Ask[]
   jobs: FlowJob[]
   /** Tasks going on in other programs with coding agents. */
   tasks: AdapterTask[]
   references: TaskReference[]
-  /** The agents' files; missing until the server sends them, and not kept on the device. */
+  /** The agent's files; missing until the server sends them, and not kept on the device. */
   files?: Record<string, AgentFile[] | null>
   unsent: Unsent[]
   status: Status | null
@@ -42,12 +40,11 @@ type State = {
   loaded: boolean
 }
 
-type Edit = (layout: unknown) => unknown
-
 /** The server speaks up every 15 s; a longer silence is a broken connection. */
 const SILENCE = 25_000
 const FIRST_PAUSE = 500
 const LAST_PAUSE = 10_000
+const REPORT_PATIENCE = 150_000
 
 export type Mirror = Awaited<ReturnType<typeof openMirror>>
 
@@ -73,7 +70,6 @@ export async function openMirror(storage: Storage, to = api.here) {
   let state: State = {
     chats: cached.chats ?? [],
     turns: {},
-    layout: { rev: 0, data: cached.layout },
     asks: [],
     jobs: [],
     tasks: [],
@@ -87,8 +83,6 @@ export async function openMirror(storage: Storage, to = api.here) {
   const noticed = new Set<(notice: Notice) => void>()
   /** Chats changed here before the server confirms it; null is a deleted one. We do not save them on the device. */
   const drafts = new Map<string, Chat | null>()
-  /** Layout changes the server has not accepted yet. */
-  let edits: Edit[] = []
   const boards = createBoards(command, () => set({}))
   let shown = view()
 
@@ -98,16 +92,15 @@ export async function openMirror(storage: Storage, to = api.here) {
     shown = view()
     // The next mirror may have taken over the storage already, while this one only finishes what it started.
     if (closed) return
-    if (change.chats || change.layout || change.unsent || change.status) {
-      const { chats, unsent, layout: { data: layout }, status } = state
-      storage.save({ chats, layout, store, seq, origin, unsent, status: status && !status.locked ? status : undefined })
+    if (change.chats || change.unsent || change.status) {
+      const { chats, unsent, status } = state
+      storage.save({ chats, store, seq, origin, unsent, status: status && !status.locked ? status : undefined })
     }
     for (const listener of listeners) listener()
   }
   function view() {
     const { asks, jobs, tasks, references, files, status, online, loaded } = state
-    const layout = edits.reduce<unknown>((data, edit) => edit(data), state.layout.data)
-    return { unsent: state.unsent, ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), layout, asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
+    return { unsent: state.unsent, ...withUnsent({ ...state, chats: withDrafts(state.chats, drafts) }), asks, jobs, tasks, references, files, status, online, loaded, ...boards.read() }
   }
 
   // ── Connection ──
@@ -163,7 +156,6 @@ export async function openMirror(storage: Storage, to = api.here) {
         console.error('Chat not migrated', chat.title)
       })
     }
-    if (state.layout.data) await command('adopt', { layout: state.layout.data })
   }
 
   function apply(event: HubEvent) {
@@ -200,9 +192,6 @@ export async function openMirror(storage: Storage, to = api.here) {
     for (const id of event.removed ?? []) drafts.delete(id)
     if (event.store) drafts.clear()
 
-    const { layout } = event
-    // During our own change, only the answer to it will bring the new layout.
-    if (layout && edits.length > 0) later = layout
     const unsent = state.unsent.filter((item) => !arrived(item, chats.get(item.chat), turns[item.chat]))
     const confirmed = state.unsent.filter((item) => item.error && !unsent.includes(item))
     boards.apply(event)
@@ -211,7 +200,6 @@ export async function openMirror(storage: Storage, to = api.here) {
     set({
       ...((event.chats || event.removed) && { chats: [...chats.values()] }),
       ...(event.turns && { turns }),
-      ...(layout && edits.length === 0 && { layout }),
       ...(event.asks && { asks: event.asks }),
       ...((event.jobs || event.store) && { jobs: event.jobs ?? [] }),
       ...((event.tasks || event.store) && { tasks: event.tasks ?? [] }),
@@ -285,9 +273,9 @@ export async function openMirror(storage: Storage, to = api.here) {
         while (true) {
           const item = state.unsent.find((one) => one.chat === chat && !submitted.has(one))
           if (!item || item.error) return
-          const { agent, message: { id, text, files }, think, access } = item
+          const { agent, message: { id, text, files }, think, access, origin } = item
           try {
-            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), ...(origin && { origin }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
             submitted.add(item)
             // Usually an event from the server has done this already; what remains here are messages that arrived twice.
             if (arrived(item, state.chats.find((one) => one.id === chat), state.turns[chat])) {
@@ -320,28 +308,6 @@ export async function openMirror(storage: Storage, to = api.here) {
     }
   }
   const known = (id: string) => state.chats.find((chat) => chat.id === id)
-
-  // ── Panel layout ──
-
-  let arranging: Promise<void> | null = null
-  let later: Versioned<unknown> | null = null
-  /** Applies changes one at a time. When someone was faster, it repeats the change on the newer layout. */
-  async function saveEdits() {
-    try {
-      while (edits.length > 0) {
-        const { rev, data } = state.layout
-        const { saved, layout } = await command<{ saved: boolean; layout: Versioned<unknown> }>('layout', { base: rev, data: edits[0](data) })
-        if (saved) edits = edits.slice(1)
-        set({ layout: edits.length === 0 && later && later.rev > layout.rev ? later : layout })
-      }
-    } catch (error) {
-      edits = []
-      set(later ? { layout: later } : {})
-      throw error
-    } finally {
-      arranging = later = null
-    }
-  }
 
   return {
     command,
@@ -422,15 +388,18 @@ export async function openMirror(storage: Storage, to = api.here) {
       const chat = known(id)
       if (chat) await change(id, { ...chat, title }, 'rename', { title })
     },
+    async archive(id: string, archived: boolean) {
+      const chat = drafts.get(id) ?? known(id)
+      if (chat) await change(id, { ...chat, archived: archived || undefined, ...(archived && { unread: undefined }) }, 'archive', { archived })
+    },
+    /** The main chat becomes a thread; `next` is the empty one that takes its place. */
+    fresh: (id: string, next: string) => command('start-fresh', { chat: id, next }),
+    /** The outcome of a thread goes to the main chat. The model writes it, so this takes a while. */
+    report: (id: string) => api.command<{ chat: string }>('report', { chat: id }, to, REPORT_PATIENCE),
     async access(id: string, mode: Access) {
       const chat = drafts.get(id) ?? known(id)
       if (chat) await change(id, { ...chat, access: mode }, 'access', { mode })
       else await command('access', { chat: id, mode })
-    },
-    arrange(edit: Edit) {
-      edits = [...edits, edit]
-      set({})
-      return (arranging ??= saveEdits())
     },
   }
 }
@@ -453,11 +422,12 @@ function withUnsent({ chats, turns, unsent }: State) {
   const all = new Map(chats.map((chat) => [chat.id, chat]))
   const busy = { ...turns }
   const paused = new Set<string>()
-  for (const { chat: id, agent, message, access, error } of unsent) {
+  for (const { chat: id, agent, message, access, origin, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
       title: titleOf(message),
       ...(access && { access }),
+      ...(origin && { origin }),
     }
     const turn = busy[id]
     if (error) paused.add(id)

@@ -1,8 +1,8 @@
 import { type CSSProperties, useState } from 'react'
-import { agentColors } from '../lib/agents'
+import { accents } from '../lib/agents'
 import { useAppLogo } from '../lib/logos'
 
-const colors = agentColors.slice(0, -1)
+const colors = accents.slice(0, -1)
 const colorOf = (id: string) => colors[[...id].reduce((sum, sign) => (sum * 31 + sign.charCodeAt(0)) >>> 0, 0) % colors.length]
 
 export function AppIcon({ id, name }: { id: string; name: string }) {

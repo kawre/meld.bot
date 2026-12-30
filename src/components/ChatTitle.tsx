@@ -4,27 +4,24 @@ import { useDismiss } from '../lib/useDismiss'
 import { Field } from '../ui/Field'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
+import type { MenuItem } from './ContextMenu'
 
 type Props = {
   title: string
-  /** A workflow is removed for good, so it needs a second click. */
-  workflow?: boolean
-  onRename(title: string): void
-  onShare?(): void
-  onRemove(): void
+  /** Name of the field and of the menu. */
+  about: { name: string; actions: string }
+  /** Missing when the name is fixed, like that of the main chat. */
+  onRename?(title: string): void
+  items: MenuItem[]
 }
 
 /** Title of the open chat or workflow and its action menu. */
-export function ChatTitle({ title, workflow, onRename, onShare, onRemove }: Props) {
-  const [menu, setMenu] = useState(false)
-  const [asked, setAsked] = useState(false)
+export function ChatTitle({ title, about, onRename, items }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
-  const area = useRef<HTMLDivElement>(null)
-  useDismiss(menu, area, () => setMenu(false))
 
   function save() {
     const name = draft?.trim()
-    if (name && name !== title) onRename(name)
+    if (name && name !== title) onRename?.(name)
     setDraft(null)
   }
 
@@ -33,7 +30,7 @@ export function ChatTitle({ title, workflow, onRename, onShare, onRemove }: Prop
       <Field
         className="chat-title-edit"
         size="small"
-        label={workflow ? t('Name of the workflow') : t('Chat name')}
+        label={about.name}
         autoFocus
         maxLength={80}
         value={draft}
@@ -50,37 +47,41 @@ export function ChatTitle({ title, workflow, onRename, onShare, onRemove }: Prop
   return (
     <div className="chat-title">
       <h1>{title}</h1>
-      <div className="menu-area" ref={area}>
-        <Round size="small" icon="more" label={workflow ? t('Workflow actions') : t('Chat actions')} aria-expanded={menu} onPress={() => {
-          setAsked(false)
-          setMenu(!menu)
-        }} />
-        {menu && (
-          <div className="ui-menu">
+      <Actions label={about.actions} items={[...(onRename ? [{ label: t('Rename'), icon: 'rename' as const, run: () => setDraft(title) }] : []), ...items]} />
+    </div>
+  )
+}
+
+/** The three dots and the menu under them. */
+export function Actions({ label, items, large }: { label: string; items: MenuItem[]; large?: boolean }) {
+  const [menu, setMenu] = useState(false)
+  const [asked, setAsked] = useState('')
+  const area = useRef<HTMLDivElement>(null)
+  useDismiss(menu, area, () => setMenu(false))
+  return (
+    <div className="menu-area" ref={area}>
+      <Round kind={large ? 'floating' : 'plain'} size={large ? 'large' : 'small'} icon="more" label={label} aria-expanded={menu} onPress={() => {
+        setAsked('')
+        setMenu(!menu)
+      }} />
+      {menu && (
+        <div className="ui-menu">
+          {items.map((item) => (
             <Row
+              key={item.label}
               size="small"
-              icon="rename"
-              title={t('Rename')}
+              danger={item.danger}
+              icon={item.icon}
+              title={asked === item.label ? item.sure : item.label}
               onPress={() => {
+                if (item.sure && asked !== item.label) return setAsked(item.label)
                 setMenu(false)
-                setDraft(title)
+                item.run()
               }}
             />
-            {onShare && (
-              <Row
-                size="small"
-                icon="share"
-                title={t('Share')}
-                onPress={() => {
-                  setMenu(false)
-                  onShare()
-                }}
-              />
-            )}
-            <Row size="small" danger icon="remove" title={!workflow ? t('Delete chat') : asked ? t('Remove for good?') : t('Remove the workflow')} onPress={() => (workflow && !asked ? setAsked(true) : onRemove())} />
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

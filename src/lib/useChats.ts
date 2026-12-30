@@ -3,11 +3,10 @@ import { t } from '../i18n'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Access, Answer, Attachment, Chat, ChoiceAnswer, Message } from '../types'
 import type { ApiError } from './api'
-import { LEAD, useAgents } from './agents'
 import { asksOf } from './asks'
-import { arrange, type Layout } from './layout'
 import type { Mirror } from './mirror'
 import { follow, lineOf, unopened } from './reading'
+import { mainOf } from './threads'
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
@@ -29,6 +28,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   const [activeId, setActiveId] = useState<string | null>(own ?? null)
   // The chat beside a board can be open, but it is not on the list.
   const chats = useMemo(() => all.filter(({ workflow }) => !workflow).map((chat) => (chat.id === activeId && chat.unread ? { ...chat, unread: undefined } : chat)), [all, activeId])
+  const main = mainOf(chats)
   const active = chats.find((chat) => chat.id === activeId) ?? all.find((chat) => chat.id === activeId) ?? null
   const failed = unsent.find((item) => item.chat === activeId && item.error)
   const blocked = failed && {
@@ -46,8 +46,12 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   const line = useMemo(() => lineOf(reading, all.find(({ id }) => id === activeId), activeId ? turns[activeId] : undefined), [reading, all, turns, activeId])
   const [fresh, setFresh] = useState<Access>('normal')
   const access = active ? active.access ?? 'normal' : fresh
-  const open = useCallback((id: string | null) => {
+  /** What the thread being started takes along. */
+  const [origin, setOrigin] = useState<Chat['origin']>()
+  /** Without a chat it is a new side thread, which begins with the first message. */
+  const open = useCallback((id: string | null, from?: Chat['origin']) => {
     setFresh('normal')
+    setOrigin(id ? undefined : from)
     setActiveId(id)
   }, [])
   const asks = useMemo(() => asksOf(everyAsk, jobs, activeId), [everyAsk, jobs, activeId])
@@ -55,9 +59,6 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   const inFlight = useMemo(() => (inFlightKey ? inFlightKey.split('\0') : []), [inFlightKey])
   const replyingKey = inFlight.filter((id) => turns[id]?.accepted).join('\0')
   const replying = useMemo(() => (replyingKey ? replyingKey.split('\0') : []), [replyingKey])
-  const helpingKey = Object.values(turns).flatMap(({ tail }) => tail.flatMap(({ team }) => team ?? []).filter(({ state }) => state === 'working').map(({ agent }) => agent)).join('\0')
-  /** Agents busy with a task from the lead. */
-  const helping = useMemo(() => (helpingKey ? helpingKey.split('\0') : []), [helpingKey])
 
   const run = (work: Promise<unknown>) => void work.catch((error: Error) => onProblem(error.message))
 
@@ -71,7 +72,7 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     if (watched) void command('seen', { asks: watched.split(' ') }).catch(() => {})
   }, [watched, command])
 
-  /** A copy just asked for; it opens as soon as it arrives. */
+  /** A chat just asked for, e.g. a copy; it opens as soon as it arrives. */
   const [awaited, setAwaited] = useState<string | null>(null)
   if (awaited && all.some(({ id }) => id === awaited)) {
     setAwaited(null)
@@ -92,9 +93,10 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
   /** During a reply the server adds the message to it instead of starting a new one. */
   function send(text: string, files: Attachment[], think: boolean, agent: Chat['agent']) {
     const id = active?.id ?? own ?? newId()
-    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
+    mirror.send({ chat: id, agent, think, ...(!active && fresh !== 'normal' && { access: fresh }), ...(!active && origin && { origin }), message: { id: newId(), role: 'user', text, at: Date.now(), ...(files.length > 0 && { files }) } })
     setActiveId(id)
     setFresh('normal')
+    setOrigin(undefined)
     asked.current = id
   }
   function retry(think: boolean) {
@@ -131,17 +133,44 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     if (!looksLikeEmoji(emoji)) return onProblem(t('Choose a single emoji.'))
     run(mirror.react(active.id, message.id, message.reactions?.[USER] === emoji ? null : emoji))
   }
+  /** After the open thread is gone, the main chat takes its place. */
+  const leave = (id: string) => activeId === id && setActiveId(main?.id ?? null)
   function remove(chat: Chat) {
     run(mirror.remove(chat.id))
-    if (activeId === chat.id) setActiveId(null)
+    leave(chat.id)
+  }
+  function archive(chat: Chat, archived: boolean) {
+    run(mirror.archive(chat.id, archived))
+    if (archived) leave(chat.id)
+  }
+  /** The main chat so far becomes a thread, and an empty one opens. */
+  function startFresh() {
+    if (!main) return
+    const next = newId()
+    run(mirror.fresh(main.id, next))
+    setAwaited(next)
+  }
+  const [reporting, setReporting] = useState<string[]>([])
+  /** Tells the main chat what came out of a thread. Resolves to false when it did not work. */
+  async function report(chat: Chat) {
+    setReporting((now) => [...now, chat.id])
+    try {
+      await mirror.report(chat.id)
+      return true
+    } catch (error) {
+      onProblem((error as Error).message)
+      return false
+    } finally {
+      setReporting((now) => now.filter((id) => id !== chat.id))
+    }
   }
 
   return {
-    chats, active, blocked, line, turn: active ? turns[active.id] : undefined, inFlight, replying, helping, asks, files, status, online, loaded,
+    chats, main, active, origin, blocked, line, turn: active ? turns[active.id] : undefined, inFlight, replying, reporting, asks, files, status, online, loaded,
     access,
     setAccess: (mode: Access) => (active ? run(mirror.access(active.id, mode)) : setFresh(mode)),
     canSetAccess: Boolean(status?.modes) && online !== false,
-    open, send, retry, remove, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
+    open, send, retry, remove, archive, startFresh, report, edit, branch, continuesInCopy, loadPicture, answerChoice, react,
     /** Older servers have no reactions. */
     canReact: Boolean(status?.reactions),
     /** Older servers cannot change what was already sent. */
@@ -152,16 +181,4 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     // Someone may have answered on another device already; then the request disappears by itself.
     answer: (id: string, answer: Answer) => void command('answer', { id, answer }).catch((error: ApiError) => error.code !== 'conflict' && onProblem(error.message)),
   }
-}
-
-/** The order of agents and the groups, shared by all devices. */
-export function useLayout(mirror: Mirror, onProblem: (message: string) => void) {
-  const agents = useAgents()
-  const { layout: saved } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  const team = useMemo(() => Object.keys(agents), [agents])
-  const layout = useMemo(() => arrange(saved, team, LEAD), [saved, team])
-  const change = useCallback((edit: (layout: Layout) => Layout) => {
-    mirror.arrange((now) => edit(arrange(now, team, LEAD))).catch((error: Error) => onProblem(error.message))
-  }, [mirror, team, onProblem])
-  return [layout, change] as const
 }

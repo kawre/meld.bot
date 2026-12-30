@@ -27,8 +27,8 @@ export function useChatBrowser(actions?: Action[]) {
 
 /** What the panel can say instead of the picture. */
 export const browserText = {
-  none: 'Agents have a browser of their own only on a server in containers. There you can watch it live here.',
-  idle: 'When an agent uses the browser in this chat, you will see it here live.',
+  none: 'Meld Bot has a browser of its own only on a server in containers. There you can watch it live here.',
+  idle: 'When Meld Bot uses the browser in this chat, you will see it here live.',
   lost: 'No connection to the browser. Trying again…',
   closed: 'This tab is already closed.',
 } as const satisfies Record<string, Text>

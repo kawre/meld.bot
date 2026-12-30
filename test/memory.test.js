@@ -99,17 +99,17 @@ test('summarizes completed chats into .memory.md, which devices do not list', as
   hub.subscribe((event) => {
     if (event?.files) fileEvents.push(event.files)
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Always use TypeScript in this repo.' } })
-  await until(() => summaryCalls.length === 1 && readMemory('byte') !== null, '.memory.md written')
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Always use TypeScript in this repo.' } })
+  await until(() => summaryCalls.length === 1 && readMemory('meldbot') !== null, '.memory.md written')
 
-  assert.equal(readMemory('byte'), '## Preferences\n- Prefers TypeScript')
+  assert.equal(readMemory('meldbot'), '## Preferences\n- Prefers TypeScript')
   assert.equal(summaryCalls[0].request.chat, '')
   assert.equal(summaryCalls[0].request.think, false)
   assert.equal(summaryCalls[0].request.tools, undefined)
   assert.equal(summaryCalls[0].request.profile, 'byte-memory')
   assert.match(summaryCalls[0].request.messages[0].text, /Always use TypeScript/)
   await pause()
-  assert.deepEqual(fileEvents.at(-1), { byte: [] })
+  assert.deepEqual(fileEvents.at(-1), { meldbot: [] })
   assert.deepEqual(hub.snapshot().files.byte, [])
 })
 
@@ -119,11 +119,11 @@ test('merges subsequent turns incrementally using only messages after the cursor
     summarize: (_req, _sig, n) =>
       n === 1 ? '## UI\n- Prefers dark mode' : '## UI\n- Prefers dark mode\n\n## Stack\n- Uses PostgreSQL',
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'I prefer dark mode.' } })
-  await until(() => summaryCalls.length === 1 && readMemory('byte')?.includes('dark mode'), 'first summary')
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'I prefer dark mode.' } })
+  await until(() => summaryCalls.length === 1 && readMemory('meldbot')?.includes('dark mode'), 'first summary')
 
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm2', text: 'Our database is PostgreSQL.' } })
-  await until(() => summaryCalls.length === 2 && readMemory('byte')?.includes('PostgreSQL'), 'second summary')
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm2', text: 'Our database is PostgreSQL.' } })
+  await until(() => summaryCalls.length === 2 && readMemory('meldbot')?.includes('PostgreSQL'), 'second summary')
 
   const secondPrompt = summaryCalls[1].request.messages[0].text
   const secondConversation = secondPrompt.match(/<conversation-[0-9a-f]+>([\s\S]*?)<\/conversation-[0-9a-f]+>/)[1]
@@ -137,16 +137,16 @@ test('NO_CHANGE skips writing .memory.md while still advancing the cursor', asyn
     reply: () => 'Hi there!',
     summarize: () => 'NO_CHANGE',
   })
-  hub.send({ chat: 'c1', agent: 'luna', message: { id: 'm1', text: 'Hello!' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Hello!' } })
   await until(() => summaryCalls.length === 1 && store.readDoc('memory')?.c1, 'cursor advanced')
-  assert.equal(readMemory('luna'), null)
+  assert.equal(readMemory('meldbot'), null)
 
-  hub.send({ chat: 'c1', agent: 'luna', message: { id: 'm2', text: 'Thanks!' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm2', text: 'Thanks!' } })
   await until(() => summaryCalls.length === 2, 'second summary')
   const secondConversation = summaryCalls[1].request.messages[0].text.match(/<conversation-[0-9a-f]+>([\s\S]*?)<\/conversation-[0-9a-f]+>/)[1]
   assert.doesNotMatch(secondConversation, /Hello!/)
   assert.match(secondConversation, /Thanks!/)
-  assert.equal(readMemory('luna'), null)
+  assert.equal(readMemory('meldbot'), null)
 })
 
 test('normalizeMemory unwraps code fences and enforces maxChars on line boundaries, and chat.complete hides secrets', async (t) => {
@@ -170,12 +170,12 @@ test('normalizeMemory unwraps code fences and enforces maxChars on line boundari
     },
     summarize: () => ['Progress note', { step: true }, `## Notes\n- Token was ${secret}`],
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Check KEY' } })
-  await until(() => summaryCalls.length === 1 && readMemory('byte') !== null, 'secret-masked memory written')
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Check KEY' } })
+  await until(() => summaryCalls.length === 1 && readMemory('meldbot') !== null, 'secret-masked memory written')
   assert.equal(chat.hide(secret), '•••')
-  assert.doesNotMatch(readMemory('byte'), /super-secret-value-123/)
-  assert.doesNotMatch(readMemory('byte'), /Progress note/)
-  assert.match(readMemory('byte'), /•••/)
+  assert.doesNotMatch(readMemory('meldbot'), /super-secret-value-123/)
+  assert.doesNotMatch(readMemory('meldbot'), /Progress note/)
+  assert.match(readMemory('meldbot'), /•••/)
 })
 
 test('debounces rapid follow-ups and cancels/forgets deleted chats', async (t) => {
@@ -184,14 +184,14 @@ test('debounces rapid follow-ups and cancels/forgets deleted chats', async (t) =
     reply: (_req, _sig, n) => `Reply ${n}`,
     summarize: () => '## Facts\n- Combined',
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'First question' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'First question' } })
   await pause(20)
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm2', text: 'Second question' } })
-  await until(() => summaryCalls.length === 1 && readMemory('byte') !== null, 'single debounced summary')
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm2', text: 'Second question' } })
+  await until(() => summaryCalls.length === 1 && readMemory('meldbot') !== null, 'single debounced summary')
   assert.match(summaryCalls[0].request.messages[0].text, /First question/)
   assert.match(summaryCalls[0].request.messages[0].text, /Second question/)
 
-  hub.send({ chat: 'c2', agent: 'byte', message: { id: 'm3', text: 'Delete me' } })
+  hub.send({ chat: 'c2', agent: 'meldbot', message: { id: 'm3', text: 'Delete me' } })
   await pause(15)
   hub.remove({ chat: 'c2' })
   await pause(90)
@@ -208,7 +208,7 @@ test('skips workflow chats and error replies', async (t) => {
   })
   memory.note({
     id: 'flow-1',
-    agent: 'byte',
+    agent: 'meldbot',
     workflow: 'wf-1',
     title: 'Flow',
     messages: [
@@ -216,11 +216,11 @@ test('skips workflow chats and error replies', async (t) => {
       { id: 'a1', role: 'assistant', text: 'Step reply' },
     ],
   })
-  hub.send({ chat: 'c-err', agent: 'byte', message: { id: 'm1', text: 'Fail please' } })
+  hub.send({ chat: 'c-err', agent: 'meldbot', message: { id: 'm1', text: 'Fail please' } })
   await pause(60)
   await memory.idle()
   assert.equal(summaryCalls.length, 0)
-  assert.equal(readMemory('byte'), null)
+  assert.equal(readMemory('meldbot'), null)
 })
 
 test('serializes concurrent chats for the same agent and skips writes if agent was removed', async (t) => {
@@ -241,16 +241,16 @@ test('serializes concurrent chats for the same agent and skips writes if agent w
       return '## Facts\n- Orphaned'
     },
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Remember Fact A' } })
-  hub.send({ chat: 'c2', agent: 'byte', message: { id: 'm2', text: 'Remember Fact B' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember Fact A' } })
+  hub.send({ chat: 'c2', agent: 'meldbot', message: { id: 'm2', text: 'Remember Fact B' } })
   await until(() => summaryCalls.length === 1, 'first summary in flight')
   await pause(25)
   // Serialized: second summary must not start before the first completes.
   assert.equal(summaryCalls.length, 1)
   releaseFirst()
-  await until(() => summaryCalls.length === 2 && readMemory('byte')?.includes('Fact B'), 'second summary completed')
+  await until(() => summaryCalls.length === 2 && readMemory('meldbot')?.includes('Fact B'), 'second summary completed')
   assert.match(seenExisting[1], /Fact A/)
-  assert.equal(readMemory('byte'), '## Facts\n- Fact A\n- Fact B')
+  assert.equal(readMemory('meldbot'), '## Facts\n- Fact A\n- Fact B')
 
   // Custom agent removed mid-summarization must not get .memory.md written.
   chat.assign({ 'agent-temp123': { provider: 'a', model: '', custom: { name: 'Temp', role: 'Helper', shape: 'cloud', color: '#73B7FF' } } })
@@ -288,7 +288,7 @@ test('aborts cleanly on hub.close() without writing .memory.md or advancing curs
       return '## Should not save'
     },
   })
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Remember this later' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember this later' } })
   await until(() => summaryCalls.length === 1, 'summary started')
   close()
   await pause(20)
@@ -296,7 +296,7 @@ test('aborts cleanly on hub.close() without writing .memory.md or advancing curs
   const reopened = openStore(folder)
   t.after(() => reopened.close())
   const shelf = openShelf({ folder, store: reopened, vault })
-  assert.equal(shelf.holds('byte'), false)
+  assert.equal(shelf.holds('meldbot'), false)
   assert.equal(reopened.readDoc('memory'), undefined)
 })
 
@@ -306,15 +306,15 @@ test('a note saved by the agent during the update stays, and the request has no 
     limits: { delay: 10 },
     reply: () => 'Sure.',
     summarize: () => {
-      box.files.call('byte', 'write_file', { name: '.memory.md', text: 'My own note' })
+      box.files.call('meldbot', 'write_file', { name: '.memory.md', text: 'My own note' })
       return '## Facts\n- From the summary'
     },
   })
   box.files = files
-  hub.send({ chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Remember this' } })
+  hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember this' } })
   await until(() => summaryCalls.length === 1, 'summary started')
   await memory.idle()
-  assert.equal(readMemory('byte'), 'My own note')
+  assert.equal(readMemory('meldbot'), 'My own note')
   assert.equal(store.readDoc('memory')?.c1, undefined)
   assert.equal(summaryCalls[0].request.quiet, true)
   assert.equal(summaryCalls[0].request.tools, undefined)

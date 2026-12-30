@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { EDITOR, ownerOf, problems as problemsOf } from '../../../core/flow.js'
+import { EDITOR, problems as problemsOf } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
-import { saveTeam } from '../../lib/api'
+import { saveAgents } from '../../lib/api'
 import type { Account } from '../../lib/useAccounts'
 import { newId } from '../../lib/ids'
 import { useChats } from '../../lib/useChats'
@@ -15,11 +15,7 @@ import { AsideButton } from '../Aside'
 import { Consent } from '../Consent'
 import { PanelResize } from '../PanelResize'
 import { CopyButton, Prose } from '../Thread'
-import { agentOf, useAgents } from '../../lib/agents'
-import { useDismiss } from '../../lib/useDismiss'
-import { Press } from '../../ui/Press'
-import { Row } from '../../ui/Row'
-import { Avatar, useReducedMotion } from '../Agents'
+import { useReducedMotion } from '../Agents'
 import { Board } from './Board'
 import { Code } from './Code'
 import { Examples } from './Home'
@@ -127,7 +123,6 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
             </div>
           )}
           <div className="topbar-end">
-            <Owner workflow={workflow} onChange={(agent) => mirror.editWorkflow(id, [{ op: 'own', agent }]).catch(complain)} />
             {status?.schedules && (
               <ScheduleButton
                 workflow={workflow}
@@ -187,7 +182,7 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
           invitation={(
             <div className="flow-invitation">
               <h1>{t('Say what should happen, step by step')}</h1>
-              <p>{t('Write it in the chat, and the agent will draw it here.')}</p>
+              <p>{t('Write it in the chat, and Meld Bot will draw it here.')}</p>
               <Examples onPick={(text) => {
                 onChat(true)
                 draft.current?.(text)
@@ -201,7 +196,7 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
       {chatOpen && !narrow && <PanelResize side="board" />}
       <FlowChat chat={chat} onModel={({ provider, model }) => {
         if (!status?.editor) return
-        saveTeam({ [EDITOR]: { provider, model, rev: status.editor.rev } }).then(mirror.setStatus, complain)
+        saveAgents({ [EDITOR]: { provider, model, rev: status.editor.rev } }).then(mirror.setStatus, complain)
       }} onStatus={mirror.setStatus} accounts={accounts} open={chatOpen} insertRef={draft} onNotice={onNotice} onAccounts={onAccounts} />
       {narrow && <div className="flow-asks">{consent}</div>}
       {result && run?.result && (
@@ -211,30 +206,5 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
         </Sheet>
       )}
     </>
-  )
-}
-
-function Owner({ workflow, onChange }: { workflow: Workflow; onChange(agent: string): void }) {
-  const agents = useAgents()
-  const [open, setOpen] = useState(false)
-  const area = useRef<HTMLDivElement>(null)
-  useDismiss(open, area, () => setOpen(false))
-  const owner = ownerOf(workflow, agents)
-  const label = t('Looked after by {name}', { name: agentOf(agents, owner).name })
-  return (
-    <div className="menu-area flow-owner" ref={area}>
-      <Press label={label} title={label} aria-expanded={open} aria-haspopup="menu" onPress={() => setOpen(!open)}><Avatar agent={owner} size={28} glance="off" /></Press>
-      {open && (
-        <div className="ui-menu">
-          <p>{t('Only this agent can see, change and run it.')}</p>
-          {Object.entries(agents).map(([id, { name }]) => (
-            <Row key={id} size="small" lead={<Avatar agent={id} size={22} glance="off" />} title={name} selected={id === owner} onPress={() => {
-              setOpen(false)
-              if (id !== owner) onChange(id)
-            }} />
-          ))}
-        </div>
-      )}
-    </div>
   )
 }

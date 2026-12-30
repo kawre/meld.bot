@@ -255,13 +255,13 @@ test('old chats from a device reach the server once, and a new database recovers
   const space = temp(t)
   const before = serve(space)
   const net = network(t, before.api)
-  const old = { chats: [{ id: 'old', title: 'Old', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hey' }] }], layout: { main: ['luna'] } }
+  const old = { chats: [{ id: 'old', title: 'Old', updatedAt: 5, messages: [{ id: 'm', role: 'user', text: 'Hey' }] }], layout: { main: ['meldbot'] } }
   const pc = await device(space.use, old)
   await until(() => pc.see().online && pc.see().chats.length === 1)
   assert.match(pc.see().chats[0].messages.at(-1).error, /[Tt]ry again/, 'an interrupted question can be retried')
   assert.deepEqual(before.hub.snapshot().layout, { rev: 1, data: old.layout })
   // Another device with its own layout overwrites nothing.
-  const phone = await device(space.use, { ...old, layout: { main: ['atlas'] } })
+  const phone = await device(space.use, { ...old, layout: { main: ['meldbot'] } })
   await until(() => phone.see().online)
   assert.deepEqual(phone.see().layout, old.layout)
   assert.equal(phone.see().chats.length, 1)
@@ -435,7 +435,7 @@ test('a second device sees what the agent is doing until the reply ends, and no 
   const events = []
   hub.subscribe((event) => event?.turns?.c && events.push(event.turns.c))
 
-  phone.mirror.send({ chat: 'c', agent: 'byte', think: false, message: { id: 'q', role: 'user', text: 'Question', at: 1 } })
+  phone.mirror.send({ chat: 'c', agent: 'meldbot', think: false, message: { id: 'q', role: 'user', text: 'Question', at: 1 } })
   await until(() => model.talks.length === 1 && pc.see().turns.c?.accepted)
   const [{ request, say: reply, end }] = model.talks
   const shown = () => pc.see().turns.c.actions?.map(({ kind, detail, state }) => [kind, detail, state])

@@ -3,7 +3,7 @@ import { isOpen } from './choice.js'
 const PAUSE = 3000
 const MAX_TEXT = 200
 
-export function createNotices({ find, nameOf, asks, tell, pause = PAUSE }) {
+export function createNotices({ find, asks, tell, pause = PAUSE }) {
   const timers = new Map()
   const known = new Set()
   const seen = new Set()
@@ -18,7 +18,7 @@ export function createNotices({ find, nameOf, asks, tell, pause = PAUSE }) {
     timer.unref?.()
     timers.set(key, timer)
   }
-  const titleOf = (chat) => (chat?.workflow ? chat.title : nameOf(chat?.agent))
+  const titleOf = (chat) => (chat && !chat.main ? chat.title : 'Meld Bot')
 
   return {
     reply(id) {

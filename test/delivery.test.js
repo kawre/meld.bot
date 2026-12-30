@@ -22,7 +22,7 @@ async function stage(t, answerNews = () => 'Told.') {
   const { adapters: [{ id }] } = await server.links.save({ kind: 't3code', address: t3.url })
   const signIn = async (one) => one.links.finish({ id, answer: t3.agree((await one.links.signIn({ id })).url) })
   await signIn(server)
-  await server.links.save({ id, agent: 'byte', on: true, asks: false })
+  await server.links.save({ id, agent: 'meldbot', on: true, asks: false })
   return { t3, server, serve, woken, id, signIn }
 }
 const jobs = (server) => server.store.readDoc('adapter-tasks')
@@ -34,7 +34,7 @@ const shut = (server) => {
 for (const goesOn of [false, true]) test(`news that waits for a busy agent is saved and survives a restart${goesOn ? ', also when the task goes on' : ''}`, async (t) => {
   let hold = true
   const { t3, server, serve, woken } = await stage(t, () => (hold ? new Promise(() => {}) : 'Told.'))
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   server.hub.send({ chat: 'c', message: { id: 'busy', text: 'Something else' } })
   t3.threads.get('t1').watching = goesOn
   t3.end('t1', 'Fixed.\n\nTask status: done')
@@ -61,7 +61,7 @@ test('news the agent could not take in is repeated in place until it does', asyn
     if (given[0].messages.at(-1).note && left-- > 0) throw new ChatError('network', 'The model is away.')
     return reply(...given)
   }
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1 && jobs(server).length === 0)
   const { messages } = server.hub.snapshot().chats[0]
@@ -72,7 +72,7 @@ test('news the agent could not take in is repeated in place until it does', asyn
 
 test('news the agent has read is not repeated when the mark itself was lost', async (t) => {
   const { t3, server, serve, woken } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1 && jobs(server).length === 0)
   const { id, text, note } = server.hub.snapshot().chats[0].messages.find(({ by }) => by === 'background')
@@ -85,7 +85,7 @@ test('news the agent has read is not repeated when the mark itself was lost', as
 
 test('answers given while the connection was gone arrive together, in one message', async (t) => {
   const { t3, server, woken } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   t3.down = true
   await pause(60)
   t3.end('t1', 'First report.')
@@ -103,7 +103,7 @@ test('answers given while the connection was gone arrive together, in one messag
 
 test('an expired sign-in and an error over there only delay the answer', async (t) => {
   const { t3, server, woken, signIn } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   t3.refuse = 'Starting up.'
   await pause(60)
   assert.equal(woken.length, 0)
@@ -123,7 +123,7 @@ test('an expired sign-in and an error over there only delay the answer', async (
 test('a long task outlives a short break in the connection', async (t) => {
   let time = Date.now()
   const { t3, server, serve, woken } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   shut(server)
   time += 25 * 60 * 60_000
   t3.down = true
@@ -139,7 +139,7 @@ test('a task whose start was not confirmed is asked for again and followed, not 
   const { t3, server, woken } = await stage(t)
   let cuts = 1
   t3.cut = (tool) => tool === 't3_thread_launch' && cuts-- > 0
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   assert.equal(t3.threads.size, 1)
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1)
@@ -147,7 +147,7 @@ test('a task whose start was not confirmed is asked for again and followed, not 
 
 test('a task stopped over there is not left in silence', async (t) => {
   const { t3, server, woken } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   t3.end('t1', 'Half done.', 'interrupted')
   await until(() => woken.length === 1)
   assert.equal(woken[0].text, 'Task was stopped: #1 Fix login')
@@ -156,12 +156,12 @@ test('a task stopped over there is not left in silence', async (t) => {
 
 test('a stop that did not arrive leaves the task followed', async (t) => {
   const { t3, server, woken } = await stage(t)
-  await server.say('Go', { agent: 'byte' })
+  await server.say('Go', { agent: 'meldbot' })
   const said = []
   const call = server.adapters.open({ chat: 'c', nameOf: (id) => id, onAction: () => {} })
   t3.cut = (tool) => tool === 't3_thread_interrupt'
   t3.end = ((end) => (id, text, status) => status === 'interrupted' ? undefined : end(id, text, status))(t3.end)
-  await call(['byte'], server.links.held('byte'), 'stop_task', { task: '#1' }, new AbortController().signal).catch(({ message }) => said.push(message))
+  await call(['meldbot'], server.links.held('meldbot'), 'stop_task', { task: '#1' }, new AbortController().signal).catch(({ message }) => said.push(message))
   assert.match(said[0], /not responding/)
   t3.end('t1', 'Fixed.')
   await until(() => woken.length === 1)
@@ -189,7 +189,7 @@ test('a finished text is shown in the chat once, after the reply in progress, an
   let go
   let asked = 0
   const { hub } = space(t)(async () => (asked++, await new Promise((resolve) => (go = resolve)), 'Done.'))
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'one', text: 'First' } })
+  hub.send({ chat: 'c', agent: 'meldbot', message: { id: 'one', text: 'First' } })
   await until(() => go)
   const news = { chat: 'c', by: 'editor', message: 'news', text: 'Workflow finished: News', note: 'Material.', said: 'The report.' }
   const first = hub.bring(news)
@@ -204,7 +204,7 @@ test('a finished text is shown in the chat once, after the reply in progress, an
 test('what the user adds during a reply, and a picture from an agent, survive a crash', async (t) => {
   const start = space(t)
   const server = start(() => new Promise(() => {}))
-  server.hub.send({ chat: 'c', agent: 'byte', message: { id: 'one', text: 'First' } })
+  server.hub.send({ chat: 'c', agent: 'meldbot', message: { id: 'one', text: 'First' } })
   await until(() => server.hub.snapshot().turns.c?.accepted)
   server.hub.send({ chat: 'c', message: { id: 'two', text: 'And also this' } })
   server.hub.show({ chat: 'c', picture: { name: 'shot', kind: 'image', data: 'data:image/png;base64,AA==' } })
@@ -223,7 +223,7 @@ test('what the user adds during a reply, and a picture from an agent, survive a 
 test('a finished reply leaves nothing waiting', async (t) => {
   let go
   const { hub, store } = space(t)(async () => (await new Promise((resolve) => (go = resolve)), 'Done.'))
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'one', text: 'First' } })
+  hub.send({ chat: 'c', agent: 'meldbot', message: { id: 'one', text: 'First' } })
   await until(() => go)
   hub.send({ chat: 'c', message: { id: 'two', text: 'More' } })
   assert.equal(store.readDoc('coming').c.length, 1)

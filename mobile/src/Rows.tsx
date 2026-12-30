@@ -1,34 +1,21 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { dot, side } from '../../src/design/tokens'
+import { dot, fade, radius, side, veil } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
-import { useAgent } from '../../src/lib/agents'
+import { LEAD, useAgent } from '../../src/lib/agents'
+import { nameOf } from '../../src/lib/threads'
 import type { Chat } from '../../src/types'
 import { Face } from './Face'
-import { Held } from './ui/Held'
-import type { HeldAction, HeldProps } from './ui/held-types'
-import { Dot } from './ui/Dot'
-import { Label } from './ui/Label'
 import { preview, when } from './summary'
-import { Swipe } from './ui/Swipe'
 import { colors } from './theme'
+import { Dot } from './ui/Dot'
+import { Held } from './ui/Held'
+import type { HeldAction } from './ui/held-types'
+import { Label } from './ui/Label'
+import { Swipe } from './ui/Swipe'
+import { WorkMark } from './WorkMark'
 
-type RowProps = {
-  agent?: string
-  title: string
-  /** Tells the screen reader what the title does not say. */
-  about: string
-  chat?: Chat
-  text: string
-  query?: string
-  lines?: number
-  unread?: boolean
-  working: boolean
-  href: NonNullable<HeldProps['href']>
-  actions: HeldAction[]
-}
-
-type LookProps = Omit<RowProps, 'about' | 'href' | 'actions'>
+const hrefOf = ({ id }: Chat) => ({ pathname: '/chat', params: { id } }) as const
 
 function highlight(text: string, query?: string) {
   if (!query) return text
@@ -37,76 +24,94 @@ function highlight(text: string, query?: string) {
   return <>{text.slice(0, at)}<Text style={styles.match}>{text.slice(at, at + query.length)}</Text>{text.slice(at + query.length)}</>
 }
 
-/** The shared look of rows: face, name with the time, and last message. */
-function Look({ agent, title, chat, text, query, lines = 1, unread, working }: LookProps) {
-  const time = chat && when(chat.updatedAt)
+type State = { chat: Chat; working: boolean; asking: boolean }
+
+const about = ({ chat, working, asking }: State, text: string) =>
+  [chat.unread && t('Unread'), nameOf(chat), chat.updatedAt > 0 && when(chat.updatedAt), asking ? t('Waits for you') : working ? `${t('working')}…` : text].filter(Boolean).join(', ')
+
+const Doing = ({ children }: { children: ReactNode }) => (
+  <View style={styles.progress}>
+    <ActivityIndicator size="small" color={colors.tint} />
+    <Label kind="subheadline" style={styles.working}>{children}…</Label>
+  </View>
+)
+
+/** The main chat: the only place with the face of Meld Bot, always on top. */
+export function MainCard({ actions, ...state }: State & { actions: HeldAction[] }) {
+  const { chat, working, asking } = state
+  const { color, greeting } = useAgent(LEAD)
+  const text = preview(chat) || greeting
   return (
-    <>
+    <Held href={hrefOf(chat)} style={styles.main} label={about(state, text)} actions={actions}>
+      {working && <WorkMark color={color} />}
       <View>
-        <Face agent={agent} size={FACE} variant="flat" />
-        {unread && <View style={styles.dot}><Dot /></View>}
+        <Face agent={LEAD} size={60} variant="flat" />
+        {chat.unread && <View style={styles.dot}><Dot /></View>}
       </View>
       <View style={styles.body}>
         <View style={styles.top}>
-          <Label numberOfLines={1} style={[styles.title, unread && styles.strong]}>{highlight(title, query)}</Label>
-          {time && <Label kind="footnote" muted numberOfLines={1} style={styles.time}>{time}</Label>}
+          <Label kind="headline" numberOfLines={1} style={styles.title}>{nameOf(chat)}</Label>
+          {chat.updatedAt > 0 && <Label kind="footnote" muted style={styles.time}>{when(chat.updatedAt)}</Label>}
         </View>
-        {working ? (
-          <View style={styles.progress}>
-            <ActivityIndicator size="small" color={colors.tint} />
-            <Label kind="subheadline" style={styles.working}>{t('Working')}…</Label>
-          </View>
-        ) : <Label kind="subheadline" muted={!unread} numberOfLines={lines}>{highlight(text, query)}</Label>}
+        {asking ? <Label kind="subheadline" style={styles.working}>{t('Waits for you')}</Label>
+          : working ? <Doing>{t('Working')}</Doing>
+            : <Label kind="subheadline" muted={!chat.unread} numberOfLines={2}>{text}</Label>}
       </View>
-    </>
+    </Held>
   )
 }
 
-function Row({ about, href, actions, ...look }: RowProps) {
-  const { title, chat, text, unread, working } = look
-  const label = [unread && t('Unread'), title, about, chat && when(chat.updatedAt), working ? `${t('working')}…` : text].filter(Boolean).join(', ')
-  return <Held href={href} style={styles.row} label={label} actions={actions}><Look {...look} /></Held>
-}
+type ThreadRowProps = State & { match?: string; query?: string; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
 
-type ChatRowProps = { chat: Chat; match?: string; query?: string; working: boolean; onRemove(chat: Chat): void; actionsOf(chat: Chat): HeldAction[] }
-
-/** One chat: in search results and among an agent's previous chats. */
-export const ChatRow = memo(function ChatRow({ chat, match, query, working, onRemove, actionsOf }: ChatRowProps) {
-  const { name } = useAgent(chat.agent)
-  return (
-    <Swipe onDelete={() => onRemove(chat)}>
-      <Row
-        agent={chat.agent}
-        title={chat.title}
-        about={name}
-        chat={chat}
-        text={match ?? preview(chat)}
-        query={query}
-        lines={2}
-        unread={chat.unread}
-        working={working && match === undefined}
-        href={{ pathname: '/chat', params: { id: chat.id } }}
-        actions={actionsOf(chat)}
-      />
-    </Swipe>
+/** One side thread; in search results also the main chat. */
+export const ThreadRow = memo(function ThreadRow({ match, query, onRemove, actionsOf, ...state }: ThreadRowProps) {
+  const { chat, working, asking } = state
+  const text = match ?? preview(chat)
+  const row = (
+    <Held href={hrefOf(chat)} style={styles.row} label={about(state, text)} actions={actionsOf(chat)}>
+      <View style={styles.body}>
+        <View style={styles.top}>
+          {chat.unread && <Dot />}
+          <Label numberOfLines={1} style={[styles.title, chat.unread && styles.strong]}>{highlight(nameOf(chat), query)}</Label>
+          {chat.former && <View style={styles.tag}><Label kind="caption1" muted numberOfLines={1}>{chat.former}</Label></View>}
+          <Label kind="footnote" muted numberOfLines={1} style={styles.time}>{when(chat.updatedAt)}</Label>
+        </View>
+        {match === undefined && asking ? <Label kind="subheadline" style={styles.working}>{t('Waits for you')}</Label>
+          : match === undefined && working ? <Doing>{t('Working')}</Doing>
+            : <Label kind="subheadline" muted={!chat.unread} numberOfLines={2}>{highlight(text, query)}</Label>}
+      </View>
+    </Held>
   )
+  return chat.main ? row : <Swipe onDelete={() => onRemove(chat)}>{row}</Swipe>
 })
-
-const FACE = 46
-const GAP = 14
 
 export const ChatDivider = () => <View style={styles.line} />
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: GAP, paddingHorizontal: side, paddingVertical: 14, backgroundColor: colors.paper },
-  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: side + FACE + GAP, marginRight: side },
-  dot: { position: 'absolute', top: -1, right: -2, borderWidth: 2, borderRadius: dot / 2 + 2, borderColor: colors.paper },
+  main: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 92,
+    marginHorizontal: side - 6,
+    marginTop: 6,
+    padding: 14,
+    borderRadius: radius.large,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.edge,
+    backgroundColor: colors.raised,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: side, paddingVertical: 13, backgroundColor: colors.paper },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginHorizontal: side },
+  dot: { position: 'absolute', top: -1, right: -2, borderWidth: 2, borderRadius: dot / 2 + 2, borderColor: colors.raised },
   body: { flex: 1, gap: 3 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   working: { fontWeight: '500', color: colors.tint },
   time: { maxWidth: '44%', fontVariant: ['tabular-nums'] },
-  top: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontWeight: '500', letterSpacing: -0.2 },
+  tag: { maxWidth: '34%', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: fade(colors.ink, veil.hover) },
   match: { fontWeight: '700', color: colors.tint },
   strong: { fontWeight: '700' },
 })

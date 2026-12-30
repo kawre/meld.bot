@@ -31,7 +31,7 @@ export function toCode({ steps, links }) {
     if (kind === 'script') {
       const takes = into.map(({ from }) => names.get(from)).map((name) => (name === 'start' ? 'input' : name))
       lines.push(`@step(title=${quote(title)}, ${after})\ndef ${names.get(id)}(${[...new Set(takes)].join(', ')}):\n    return sh(${quote(text)}, "\\n\\n".join(str(one) for one in [${[...new Set(takes)].join(', ')}] if one))`)
-    } else lines.push(`${names.get(id)} = ${kind}(${[quote(title), quote(text), ...(agent ? [`by=${quote(agent)}`] : []), after].join(', ')})`)
+    } else lines.push(`${names.get(id)} = ${kind}(${[quote(title), quote(text), ...(agent && agent !== 'meldbot' ? [`by=${quote(agent)}`] : []), after].join(', ')})`)
   }
   return { 'main.py': `${lines.join('\n\n')}\n` }
 }

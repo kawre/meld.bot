@@ -150,7 +150,7 @@ test('only one choice waits at a time, and no agent can answer one', async (t) =
   assert.equal(ACCESS.choose.level, 'never')
   assert.ok(!Object.hasOwn(reach({ chat, hub }).commands, 'choose'))
 
-  await hub.request({ chat: 'c', by: 'luna', text: 'Blue' })
+  await hub.request({ chat: 'c', by: 'meldbot', text: 'Blue' })
   await hub.wake({ chat: 'c', by: 'background', text: 'Task finished: x' })
   await idle(hub)
   assert.deepEqual([cardOf(hub).choice.answer, cardOf(hub).choice.closed], [undefined, undefined], 'words of an agent or the app are not the answer')
@@ -163,18 +163,18 @@ test('an agent asked by another one cannot show a choice', async (t) => {
   let asked
   let helper
   const { hub, say } = space(t)(async (request, use) => {
-    if (request.place.agent === 'luna') {
+    if (request.place.agent === 'meldbot') {
       helper = [(await use()).some(({ name }) => name === 'show_choice'), await use('show_choice', COLORS)]
       return 'from Luna'
     }
-    if (request.messages.at(-1).text === 'Help') await use('message_agent', { agent: 'luna', message: 'Hi' })
+    if (request.messages.at(-1).text === 'Help') await use('message_agent', { agent: 'meldbot', message: 'Hi' })
     if (request.messages.at(-1).text === 'Agent asks') asked = await use('show_choice', COLORS)
     return 'done'
   })
-  await say('Help', { agent: 'byte' })
+  await say('Help', { agent: 'meldbot' })
   assert.equal(helper[0], false)
   assert.match(helper[1], /^ERROR Only the agent/)
-  await hub.request({ chat: 'c', by: 'luna', text: 'Agent asks' })
+  await hub.request({ chat: 'c', by: 'meldbot', text: 'Agent asks' })
   assert.match(asked, /^ERROR .*Another agent asked/)
   assert.equal(cardOf(hub), undefined)
 })

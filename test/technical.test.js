@@ -54,13 +54,13 @@ test('the id of an action in an app reads as words', () => {
 })
 
 test('finished actions fold into one line that says when something was not done', () => {
-  const deed = (state) => ({ id: state, agent: 'byte', kind: 'command', detail: '', state, at: 1 })
+  const deed = (state) => ({ id: state, agent: 'meldbot', kind: 'command', detail: '', state, at: 1 })
   assert.equal(foldText([deed('done'), deed('failed'), deed('refused')]), 'Actions: 3 · not done: 2')
   assert.equal(foldText([deed('done'), deed('done'), deed('working')]), 'Earlier actions: 2')
 })
 
 test('the chat shows messages to agents and changes, and the technical steps only when asked to', () => {
-  const deed = (kind) => ({ id: kind, agent: 'byte', kind, detail: '', state: 'done', at: 1 })
+  const deed = (kind) => ({ id: kind, agent: 'meldbot', kind, detail: '', state: 'done', at: 1 })
   const chat = { messages: [
     { id: 'q', role: 'user', text: 'Hi', delivery: 'received' },
     { id: 'd1', role: 'assistant', text: '', deeds: [deed('command'), deed('message_agent'), deed('from_a_newer_server')] },
@@ -80,11 +80,11 @@ test('every change an agent can make in the app shows in the chat, with the name
   const { enum: actions } = tools.find(({ name }) => name === 'change_app').inputSchema.properties.action
   assert.ok(actions.length > 10)
   assert.deepEqual(actions.filter((kind) => !isNews({ kind })), [])
-  const nameOf = (id) => ({ luna: 'Luna' })[id]
+  const nameOf = (id) => ({ meldbot: 'Luna' })[id]
   const shown = (kind, detail) => plainDetail({ kind, detail }, nameOf)
-  assert.equal(shown('message_agent', 'luna: Check this: now'), 'Luna: Check this: now')
+  assert.equal(shown('message_agent', 'meldbot: Check this: now'), 'Luna: Check this: now')
   assert.equal(shown('message_agent', 'Luna: Hi'), 'Luna: Hi')
-  assert.equal(shown('edit_agent', 'luna'), 'Luna')
+  assert.equal(shown('edit_agent', 'meldbot'), 'Luna')
   assert.equal(shown('remove_agent', 'agent-abc123'), '')
   assert.equal(shown('start_task', 'shop: Dark mode'), 'Dark mode')
   assert.equal(shown('request_workflow_edit', 'News: shorter'), 'News')

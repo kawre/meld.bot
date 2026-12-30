@@ -11,7 +11,7 @@ import { DynamicIsland } from '../ui/DynamicIsland'
 import { Round } from '../ui/Round'
 import { ModelIcon } from './ModelIcon'
 
-export type View = 'agents' | 'workflows' | 'connections'
+export type View = 'chats' | 'workflows' | 'connections'
 
 type Props = {
   accounts: Account[]
@@ -31,7 +31,7 @@ type Props = {
 }
 
 /** The top bar: views, navigation, the chat title and space for the window buttons. */
-export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflows, hasConnections, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
+export function Titlebar({ accounts, narrow, view = 'chats', onView, hasWorkflows, hasConnections, sidebar, children, onSidebar, onSearch, back, forward }: Props) {
   const connected = accounts.filter(({ details }) => details)
   return (
     <>
@@ -43,18 +43,18 @@ export function Titlebar({ accounts, narrow, view = 'agents', onView, hasWorkflo
                 <Round
                   size="small"
                   icon="panel"
-                  label={t('Agents panel')}
-                  hint={t('Agents panel (Ctrl+B)')}
-                  disabled={view !== 'agents'}
-                  aria-expanded={view === 'agents' ? sidebar : false}
-                  aria-controls={view === 'agents' ? 'history' : undefined}
+                  label={t('Chats panel')}
+                  hint={t('Chats panel (Ctrl+B)')}
+                  disabled={view !== 'chats'}
+                  aria-expanded={view === 'chats' ? sidebar : false}
+                  aria-controls={view === 'chats' ? 'history' : undefined}
                   onPress={() => onSidebar(!sidebar)}
                 />
                 <i className="titlebar-sep" aria-hidden="true" />
               </>
             )}
             <div className="titlebar-views" role="navigation" aria-label={t('Views')}>
-              <Round size="small" icon="agents" label={t('Agents')} hint={t('Agents')} pressed={view === 'agents'} onPress={() => onView?.('agents')} />
+              <Round size="small" icon="chats" label={t('Chats')} hint={t('Chats')} pressed={view === 'chats'} onPress={() => onView?.('chats')} />
               {hasWorkflows && (
                 <Round size="small" icon="workflow" label={t('Workflows')} hint={t('Workflows')} pressed={view === 'workflows'} onPress={() => onView?.('workflows')} />
               )}

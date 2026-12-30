@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
-import { LIMITS, ownerOf, problems, tidy } from '../../../core/flow'
+import { LIMITS, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
-import { flowsByAgent, useAgents } from '../../../src/lib/agents'
+import { useAgents } from '../../../src/lib/agents'
 import { flowAsks } from '../../../src/lib/asks'
 import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, inLine, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
@@ -10,7 +10,6 @@ import { plainProblem } from '../../../src/lib/technical'
 import type { FlowRun, Schedule, Workflow } from '../../../src/types'
 import { useConversations } from '../chats'
 import { useConsent } from '../useConsent'
-import { Face } from '../Face'
 import { newId, states, waiting } from '../flow'
 import { Board, StepDetails } from '../Board'
 import { Action, Group, Panel, Problem } from '../Panel'
@@ -40,7 +39,8 @@ export default function Workflows() {
   if (flow && step && Object.hasOwn(flow.files, step)) return <Panel title={step}><Label kind="footnote" selectable>{flow.files[step]}</Label></Panel>
   if (flow && step) return <Panel title={flow.steps.find(s => s.id === step)?.title ?? flow.name}><StepDetails flow={flow} id={step} /></Panel>
   if (flow) return <Panel title={flow.name}><Editor flow={flow} runs={runs.filter(r => r.workflow === flow.id).reverse()} schedule={schedules.find(one => one.id === flow.id)} /></Panel>
-  const face = (by?: string) => by && agents[by] ? { lead: <Face agent={by} size={28} /> } : { icon: by === 'user' ? 'user' as const : 'workflow' as const }
+  const icon = (by?: string) => by === 'user' ? 'user' as const : 'workflow' as const
+  const flows = [...workflows].sort((a, b) => b.updatedAt - a.updatedAt)
   const nameOf = (id: string) => workflows.find(f => f.id === id)?.name
   const running = runs.filter(r => r.state === 'working').reverse()
   const planned = schedules.filter(one => one.on).sort((a, b) => (a.next ?? 0) - (b.next ?? 0))
@@ -54,28 +54,27 @@ export default function Workflows() {
       open(id)
     }} />
     {running.length > 0 && <Group title={t('Running now')}>
-      {running.map(r => <Row key={r.id} {...face(r.by)} title={nameOf(r.workflow)}
+      {running.map(r => <Row key={r.id} icon={icon(r.by)} title={nameOf(r.workflow)}
         note={[managed(agents, r.by), inLine(r) ? t('Waits in line') : progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
     </Group>}
     {planned.length > 0 && <Group title={t('Scheduled')}>
-      {planned.map(one => <Row key={one.id} {...face(one.by)} title={nameOf(one.id)}
+      {planned.map(one => <Row key={one.id} icon={icon(one.by)} title={nameOf(one.id)}
         note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')}
         trail={one.last && one.last.state !== 'started' ? <Icon name="warning" size={16} /> : undefined} onPress={() => open(one.id)} />)}
     </Group>}
     {loading && <Spinner size="large" label={t('Loading…')} />}
-    {flowsByAgent(agents, workflows).map(([owner, flows]) => <Group key={owner} title={agents[owner].name}>
+    {flows.length > 0 && <Group title={t('All workflows')}>
       {flows.map(f => {
         const run = runs.findLast(r => r.workflow === f.id)
         return <Row key={f.id} icon={run && waiting(run) ? 'question' : 'workflow'} title={f.name}
           note={[t('Steps: {count}', { count: f.steps.length }), run && caption(run)].filter(Boolean).join(' · ')} onPress={() => open(f.id)} />
       })}
-    </Group>)}
+    </Group>}
   </Panel>
 }
 
 function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; schedule?: Schedule }) {
   const { mirror, status, online } = useConversations()
-  const agents = useAgents()
   const [name, rename] = useState<string>()
   const [input, set] = useState('')
   const [picked, pick] = useState('')
@@ -91,7 +90,7 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
     {active && Object.entries(active.steps).map(([id, state]) => state.state === 'asking' &&
       <Answer key={active.id + id} run={active.id} step={id} question={flow.steps.find(s => s.id === id)?.text || title(id)} />)}
     <Button label={t('Chat beside the board')} icon="chats" onPress={() => router.push({ pathname: '/chat', params: { workflow: flow.chat } })} />
-    {flow.steps.length === 1 && <Label muted>{t('Write it in the chat, and the agent will draw it here.')}</Label>}
+    {flow.steps.length === 1 && <Label muted>{t('Write it in the chat, and Meld Bot will draw it here.')}</Label>}
     <Board flow={flow} run={run} edit={id => open(flow.id, id)} />
     {files.length > 0 && <Group title={t('Code')}>
       {files.map(path => <Row key={path} icon="file" title={path} onPress={() => open(flow.id, path)} />)}
@@ -123,11 +122,6 @@ function Editor({ flow, runs, schedule }: { flow: Workflow; runs: FlowRun[]; sch
         <StepData step={s} script={flow.steps.find(one => one.id === id)?.kind === 'script'} />
       </Group>)}
     </Group>}
-    <Group title={t('Looked after by {name}', { name: agents[ownerOf(flow, agents)]?.name ?? '' })}>
-      <Label muted>{t('Only this agent can see, change and run it.')}</Label>
-      {Object.entries(agents).map(([id, a]) => <Row key={id} title={a.name} selected={ownerOf(flow, agents) === id} disabled={!online}
-        onPress={() => void mirror.editWorkflow(flow.id, [{ op: 'own', agent: id }]).catch(() => {})} />)}
-    </Group>
     <Field above label={t('Name of the workflow')} value={name ?? flow.name} onChangeText={rename} maxLength={LIMITS.name} />
     {name !== undefined && name.trim() !== flow.name && <Action label={t('Rename')} disabled={!online || !name.trim()} work={async () => {
       await mirror.editWorkflow(flow.id, [{ op: 'rename', name: name.trim() }])

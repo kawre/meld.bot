@@ -22,7 +22,7 @@ export function AccessMode({ chat }: { chat?: string }) {
     if (next !== 'full') return apply(next)
     Alert.alert(
       t('Turn on full access?'),
-      `${t('In this chat agents will run commands, use your apps and tokens, and change or delete things without asking you.')}\n\n${t('A page or a file can deceive an agent, so turn this on only for work you would let it do unwatched. You will still see every action in the chat, and you can go back at any time.')}`,
+      `${t('In this chat Meld Bot will run commands, use your apps and tokens, and change or delete things without asking you.')}\n\n${t('A page or a file can deceive an agent, so turn this on only for work you would let it do unwatched. You will still see every action in the chat, and you can go back at any time.')}`,
       [
         { text: t('Cancel'), style: 'cancel' },
         { text: t('Turn on full access'), style: 'destructive', onPress: () => apply('full') },

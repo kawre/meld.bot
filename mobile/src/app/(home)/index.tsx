@@ -1,106 +1,91 @@
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { BackHandler, Keyboard } from 'react-native'
-import { t } from '../../../../src/i18n'
-import { useAgents } from '../../../../src/lib/agents'
+import { router } from 'expo-router'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { SectionList, StyleSheet } from 'react-native'
+import { side } from '../../../../src/design/tokens'
+import { t, type Text } from '../../../../src/i18n'
 import { asksOf } from '../../../../src/lib/asks'
-import { addGroup, cleanName, editGroup, type Group, LOOSE, move, placeOf, removeGroup, togglePin } from '../../../../src/lib/layout'
-import { ask } from '../../ask'
-import { chatsOf, useConversations } from '../../chats'
-import { Crew, newGroupId } from '../../crew/Crew'
-import { haptics } from '../../haptics'
+import { type Age, byAge, nameOf, threadsOf } from '../../../../src/lib/threads'
+import type { Chat } from '../../../../src/types'
+import { newThread, useConversations } from '../../chats'
+import { waiting as needsAnswer } from '../../flow'
+import { ChatDivider, MainCard, ThreadRow } from '../../Rows'
+import { searchPreview } from '../../summary'
 import { Bar } from '../../ui/Bar'
-import type { HeldAction } from '../../ui/held-types'
-import { Page } from '../../ui/Page'
+import { Button } from '../../ui/Button'
+import { Empty } from '../../ui/Empty'
+import { Label } from '../../ui/Label'
+import { Page, usePageList } from '../../ui/Page'
 import { Round } from '../../ui/Round'
+import { SearchField } from '../../ui/SearchField'
+import { Spinner } from '../../ui/Spinner'
 
-/** One row per agent: pinned ones and groups. All chats are in the second tab. */
-export default function List() {
-  const agents = useAgents()
-  const { chats, mirror, working, status, arranged: [layout, change] } = useConversations()
-  const { asks, jobs } = useSyncExternalStore(mirror.subscribe, mirror.read)
-  const [editing, setEditing] = useState(false)
+const ages: Record<Age, Text> = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', older: 'Older' }
 
-  const stateOf = (id: string) => {
-    const own = chatsOf(chats, agents, id)
-    const waiting = own.find((chat) => asksOf(asks, jobs, chat.id).some((ask) => ask.chat))
-    return { chat: waiting ?? own[0], asking: Boolean(waiting), unread: own.some(({ unread }) => unread) }
-  }
-  function toggle(next: boolean) {
-    haptics.chosen()
-    Keyboard.dismiss()
-    setEditing(next)
-  }
-  // Editing ends when leaving the tab and, on Android, also with the back button.
-  useFocusEffect(useCallback(() => () => setEditing(false), []))
-  useEffect(() => {
-    if (!editing) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setEditing(false)
-      return true
-    })
-    return () => listener.remove()
-  }, [editing])
+type Found = { chat: Chat; match?: string }
 
-  const create = useCallback((agent: string) => {
-    ask({
-      title: t('New group'),
-      action: t('Create'),
-      onAnswer: (name) => change((now) => addGroup(now, newGroupId(), name, agent)),
-    })
-  }, [change])
-  const groupActions = ({ id, name, collapsed }: Group): HeldAction[] => id === LOOSE ? [
-    {
-      title: collapsed ? t('Unfold') : t('Fold'),
-      icon: collapsed ? 'chevronDown' : 'chevronRight',
-      onPress: () => change((now) => editGroup(now, id, { collapsed: !collapsed })),
-    },
-  ] : [
-    {
-      title: t('Rename'),
-      icon: 'rename',
-      onPress: () => ask({ title: t('Rename'), action: t('Save'), value: name, onAnswer: (text) => change((now) => editGroup(now, id, { name: cleanName(text) })) }),
-    },
-    // Agents return to the default group, so nothing is lost and there is nothing to ask about.
-    { title: t('Remove group'), icon: 'remove', destructive: true, onPress: () => change((now) => removeGroup(now, id)) },
-  ]
-
-  const agentActions = useCallback((id: string, any: boolean): HeldAction[] => {
-    const place = placeOf(layout, id)
-    const to = (where: string) => () => change((now) => move(now, id, where))
-    const actions: HeldAction[] = any ? [
-      { title: t('New chat'), icon: 'newChat', onPress: () => router.push({ pathname: '/chat', params: { agent: id } }) },
-      { title: t('Previous chats'), icon: 'clock', onPress: () => router.push({ pathname: '/history', params: { agent: id } }) },
-    ] : []
-    return [
-      ...actions,
-      {
-        title: place === 'pinned' ? t('Unpin') : t('Pin'),
-        icon: place === 'pinned' ? 'unpin' : 'pin',
-        onPress: () => change((now) => togglePin(now, id)),
-      },
-      {
-        title: t('Move to group'),
-        icon: 'moveToGroup',
-        items: [
-          ...layout.groups.map((group) => ({ title: group.name, checked: group.id === place, onPress: to(group.id) })),
-          { title: t('New group'), icon: 'addGroup', onPress: () => create(id) },
-        ],
-      },
-    ]
-  }, [layout, change, create])
-
+/** The main chat on top and side threads below, newest first. Search covers their whole content. */
+export default function Home() {
+  const { mirror, status, chats, main, loaded, inFlight, askRemove, actionsOf } = useConversations()
+  const { runs, asks, jobs } = useSyncExternalStore(mirror.subscribe, mirror.read)
+  const waiting = runs.some(needsAnswer)
+  const [query, setQuery] = useState('')
+  const [unfolded, unfold] = useState(false)
+  const list = usePageList()
+  const wanted = query.trim().toLocaleLowerCase()
+  const archived = useMemo(() => threadsOf(chats, true), [chats])
+  const sections = useMemo<{ title?: string; data: Found[] }[]>(() => {
+    if (!wanted) {
+      return [
+        ...byAge(threadsOf(chats)).map(([age, data]) => ({ title: t(ages[age]), data: data.map((chat) => ({ chat })) })),
+        ...(unfolded && archived.length > 0 ? [{ title: t('Archived'), data: archived.map((chat) => ({ chat })) }] : []),
+      ]
+    }
+    const data = chats.flatMap<Found>((chat) => {
+      if (nameOf(chat).toLocaleLowerCase().includes(wanted)) return [{ chat }]
+      const match = searchPreview(chat, wanted)
+      return match === undefined ? [] : [{ chat, match }]
+    }).sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
+    return data.length > 0 ? [{ data }] : []
+  }, [chats, archived, unfolded, wanted])
+  const asking = (chat: Chat) => asksOf(asks, jobs, chat.id).some((ask) => ask.chat)
   return (
     <Page
       bar={
-        <Bar
-          title={t('Agents')}
-          left={editing ? <Round icon="check" label={t('Done')} onPress={() => toggle(false)} /> : <Round icon="edit" label={t('Edit groups')} onPress={() => toggle(true)} />}
-          right={!editing && status?.editable && <Round icon="add" label={t('New agent')} onPress={() => router.push('/agent')} />}
-        />
+        <SearchField label={t('Search chats')} value={query} onChange={setQuery}>
+          <Bar
+            title="Meld Bot"
+            left={status?.workflows && <Round icon="workflow" marked={waiting} label={t('Workflows')} onPress={() => router.push('/workflows')} />}
+            reserveSearch
+            right={<Round icon="newChat" label={t('New thread')} onPress={newThread} />}
+          />
+        </SearchField>
       }
     >
-      <Crew layout={layout} change={change} editing={editing} stateOf={stateOf} working={working} agentActions={agentActions} groupActions={groupActions} />
+      <SectionList
+        {...list}
+        sections={sections}
+        keyExtractor={({ chat }) => chat.id}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        stickySectionHeadersEnabled={false}
+        ItemSeparatorComponent={ChatDivider}
+        ListHeaderComponent={main && !wanted ? <MainCard chat={main} asking={asking(main)} working={inFlight.includes(main.id)} actions={actionsOf(main)} /> : undefined}
+        renderSectionHeader={({ section: { title } }) => (title ? <Label kind="footnote" muted accessibilityRole="header" style={styles.head}>{title}</Label> : null)}
+        ListFooterComponent={!wanted && archived.length > 0 ? (
+          <Button kind="quiet" size="medium" icon="archive" label={`${t('Archived')} · ${archived.length}`} expanded={unfolded} style={styles.fold} onPress={() => unfold(!unfolded)} />
+        ) : undefined}
+        ListEmptyComponent={
+          !loaded ? <Spinner caption size="large" label={t('Loading chats…')} />
+          : wanted ? <Empty icon="search" text={t('No results')} />
+          : <Empty icon="chats" text={t('A thread is a clean place for a separate topic. Meld Bot knows the same about you in each of them.')} />
+        }
+        renderItem={({ item: { chat, match } }) => <ThreadRow chat={chat} match={match} query={wanted} asking={asking(chat)} working={inFlight.includes(chat.id)} onRemove={askRemove} actionsOf={actionsOf} />}
+      />
     </Page>
   )
 }
+
+const styles = StyleSheet.create({
+  head: { paddingHorizontal: side, paddingTop: 18, paddingBottom: 4, fontWeight: '600' },
+  fold: { alignSelf: 'center', marginTop: 12 },
+})

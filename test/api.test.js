@@ -108,8 +108,8 @@ test('the profile picks the instruction; unknown and older chats use Meld Bot', 
     },
   })
   for (const [agent, expected] of [
-    ['byte', /Byte.*programming/], ['luna', /Luna.*editing/], ['atlas', /Atlas.*planning/],
-    ['meldbot', /Meld Bot[\s\S]*byte: programming/], ['lead', /Meld Bot/], [undefined, /Meld Bot/],
+    ['meldbot', /Byte.*programming/], ['meldbot', /Luna.*editing/], ['meldbot', /Atlas.*planning/],
+    ['meldbot', /Meld Bot[\s\S]*meldbot: programming/], ['lead', /Meld Bot/], [undefined, /Meld Bot/],
   ]) {
     await talk(api, { agent })
     assert.match(instructions, expected)
@@ -227,7 +227,7 @@ test('settings: the environment fills the gaps, and keys reach the database only
   assert.deepEqual(fromEnv.load().values.grok, { apiKey: 'ze-srodowiska', model: 'm', baseUrl: '' })
 
   // Changing agents does not copy the key from the environment to the database.
-  fromEnv.save({ ...fromEnv.load(), agents: { byte: {} } })
+  fromEnv.save({ ...fromEnv.load(), agents: { meldbot: {} } })
   assert.equal(JSON.stringify([...docs]).includes('ze-srodowiska'), false)
 
   const locked = { kind: 'window', seal: (text) => Buffer.from(text).toString('base64'), open: (text) => Buffer.from(text, 'base64').toString() }
@@ -251,12 +251,12 @@ test("saving over an old version of an agent or account is rejected instead of o
     return [response.status, await response.json()]
   }
   const job = { provider: 'grok', model: '' }
-  const [, first] = await save({ agents: { byte: { ...job, notes: 'computer', rev: 0 } } })
-  assert.equal(first.agents.byte.rev, 1)
-  const [status, { code }] = await save({ agents: { byte: { ...job, notes: 'phone', rev: 0 } } })
+  const [, first] = await save({ agents: { meldbot: { ...job, notes: 'computer', rev: 0 } } })
+  assert.equal(first.agents.meldbot.rev, 1)
+  const [status, { code }] = await save({ agents: { meldbot: { ...job, notes: 'phone', rev: 0 } } })
   assert.deepEqual([status, code], [409, 'conflict'])
   // Another agent is a separate version.
-  assert.equal((await save({ agents: { luna: { ...job, rev: 0 } } }))[0], 200)
+  assert.equal((await save({ agents: { meldbot: { ...job, rev: 0 } } }))[0], 200)
 
   const custom = { name: 'Spark', role: 'Learning', shape: 'ghost', color: '#ffffff' }
   await save({ agents: { 'agent-iskra1': { ...job, custom, rev: 0 } } })

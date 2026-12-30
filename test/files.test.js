@@ -88,7 +88,7 @@ const everything = (folder) => readdirSync(folder, { recursive: true, withFileTy
 
 test('an agent keeps files between chats: writes, changes, reads in parts and deletes', async (t) => {
   const { work } = stage(t)
-  const { actions } = await work('byte', async (use) => {
+  const { actions } = await work('meldbot', async (use) => {
     assert.equal(await use('list_files', {}), 'You have no files yet.')
     assert.equal(await use('write_file', { name: 'plan.md', text: 'one two' }), 'Saved plan.md, 7 bytes.')
     await use('write_file', { name: 'PLAN.md', text: ' three', append: true })
@@ -97,8 +97,8 @@ test('an agent keeps files between chats: writes, changes, reads in parts and de
     await use('write_file', { name: 'long.txt', text: 'a'.repeat(30_000) + 'END' })
     return 'ok'
   })
-  assert.deepEqual(actions.at(-1), { id: 'file-4', agent: 'byte', kind: 'files', detail: 'long.txt', state: 'done' })
-  await work('byte', async (use, { instructions }) => {
+  assert.deepEqual(actions.at(-1), { id: 'file-4', agent: 'meldbot', kind: 'files', detail: 'long.txt', state: 'done' })
+  await work('meldbot', async (use, { instructions }) => {
     assert.match(instructions, /list_files/)
     assert.doesNotMatch(instructions, /plan\.md/, 'a changing list would restart sessions')
     assert.match(await use('list_files', {}), /^- plan\.md \(text, 11 bytes, [^\n]*\)\n- long\.txt/)
@@ -113,36 +113,36 @@ test('an agent keeps files between chats: writes, changes, reads in parts and de
 
 test('no agent can list, read, change or delete the files of another, whatever name it gives', async (t) => {
   const { work, files } = stage(t)
-  await work('byte', (use) => use('write_file', { name: 'secret.md', text: 'the password is plum' }))
+  await work('meldbot', (use) => use('write_file', { name: 'secret.md', text: 'the password is plum' }))
   const [{ id }] = files.lists().byte
-  const names = ['secret.md', 'byte/secret.md', '../byte/secret.md', '..\\byte\\secret.md', '/files/byte/list', 'C:\\files\\byte\\list', 'secret.md::$DATA', 'secret.md.', 'byte', id, '%2e%2e/byte/secret.md', '\0secret.md']
-  await work('luna', async (use) => {
-    assert.equal(await use('list_files', { agent: 'byte', name: 'byte' }), 'You have no files yet.')
+  const names = ['secret.md', 'byte/secret.md', '../byte/secret.md', '..\\byte\\secret.md', '/files/byte/list', 'C:\\files\\byte\\list', 'secret.md::$DATA', 'secret.md.', 'meldbot', id, '%2e%2e/byte/secret.md', '\0secret.md']
+  await work('meldbot', async (use) => {
+    assert.equal(await use('list_files', { agent: 'meldbot', name: 'meldbot' }), 'You have no files yet.')
     for (const name of names) {
-      assert.match(await use('read_file', { name, agent: 'byte' }), /^ERROR /, name)
-      assert.match(await use('delete_file', { name, agent: 'byte' }), /^ERROR /, name)
-      assert.match(await use('write_file', { name, text: 'x', find: 'plum', agent: 'byte' }), /^ERROR /, name)
+      assert.match(await use('read_file', { name, agent: 'meldbot' }), /^ERROR /, name)
+      assert.match(await use('delete_file', { name, agent: 'meldbot' }), /^ERROR /, name)
+      assert.match(await use('write_file', { name, text: 'x', find: 'plum', agent: 'meldbot' }), /^ERROR /, name)
     }
     assert.match(await use('write_file', { name: 'secret.md', text: 'mine' }), /^Saved/)
     return 'ok'
   })
-  assert.equal(files.open('byte', id).data.toString(), 'the password is plum')
+  assert.equal(files.open('meldbot', id).data.toString(), 'the password is plum')
   assert.deepEqual(files.lists().luna.map(({ size }) => size), [4])
-  assert.throws(() => files.open('luna', id), { code: 'not-found' })
+  assert.throws(() => files.open('meldbot', id), { code: 'not-found' })
 })
 
 test('an agent asked by another works with its own files, and an address opens no files after the reply', async (t) => {
   const { work, files } = stage(t)
   let address
-  await work('byte', async (use) => {
+  await work('meldbot', async (use) => {
     address = use.url
     return use('write_file', { name: 'a.md', text: 'of Byte' })
   })
   const late = await using({ url: address }).rpc('tools/call', { name: 'read_file', arguments: { name: 'a.md' } })
   assert.deepEqual([late.isError, late.content[0].text], [true, 'The reply has ended.'])
-  await work('byte', async (use, { place, tools }) => {
-    if (place.agent === 'byte') {
-      const reply = await use('message_agent', { agent: 'luna', message: 'Read a.md' })
+  await work('meldbot', async (use, { place, tools }) => {
+    if (place.agent === 'meldbot') {
+      const reply = await use('message_agent', { agent: 'meldbot', message: 'Read a.md' })
       assert.equal(await use('read_file', { name: 'a.md' }), 'of Byte')
       return reply
     }
@@ -155,10 +155,10 @@ test('an agent asked by another works with its own files, and an address opens n
 
 test('what lies on the disk is of no use: no names, no contents, and a copy does not open for another agent', async (t) => {
   const one = stage(t)
-  await one.work('byte', (use) => use('write_file', { name: 'diary.md', text: 'plum jam recipe' }))
+  await one.work('meldbot', (use) => use('write_file', { name: 'diary.md', text: 'plum jam recipe' }))
   one.close()
   const all = everything(one.folder)
-  assert.ok(all.some((file) => file.includes(path.join('files', 'byte'))))
+  assert.ok(all.some((file) => file.includes(path.join('files', 'meldbot'))))
   for (const file of all) {
     const raw = readFileSync(file)
     assert.ok(!file.includes('diary') && !raw.includes('diary') && !raw.includes('plum'), file)
@@ -170,20 +170,20 @@ test('what lies on the disk is of no use: no names, no contents, and a copy does
   const two = stage(t, one)
   assert.equal(two.files.lists().luna, null)
   assert.equal(two.files.lists().byte[0].name, 'diary.md')
-  await two.work('luna', async (use) => assert.match(await use('read_file', { name: 'diary.md' }), /ERROR .*damaged/))
+  await two.work('meldbot', async (use) => assert.match(await use('read_file', { name: 'diary.md' }), /ERROR .*damaged/))
 })
 
 test('files wait for their key and are never overwritten without it', async (t) => {
   const one = stage(t)
-  await one.work('byte', (use) => use('write_file', { name: 'a.md', text: 'kept' }))
+  await one.work('meldbot', (use) => use('write_file', { name: 'a.md', text: 'kept' }))
   one.close()
   for (const vault of [undefined, plainVault, lockedVault()]) {
     const other = stage(t, { folder: one.folder, vault })
     assert.equal(other.chat.status().ready, true)
     assert.equal(other.files.state(), vault ? 'sealed' : 'off')
     assert.deepEqual(other.files.lists(), {})
-    assert.throws(() => other.files.add('byte', 'b.md', Buffer.from('x')), { code: 'missing' })
-    await other.work('byte', async (use, { instructions }) => {
+    assert.throws(() => other.files.add('meldbot', 'b.md', Buffer.from('x')), { code: 'missing' })
+    await other.work('meldbot', async (use, { instructions }) => {
       assert.doesNotMatch(instructions, /list_files/)
       assert.ok(!(await use.rpc('tools/list')).tools.some(({ name }) => name.endsWith('_file')))
       return 'ok'
@@ -191,7 +191,7 @@ test('files wait for their key and are never overwritten without it', async (t) 
     other.close()
   }
   const { files } = stage(t, one)
-  assert.equal(files.open('byte', files.lists().byte[0].id).data.toString(), 'kept')
+  assert.equal(files.open('meldbot', files.lists().byte[0].id).data.toString(), 'kept')
 })
 
 test('a server whose agents could read the key does not offer files, unless the owner decides so', (t) => {
@@ -211,9 +211,9 @@ test('a server whose agents could read the key does not offer files, unless the 
 test('a link in place of a folder does not lead anywhere', (t) => {
   const { folder, files } = stage(t)
   const outside = temporary()
-  files.add('atlas', 'a.md', Buffer.from('x'))
+  files.add('meldbot', 'a.md', Buffer.from('x'))
   symlinkSync(outside, path.join(folder, 'files/luna'), 'junction')
-  assert.throws(() => files.add('luna', 'a.md', Buffer.from('x')), /Not a folder/)
+  assert.throws(() => files.add('meldbot', 'a.md', Buffer.from('x')), /Not a folder/)
   assert.deepEqual(readdirSync(outside), [])
 })
 
@@ -225,24 +225,24 @@ test('names are safe on every system', () => {
 
 test('limits are per file, per agent and on the number of files', (t) => {
   const { files } = stage(t)
-  assert.throws(() => files.add('byte', 'a.txt', Buffer.alloc(LIMITS.file + 1, 'a')), /limit 3 MB/)
-  for (let number = 0; number < 16; number++) files.add('byte', `${number}.txt`, Buffer.alloc(LIMITS.file, 'a'))
-  assert.throws(() => files.add('byte', 'more.txt', Buffer.alloc(LIMITS.file, 'a')), /more than 50 MB/)
-  for (let number = 0; number < LIMITS.count; number++) files.add('luna', `${number}.txt`, Buffer.from('a'))
-  assert.throws(() => files.add('luna', 'more.txt', Buffer.from('a')), /already has 100 files/)
-  files.call('luna', 'write_file', { name: '5.txt', text: 'replacing still works' })
-  for (const data of [Buffer.from('%PDF-1.4\0'), Buffer.from('%PDF-1.4\n%%EOF'), Buffer.from([0xc3, 0x28])]) assert.throws(() => files.add('atlas', 'a.txt', data), /only images and text/)
+  assert.throws(() => files.add('meldbot', 'a.txt', Buffer.alloc(LIMITS.file + 1, 'a')), /limit 3 MB/)
+  for (let number = 0; number < 16; number++) files.add('meldbot', `${number}.txt`, Buffer.alloc(LIMITS.file, 'a'))
+  assert.throws(() => files.add('meldbot', 'more.txt', Buffer.alloc(LIMITS.file, 'a')), /more than 50 MB/)
+  for (let number = 0; number < LIMITS.count; number++) files.add('meldbot', `${number}.txt`, Buffer.from('a'))
+  assert.throws(() => files.add('meldbot', 'more.txt', Buffer.from('a')), /already has 100 files/)
+  files.call('meldbot', 'write_file', { name: '5.txt', text: 'replacing still works' })
+  for (const data of [Buffer.from('%PDF-1.4\0'), Buffer.from('%PDF-1.4\n%%EOF'), Buffer.from([0xc3, 0x28])]) assert.throws(() => files.add('meldbot', 'a.txt', data), /only images and text/)
 })
 
 test('an interrupted save leaves the previous version, and its remains disappear', (t) => {
   const one = stage(t)
-  const { id } = one.files.add('byte', 'a.md', Buffer.from('old'))
+  const { id } = one.files.add('meldbot', 'a.md', Buffer.from('old'))
   one.close()
   const home = path.join(one.folder, 'files/byte')
   const left = [path.join(home, 'a'.repeat(32)), path.join(home, `${'b'.repeat(32)}.tmp`)]
   for (const file of left) writeFileSync(file, 'half')
   const two = stage(t, one)
-  assert.equal(two.files.open('byte', id).data.toString(), 'old')
+  assert.equal(two.files.open('meldbot', id).data.toString(), 'old')
   assert.deepEqual(left.map((file) => existsSync(file)), [false, false])
 })
 
@@ -289,20 +289,20 @@ test('files with a dot at the start are for the agent: the user does not see the
 test('the memory saved under its old name moves to the new one, and nothing is lost', (t) => {
   const one = stage(t)
   const write = (agent, name) => one.files.call(agent, 'write_file', { name, text: `${name} of ${agent}` })
-  write('byte', 'Memory.md')
-  write('luna', 'memory.md')
-  write('luna', '.memory.md')
-  one.files.add('atlas', 'memory.md', Buffer.from('of the user'))
+  write('meldbot', 'Memory.md')
+  write('meldbot', 'memory.md')
+  write('meldbot', '.memory.md')
+  one.files.add('meldbot', 'memory.md', Buffer.from('of the user'))
   one.close()
   const two = stage(t, one)
   const texts = ({ files }, agent) => files.all(agent).map(({ id, name }) => [name, files.open(agent, id).data.toString()])
-  assert.deepEqual(texts(two, 'byte'), [['.memory.md', 'Memory.md of byte']])
-  assert.deepEqual(texts(two, 'luna'), [['memory.md', 'memory.md of luna'], ['.memory.md', '.memory.md of luna']])
-  assert.deepEqual(texts(two, 'atlas'), [['memory.md', 'of the user']])
+  assert.deepEqual(texts(two, 'meldbot'), [['.memory.md', 'Memory.md of byte']])
+  assert.deepEqual(texts(two, 'meldbot'), [['memory.md', 'memory.md of luna'], ['.memory.md', '.memory.md of luna']])
+  assert.deepEqual(texts(two, 'meldbot'), [['memory.md', 'of the user']])
   assert.deepEqual(two.files.lists().byte, [])
-  two.files.call('byte', 'write_file', { name: '.memory.md', text: '\nmore', append: true })
+  two.files.call('meldbot', 'write_file', { name: '.memory.md', text: '\nmore', append: true })
   two.close()
-  assert.deepEqual(texts(stage(t, one), 'byte'), [['.memory.md', 'Memory.md of byte\nmore']])
+  assert.deepEqual(texts(stage(t, one), 'meldbot'), [['.memory.md', 'Memory.md of byte\nmore']])
 })
 
 test('the user sees, adds, downloads and deletes files, and devices follow', async (t) => {
@@ -310,13 +310,13 @@ test('the user sees, adds, downloads and deletes files, and devices follow', asy
   const events = []
   hub.subscribe((event) => event?.files && events.push(event.files))
   const page = '<script>alert(1)</script>'
-  for (const name of ['a "page".html', '../..\\Żart.html']) assert.equal((await api(post('file-add', { agent: 'byte', name, data: base64(page) }))).status, 200)
-  await api(post('file-add', { agent: 'byte', name: 'dot.png', data: PNG.toString('base64') }))
-  await api(post('file-add', { agent: 'byte', name: 'dot.png', data: PNG.toString('base64') }))
+  for (const name of ['a "page".html', '../..\\Żart.html']) assert.equal((await api(post('file-add', { agent: 'meldbot', name, data: base64(page) }))).status, 200)
+  await api(post('file-add', { agent: 'meldbot', name: 'dot.png', data: PNG.toString('base64') }))
+  await api(post('file-add', { agent: 'meldbot', name: 'dot.png', data: PNG.toString('base64') }))
   const { byte } = events.at(-1)
   assert.deepEqual(byte.map(({ name }) => name), ['a -page-.html', '-..-Żart.html', 'dot.png', 'dot (2).png'])
   assert.deepEqual(hub.snapshot().files.byte, byte)
-  await work('byte', async (use) => {
+  await work('meldbot', async (use) => {
     assert.match(await use('list_files', {}), /dot\.png \(image, .*from the user\)/)
     assert.deepEqual(await use('read_file', { name: 'dot.png' }), { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') })
     return 'ok'
@@ -330,11 +330,11 @@ test('the user sees, adds, downloads and deletes files, and devices follow', asy
   assert.equal(headers.get('x-content-type-options'), 'nosniff')
   assert.match(headers.get('content-security-policy'), /default-src 'none'; sandbox/)
 
-  assert.equal((await api(post('file-remove', { agent: 'byte', id: byte[0].id }))).status, 200)
+  assert.equal((await api(post('file-remove', { agent: 'meldbot', id: byte[0].id }))).status, 200)
   assert.equal((await api(get(`files/byte/${byte[0].id}`))).status, 404)
-  await api(post('file-clear', { agent: 'byte' }))
+  await api(post('file-clear', { agent: 'meldbot' }))
   await new Promise((resolve) => setTimeout(resolve))
-  assert.deepEqual(events.at(-1), { byte: [] })
+  assert.deepEqual(events.at(-1), { meldbot: [] })
 })
 
 test('files of agents and PDFs from messages stay apart in one server', async (t) => {
@@ -350,8 +350,8 @@ test('files of agents and PDFs from messages stay apart in one server', async (t
   t.after(close)
   const data = base64(makePdf(['Only in the message']))
   const { id, pages } = await (await api(post('read-pdf', { data }))).json()
-  assert.equal((await api(post('file-add', { agent: 'byte', name: 'paper.pdf', data }))).status, 400)
-  await api(post('file-add', { agent: 'byte', name: 'notes.md', data: base64('Only in the files') }))
+  assert.equal((await api(post('file-add', { agent: 'meldbot', name: 'paper.pdf', data }))).status, 400)
+  await api(post('file-add', { agent: 'meldbot', name: 'notes.md', data: base64('Only in the files') }))
   const [note, ...others] = hub.snapshot().files.byte
   assert.deepEqual([note.name, others], ['notes.md', []])
 
@@ -359,7 +359,7 @@ test('files of agents and PDFs from messages stay apart in one server', async (t
   assert.equal((await api(get(`files/byte/${id}`))).status, 404)
   assert.equal((await api(get(`pdf/${id}`))).headers.get('content-type'), 'application/pdf')
 
-  await api(post('send', { chat: 'c1', agent: 'byte', message: { id: 'm1', text: 'Read it', files: [{ name: 'paper.pdf', kind: 'pdf', data: id, pages }] } }))
+  await api(post('send', { chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Read it', files: [{ name: 'paper.pdf', kind: 'pdf', data: id, pages }] } }))
   while (asked.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
   const seen = JSON.stringify(toParts(asked[0]))
   assert.match(seen, /Only in the message/)
@@ -368,17 +368,17 @@ test('files of agents and PDFs from messages stay apart in one server', async (t
 
 test('files have the same door as the rest of the API', async (t) => {
   const { files, hub, chat, api } = stage(t)
-  const { id } = files.add('byte', 'a.md', Buffer.from('x'))
+  const { id } = files.add('meldbot', 'a.md', Buffer.from('x'))
   assert.equal((await api(get(`files/byte/${id}`, 'example.com'))).status, 403)
   const closed = guard(createApi({ hub, chat, files }), { password: 'test' })
   assert.equal((await closed(get(`files/byte/${id}`))).status, 401)
-  assert.equal((await closed(post('file-clear', { agent: 'byte' }))).status, 401)
-  assert.equal((await api(post('file-add', { agent: 'byte', name: 'a', data: 'eA==' }, { 'content-type': 'text/plain' }))).status, 415)
-  for (const place of [`luna/${id}`, `nobody/${id}`, 'byte/list', 'byte/..%2Fluna', '__proto__/x', 'byte']) assert.equal((await api(get(`files/${place}`))).status, 404, place)
+  assert.equal((await closed(post('file-clear', { agent: 'meldbot' }))).status, 401)
+  assert.equal((await api(post('file-add', { agent: 'meldbot', name: 'a', data: 'eA==' }, { 'content-type': 'text/plain' }))).status, 415)
+  for (const place of [`luna/${id}`, `nobody/${id}`, 'byte/list', 'byte/..%2Fluna', '__proto__/x', 'meldbot']) assert.equal((await api(get(`files/${place}`))).status, 404, place)
   for (const agent of ['nobody', '../byte', '__proto__', null, undefined]) {
     assert.equal((await api(post('file-add', { agent, name: 'a.md', data: 'eA==' }))).status, 404, String(agent))
   }
-  assert.equal((await api(post('file-add', { agent: 'byte', name: 'CON.txt', data: 'eA==' }))).status, 400)
+  assert.equal((await api(post('file-add', { agent: 'meldbot', name: 'CON.txt', data: 'eA==' }))).status, 400)
 })
 
 test('ACP: the tools of another agent are refused without asking the user', async (t) => {
@@ -432,10 +432,10 @@ test('openShelf caches unlocked state without re-reading store and throws not-fo
   assert.equal(shelf.state(), 'on')
   assert.equal(shelf.state(), 'on')
   assert.equal(docReads, readsAfterUnlock)
-  assert.throws(() => shelf.read('byte', 'missing-id'), { code: 'not-found' })
-  shelf.put('byte', { id: 'note', name: 'note.txt', size: 2, kind: 'text', type: 'text/plain', at: 1, by: 'agent' }, Buffer.from('hi'))
-  assert.equal(String(shelf.read('byte', 'note')), 'hi')
-  const home = path.join(folder, 'files', 'byte')
+  assert.throws(() => shelf.read('meldbot', 'missing-id'), { code: 'not-found' })
+  shelf.put('meldbot', { id: 'note', name: 'note.txt', size: 2, kind: 'text', type: 'text/plain', at: 1, by: 'agent' }, Buffer.from('hi'))
+  assert.equal(String(shelf.read('meldbot', 'note')), 'hi')
+  const home = path.join(folder, 'files', 'meldbot')
   for (const name of readdirSync(home)) if (/^[0-9a-f]{32}$/.test(name)) rmSync(path.join(home, name))
-  assert.throws(() => shelf.read('byte', 'note'), { code: 'not-found' })
+  assert.throws(() => shelf.read('meldbot', 'note'), { code: 'not-found' })
 })

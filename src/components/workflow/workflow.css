@@ -240,11 +240,10 @@
 }
 .flow-list li { position: relative; }
 .flow-list .ui-row { min-height: 60px; padding-right: 52px; }
-.flow-now, .flow-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.flow-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .flow-now .flow-list { grid-template-columns: minmax(0, 1fr); }
 .flow-now .ui-row-text > small { white-space: normal; }
-.flow-now h2, .flow-group h2 { color: var(--muted); font-size: var(--text-subheadline); font-weight: 500; }
-.flow-group h2 { display: flex; align-items: center; gap: 8px; }
+.flow-now h2 { color: var(--muted); font-size: var(--text-subheadline); font-weight: 500; }
 .flow-now .ui-row { padding-right: 16px; }
 .flow-now .ui-row > .ui-spinner, .flow-now .ui-row > svg { flex: none; margin-left: auto; }
 .flow-now .ui-row > svg { color: var(--accent); }
@@ -323,8 +322,4 @@
   .flow-code { flex-basis: 44%; padding-top: var(--bar); border-top: 0; border-right: 1px solid var(--line); }
 }
 @media (max-width: 760px) { .flow-code { flex: 1; padding-top: calc(var(--bar) + env(safe-area-inset-top)); border: 0; } }
-.flow-owner > .ui-press { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
-.flow-owner > .ui-press:hover, .flow-owner > [aria-expanded='true'] { background: var(--firm); }
-.flow-owner .ui-menu { width: 230px; }
-.flow-owner .ui-menu p { padding: 6px 10px; color: var(--muted); font-size: var(--text-footnote); }
 .flow-said summary { color: var(--muted); font-size: var(--text-footnote); cursor: pointer; }

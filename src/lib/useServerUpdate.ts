@@ -7,8 +7,8 @@ import { isNewer } from './version.ts'
 /** The other states say no more than the two versions next to each other. */
 const texts: Partial<Record<Update['state'], Text>> = {
   checking: 'Starting the update…',
-  updating: 'Installing version {version}. Meldbot will restart when the agents finish writing.',
-  later: 'Version {version} is waiting until the agents finish writing.',
+  updating: 'Installing version {version}. Meldbot will restart when Meld Bot finishes writing.',
+  later: 'Version {version} is waiting until Meld Bot finishes writing.',
   failed: 'Version {version} did not start, so the previous one is back.',
   error: 'The update did not work. Try again in a moment.',
 }

@@ -2,10 +2,11 @@ import { NEWS } from '../../core/background.js'
 import { EDITOR } from '../../core/flow.js'
 import type { TaskStatus } from '../../core/task-status.js'
 import type { IconName } from '../design/icons.ts'
-import { t, type Text } from '../i18n/index.ts'
+import { fromServer, t, type Text } from '../i18n/index.ts'
 import type { AdapterTask, FlowJob, FlowRun, Message, TaskReference, Turn, Workflow } from '../types.ts'
 import { statusOf } from './activity.ts'
 import { inLine, progress } from './schedules.ts'
+import { THREAD } from './threads.ts'
 
 type State = 'asking' | 'working' | 'waiting' | 'done' | 'failed'
 export type BackgroundTask = { id: string; workflow?: string; number?: number; name: string; step?: string; progress: string; state: State; icon?: StatusIcon }
@@ -22,11 +23,15 @@ const statuses = {
 type StatusIcon = typeof statuses[TaskStatus]['icon']
 
 const notices: [string, TaskStatus][] = [['Task finished: ', 'done'], ['Task did not finish: ', 'failed'], ['Task has a question: ', 'waiting_user'], ['Task waits for you: ', 'waiting_user']]
-export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS)
+export const isNotice = ({ role, by }: Message) => role === 'user' && (by === EDITOR || by === NEWS || by === THREAD)
+
+/** An outcome from a thread carries only the title of the thread. */
+export const noticeText = ({ by, text }: Pick<Message, 'by' | 'text'>) => (by === THREAD ? t('From the thread: {title}', { title: text }) : fromServer(text))
 
 /** The workflow icon for the editor's news; otherwise how a task ended or waits, when the news says so. */
 export const noticeIcon = ({ by, text }: Pick<Message, 'by' | 'text'>) => {
   if (by === EDITOR) return 'workflow'
+  if (by === THREAD) return 'toMain'
   const status = notices.find(([start]) => text.startsWith(start))?.[1]
   return status ? statuses[status].icon : 'info'
 }

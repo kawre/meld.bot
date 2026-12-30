@@ -80,7 +80,7 @@ export function space(t) {
     const api = createApi({ hub, chat, media, flows, schedules, adapters: links })
     const server = { adapters, links, media, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
     open.push(server)
-    const make = (ops, id = 'w', name = 'News', owner = 'byte') => {
+    const make = (ops, id = 'w', name = 'News', owner = 'meldbot') => {
       const { workflow } = hub.addWorkflow({ id, name, owner })
       return flows.write({ id, files: toCode(applyOps(workflow, ops)) }, 'user')
     }

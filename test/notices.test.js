@@ -40,7 +40,7 @@ function serve(t, { reply = async function* () { yield 'Hello **there**' }, noti
   const notices = []
   hub.subscribe((event) => event?.notice && notices.push(event.notice))
   const idle = (id = 'c') => until(() => hub.look(id) && !hub.titles().some((one) => one.id === id && one.working))
-  const send = (text = 'Hi', agent = 'luna') => hub.send({ chat: 'c', agent, message: { id: `m${text}`, text } })
+  const send = (text = 'Hi', agent = 'meldbot') => hub.send({ chat: 'c', agent, message: { id: `m${text}`, text } })
   return { hub, chat, asks, store, notices, send, idle }
 }
 
@@ -192,7 +192,7 @@ test('a choice left open is announced as a question', async () => {
 
 test('a picture without words is announced too', async (t) => {
   const { hub, notices } = serve(t)
-  hub.create({ chat: 'q', agent: 'byte', title: 'Q' })
+  hub.create({ chat: 'q', agent: 'meldbot', title: 'Q' })
   hub.show({ chat: 'q', picture: { name: 'a.png', kind: 'image', data: 'data:image/png;base64,AAAA' } })
   await until(() => notices.length > 0)
   assert.deepEqual(notices, [{ kind: 'reply', title: 'Byte', chat: 'q', face: faces.byte }])

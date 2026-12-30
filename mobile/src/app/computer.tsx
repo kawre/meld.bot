@@ -23,7 +23,7 @@ const SCROLL = 5
 const notes = {
   agents: 'You are only watching. To click and type, choose "I control".',
   elsewhere: 'You are controlling from another device. Choose "I control" to do it here.',
-  mine: 'You are in control. Tap to click, hold for the right button, pinch to zoom. Agents wait until you give it back.',
+  mine: 'You are in control. Tap to click, hold for the right button, pinch to zoom. Meld Bot waits until you give it back.',
 } as const
 const middle = { x: 0.5, y: 0.5 }
 
@@ -109,12 +109,12 @@ export default function Computer() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
-      <Stack.Screen options={{ title: t("The agents' computer"), headerTransparent: false, gestureEnabled: false }} />
+      <Stack.Screen options={{ title: t("Meld Bot's computer"), headerTransparent: false, gestureEnabled: false }} />
       <GestureDetector gesture={gesture}>
         <View style={styles.screen} onLayout={({ nativeEvent: { layout } }) => setBox({ width: layout.width, height: layout.height })}>
           {image ? (
             <Animated.View style={[styles.fill, animated]}>
-              <Image source={{ uri: image }} fadeDuration={0} resizeMode="contain" accessibilityLabel={t("The screen of the agents' computer")}
+              <Image source={{ uri: image }} fadeDuration={0} resizeMode="contain" accessibilityLabel={t("The screen of Meld Bot's computer")}
                 onLoad={({ nativeEvent: { source } }) => setAspect(source.width / source.height)} style={styles.fill} />
             </Animated.View>
           ) : !problem && <Spinner size="large" label={t('Loading…')} />}
@@ -124,7 +124,7 @@ export default function Computer() {
         <Label kind="footnote" muted>{problem ?? t(safe ? notes[mode] : 'You can only watch: this network is not encrypted.')}</Label>
         {safe && (
           <View style={styles.row}>
-            <Button kind={mode === 'agents' ? 'raised' : 'quiet'} selected={mode === 'agents'} disabled={mode === 'elsewhere'} size="small" icon="agent" label={t('Agents control')} onPress={() => control(false)} />
+            <Button kind={mode === 'agents' ? 'raised' : 'quiet'} selected={mode === 'agents'} disabled={mode === 'elsewhere'} size="small" icon="agent" label={t('Meld Bot controls')} onPress={() => control(false)} />
             <Button kind={mode === 'mine' ? 'raised' : 'quiet'} selected={mode === 'mine'} size="small" icon="user" label={t('I control')} onPress={() => control(true)} />
           </View>
         )}

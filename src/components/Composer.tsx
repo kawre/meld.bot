@@ -22,11 +22,11 @@ import { SkillMenu, type SkillMenuHandle } from './SkillMenu'
 type Props = {
   busy: boolean
   input: React.RefObject<HTMLTextAreaElement | null>
-  agent: AgentId
   insertRef: React.Ref<(text: string) => void>
-  /** The skills of this agent, its own and the shared ones. */
-  skills: Skill[]
-  /** Opens the shared skills; missing when they cannot be changed. */
+  /** Who answers here; Meld Bot unless it is the workflow editor. */
+  agent?: AgentId
+  skills?: Skill[]
+  /** Opens the skills; missing when they cannot be changed. */
   onSkills?(): void
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
@@ -65,7 +65,7 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
   return measure(content.replaceAll('\t', '        ')) > inlineBudget
 }
 
-export function Composer({ busy, input, agent, insertRef, skills, onSkills, suggestion, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
+export function Composer({ busy, input, agent, insertRef, skills = [], onSkills, suggestion, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const latestFiles = useRef(files)

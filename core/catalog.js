@@ -1,18 +1,18 @@
-// The settings of the app, as agents may describe them to the user. Agents only read this: nothing here can change a setting.
+// The settings of the app, as the agent may describe them to the user. It only reads this: nothing here can change a setting.
 
-const ON_DEVICE = 'kept on each device, so agents cannot see it'
+const ON_DEVICE = 'kept on each device, so you cannot see it'
 const isSet = (value) => (value ? 'set' : 'not set')
 
 /**
  * Settings that are always there. `where` is the way to it in the words of the interface; a test checks that they exist
  * and that no page of the settings is missing here.
  * @type {{name: string, does: string, where: string[], value: (state: {status: object, facts: Facts}) => string}[]}
- * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, dictation?: boolean, vault?: 'apart' | 'here' | 'off', apps?: string[]}} Facts what the server knows about itself
+ * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, dictation?: boolean, vault?: 'apart' | 'here' | 'off', files?: boolean, apps?: string[]}} Facts what the server knows about itself
  */
 const FIXED = [
   { name: 'Theme', does: 'A light or dark look, or the same as the system.', where: ['User settings', 'Theme'], value: () => ON_DEVICE },
   { name: 'Language', does: 'The language of the interface: English, Polish or the same as the system.', where: ['User settings', 'Language'], value: () => ON_DEVICE },
-  { name: 'Technical actions', does: 'Whether chats on this device also show commands, searches, files and other steps of the work. Off by default; messages to agents and changes always show.', where: ['User settings', 'Show technical actions'], value: () => ON_DEVICE },
+  { name: 'Technical actions', does: 'Whether chats on this device also show commands, searches, files and other steps of the work. Off by default; changes always show.', where: ['User settings', 'Show technical actions'], value: () => ON_DEVICE },
   { name: 'Notifications', does: 'Tells the user on this device about a reply they have not seen, a question and a request that waits for them. Off by default.', where: ['User settings', 'Notifications'], value: () => ON_DEVICE },
   { name: 'Lock', does: 'Forgets the access code on this device, so it has to be typed again.', where: ['User settings', 'Lock on this device'], value: () => ON_DEVICE },
   { name: 'Servers', does: 'The servers this app connects to: adding one, switching and removing. Only in the desktop app and on the phone.', where: ['Servers'], value: () => ON_DEVICE },
@@ -25,11 +25,11 @@ const FIXED = [
     where: ['Server settings', 'Devices', 'Connect a device'], value: ({ facts }) => `access code: ${isSet(facts.code)}`,
   },
   {
-    name: 'Vault', does: 'Private tokens, where each may be sent and which agents may use it. Only the user sees the list.', where: ['Server settings', 'Vault'],
-    value: ({ facts }) => ({ apart: 'on, in a place agents cannot get into', here: 'on, in the app on this computer' })[facts.vault] ?? 'off, because this server has no safe place for tokens',
+    name: 'Vault', does: 'Private tokens, where each may be sent and whether you may use it. Only the user sees the list.', where: ['Server settings', 'Vault'],
+    value: ({ facts }) => ({ apart: 'on, in a place you cannot get into', here: 'on, in the app on this computer' })[facts.vault] ?? 'off, because this server has no safe place for tokens',
   },
   {
-    name: 'Connected apps', does: "The user's other apps, e.g. Gmail, connected through Composio, and which agents may use each. Only the user connects them.", where: ['Server settings', 'Connected apps'],
+    name: 'Connected apps', does: "The user's other apps, e.g. Gmail, connected through Composio, and whether you may use each. Only the user connects them.", where: ['Server settings', 'Connected apps'],
     value: ({ facts }) => (facts.apps ? `connected: ${facts.apps.join(', ') || 'none'}` : 'off or not responding'),
   },
   {
@@ -37,31 +37,31 @@ const FIXED = [
     value: ({ facts }) => `service: ${isSet(facts.dictation)}`,
   },
   {
-    name: 'Instructions and skills for all agents', does: 'What every agent knows. Not locked: read them with read_app and change them with change_app.',
-    where: ['Server settings', 'Instructions and skills'],
+    name: 'Instructions and skills', does: 'What you keep to in every chat. Not locked: read them with read_app and change them with change_app.',
+    where: ['Meld Bot', 'Instructions'],
     value: ({ status: { shared } }) => `instructions: ${isSet(shared.notes)}; skills: ${shared.skills.length}`,
   },
   {
-    name: 'Agent settings', does: "An agent's name, look, model, instructions and skills. Not locked: read them with read_app and change them with change_app.",
-    where: ['Agent settings'], value: ({ status: { agents } }) => `agents: ${Object.keys(agents).length}`,
+    name: 'Memory', does: 'What you remember of the user from all chats. You keep it up to date by yourself, and the user can read and correct it.',
+    where: ['Meld Bot', 'Memory'], value: ({ facts }) => (facts.files ? 'on' : 'off, because this server has no safe place for it'),
   },
   {
-    name: 'Workflow editor', does: 'The model that builds and changes workflows: for the user in the chat beside a board, and for agents that ask it. Only the user chooses it.',
+    name: 'Workflow editor', does: 'The model that builds and changes workflows: for the user in the chat beside a board, and for you when you ask it. Only the user chooses it.',
     where: ['Workflows', 'Chat beside the board', 'Pick a model'],
     value: ({ status: { editor, providers } }) => (editor ? `${providers.find(({ id }) => id === editor.provider)?.label ?? 'no account'}, model: ${editor.model || 'default'}` : 'this server has no workflows'),
   },
   {
-    name: 'Workflow schedule', does: 'Runs a workflow by itself, every hour or at a set time on chosen days. The user sets it on the board of each workflow, or asks the agent that looks after it, which has the tool schedule_workflow.',
+    name: 'Workflow schedule', does: 'Runs a workflow by itself, every hour or at a set time on chosen days. The user sets it on the board of each workflow, or asks you, and you have the tool schedule_workflow.',
     where: ['Workflows', 'Schedule'],
     value: () => 'set separately for each workflow',
   },
   {
-    name: 'Permissions in a chat', does: 'The user picks a mode for each chat below its message field. Ask about everything: each action that changes something or reaches outside waits for a yes. Usual permissions, the default: only risky steps wait. Full access: nothing waits. The request shows above the message field. No agent can change the mode or answer a request, and work in the background that gets no answer in 15 minutes takes it as a no. Steps of workflows always have the usual permissions.',
+    name: 'Permissions in a chat', does: 'The user picks a mode for each chat below its message field. Ask about everything: each action that changes something or reaches outside waits for a yes. Usual permissions, the default: only risky steps wait. Full access: nothing waits. The request shows above the message field. You cannot change the mode or answer a request, and work in the background that gets no answer in 15 minutes takes it as a no. Steps of workflows always have the usual permissions.',
     where: ['Permissions in this chat'], when: ({ computer }) => !computer,
-    value: () => 'set for each chat; usually agents ask before each command and file change, except what the rules of their programs allow',
+    value: () => 'set for each chat; usually you ask before each command and file change, except what the rules of the program allow',
   },
   {
-    name: 'Permissions', does: 'On this server agents have a computer of their own and never ask before what they do on it or in Meldbot. Only what reaches the user\'s accounts and computers elsewhere waits for a yes: changes in connected apps, and tasks for other programs unless the user turned the question off there. Private tokens go only to the addresses the user set.',
+    name: 'Permissions', does: 'On this server you have a computer of your own and never ask before what you do on it or in Meldbot. Only what reaches the user\'s accounts and computers elsewhere waits for a yes: changes in connected apps, and tasks for other programs unless the user turned the question off there. Private tokens go only to the addresses the user set.',
     where: ['Connections'], when: ({ computer }) => Boolean(computer),
     value: () => 'the same for all chats',
   },
@@ -80,11 +80,11 @@ const show = ({ type, filled, value }) => (['text', 'select'].includes(type) ? v
  * @param {Record<string, string>} state.accounts by provider: whether it is signed in
  */
 export function describeSettings({ status, facts, accounts }) {
-  const users = (id) => Object.entries({ ...status.agents, ...(status.editor && { 'workflow editor': status.editor }) }).filter(([, { provider }]) => provider === id).map(([agent, { custom }]) => custom?.name ?? agent)
+  const users = (id) => Object.entries({ ...status.agents, ...(status.editor && { 'workflow editor': status.editor }) }).filter(([, { provider }]) => provider === id).map(([id]) => (id === 'meldbot' ? 'Meld Bot' : id))
   return [
     ...FIXED.filter(({ when }) => !when || when(facts)).map(({ value, when: _, ...rest }) => ({ ...rest, value: value({ status, facts }) })),
     {
-      name: 'Default account', does: 'Answers for agents without an account of their own. The first one that works.',
+      name: 'Default account', does: 'Answers as long as no model has been picked for Meld Bot. The first one that works.',
       where: ['Server settings', 'Accounts'], value: status.providers.find(({ id }) => id === status.provider)?.label ?? 'none',
     },
     ...status.providers.map((provider) => ({

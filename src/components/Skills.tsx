@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { LIMITS, slugOf } from '../../core/skills.js'
 import { t } from '../i18n'
-import { emptySkill, inheritedSkills, keepSkill, type SkillDraft, skillFromFile } from '../lib/skills'
+import { emptySkill, keepSkill, type SkillDraft, skillFromFile } from '../lib/skills'
 import type { Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -13,17 +13,14 @@ import { Sheet } from '../ui/Sheet'
 type Props = {
   skills: Skill[]
   onChange(skills: Skill[]): void
-  /** Those the agent has from the global list; they are only shown here. */
-  common?: Skill[]
 }
 
 /** A list of skills being edited. It is saved together with the window it lies in. */
-export function Skills({ skills, onChange, common = [] }: Props) {
+export function Skills({ skills, onChange }: Props) {
   const [draft, setDraft] = useState<SkillDraft | null>(null)
   const [error, setError] = useState('')
   const file = useRef<HTMLInputElement>(null)
   const full = skills.length >= LIMITS.count
-  const inherited = inheritedSkills(skills, common)
 
   async function load(chosen?: File) {
     if (!chosen) return
@@ -41,15 +38,6 @@ export function Skills({ skills, onChange, common = [] }: Props) {
         {skills.map((skill) => (
           <li key={skill.id}>
             <Row icon="skill" label={t('Edit: {name}', { name: skill.name })} title={skill.name} note={skill.about} trail={<Icon name="chevronRight" size={15} />} onPress={() => setDraft(skill)} />
-          </li>
-        ))}
-        {inherited.map((skill) => (
-          <li key={skill.id} className="skill-common">
-            <Icon name="skill" size={17} />
-            <span className="ui-row-text">
-              <span className="ui-row-title">{skill.name}</span>
-              <small>{t('For all agents')}</small>
-            </span>
           </li>
         ))}
       </ul>
@@ -127,7 +115,7 @@ function SkillEditor({ draft, onSave, onRemove, onClose }: EditorProps) {
             defaultValue={draft.text}
             placeholder={t('E.g. Plan seven dinners for two people, no fish. End with a shopping list grouped by shop section.')}
           />
-          <p>{slug ? t('The agent uses it by itself when it fits. You can also start a message with /{slug}.', { slug }) : t('The agent uses it by itself when it fits.')}</p>
+          <p>{slug ? t('Meld Bot uses it by itself when it fits. You can also start a message with /{slug}.', { slug }) : t('Meld Bot uses it by itself when it fits.')}</p>
         </div>
         {error && <p className="ui-sheet-message error" role="alert">{error}</p>}
         <div className="ui-sheet-actions">

@@ -83,7 +83,7 @@ async function echo(t, create, code, text = 'hey', more = {}) {
     return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
   })
   let out = ''
-  for await (const part of await provider.reply({ chat: '', place: { chat: 'c1', agent: 'byte' }, messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x', ...more }, { model: 'm' }, new AbortController().signal)) out += part
+  for await (const part of await provider.reply({ chat: '', place: { chat: 'c1', agent: 'meldbot' }, messages: [{ role: 'user', text, files: [] }], think: false, instructions: 'x', ...more }, { model: 'm' }, new AbortController().signal)) out += part
   return out
 }
 

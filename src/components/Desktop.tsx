@@ -15,7 +15,7 @@ const MOVE_PAUSE = 100
 const notes = {
   agents: 'You are only watching. To click and type, choose "I control".',
   elsewhere: 'You are controlling from another device. Choose "I control" to do it here.',
-  mine: 'You are in control. Agents wait with the browser until you give it back.',
+  mine: 'You are in control. Meld Bot waits with the browser until you give it back.',
 } as const
 const buttons = ['left', 'middle', 'right'] as const
 
@@ -87,11 +87,11 @@ function Desktop({ safe, onClose }: { safe: boolean; onClose(): void }) {
   }
 
   return (
-    <Sheet wide title={t("The agents' computer")} onClose={onClose}>
+    <Sheet wide title={t("Meld Bot's computer")} onClose={onClose}>
       <div className="desktop">
         {safe && (
           <div className="desktop-modes" role="group" aria-label={t('Who controls the computer')}>
-            <Button kind="quiet" size="tiny" icon="agent" label={t('Agents control')} pressed={mode === 'agents'} onPress={() => control(false)} disabled={mode === 'elsewhere'} />
+            <Button kind="quiet" size="tiny" icon="agent" label={t('Meld Bot controls')} pressed={mode === 'agents'} onPress={() => control(false)} disabled={mode === 'elsewhere'} />
             <Button kind="quiet" size="tiny" icon="user" label={t('I control')} pressed={mode === 'mine'} onPress={() => control(true)} />
           </div>
         )}
@@ -101,7 +101,7 @@ function Desktop({ safe, onClose }: { safe: boolean; onClose(): void }) {
           role="application"
           tabIndex={0}
           data-autofocus
-          aria-label={t("The screen of the agents' computer")}
+          aria-label={t("The screen of Meld Bot's computer")}
           onKeyDown={active ? type : undefined}
           onPaste={active ? (event) => {
             event.preventDefault()

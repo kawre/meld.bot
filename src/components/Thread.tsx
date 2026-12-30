@@ -1,4 +1,4 @@
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type RefObject } from 'react'
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { Browser } from './Browser'
 import { useChatBrowser } from '../lib/useBrowser'
 import Markdown, { type ExtraProps } from 'react-markdown'
@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
-import { fromServer, locale, t, useLanguage } from '../i18n'
+import { locale, t, useLanguage } from '../i18n'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
@@ -21,7 +21,7 @@ import { Choice } from './Choice'
 import { Deeds } from './Deeds'
 import { Files } from './Files'
 import { statusOf } from '../lib/activity'
-import { isNotice, noticeIcon, noticeTask } from '../lib/background'
+import { isNotice, noticeIcon, noticeTask, noticeText } from '../lib/background'
 import { taskId } from '../lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { AdapterIcon } from './AdapterIcon'
@@ -77,6 +77,12 @@ type ThreadProps = {
     /** Whether an edited question goes on in a copy. */
     continuesInCopy(message: Message): boolean
   }
+  /** Opens a clean side thread that takes only this passage along. */
+  onThread?(message: Message): void
+  /** Opens the thread an outcome came from. Missing when it no longer exists. */
+  threadOf?(message: Message): (() => void) | undefined
+  /** What stands at the very top instead of the greeting. */
+  head?: ReactNode
   /** A message found in the search: it is shown first. */
   goal?: string
   only?: ReadonlySet<string>
@@ -85,7 +91,7 @@ type ThreadProps = {
   onChoose(message: Message, answer: ChoiceAnswer, reply: string): Promise<unknown>
 }
 
-export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPicture, changes, goal, only, react, onChoose: onAnswer }: ThreadProps) {
+export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPicture, changes, onThread, threadOf, head, goal, only, react, onChoose: onAnswer }: ThreadProps) {
   const browser = useChatBrowser(turn?.actions)
 
   const [editing, setEditing] = useState<string | null>(null)
@@ -309,10 +315,10 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>
-          {/* Every chat opens with the agent's words; they are not a part of what the model reads. */}
-          {start === 0 ? !only && (
+          {/* The greeting is not a part of what the model reads. */}
+          {start === 0 ? !only && (head ?? (
             <div className="row assistant"><div className="from-bot"><p>{greeting}</p></div></div>
-          ) : (
+          )) : (
             <Button
               className="older"
               kind="quiet"
@@ -330,15 +336,16 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
             const separator = message.id === fresh && <NewLine ref={divider} />
             if (isNotice(message)) {
               const task = noticeTask(message, references)
+              const thread = threadOf?.(message)
               return (
                 <Fragment key={message.id}>
                   {separator}
                   <p id={`message-${message.id}`} className="notice">
                     {task?.kind && <AdapterIcon kind={task.kind} label={task.program} />}
                     <Icon name={noticeIcon(message)} size={14} />
-                    {task && openTask && !only
-                      ? <Press onPress={() => openTask(taskId(task.number), message.id)}>{fromServer(message.text)}</Press>
-                      : <span>{fromServer(message.text)}</span>}
+                    {thread ? <Press onPress={thread}>{noticeText(message)}</Press> : task && openTask && !only
+                      ? <Press onPress={() => openTask(taskId(task.number), message.id)}>{noticeText(message)}</Press>
+                      : <span>{noticeText(message)}</span>}
                   </p>
                 </Fragment>
               )
@@ -381,6 +388,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                     <div className="actions">
                       {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
+                      {onThread && !turn?.tail.includes(message) && <Aside onPress={() => onThread(message)} />}
                       {changes && !turn?.tail.includes(message) && <Branch onPress={() => changes.branch(message)} />}
                     </div>
                   )}
@@ -422,6 +430,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
+                {onThread && tail.role === 'assistant' && tail.text && <Aside onPress={() => onThread(tail)} />}
                 {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}
               </div>
             )}
@@ -451,6 +460,7 @@ const NewLine = ({ ref }: { ref: RefObject<HTMLDivElement | null> }) => (
   <div className="new-line" ref={ref} role="separator" aria-label={t('New messages')}><span aria-hidden>{t('New')}</span></div>
 )
 
+const Aside = ({ onPress }: { onPress(): void }) => <Round icon="fromMain" label={t('Open a thread about this')} onPress={onPress} />
 const Branch = ({ onPress }: { onPress(): void }) => <Round icon="branch" label={t('Continue in a copy from here')} onPress={onPress} />
 
 /** A sent message being changed, in its own place. */

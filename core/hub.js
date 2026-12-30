@@ -1,11 +1,11 @@
-// The state shared by all devices: chats, replies in progress, the panel layout and permission requests.
+// The state shared by all devices: the main chat, its threads, replies in progress and permission requests.
 // Only this object changes it, one step at a time, and devices receive the differences.
 import { readMessages } from './chat.js'
 import { answered, isOpen, readAnswer, readSaved as readSavedChoice, reopen, shut, wordsOf } from './choice.js'
 import { readEmoji } from './emoji.js'
 import { NEWS } from './background.js'
-import { BUILT_IN } from './control.js'
 import { EDITOR } from './flow.js'
+import { LEAD } from './former.js'
 import { isWider, MODES, modeOf } from './guard.js'
 import { noticeFace } from './appearance.js'
 import { createNotices } from './notices.js'
@@ -14,6 +14,7 @@ import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
+import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
 import { isUnnamed, titleOf } from './title.js'
 import { readDeeds } from './trail.js'
 
@@ -49,8 +50,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   /** Chats in the form devices already have. */
   const sent = new Map()
   const listeners = new Set()
+  const reporting = new Set()
+  const over = new AbortController()
   let closed = false
-  let layout = store.readDoc('layout') ?? { rev: 0, data: null }
   let seq = 0
 
   for (const row of store.readChats()) {
@@ -69,8 +71,33 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   for (const { chat } of [...rows.values()]) if (chat?.workflow && !flows?.list.some(({ id }) => id === chat.workflow) && !rows.get(chat.id).removed) write(chat, now())
   for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
   for (const { chat, removed } of [...rows.values()]) if (chat?.workflow && !removed && chat.agent !== EDITOR) write({ ...chat, agent: EDITOR })
+  for (const { chat, removed } of [...rows.values()]) if (chat && ours(chat) !== chat) write(ours(chat), removed)
+  keepMain(write)
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
+
+  /** A chat with a former agent goes on with the only one there is; the old name stays with it. */
+  function ours(chat) {
+    if (!chat.agent || [LEAD, EDITOR].includes(chat.agent)) return chat
+    const name = chat.former ?? formerName(chat.agent)
+    return { ...chat, agent: LEAD, ...(name && { former: name }) }
+  }
+  function formerName(agent) {
+    return chat.status().former?.[agent]
+  }
+  /** There is always exactly one main chat. The first one is the latest conversation with the agent itself. */
+  function keepMain(put) {
+    const all = [...rows.values()].flatMap(({ chat, removed }) => (chat && !removed && !chat.workflow ? [chat] : []))
+    const [first, ...others] = all.filter(({ main }) => main).sort((a, b) => b.updatedAt - a.updatedAt)
+    for (const { main: _, ...chat } of others) put(chat)
+    if (first) return
+    const last = all.filter(({ former, archived, origin }) => !former && !archived && !origin).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    put(last ? { ...last, main: true } : blank(newId()))
+  }
+  function blank(id) {
+    return { id, agent: LEAD, main: true, title: MAIN_TITLE, updatedAt: 0, messages: [] }
+  }
+  const mainChat = () => [...rows.values()].find(({ chat, removed }) => chat?.main && !removed).chat
 
   /** What has changed since the last send. */
   let dirty = null
@@ -103,7 +130,6 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return [[id, after ? difference(before, after) : null]]
     })
     if (changes.length > 0) event.turns = Object.fromEntries(changes)
-    if (rest.layout) event.layout = layout
     if (rest.asks) event.asks = asks.list
     if (rest.status) event.status = true
     if (rest.flows) Object.assign(event, flows.changes())
@@ -116,10 +142,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   }
   const notices = createNotices({
     find: (id) => find(id), asks, pause: noticePause,
-    nameOf: (agent) => chat.status().agents[agent]?.custom?.name ?? BUILT_IN[agent]?.[0] ?? 'Meldbot',
     tell(notice) {
-      const agent = find(notice.chat)?.agent
-      const face = agent && noticeFace(agent, chat.status().agents[agent]?.custom)
+      const about = find(notice.chat)
+      const face = about && noticeFace(about.workflow ? EDITOR : LEAD)
       if (face) notice.face = face
       flush()
       for (const listener of listeners) listener({ seq, notice })
@@ -199,7 +224,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const messages = chat.messages.map(next)
     if (messages.some((message, at) => message !== chat.messages[at])) save({ ...chat, messages })
   }
-  function say(id, next, think, settle, agent, access) {
+  function say(id, next, think, settle, { agent, access, origin } = {}) {
     const run = runs.get(id)
     if (run) {
       expect(id, next)
@@ -211,9 +236,10 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return run.steer(told.at(-1))
     }
     if (rows.has(id)) get(id)
-    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...(access && access !== 'normal' && { access }) }
-    const messages = tell([...chat.messages.map(settle), next])
-    save({ ...heard(read(chat)), messages, updatedAt: now() })
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...(origin && { origin }), ...(access && access !== 'normal' && { access }) }
+    const text = chat.messages.length === 0 && chat.origin?.text
+    const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
+    save({ ...here(heard(read(chat))), messages, updatedAt: now() })
     answer(id, messages, Boolean(think))
   }
 
@@ -227,11 +253,11 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         const mode = modeOf(find(id))
         return lent && mode === 'full' ? 'normal' : mode
       },
-      chat, id, agent: get(id).agent, history, think, newId, now,
+      chat, id, agent: get(id).agent, main: Boolean(get(id).main), history, think, newId, now,
       view: recall && ((messages) => recall.view(id, messages)),
       onTitle(title, first) {
         const chat = get(id)
-        if (chat.named || (first && !isUnnamed(chat))) return false
+        if (chat.main || chat.named || (first && !isUnnamed(chat))) return false
         save({ ...chat, title: nameFrom(title) })
         return true
       },
@@ -298,9 +324,15 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   function post(id, message, before = get(id).messages) {
     const chat = get(id)
     const messages = tell([...before, { id: newId(), role: 'user', at: now(), ...message }])
-    save({ ...heard(chat), messages, updatedAt: now() })
+    save({ ...here(heard(chat)), messages, updatedAt: now() })
     answer(id, messages, false)
     return messages.at(-1).id
+  }
+  /** A copy knows what the original has already remembered and noted down. */
+  function carry(from, to) {
+    recall?.copy(from, to)
+    memory?.copy(from, to)
+    adapters?.copy?.(from, to)
   }
   function stop(id, reason) {
     const run = runs.get(id)
@@ -320,7 +352,6 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         chats: fresh.filter(({ removed }) => !removed).map(({ chat }) => chat),
         removed: fresh.filter(({ removed }) => removed).map(({ id }) => id),
         turns: Object.fromEntries([...shown].map(([id, turn]) => [id, { ...turn, from: 0 }])),
-        layout,
         asks: asks.list,
         ...(files && { files: files.lists() }),
         ...(flows && { workflows: flows.list, runs: flows.runs }),
@@ -334,9 +365,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    /** Chats without what was said in them, for agents. `replies` are the places a copy can end at. */
+    /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
-      id, agent: chat.agent, title: chat.title, named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
+      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
@@ -344,23 +375,21 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       files.filter(({ data, image }) => data || image).map(({ name, kind, data, image }) => ({ name, kind, data, ...(image && { image }), from: role === 'user' ? 'user' : 'agent' }))),
     has: (id) => Boolean(find(id)),
     look: (id) => find(id) ?? null,
-    get layout() {
-      return layout
-    },
     /** Whether anyone is working without waiting for permission. */
     get working() {
       return (runs.size > 0 || Boolean(flows?.working)) && asks.list.length === 0
     },
 
-    /** An empty chat that waits for the user's first message. */
-    create({ chat: id, agent, title }) {
+    /** An empty thread that waits for the user's first message. */
+    create({ chat: id, title, origin: given }) {
       const name = nameFrom(title)
-      if (!ID.test(id) || !ID.test(agent) || !name || rows.has(id)) throw invalid()
-      save({ id, agent, title: name, updatedAt: now(), messages: [] })
+      const origin = readOrigin(given)
+      if (!ID.test(id) || !name || rows.has(id)) throw invalid()
+      save({ id, agent: LEAD, title: name, ...(origin && { origin }), updatedAt: now(), messages: [] })
     },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
-    send({ chat: id, agent, message, think, access, safe = true }) {
-      if (!ID.test(id) || !ID.test(message?.id) || (agent !== undefined && !ID.test(agent))) throw invalid()
+    send({ chat: id, agent, message, think, access, origin, safe = true }) {
+      if (!ID.test(id) || !ID.test(message?.id)) throw invalid()
       const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
       if (!text && files.length === 0) throw invalid()
       const same = (other) => other.id === message.id
@@ -368,7 +397,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       if (!known && access !== undefined) checkMode(access, 'normal', safe)
-      say(id, next, think, shut, agent, access)
+      say(id, next, think, shut, { agent: agent === EDITOR ? EDITOR : LEAD, access, origin: known ? undefined : readOrigin(origin) })
     },
     choose({ chat: id, message, picked, other, reply, think }) {
       if (!ID.test(reply)) throw invalid()
@@ -382,7 +411,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const given = readAnswer(choice, { picked, other })
       say(id, { id: reply, role: 'user', text: wordsOf(choice, given), at: now() }, think, answered(message, { ...given, message: reply }))
     },
-    /** Asks in the name of another agent and waits for the whole answer. */
+    /** Asks in the name of the agent and waits for the whole answer. */
     request({ chat: id, ...rest }, message = () => rest) {
       get(id)
       return new Promise((resolve, reject) => inTurn(id, () => {
@@ -422,7 +451,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         })
       })
     },
-    bring({ chat: id, message, by, text, note, said }) {
+    bring({ chat: id, message, by, text, note, said, thread }) {
       return new Promise((resolve) => {
         if (closed) return
         inTurn(id, () => {
@@ -431,8 +460,8 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
             const chat = find(id)
             if (chat && !chat.messages.some((one) => one.id === message)) {
               const at = now()
-              const messages = [...chat.messages, { id: message, role: 'user', by, text, note, at, delivery: 'received' }, { id: newId(), role: 'assistant', text: said, at }]
-              save({ ...heard(chat), messages, updatedAt: at, ...unreadSince(chat, messages, message) })
+              const messages = [...chat.messages, { id: message, role: 'user', by, text, note, ...(thread && { thread }), at, delivery: 'received' }, { id: newId(), role: 'assistant', text: said, at }]
+              save({ ...here(heard(chat)), messages, updatedAt: at, ...unreadSince(chat, messages, message) })
               notices.reply(id)
             }
           } catch (error) {
@@ -442,19 +471,6 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
           resolve(read)
           queueMicrotask(() => proceed(id))
         })
-      })
-    },
-    handIn({ chat: id, by, text, note, deed }) {
-      inTurn(id, () => {
-        const chat = find(id)
-        if (chat) {
-          const at = now()
-          const asked = { id: newId(), role: 'user', by, text, note, at, delivery: 'received' }
-          const done = { id: newId(), role: 'assistant', text: '', at, deeds: [{ ...deed, id: newId(), agent: chat.agent, state: 'done', at, ended: at }] }
-          const messages = [...chat.messages, asked, done]
-          save({ ...chat, messages, updatedAt: at, ...unreadSince(chat, messages, asked.id) })
-        }
-        queueMicrotask(() => proceed(id))
       })
     },
     show({ chat: id, picture, pictures, caption = '', at = now() }) {
@@ -469,7 +485,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       }
       const shown = { id: newId(), role: 'assistant', text, at, files }
       const messages = [...chat.messages, shown]
-      save({ ...chat, messages, updatedAt: now(), ...unreadSince(chat, messages, shown.id) })
+      save({ ...here(chat), messages, updatedAt: now(), ...unreadSince(chat, messages, shown.id) })
       notices.reply(id)
     },
     wakesInRow(id) {
@@ -507,20 +523,55 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const messages = tell([...reopen(chat.messages.slice(0, at)).map(shut), question])
       // A chat named after its first question follows the question.
       const title = at === 0 && isUnnamed(chat) ? titleOf(question) : chat.title
-      const rest = heard(read(copy ? apart(chat) : chat))
+      const rest = here(heard(read(copy ? copyOf(chat, old.id) : chat)))
       save({ ...rest, id: copy ?? id, title, messages, updatedAt: now() })
-      if (copy) recall?.copy(id, copy)
+      if (copy) carry(id, copy)
       answer(copy ?? id, messages, Boolean(think))
     },
-    /** A copy of the chat up to the given reply, to take it in another direction. */
+    /** A thread with a copy of the chat up to the given reply, to take it in another direction. */
     branch({ chat: id, after, copy }) {
       if (!ID.test(copy)) throw invalid()
       if (rows.has(copy)) return
-      const chat = lessFree(apart(heard(read(get(id)))))
+      const chat = lessFree(copyOf(here(heard(read(get(id)))), after))
       const at = chat.messages.findIndex((other) => other.id === after)
       if (chat.messages[at]?.role !== 'assistant') throw moved()
-      save({ ...chat, id: copy, messages: reopen(chat.messages.slice(0, at + 1)), updatedAt: now() })
-      recall?.copy(id, copy)
+      const messages = reopen(chat.messages.slice(0, at + 1))
+      const first = messages.find(({ role, by }) => role === 'user' && !by)
+      save({ ...chat, id: copy, title: get(id).main && first ? titleOf(first) : chat.title, messages, updatedAt: now() })
+      carry(id, copy)
+    },
+    /** The main chat becomes a thread and an empty one takes its place. A repeated request changes nothing. */
+    fresh({ chat: id, next }) {
+      if (!ID.test(next)) throw invalid()
+      if (rows.has(next)) return
+      const { main, ...chat } = get(id)
+      if (!main) throw moved()
+      const first = chat.messages.find(({ role, by }) => role === 'user' && !by)
+      if (chat.messages.length === 0) return
+      save({ ...chat, title: chat.title === MAIN_TITLE && first ? titleOf(first) : chat.title })
+      save(blank(next))
+    },
+    archive({ chat: id, archived }) {
+      const chat = get(id)
+      if (chat.main || chat.workflow || typeof archived !== 'boolean') throw invalid()
+      if (archived) save({ ...read(chat), archived })
+      else save(here(chat))
+    },
+    /** Tells the main chat what came out of a thread: in the given words or, without them, in a summary by the model. */
+    async report({ chat: id, text }) {
+      const thread = get(id)
+      if (thread.main || thread.workflow || (text !== undefined && typeof text !== 'string')) throw invalid()
+      if (reporting.has(id)) throw new ChatError('conflict', 'This thread is already being summed up.')
+      reporting.add(id)
+      try {
+        const said = text?.trim().slice(0, MAX_OUTCOME) || await sumUp({ chat, thread, ...(recall?.view(id, thread.messages) ?? { messages: thread.messages }) }, over.signal)
+        const { title } = find(id) ?? thread
+        const main = mainChat().id
+        void this.bring({ chat: main, message: newId(), by: THREAD, thread: id, text: title, note: noteOf(title), said })
+        return { chat: main }
+      } finally {
+        reporting.delete(id)
+      }
     },
     /** Loads a picture from an agent after the user's tap. Meanwhile the chat may have moved on, so the message is looked up again. */
     async picture({ chat: id, message, index }) {
@@ -542,7 +593,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     rename({ chat: id, title }) {
       const name = nameFrom(title)
-      if (!name) throw invalid()
+      if (!name || get(id).main) throw invalid()
       save({ ...get(id), title: name, named: true })
     },
     access({ chat: id, mode }, safe = true) {
@@ -560,6 +611,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     remove({ chat: id }) {
       if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
+      if (find(id)?.main) throw new ChatError('conflict', 'The main chat always stays. You can start it afresh instead.')
       memory?.forget(id)
       stop(id)
       if (find(id)) save(find(id), now())
@@ -568,11 +620,12 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     restore({ chat: id }) {
       const row = rows.get(id)
       if (!row?.chat || (row.removed && row.chat.workflow)) throw new ChatError('not-found', 'This chat can no longer be restored.')
-      if (row.removed) save(row.chat)
+      const { main: _, ...chat } = row.chat
+      if (row.removed) save(chat)
     },
     /** A workflow and the chat beside it come and go together. */
-    addWorkflow({ id, name, owner }) {
-      const workflow = flows.create({ id, name, owner })
+    addWorkflow({ id, name }) {
+      const workflow = flows.create({ id, name })
       const { chat } = workflow
       if (!find(chat)) save(besideChat(workflow, now()))
       // The first message was faster.
@@ -588,23 +641,10 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       save(find(chat), now())
       purge()
     },
-    /** The panel layout. A change based on an old version is rejected and the new one returned, so the device can apply it again. */
-    arrange({ base, data }) {
-      if (typeof data !== 'object' || !data) throw invalid()
-      const saved = base === layout.rev
-      if (saved) {
-        const next = { rev: layout.rev + 1, data }
-        store.writeDoc('layout', next)
-        layout = next
-        touch('layout')
-      }
-      return { saved, layout }
-    },
     /** Accepts chats once saved only on the device. Known ones are left alone, so this can be repeated. */
-    adopt({ chats = [], layout: saved }) {
+    adopt({ chats = [] }) {
       if (!Array.isArray(chats)) throw invalid()
-      for (const chat of chats.map((raw) => readChat(raw, newId()))) if (!rows.has(chat.id)) save(chat)
-      if (saved && layout.rev === 0) this.arrange({ base: 0, data: saved })
+      for (const chat of chats.map((raw) => ours(readChat(raw, newId())))) if (!rows.has(chat.id)) save(chat)
     },
     approve({ id, answer }) {
       if (!asks.answer(id, answer)) throw new ChatError('conflict', 'Someone has already answered this request.')
@@ -629,6 +669,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Aborts the work and saves what has been produced so far. */
     close() {
       closed = true
+      over.abort()
       notices.close()
       memory?.close()
       recall?.close()
@@ -667,8 +708,10 @@ function without(messages, at) {
 }
 /** The chat beside a board. It has a name already, so agents do not give it one. */
 const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title: name, named: true, workflow: id, updatedAt: at, messages: [] })
-/** A copy of a chat from beside a board is an ordinary chat. */
-const apart = ({ workflow, ...chat }) => (workflow ? { ...chat, agent: 'meldbot' } : chat)
+/** A copy is always a thread, also of the main chat or of one from beside a board. */
+const copyOf = ({ workflow: _, main: __, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
+/** Anything new brings an archived thread back. */
+const here = ({ archived: _, ...chat }) => chat
 const lessFree = ({ access, ...chat }) => ({ ...chat, ...(access === 'ask' && { access }) })
 function checkMode(mode, before, safe) {
   if (!MODES.includes(mode)) throw invalid()
@@ -725,13 +768,14 @@ function same(a, b) {
 
 /** A chat from a device: only known fields are taken. */
 function readChat(raw, spare) {
-  const { id, agent, title, named, updatedAt, unread, unreadFrom, messages } = raw ?? {}
+  const { id, agent, title, named, updatedAt, unread, unreadFrom, archived, messages } = raw ?? {}
   if (!ID.test(id) || typeof title !== 'string' || !Array.isArray(messages)) throw invalid()
   const chat = {
     id,
     ...(ID.test(agent ?? '') && { agent }),
     title: title.slice(0, 80),
     ...(named === true && { named }),
+    ...(archived === true && { archived }),
     updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0,
     ...(unread === true && { unread, ...(typeof unreadFrom === 'string' && { unreadFrom }) }),
     ...(raw.access === 'ask' && { access: 'ask' }),

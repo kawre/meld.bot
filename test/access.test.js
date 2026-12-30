@@ -90,20 +90,20 @@ test('"until the reply ends" is not enough once the user wants to confirm everyt
 
 test('with usual permissions only risky steps ask, and every step stays in the chat in its order', async (t) => {
   const { hub, asks, say } = space(t)(async (request, use) => {
-    if (request.place.agent !== 'byte') return 'Hello'
+    if (request.place.agent !== 'meldbot') return 'Hello'
     await use('read_skill', { name: 'none' })
-    await use('message_agent', { agent: 'luna', message: 'Hey' })
+    await use('message_agent', { agent: 'meldbot', message: 'Hey' })
     await use('show_status', { text: 'Working' })
     return use('create_workflow', create)
   })
   const seen = []
   const answered = reply(hub, asks, false, seen)
-  const last = await say('Go', { agent: 'byte' })
+  const last = await say('Go', { agent: 'meldbot' })
   await answered
   assert.match(last.text, /ERROR The user did not agree/)
   assert.deepEqual(seen.map(({ title, until }) => [title, until]), [['Byte wants to create a workflow', undefined]])
   assert.deepEqual(deedsOf(hub).map(({ agent, kind, detail, state }) => [agent, kind, detail, state]), [
-    ['byte', 'skill', 'none', 'failed'], ['byte', 'message_agent', 'luna: Hey', 'done'], ['byte', 'create_workflow', 'Notes', 'refused'],
+    ['meldbot', 'skill', 'none', 'failed'], ['meldbot', 'message_agent', 'meldbot: Hey', 'done'], ['meldbot', 'create_workflow', 'Notes', 'refused'],
   ])
   const [, told, refused] = deedsOf(hub)
   assert.match(told.input, /"message": "Hey"/)
@@ -114,8 +114,8 @@ test('with usual permissions only risky steps ask, and every step stays in the c
 
 test('asking about everything stops each step that changes something or reaches outside', async (t) => {
   const { hub, asks, api, flows } = space(t)(async (request, use) => {
-    if (request.place.agent !== 'byte') return 'Hello'
-    const said = [await use('read_skill', { name: 'none' }), await use('rename_chat', { title: 'Trip' }), await use('message_agent', { agent: 'luna', message: 'Hey' }), await use('create_workflow', create)]
+    if (request.place.agent !== 'meldbot') return 'Hello'
+    const said = [await use('read_skill', { name: 'none' }), await use('rename_chat', { title: 'Trip' }), await use('message_agent', { agent: 'meldbot', message: 'Hey' }), await use('create_workflow', create)]
     return said.map((text) => text.slice(0, 24)).join('|')
   })
   const seen = []
@@ -124,23 +124,23 @@ test('asking about everything stops each step that changes something or reaches 
     await until(() => asks.list[0]?.id !== seen[0].id)
     await reply(hub, asks, 'once', seen)
   })()
-  assert.equal((await post(api, 'send', { chat: 'c', agent: 'byte', access: 'ask', message: { id: 'q', text: 'Go' } })).status, 200)
+  assert.equal((await post(api, 'send', { chat: 'c', agent: 'meldbot', access: 'ask', message: { id: 'q', text: 'Go' } })).status, 200)
   await answers
   await until(() => !hub.working)
   assert.deepEqual(seen.map(({ title, once }) => [title, once]), [['Byte wants to message another agent', true], ['Byte wants to create a workflow', true]])
-  assert.deepEqual(seen[0].changes, [{ label: 'agent:', value: 'luna' }, { label: 'message:', value: 'Hey' }])
+  assert.deepEqual(seen[0].changes, [{ label: 'agent:', value: 'meldbot' }, { label: 'message:', value: 'Hey' }])
   assert.deepEqual(deedsOf(hub).map(({ kind, state }) => [kind, state]), [['skill', 'failed'], ['title', 'done'], ['message_agent', 'refused'], ['create_workflow', 'done']])
   assert.equal(flows.list.length, 1)
 })
 
 test('buttons with answers need no permission and give none', async (t) => {
   const { hub, asks, api } = space(t)(async (request, use) => {
-    if (request.messages.at(-1).text === 'Yes') return use('message_agent', { agent: 'luna', message: 'Hey' })
+    if (request.messages.at(-1).text === 'Yes') return use('message_agent', { agent: 'meldbot', message: 'Hey' })
     await use('show_choice', { question: 'Write to Luna?', kind: 'confirm', options: [{ label: 'Yes' }, { label: 'No' }] })
     await use('read_skill', { name: 'none' })
     return 'Ready'
   })
-  assert.equal((await post(api, 'send', { chat: 'c', agent: 'byte', access: 'ask', message: { id: 'q', text: 'Go' } })).status, 200)
+  assert.equal((await post(api, 'send', { chat: 'c', agent: 'meldbot', access: 'ask', message: { id: 'q', text: 'Go' } })).status, 200)
   await until(() => !hub.working)
   assert.equal(asks.list.length, 0)
   const { messages } = hub.snapshot().chats.find(({ id }) => id === 'c')
@@ -163,16 +163,16 @@ test('while a program waits for a yes, the chat says it works, and a refused ste
     }
     return Object.values(hub.snapshot().turns)[0].actions.map(({ detail, state }) => `${detail}: ${state}`).join(', ')
   })
-  assert.equal((await say('Go', { agent: 'byte' })).text, 'waiting: working, refused: failed')
+  assert.equal((await say('Go', { agent: 'meldbot' })).text, 'waiting: working, refused: failed')
 })
 
 test('full access asks about nothing, hides nothing, and lasts over a restart with the whole trail', async (t) => {
   const serve = space(t)
-  const act = async (request, use) => (request.place.agent === 'byte' ? use('create_workflow', create) : 'Hello')
+  const act = async (request, use) => (request.place.agent === 'meldbot' ? use('create_workflow', create) : 'Hello')
   const first = serve(act)
   const seen = []
   first.hub.subscribe((event) => seen.push(...event?.asks ?? []))
-  assert.equal((await post(first.api, 'send', { chat: 'c', agent: 'byte', access: 'full', message: { id: 'q', text: 'Go' } })).status, 200)
+  assert.equal((await post(first.api, 'send', { chat: 'c', agent: 'meldbot', access: 'full', message: { id: 'q', text: 'Go' } })).status, 200)
   await until(() => !first.hub.working)
   assert.deepEqual([seen, deedsOf(first.hub).map(({ kind, state }) => [kind, state])], [[], [['create_workflow', 'done']]])
   const before = deedsOf(first.hub)
@@ -192,7 +192,7 @@ test('nobody but the user changes the mode, and only over a safe connection', as
     return 'Done'
   })
   const mode = () => hub.snapshot().chats.find(({ id }) => id === 'c').access
-  await say('Go', { agent: 'byte' })
+  await say('Go', { agent: 'meldbot' })
   const [names, ...answers] = tried
   assert.ok(names.length > 3 && !names.some((name) => /access|answer|permission/.test(name)))
   assert.ok(answers.every((text) => /ERROR There is no such tool/.test(text)))
@@ -238,14 +238,14 @@ test('full access is not lent to other agents or to steps, and work in the backg
   hub.access({ chat: 'flow-w', mode: 'full' })
   const seen = []
   const answered = reply(hub, asks, false, seen)
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Go' } })
+  hub.send({ chat: 'c', agent: 'meldbot', message: { id: 'q', text: 'Go' } })
   await answered
   await until(() => !hub.working)
   assert.deepEqual(guards.find(([who]) => who === 'editor'), ['editor', false, false])
   assert.ok(seen[0].until > Date.now() && seen[0].until <= Date.now() + 15 * 60_000)
 
-  for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'byte', task: { id: 'step' }, access: () => 'full' }, signal())) { /* only the guard matters */ }
-  assert.deepEqual(guards.at(-1), ['byte', false, false])
+  for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'meldbot', task: { id: 'step' }, access: () => 'full' }, signal())) { /* only the guard matters */ }
+  assert.deepEqual(guards.at(-1), ['meldbot', false, false])
 })
 
 test('on a computer of their own agents ask about nothing there, and only what reaches outside keeps its question', async () => {
@@ -279,7 +279,7 @@ test('a server in containers has no modes, and agents there change the app and c
         const { result } = await response.json()
         did.push(Boolean(result.isError))
       }
-      if (place.agent === 'byte') {
+      if (place.agent === 'meldbot') {
         await use('change_app', { action: 'create_agent', name: 'Nora', role: 'Spanish' })
         await use('change_app', { action: 'set_instructions', agent: 'Nora', instructions: 'Be brief.' })
         await use('change_app', { action: 'remove_agent', agent: 'Nora' })
@@ -306,8 +306,8 @@ test('a server in containers has no modes, and agents there change the app and c
     assert.equal((await post(backend.api, 'send', { chat, agent, access: 'ask', message: { id: `q-${chat}`, text: 'Go' } })).status, 200)
     await until(() => seen.length > 0 || !backend.hub.working)
   }
-  await say('old', 'luna')
-  await say('c', 'byte')
+  await say('old', 'meldbot')
+  await say('c', 'meldbot')
   assert.deepEqual(seen, [])
   assert.deepEqual(did, [false, false, false, false, false])
   assert.ok(guards.every(([, full, strict]) => full && !strict))
@@ -332,7 +332,7 @@ test('a chat keeps no secrets of an action, and only the beginning of what is lo
     await use('use_token', { token: 'Bank', url: 'https://bank.example/', headers: { 'x-api-key': 'abc-secret' }, body: `password=hunter2&note=${TOKEN}` })
     return 'Done'
   }, { tokens })
-  await say('Go', { agent: 'byte' })
+  await say('Go', { agent: 'meldbot' })
   const deeds = deedsOf(hub)
   assert.deepEqual(deeds.map(({ kind, state }) => [kind, state]), [['reveal_token', 'done'], ['token', 'done']])
   assert.equal(deeds[0].result, undefined)
@@ -363,13 +363,13 @@ test('what looks like a secret is hidden also when nobody has told us about it',
 test('the trail keeps a refusal, counts its size and forgets unknown fields of a device', () => {
   const all = new Map()
   const record = createTrail({ report: (deed) => all.set(deed.id, deed), now: () => 5 })
-  record({ id: 'late', agent: 'byte', state: 'done' })
+  record({ id: 'late', agent: 'meldbot', state: 'done' })
   assert.equal(all.size, 0, 'an end without a beginning says nothing')
-  record({ id: '1', agent: 'byte', kind: 'command', detail: 'rm\n x', state: 'waiting', input: 'rm x' })
-  record({ id: '1', agent: 'byte', state: 'refused' })
-  record({ id: '1', agent: 'byte', state: 'failed', result: 'denied' })
-  assert.deepEqual(all.get('1'), { id: '1', agent: 'byte', kind: 'command', detail: 'rm x', at: 5, state: 'refused', input: 'rm x', ended: 5 })
-  for (let i = 0; i < 80; i++) record({ id: `b${i}`, agent: 'byte', kind: 'command', state: 'done', result: 'y'.repeat(3000) })
+  record({ id: '1', agent: 'meldbot', kind: 'command', detail: 'rm\n x', state: 'waiting', input: 'rm x' })
+  record({ id: '1', agent: 'meldbot', state: 'refused' })
+  record({ id: '1', agent: 'meldbot', state: 'failed', result: 'denied' })
+  assert.deepEqual(all.get('1'), { id: '1', agent: 'meldbot', kind: 'command', detail: 'rm x', at: 5, state: 'refused', input: 'rm x', ended: 5 })
+  for (let i = 0; i < 80; i++) record({ id: `b${i}`, agent: 'meldbot', kind: 'command', state: 'done', result: 'y'.repeat(3000) })
   const total = [...all.values()].reduce((sum, { input = '', result = '' }) => sum + input.length + result.length, 0)
   assert.ok(total <= LIMITS.reply)
   assert.deepEqual(readDeeds([{ id: 'a', agent: 'b', kind: 'c', detail: 1, state: 'waiting', at: 'x', evil: 1, input: 5, result: 'r', cut: true, ended: 3 }, { id: 1 }]),
@@ -381,7 +381,7 @@ test('the trail keeps a refusal, counts its size and forgets unknown fields of a
 test('an action stands where the agent did it, not where it was heard of', () => {
   let ids = 0
   const timeline = createTimeline({ newId: () => `m${++ids}`, now: () => 1 })
-  const deed = (id, more) => ({ id, agent: 'byte', kind: 'command', detail: id, state: 'working', at: 1, ...more })
+  const deed = (id, more) => ({ id, agent: 'meldbot', kind: 'command', detail: id, state: 'working', at: 1, ...more })
   timeline.act(deed('a', { marked: true }))
   timeline.apply('First I look.')
   timeline.apply({ step: true })
@@ -399,14 +399,14 @@ test('an action stands where the agent did it, not where it was heard of', () =>
 })
 
 test('the chat shows actions under readable names, long runs folded, and never as a message', () => {
-  const deed = (id, state = 'done') => ({ id, agent: 'byte', kind: 'command', detail: id, state, at: 1 })
+  const deed = (id, state = 'done') => ({ id, agent: 'meldbot', kind: 'command', detail: id, state, at: 1 })
   const rows = gather([{ id: '1', role: 'user', text: 'x', delivery: 'received' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }, { id: '3', role: 'assistant', text: '', deeds: [deed('b')] }, { id: '4', role: 'assistant', text: 'y' }])
   assert.deepEqual(rows.map(({ id, deeds }) => [id, deeds?.length]), [['1', undefined], ['2', 2], ['4', undefined]])
   const many = Array.from({ length: 10 }, (_, i) => deed(String(i)))
   assert.deepEqual([foldAt(many.slice(0, 4)), foldAt(many), foldAt([deed('w', 'waiting'), ...many]), foldAt([...many, deed('w', 'working')])], [4, 10, 0, 10])
   const chat = { id: 'c', title: '', updatedAt: 1, messages: [rows[0], { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }, { id: '3', role: 'assistant', text: '', deeds: [deed('b')] }] }
   assert.equal(replyView(chat).canRetry, true)
-  assert.equal(statusOf({ accepted: true, writing: true, tail: [{ id: '1', role: 'assistant', text: 'So' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }] }, 'byte', String), 'Writing the reply')
+  assert.equal(statusOf({ accepted: true, writing: true, tail: [{ id: '1', role: 'assistant', text: 'So' }, { id: '2', role: 'assistant', text: '', deeds: [deed('a')] }] }, 'meldbot', String), 'Writing the reply')
 })
 
 test('everything an agent can do has a name, an icon and a text in both languages', (t) => {
@@ -438,7 +438,7 @@ test('devices see a new mode at once and take it back when the server refuses', 
   const server = space(t)(async () => 'ok')
   const { net, device } = devices(t, server)
   const mirror = await device()
-  mirror.send({ chat: 'c', agent: 'byte', think: false, access: 'ask', message: { id: 'q', role: 'user', text: 'Hey' } })
+  mirror.send({ chat: 'c', agent: 'meldbot', think: false, access: 'ask', message: { id: 'q', role: 'user', text: 'Hey' } })
   assert.equal(mirror.read().chats[0].access, 'ask')
   await until(() => mirror.read().chats[0]?.messages.length === 2)
   const mode = () => mirror.read().chats.find(({ id }) => id === 'c').access ?? 'normal'
@@ -465,7 +465,7 @@ async function play(t, make, code, { mode = 'normal', answer = 'once', ...option
   })
   const told = []
   const request = {
-    chat: '', place: { chat: 'c', agent: 'byte' }, messages: [{ role: 'user', text: 'go', files: [] }], think: false, instructions: 'x',
+    chat: '', place: { chat: 'c', agent: 'meldbot' }, messages: [{ role: 'user', text: 'go', files: [] }], think: false, instructions: 'x',
     guard: createGuard({ mode: () => mode }), mark: (id) => ({ action: id }), onAction: (one) => told.push(one),
   }
   const parts = []

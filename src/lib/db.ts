@@ -2,7 +2,6 @@ import type { Chat } from '../types'
 import type { Cache, Storage } from './mirror'
 
 // A copy of the chats in IndexedDB, because images would not fit in localStorage. It makes the history work offline.
-const LAYOUT = 'meldbot.layout'
 const DELAY = 400
 type Meta = Omit<Cache, 'chats'>
 let db: IDBDatabase | null = null
@@ -27,19 +26,10 @@ async function load(): Promise<Partial<Cache>> {
     const read = db.transaction(['chats', 'meta'])
     const [chats, meta] = await Promise.all([done<Chat[]>(read.objectStore('chats').getAll()), done<Meta | undefined>(read.objectStore('meta').get('meta'))])
     saved = chats
-    return { chats, ...(meta ?? { layout: oldLayout() }) }
+    return { chats, ...meta }
   } catch {
     // Storage is blocked: the app keeps working, just without memory.
     return {}
-  }
-}
-
-/** The panel layout from before the shared server. */
-function oldLayout() {
-  try {
-    return JSON.parse(localStorage.getItem(LAYOUT) ?? 'null') ?? undefined
-  } catch {
-    return undefined
   }
 }
 

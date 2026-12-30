@@ -46,7 +46,6 @@ const join = (...parts) => parts.filter((part) => typeof part === 'string' && pa
 const wishOf = ({ name, title, agent, group, chat }) => [name, title, agent, group, chat].find((part) => typeof part === 'string') ?? ''
 const OWN = {
   read_skill: ({ name }) => ['skill', name],
-  message_agent: ({ agent, message }) => ['message_agent', join(agent, message)],
   rename_chat: ({ title }) => ['title', title],
   search_chat: ({ words }) => ['search_chat', words],
   list_files: () => ['list_files', ''],
@@ -89,7 +88,6 @@ export function describeOwn(tool, input) {
 }
 
 const TITLES = {
-  message_agent: 'wants to message another agent',
   write_file: 'wants to change its files',
   delete_file: 'wants to change its files',
   show_image: 'wants to load a picture from the web',

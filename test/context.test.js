@@ -59,7 +59,7 @@ test('run records prompt parts, turn deeds, and compaction count on message cont
   const run = startRun({
     chat,
     id: 'c1',
-    agent: 'byte',
+    agent: 'meldbot',
     history: [
       { id: 'u1', role: 'user', text: 'Old question' },
       { id: 'a1', role: 'assistant', text: 'Old answer' },
