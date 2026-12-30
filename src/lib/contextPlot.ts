@@ -71,8 +71,8 @@ export function contextPlot(turns: ContextTurn[], width: number, limit: number, 
   return {
     left, right, points, ticks, levels, segments, markers, canFit, precise,
     limitY: limit < ceiling && limit >= bottom ? y(limit) : null,
-    reductions: visible.filter(turn => turn.compactionKind).length,
-    hasDrop: visible.some(turn => turn.compactionKind === 'drop'),
+    summaries: visible.filter(turn => turn.compactionKind === 'summary').length,
+    drops: visible.filter(turn => turn.compactionKind === 'drop').length,
     hasChange: visible.some(turn => turn.modelChanged),
     estimated: visible.some(turn => turn.estimated),
   }

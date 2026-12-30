@@ -20,7 +20,7 @@ test('a thousand turns keep both ends and separated ticks, with estimates and al
     for (const [i, tick] of plot.ticks.entries()) {
       if (i) assert.ok(tick.x - plot.ticks[i - 1].x >= 40)
     }
-    assert.equal(plot.reductions, 7)
+    assert.deepEqual([plot.summaries, plot.drops], [7, 0])
     assert.equal(plot.hasChange, true)
     assert.equal(plot.markers.reduce((sum, marker) => sum + marker.count, 0), 12)
     assert.equal(plot.markers.find(marker => marker.turn.index === 420).count, 3)

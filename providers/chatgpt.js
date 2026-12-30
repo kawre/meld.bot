@@ -37,6 +37,9 @@ function contentOf({ type, command, query, changes, server, tool, arguments: inp
   return { input: inputOf(name, input), result: resultOf(name, result?.content ?? error?.message ?? '') }
 }
 const sameCall = (item, { tool_name: tool, tool_params: input }) => item.tool === tool && JSON.stringify(item.arguments ?? {}) === JSON.stringify(input ?? {})
+const USABLE_SHARE = 0.95
+const COMPACT_SHARE = 0.9
+const compactsAt = (usable) => Math.round(usable / USABLE_SHARE * COMPACT_SHARE)
 const LIMITS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -102,7 +105,7 @@ export function createChatGPT({
       }
       if (method === 'thread/tokenUsage/updated') {
         const usage = params.tokenUsage
-        turn?.onContext?.(usage?.last?.totalTokens, usage?.modelContextWindow)
+        turn?.onContext?.(usage?.last?.totalTokens, compactsAt(usage?.modelContextWindow), undefined, usage?.modelContextWindow)
       }
       if (method === 'turn/completed') turn?.done(params.turn)
     },

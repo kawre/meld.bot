@@ -21,6 +21,7 @@ import { ModelIcon } from './ModelIcon'
 
 type Props = {
   report: ContextReport
+  filled?: number
   onClose(): void
 }
 
@@ -90,7 +91,7 @@ function turnDetails(turn: ContextTurn) {
   ].filter(Boolean).join(' · ')
 }
 
-export function ContextSheet({ report, onClose }: Props) {
+export function ContextSheet({ report, filled, onClose }: Props) {
   const loc = locale()
   const { current, turns, totals } = report
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -151,6 +152,11 @@ export function ContextSheet({ report, onClose }: Props) {
               {selected.modelName}
             </span>
           </div>
+          {selected.window && (
+            <small className="context-notice">
+              {t('Compacted automatically at {limit}; the model itself holds {window}', { limit: formatTokens(selected.limit, loc), window: formatTokens(selected.window, loc) })}
+            </small>
+          )}
           {report.modelMismatch && (
             <small className="context-notice">
               {t('Last data is from {from}; current model is {to}', { from: report.modelMismatch.name, to: report.model.name })}
@@ -177,6 +183,16 @@ export function ContextSheet({ report, onClose }: Props) {
           </div>
           {event && <small className="context-notice">{event}</small>}
         </section>
+
+        {filled !== undefined && (
+          <section className="context-summary">
+            <h3>{t('To the chat summary: {percent}%', { percent: filled })}</h3>
+            <span className="context-share" role="meter" aria-label={t('To the chat summary: {percent}%', { percent: filled })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled}>
+              <i style={{ width: `${filled}%` }} />
+            </span>
+            <small>{t('At 100% Meld Bot sums up the older messages and keeps the latest ones word for word.')}</small>
+          </section>
+        )}
 
         <section className="context-breakdown">
           <h3>{t('What uses space')}<small>{t('Estimated split')}</small></h3>
@@ -377,7 +393,7 @@ function GrowthChart({ report, selected, onSelect }: TurnProps) {
   const range = !canZoom ? null : outside ? zoomRange(index, turns.length) : zoom
   if (zoom !== range) setZoom(range)
   const start = range?.start ?? 0
-  const { left, right, points, ticks, levels, limitY, segments, markers, canFit, precise, reductions, hasDrop, hasChange, estimated } =
+  const { left, right, points, ticks, levels, limitY, segments, markers, canFit, precise, summaries, drops, hasChange, estimated } =
     useMemo(() => contextPlot(turns, width, limit, fit, range), [turns, width, limit, fit, range])
   const active = points[index - start]
   const preview = hover === null ? null : points[hover.i]
@@ -478,6 +494,7 @@ function GrowthChart({ report, selected, onSelect }: TurnProps) {
             <rect
               key={turn.messageId}
               className="context-event"
+              data-kind={turn.compactionKind ?? undefined}
               data-active={turn === selected || undefined}
               x={x - 3.5} y={y - 3.5} width={7} height={7}
               transform={turn.compactionKind ? `rotate(45 ${x} ${y})` : undefined}
@@ -493,11 +510,8 @@ function GrowthChart({ report, selected, onSelect }: TurnProps) {
         )}
       </div>
       <div className="context-legend">
-        {reductions > 0 && (
-          <span className="context-reduction">
-            {hasDrop ? t('Context reduced') : t('Compactions')} ({reductions})
-          </span>
-        )}
+        {summaries > 0 && <span className="context-reduction context-compaction">{t('Compactions')} ({summaries})</span>}
+        {drops > 0 && <span className="context-reduction">{t('Context reduced')} ({drops})</span>}
         {hasChange && <span>{t('Model change')}</span>}
         {estimated && <span className="context-estimate">{t('Estimated')}</span>}
         {limitY !== null && <span className="context-limit-key">{t('Limit {limit}', { limit: formatTokens(limit, loc) })}</span>}

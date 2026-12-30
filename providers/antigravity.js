@@ -9,6 +9,8 @@ import { findCommand, localApps, output, shared } from './process.js'
 const LABEL = 'Antigravity'
 /** `agy` only writes the path of a picture it has made, and that leads nowhere on the user's devices. */
 const picturesOf = (session) => path.join(process.env.MELDBOT_AGENT_HOME || os.homedir(), '.gemini', 'antigravity-cli', 'brain', session)
+const EARLY_COMPACT = /gemini[ _-]?4[ _-](neon|hydrogen)/i
+const EARLY_COMPACT_AT = 512_000
 const WINDOWS = { '5h': 'fiveHour', weekly: 'weekly' }
 
 /** @returns {import('../core/ports.js').Provider & {stop(): void}} */
@@ -37,6 +39,7 @@ export function createAntigravity({
     ask,
     computer,
     picturesOf: pictures,
+    compactsAt: (window, model) => (EARLY_COMPACT.test(model) ? Math.min(window, EARLY_COMPACT_AT) : window),
     system: ({ agentCapabilities: can }, append) =>
       can?._meta?.antigravity?.systemPrompt?.append ? { antigravity: { systemPrompt: { append } } } : undefined,
     planOf: (session) => session._meta?.antigravity?.tier?.name,

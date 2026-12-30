@@ -492,6 +492,15 @@ ul { list-style: none; }
 }
 .context-info[data-tone='warn'] .context-info-value { color: var(--accent); }
 .context-info[data-tone='high'] .context-info-value { color: var(--error); }
+.context-info + .summary-info { margin-left: 0; }
+.summary-info-short { display: none; }
+@media (max-width: 760px) {
+  .summary-info-name { display: none; }
+  .summary-info-short { display: inline; }
+}
+@media (max-width: 430px) {
+  .context-info:has(+ .summary-info) .context-meter { display: none; }
+}
 .context-meter {
   width: 24px;
   height: 10px;
@@ -541,6 +550,7 @@ ul { list-style: none; }
 .context-guide { stroke: var(--muted); stroke-dasharray: 3 4; }
 .context-line { fill: none; stroke-linejoin: round; stroke: var(--meter); stroke-width: 2; stroke-linecap: round; }
 .context-event { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
+.context-event[data-kind='summary'] { fill: var(--ink); }
 .context-event[data-active] { fill: var(--meter); }
 .context-cluster circle { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
 .context-cluster[data-active] circle { stroke: var(--meter); stroke-width: 2; }
@@ -568,6 +578,7 @@ ul { list-style: none; }
 .context-legend:empty { display: none; }
 .context-legend span::before { content: ''; width: 8px; height: 8px; border: 1.5px solid var(--ink); }
 .context-reduction::before { transform: rotate(45deg); margin-left: 2px; }
+.context-legend .context-compaction::before { background: var(--ink); }
 .context-legend :is(.context-estimate, .context-limit-key)::before { width: 18px; height: 0; border: 0; border-top: 2px dashed var(--meter); }
 .context-legend .context-limit-key::before { border-color: var(--muted); }
 .context-link { margin-left: auto; min-height: 28px; color: var(--ink); text-underline-offset: 3px; }
@@ -581,7 +592,11 @@ ul { list-style: none; }
 .context-prompt { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .context-selection .context-prompt { flex: 1; color: var(--muted); }
 .context-delta { font-weight: 500; }
-.context-breakdown { padding-top: 18px; border-top: 1px solid var(--line); }
+.context-breakdown, .context-summary { padding-top: 18px; border-top: 1px solid var(--line); }
+.context-summary { display: grid; gap: 8px; }
+.context-summary h3 { margin: 0; font-size: var(--text-subheadline); font-weight: 600; }
+.context-summary .context-share { display: block; }
+.context-summary .context-share i { background: var(--meter); }
 .context-breakdown h3 {
   display: flex;
   justify-content: space-between;

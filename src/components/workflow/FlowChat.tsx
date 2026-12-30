@@ -74,7 +74,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
           />
           <div className="dock-foot">
             {chat.canSetAccess && <AccessMode mode={chat.access} safe={status?.safe ?? false} onChange={chat.setAccess} />}
-            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={onStatus} />
+            <ModelInfo job={editor} accounts={accounts} messages={active?.messages} filled={active?.filled} status={status} think={think} onStatus={onStatus} />
           </div>
         </div>
       </div>

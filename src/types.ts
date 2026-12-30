@@ -70,6 +70,7 @@ export type MessageContext = {
   used: number
   limit: number
   exact?: string
+  window?: number
   parts?: ContextParts
   compacted?: number
 }
@@ -282,6 +283,7 @@ export type Chat = {
   /** What the agent thinks the user may want to write next. */
   next?: string
   access?: Access
+  filled?: number
   messages: Message[]
 }
 

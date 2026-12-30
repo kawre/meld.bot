@@ -232,7 +232,21 @@ test('analyzeContext falls back to clear estimation when provider context is mis
     job: { provider: 'chatgpt', model: 'gpt-5' },
   })
   assert.equal(dropped.turns[1].compactionKind, 'drop')
-  assert.equal(dropped.totals.compactions, 1)
+  assert.equal(dropped.totals.compactions, 0)
+})
+
+test('only new notes count as a compaction, not the tool results that leave after a reply', () => {
+  const turn = (index, used, compacted) => [
+    { id: `u${index}`, role: 'user', text: 'Go on' },
+    { id: `a${index}`, role: 'assistant', text: 'Done', context: { provider: 'claude', model: 'opus', used, limit: 367000, window: 1000000, compacted, parts: { instructions: 6000, summary: 1500, history: 8000, attachments: 0, tools: 0 } } },
+  ]
+  const { turns, totals } = analyzeContext({
+    messages: [...turn(1, 20000, 10), ...turn(2, 95000, 10), ...turn(3, 21000, 10), ...turn(4, 120000, 10), ...turn(5, 18000, 24)],
+    job: { provider: 'claude', model: 'opus' },
+  })
+  assert.deepEqual(turns.map(({ compactionKind }) => compactionKind), [null, null, 'drop', null, 'summary'])
+  assert.equal(totals.compactions, 1)
+  assert.deepEqual([turns[1].percent, turns[1].window], [26, 1000000])
 })
 
 test('pictures and choices without a measurement of their own are not turns, so they show no false drop', () => {

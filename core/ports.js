@@ -33,7 +33,7 @@
  * @property {(action: {id: string, kind?: string, detail?: string, state: 'working' | 'done' | 'failed'}) => void} [onAction] what the agent is doing right now
  * @property {(picture: {name: string, data: Uint8Array}) => void} [onPicture] a picture the program made or sent for the user; `name` says what it shows
  * @property {boolean} [quiet] a background request nobody watches: no search, commands, computer or permission requests
- * @property {(used: number, limit: number, exact?: string) => void} [onContext] State of the context window after the last call, and the exact model when the chosen one is only an alias.
+ * @property {(used: number, limit: number, exact?: string, window?: number) => void} [onContext] State of the context after the last call, and the exact model when the chosen one is only an alias. `limit` is where the program compacts the context by itself, and `window` how much the model could hold.
  * @property {(spent: import('../src/types.ts').Spent) => void} [onUsage] What the whole reply used up, all calls of the model together; not every provider knows it.
  */
 

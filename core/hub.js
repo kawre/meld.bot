@@ -217,7 +217,8 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     return row
   }
   function save(chat, removed) {
-    write(dress(chat), removed)
+    const next = dress(chat)
+    write(recall ? { ...next, filled: recall.filled(next.id, next.messages) } : next, removed)
     touch('chats', chat.id)
   }
   function purge() {
@@ -324,7 +325,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const { messages, again } = outcome
       const saved = finish(id, messages, again ? {} : { asked, next })
       if (!again) {
-        recall?.note(id)
+        recall?.note(id, () => save(get(id)))
         return memory?.note(get(id))
       }
       const told = tell(saved)
@@ -379,6 +380,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   /** A copy knows what the original has already remembered and noted down. */
   function carry(from, to) {
     recall?.copy(from, to)
+    if (recall) save(get(to))
     memory?.copy(from, to, get(to).messages)
     adapters?.copy?.(from, to)
   }

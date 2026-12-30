@@ -16,6 +16,10 @@ const models = [
   { value: 'haiku', name: 'Claude Haiku' },
 ]
 
+const COMPACT_WINDOW = 400_000
+const COMPACT_RESERVE = 33_000
+const compactsAt = (window) => Math.min(window, COMPACT_WINDOW) - COMPACT_RESERVE
+
 const SHELL = process.platform === 'win32' ? 'PowerShell' : 'Bash'
 // Without the user's plugins and settings.
 const OPTIONS = [
@@ -28,7 +32,7 @@ const OPTIONS = [
   // Permission requests arrive on stdout. The `ask` rule also covers commands Claude considers safe.
   // The process ends with the reply, so background commands would have no time to finish.
   '--permission-prompt-tool', 'stdio',
-  '--settings', JSON.stringify({ permissions: { ask: [SHELL] }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } }),
+  '--settings', JSON.stringify({ permissions: { ask: [SHELL] }, env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(COMPACT_WINDOW) } }),
   '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
 ]
 
@@ -243,10 +247,10 @@ function answer(child, chat, consent, signal, onContext, onUsage, record, login,
     }
     // result.usage also adds up earlier tool calls.
     const usage = lastMessage?.usage
-    const limit = result.modelUsage?.[lastMessage?.model]?.contextWindow
-    if (usage && limit) {
+    const window = result.modelUsage?.[lastMessage?.model]?.contextWindow
+    if (usage && window) {
       const used = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + usage.output_tokens
-      onContext?.(used, limit, lastMessage.model)
+      onContext?.(used, compactsAt(window), lastMessage.model, window)
     }
     yield text || result.result
   }
