@@ -12,7 +12,7 @@ import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
 import { dictationControl, voiceLevel } from '../src/lib/dictation.ts'
-import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
+import { addSpoken, dropSpoken, RATE, toWav } from '../src/lib/wav.ts'
 
 const docs = () => {
   const saved = new Map()
@@ -218,6 +218,14 @@ test('sound becomes a WAV file, and words join the draft', () => {
   assert.equal(file.getUint32(40, true), 8)
   assert.deepEqual([0, 1, 2, 3].map((index) => file.getInt16(44 + index * 2, true)), [0, 32767, -32768, 32767])
   assert.deepEqual([addSpoken('', 'a'), addSpoken('a', 'b'), addSpoken('a\n', 'b')], ['a', 'a b', 'a\nb'])
+})
+
+test('words of a cancelled dictation leave the draft, and the rest of it stays', () => {
+  assert.equal(dropSpoken(addSpoken('typed', 'spoken words'), 'spoken words'), 'typed')
+  assert.equal(dropSpoken(addSpoken('typed\n', 'spoken'), 'spoken'), 'typed\n')
+  assert.equal(dropSpoken('spoken', 'spoken'), '')
+  assert.equal(dropSpoken('spoken and edited', 'spoken'), 'spoken and edited')
+  assert.equal(dropSpoken('typed ', ''), 'typed ')
 })
 
 test('microphone levels track speech equally for browser and phone samples', () => {
