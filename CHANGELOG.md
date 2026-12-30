@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.40.0](https://github.com/kawre/meld.bot/compare/v1.39.0...v1.40.0) (2026-12-30)
+
+
+### Features
+
+* give new threads a color other threads do not use yet ([#219](https://github.com/kawre/meld.bot/issues/219)) ([2f26f43](https://github.com/kawre/meld.bot/commit/2f26f43a72fd76b55e49472c244aa55601dfef0e))
+* hang threads on one line below Meld Bot and drop the glow from its card ([#223](https://github.com/kawre/meld.bot/issues/223)) ([b7f1b7d](https://github.com/kawre/meld.bot/commit/b7f1b7dcff851ea8f9afe5e06d352f8bba855ece))
+* let Meld Bot pass work on to a thread that is already there ([#222](https://github.com/kawre/meld.bot/issues/222)) ([184e124](https://github.com/kawre/meld.bot/commit/184e1241edc6bc0acd1d6d5ccd3ad74c08423362))
+* show which task or thread an action in the chat went to ([#224](https://github.com/kawre/meld.bot/issues/224)) ([c341469](https://github.com/kawre/meld.bot/commit/c341469f1ad6dc1bce9e54f6a1e182319c7e177b))
+
+
+### Bug Fixes
+
+* end dictation when the open chat changes ([#220](https://github.com/kawre/meld.bot/issues/220)) ([0d0b047](https://github.com/kawre/meld.bot/commit/0d0b047fc746ebcd3c4ed8a30e2cd3f6fbc940f4))
+* keep the chat at its end while a new bubble appears ([#218](https://github.com/kawre/meld.bot/issues/218)) ([2d17d6e](https://github.com/kawre/meld.bot/commit/2d17d6e453ae61441b041ed7a89b1adb8ad8d7a8))
+* keep the phone app alive while dictating by drawing sound waves on one canvas ([#217](https://github.com/kawre/meld.bot/issues/217)) ([abf7623](https://github.com/kawre/meld.bot/commit/abf762309c0013a1bc1fbf3f005ee58fadb166f4))
+
 ## [1.39.0](https://github.com/kawre/meld.bot/compare/v1.38.0...v1.39.0) (2026-12-30)
 
 
