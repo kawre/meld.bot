@@ -1,4 +1,4 @@
-import { locale, t } from '../../src/i18n'
+import { t } from '../../src/i18n'
 import { plainProblem } from '../../src/lib/technical'
 import type { Chat, Message } from '../../src/types'
 
@@ -30,15 +30,4 @@ function snippet(message: Message, raw: string) {
     .replace(/\s+/g, ' ')
     .trim()
   return message.role === 'user' ? t('You: {text}', { text }) : text
-}
-
-/** Time as in Messages: the hour, "yesterday", the weekday or the date. */
-export function when(at: number, now = Date.now()) {
-  const date = new Date(at)
-  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0)
-  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000)
-  if (days <= 0) return date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  if (days === 1) return t('yesterday')
-  if (days < 7) return date.toLocaleDateString(locale(), { weekday: 'long' })
-  return date.toLocaleDateString(locale(), { day: 'numeric', month: 'numeric', year: 'numeric' })
 }

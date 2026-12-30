@@ -4,6 +4,7 @@ import { LEAD, useAgent } from '../lib/agents'
 import { hexOf, markOf } from '../lib/marks'
 import { lastLine, moved, threadsOf } from '../lib/threads'
 import { useReorder } from '../lib/useReorder'
+import { when } from '../lib/when'
 import type { Chat } from '../types'
 import { Dot } from '../ui/Dot'
 import { Icon } from '../ui/Icon'
@@ -138,8 +139,11 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
     return (
       <li key={chat.id} {...hold}>
         <Row {...common(chat, chat.title)} className="thread-row" lead={<>{mark}{icon}</>}>
-          <span className="thread-text">
-            <strong data-unread={chat.unread || undefined} title={chat.title}>{chat.title}</strong>
+          <span className="thread-text" data-unread={chat.unread || undefined}>
+            <span className="thread-top">
+              <strong title={chat.title}>{chat.title}</strong>
+              {chat.updatedAt > 0 && <time>{when(chat.updatedAt, { short: true })}</time>}
+            </span>
             <small>{working ? t('Writing…') : lastLine(chat) || chat.goal || t('Nothing said yet')}</small>
           </span>
         </Row>
@@ -209,7 +213,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
       )}
       {home}
       {wide ? (
-        <div className="threads-head"><h2>{t('Threads')}</h2>{start}</div>
+        <div className="threads-head" data-linked={threads.length > 0 || undefined}><h2>{t('Threads')}</h2>{start}</div>
       ) : (
         <><i className="rail-line" />{start}</>
       )}
