@@ -1,11 +1,11 @@
 import { router } from 'expo-router'
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Alert, AppState, Share } from 'react-native'
 import { fromServer, t } from '../../src/i18n'
 import { type Connection, forgetFacts, getMemory } from '../../src/lib/api'
 import { factsOnlyFrom } from '../../src/lib/facts'
 import type { Mirror } from '../../src/lib/mirror'
-import { hasOutcome, moved, nameOf, threadsOf } from '../../src/lib/threads'
+import { hasOutcome, moved, nameOf, orderWith, rowsOf, treeOf } from '../../src/lib/threads'
 import { useChats } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
 import { haptics } from './haptics'
@@ -17,6 +17,8 @@ export type ChatAction = Command & { leaves?: boolean }
 
 /** Opens the chat screen on a thread that begins with the first message. */
 export const newThread = () => router.push({ pathname: '/chat', params: { fresh: '1' } })
+/** The same for one that hangs under another thread. */
+const newThreadUnder = (under: string) => router.navigate({ pathname: '/chat', params: { fresh: '1', under } })
 
 type Value = ReturnType<typeof useChats> & {
   mirror: Mirror
@@ -44,13 +46,14 @@ const isPresent = () => AppState.currentState === 'active'
 export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
   // A missing account or a limit is described by the reply itself, so we do not interrupt the chat with another screen.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
-  const { chats, main, status, inFlight, reporting, arrange, remove, archive, report, startFresh } = state
-  const order = threadsOf(chats).map(({ id }) => id).join(' ')
+  const { chats, main, status, inFlight, reporting, canNest, arrange, remove, archive, report, startFresh } = state
+  const tree = useMemo(() => treeOf(chats), [chats])
+  const links = rowsOf(tree).map(({ chat, under }) => `${under?.id ?? ''}/${chat.id}`).join(' ')
 
   // Stable functions: list rows are not redrawn with every word of a reply.
-  const latest = useRef({ main, remove, arrange, archive, report, startFresh })
+  const latest = useRef({ main, tree, remove, arrange, archive, report, startFresh })
   useEffect(() => {
-    latest.current = { main, remove, arrange, archive, report, startFresh }
+    latest.current = { main, tree, remove, arrange, archive, report, startFresh }
   })
   const canForget = Boolean(status?.notes)
   const askRemove = useCallback((chat: Chat, onRemoved?: () => void) => {
@@ -78,13 +81,20 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
         ]) },
       ]
     }
-    const ids = order.split(' ')
+    const pairs = links.split(' ').map((link) => link.split('/'))
+    const under = pairs.find(([, id]) => id === chat.id)?.[0]
+    const ids = pairs.flatMap(([above, id]) => (above === under ? [id] : []))
     const at = ids.indexOf(chat.id)
+    const move = (to: number) => latest.current.arrange(orderWith(latest.current.tree, moved(ids, chat.id, to)))
     return [
       ...(hasOutcome(chat) && !busy.split(' ').includes(chat.id) ? [{ title: t('Send the outcome to the main chat'), icon: 'toMain' as const, leaves: true, onPress: () => void sendOutcome(chat) }] : []),
       { title: t('Name, icon and purpose'), icon: 'edit', leaves: true, onPress: () => router.push({ pathname: '/talk', params: { chat: chat.id, look: '1' } }) },
-      ...(at > 0 ? [{ title: t('Move up'), icon: 'chevronUp' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at - 1)) }] : []),
-      ...(at >= 0 && at < ids.length - 1 ? [{ title: t('Move down'), icon: 'chevronDown' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at + 1)) }] : []),
+      ...(canNest ? [
+        ...(chat.archived ? [] : [{ title: t('New thread under this one'), icon: 'add' as const, leaves: true, onPress: () => newThreadUnder(chat.id) }]),
+        { title: t('Move under another thread'), icon: 'fromMain' as const, leaves: true, onPress: () => router.push({ pathname: '/talk', params: { chat: chat.id, place: '1' } }) },
+      ] : []),
+      ...(at > 0 ? [{ title: t('Move up'), icon: 'chevronUp' as const, onPress: () => move(at - 1) }] : []),
+      ...(at >= 0 && at < ids.length - 1 ? [{ title: t('Move down'), icon: 'chevronDown' as const, onPress: () => move(at + 1) }] : []),
       ...(canForget ? [{ title: t('Notes'), icon: 'memory' as const, leaves: true, onPress: () => router.push({ pathname: '/talk', params: { chat: chat.id, notes: '1' } }) }] : []),
       { title: t('Share'), icon: 'share', onPress: () => share(chat) },
       { title: chat.archived ? t('Take out of the archive') : t('Archive'), icon: chat.archived ? 'unarchive' : 'archive', onPress: () => {
@@ -93,7 +103,7 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
       } },
       { title: t('Delete'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
     ]
-  }, [askRemove, busy, canForget, order])
+  }, [askRemove, busy, canForget, canNest, links])
   async function sendOutcome(chat: Chat) {
     if (!await latest.current.report(chat)) return
     haptics.finished()

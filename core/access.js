@@ -29,7 +29,7 @@ export const COMMANDS = {
   rename: free('Easy to undo. A title the user gave needs their yes.', 'set_chat_title'),
   'thread-create': free('Only adds a thread. The agent can start work there, never more freely than in the chat it comes from. A purpose needs their yes, because it holds for every message.', 'open_thread'),
   'thread-pass': free('Only starts work in a thread that is already there, right after a message from the user. It is never freer than in the chat it comes from, and no permission goes along.', 'message_thread'),
-  'thread-change': free('Easy to undo. A purpose needs their yes, because it holds for every message.', 'set_thread'),
+  'thread-change': free('Easy to undo, also a new place in the tree. A purpose needs their yes, because it holds for every message.', 'set_thread'),
   'thread-order': never('The order of the list belongs to the user.'),
   branch: free('Only adds a copy.', 'branch_chat'),
   restore: free('Brings back what was deleted.', 'restore_chat'),

@@ -1,9 +1,10 @@
-import { type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { LEAD, useAgent } from '../lib/agents'
 import { hexOf, markOf } from '../lib/marks'
-import { lastLine, moved, threadsOf } from '../lib/threads'
+import { below, besides, type Branch, lastLine, moved, orderWith, pathTo, threadsOf, treeOf } from '../lib/threads'
 import { useReorder } from '../lib/useReorder'
+import { useStored } from '../lib/useStored'
 import { when } from '../lib/when'
 import type { Chat } from '../types'
 import { Dot } from '../ui/Dot'
@@ -34,13 +35,15 @@ type Props = {
   onConnections?(): void
   onOpen(id: string): void
   onNew(): void
+  /** A new thread under this one. Missing when the server keeps all threads on one level. */
+  onNewUnder?(chat: Chat): void
   /** Memory, instructions, skills and the model. */
   onSettings?(): void
   /** What can be done with a chat besides opening and renaming it. */
   actionsOf(chat: Chat): MenuItem[]
   /** Opens the window with the name, look and purpose of a thread. */
   onEdit(chat: Chat): void
-  /** The threads on the list in a new order. */
+  /** All threads on the list in a new order, from top to bottom. */
   onArrange(ids: string[]): void
   /** The server and settings at the bottom of the sidebar. */
   foot: ReactNode
@@ -49,17 +52,30 @@ type Props = {
 type Menu = { x: number; y: number; keyboard: boolean; id: string; opener: HTMLElement | null }
 type Tip = { title: string; text: string; top: number; left: number }
 
+/** Deeper threads are not moved in any further, so that their names stay readable in a narrow panel. They say what they hang under instead. */
+const DEEPEST = 4
+
 /** Background and frame of the open chat and, while working, a light running along the frame. */
 const mark = <span className="mark"><i /></span>
 
 /** The one agent with its main chat on top, and side threads below. */
-export function Sidebar({ open, narrow, chats, main, active, busy, doing, onToggle, onSearch, onWorkflows, onConnections, onOpen, onNew, onSettings, actionsOf, onEdit, onArrange, foot }: Props) {
+export function Sidebar({ open, narrow, chats, main, active, busy, doing, onToggle, onSearch, onWorkflows, onConnections, onOpen, onNew, onNewUnder, onSettings, actionsOf, onEdit, onArrange, foot }: Props) {
   const wide = open || narrow
   const { name, role, color } = useAgent(LEAD)
-  const threads = threadsOf(chats)
-  const archived = threadsOf(chats, true)
-  const ids = threads.map(({ id }) => id)
-  const { held, of } = useReorder(ids, onArrange)
+  const tree = useMemo(() => treeOf(chats), [chats])
+  const archive = useMemo(() => treeOf(chats, true), [chats])
+  const archived = threadsOf(chats, true).length
+  const arrange = (group: string[]) => onArrange(orderWith(tree, group))
+  const { held, of } = useReorder((id) => besides(tree, id), arrange)
+  const [folded, setFolded] = useStored<string[]>('meldbot.foldedThreads', [])
+  const fold = (id: string, closed: boolean) => setFolded((now) => [...now.filter((one) => one !== id && chats.some((chat) => chat.id === one)), ...(closed ? [id] : [])])
+  // A chat that has just been opened, e.g. from the search, shows its place in the tree.
+  const [shown, setShown] = useState(active)
+  if (shown !== active) {
+    setShown(active)
+    const path = active ? pathTo(chats, active) : []
+    if (folded.some((id) => path.includes(id))) setFolded(folded.filter((id) => !path.includes(id)))
+  }
   const [unfolded, unfold] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -72,7 +88,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
   }, [menu])
 
   function openMenu(target: Element, x: number, y: number, keyboard: boolean) {
-    const row = target.closest<HTMLElement>('[data-chat]')
+    const row = target.closest<HTMLElement>('[data-chat]') ?? target.closest('.thread-line')?.querySelector<HTMLElement>('[data-chat]')
     if (!row) return false
     setTip(null)
     setMenu({ x, y, keyboard, id: row.dataset.chat!, opener: row })
@@ -122,34 +138,63 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
     </Press>
   ))
 
-  const row = (chat: Chat) => {
-    const working = busy.includes(chat.id)
-    const hold = chat.archived ? undefined : of(chat.id)
-    const icon = <span className="thread-seat"><ThreadIcon look={chat} />{chat.unread && <Dot ring />}</span>
-    if (!wide) {
-      return (
-        <li key={chat.id} {...hold}>
-          <Press className="tile" {...common(chat, chat.title)} {...hover(chat.title, lastLine(chat))}>
-            {mark}
-            {icon}
-          </Press>
-        </li>
-      )
-    }
+  function branch({ chat, children }: Branch, depth: number, group: string[], under?: Chat) {
+    const { id } = chat
+    const working = busy.includes(id)
+    const closed = children.length > 0 && folded.includes(id)
+    const inside = closed ? below({ children }) : []
+    const news = inside.some(({ unread }) => unread)
+    const hold = chat.archived ? undefined : of(id, group)
+    const icon = <span className="thread-seat"><ThreadIcon look={chat} size={depth > 0 ? 28 : 36} />{(chat.unread || (news && !wide)) && <Dot ring />}</span>
+    const holds = inside.some((one) => one.id === active) || undefined
+    const said = working ? t('Writing…') : lastLine(chat) || chat.goal || t('Nothing said yet')
     return (
-      <li key={chat.id} {...hold}>
-        <Row {...common(chat, chat.title)} className="thread-row" lead={<>{mark}{icon}</>}>
-          <span className="thread-text" data-unread={chat.unread || undefined}>
-            <span className="thread-top">
-              <strong title={chat.title}>{chat.title}</strong>
-              {chat.updatedAt > 0 && <time>{when(chat.updatedAt, { short: true })}</time>}
-            </span>
-            <small>{working ? t('Writing…') : lastLine(chat) || chat.goal || t('Nothing said yet')}</small>
-          </span>
-        </Row>
+      <li
+        key={id}
+        {...hold}
+        data-nested={depth > 0 || undefined}
+        data-deepest={depth > DEEPEST || undefined}
+        style={{ ...hold?.style, '--deep': Math.min(depth, DEEPEST) } as CSSProperties}
+      >
+        <div
+          className="thread-line"
+          data-parent={(wide && children.length > 0) || undefined}
+          onKeyDown={(event: KeyboardEvent) => {
+            if (!wide || children.length === 0 || event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+            event.preventDefault()
+            fold(id, event.key === 'ArrowLeft')
+          }}
+        >
+          {wide ? (
+            <Row {...common(chat, chat.title)} data-holds={holds} className="thread-row" lead={<>{mark}{icon}</>}>
+              <span className="thread-text" data-unread={chat.unread || undefined}>
+                <span className="thread-top">
+                  <strong title={chat.title}>{chat.title}</strong>
+                  {chat.updatedAt > 0 && <time>{when(chat.updatedAt, { short: true })}</time>}
+                </span>
+                <small>{under && depth > DEEPEST && <span className="thread-under">{t('in: {title}', { title: under.title })} · </span>}{said}</small>
+              </span>
+            </Row>
+          ) : (
+            <Press className="tile" {...common(chat, chat.title)} data-holds={holds} {...hover(chat.title, lastLine(chat))}>
+              {mark}
+              {icon}
+            </Press>
+          )}
+          {wide && onNewUnder && !chat.archived && <Round className="thread-add" size="tiny" icon="add" label={t('New thread under: {title}', { title: chat.title })} hint={t('New thread under this one')} onPress={() => onNewUnder(chat)} />}
+          {wide && children.length > 0 && (
+            <Press className="thread-fold" label={[t('Threads under: {title}', { title: chat.title }), news && t('New reply')].filter(Boolean).join(', ')} aria-expanded={!closed} onPress={() => fold(id, !closed)}>
+              {closed && <small>{inside.length}</small>}
+              <Icon name="chevronDown" size={14} />
+              {news && <Dot ring />}
+            </Press>
+          )}
+        </div>
+        {children.length > 0 && !closed && <ul>{children.map((child) => branch(child, depth + 1, children.map(({ chat }) => chat.id), chat))}</ul>}
       </li>
     )
   }
+  const branches = (tree: Branch[]) => <ul>{tree.map((one) => branch(one, 0, tree.map(({ chat }) => chat.id)))}</ul>
 
   function renderMenu({ x, y, keyboard, id, opener }: Menu) {
     const chat = chats.find((one) => one.id === id)
@@ -161,13 +206,14 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
         setMenu(null)
       },
     }
+    const ids = chat.archived ? [] : besides(tree, id)
     const at = ids.indexOf(id)
     const items: MenuItem[] = [
       { label: t('Open'), icon: 'chat', run: () => choose(id) },
       ...(chat.main ? [] : [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => onEdit(chat) }]),
       ...(at < 0 ? [] : [
-        { label: t('Move up'), icon: 'up' as const, stay: true, off: at === 0, run: () => onArrange(moved(ids, id, at - 1)) },
-        { label: t('Move down'), icon: 'down' as const, stay: true, off: at === ids.length - 1, run: () => onArrange(moved(ids, id, at + 1)) },
+        { label: t('Move up'), icon: 'up' as const, stay: true, off: at === 0, run: () => arrange(moved(ids, id, at - 1)) },
+        { label: t('Move down'), icon: 'down' as const, stay: true, off: at === ids.length - 1, run: () => arrange(moved(ids, id, at + 1)) },
       ]),
       ...actionsOf(chat),
     ]
@@ -180,15 +226,15 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
   const start = (
     <Round kind={wide ? 'plain' : 'floating'} size={wide ? 'medium' : 'large'} icon="newChat" label={t('New thread')} hint={t('New thread (Ctrl+K)')} aria-current={active === null || undefined} onPress={onNew} />
   )
-  const fold = archived.length > 0 && wide && (
+  const old = archived > 0 && wide && (
     <section className="threads" data-archived="">
       <Press className="threads-fold" aria-expanded={unfolded} onPress={() => unfold(!unfolded)}>
         <Icon name="archive" size={14} />
         <span>{t('Archived')}</span>
-        <small>{archived.length}</small>
+        <small>{archived}</small>
         <Icon name="chevronDown" size={14} />
       </Press>
-      {unfolded && <ul>{archived.map(row)}</ul>}
+      {unfolded && branches(archive)}
     </section>
   )
 
@@ -213,14 +259,14 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
       )}
       {home}
       {wide ? (
-        <div className="threads-head" data-linked={threads.length > 0 || undefined}><h2>{t('Threads')}</h2>{start}</div>
+        <div className="threads-head"><h2>{t('Threads')}</h2>{start}</div>
       ) : (
         <><i className="rail-line" />{start}</>
       )}
       <nav className={wide ? undefined : 'tiles'} aria-label={t('Threads')} onScroll={() => setTip(null)}>
-        {threads.length === 0 && wide && <p className="threads-empty">{t('Threads are for matters you come back to, like the stock market or a trip. Each has its own purpose and stays here.')}</p>}
-        {threads.length > 0 && <section className="threads" data-dragging={held ? true : undefined}><ul>{threads.map(row)}</ul></section>}
-        {fold}
+        {tree.length === 0 && wide && <p className="threads-empty">{t('Threads are for matters you come back to, like the stock market or a trip. Each has its own purpose and stays here.')}</p>}
+        {tree.length > 0 && <section className="threads" data-dragging={held ? true : undefined}>{branches(tree)}</section>}
+        {old}
       </nav>
       <div className="sidebar-foot">{foot}</div>
       {tip && !menu && (

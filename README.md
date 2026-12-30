@@ -12,6 +12,8 @@ The **main chat** is always there, at the top of the sidebar. Talk about anythin
 
 A **thread** is a chat for one matter you come back to, e.g. your investments, a trip or your training. It stays in the sidebar under the main chat until you archive it. Threads are not sorted by date: they keep the order you give them, by dragging, with Alt and the arrow keys, or with "Move up" and "Move down" in the menu.
 
+Threads form a **tree**: any thread can have threads of its own, as deep as you like. "New thread under this one" in the menu of a thread, or the plus that shows when you point at it, opens an empty one there, and a thread opened from a message in a thread goes under that thread too. "Move under another thread" moves one together with everything below it. The arrow beside a thread folds its branch; the number says how many threads are inside, a dot that there is something new, and each device remembers what you folded. From the fifth level on, threads are not moved in any further, so that their names stay readable, and say what they are in instead. When you delete a thread, those right under it move one level up, and "Undo" puts them back; when you archive one, those under it stay on the list. Threads opened from other threads before there was a tree take their places in it by themselves, once.
+
 - **Name, icon and colour**: so that you recognize a thread at a glance, also in search, in notifications and above the chat. Meld Bot names a thread by its area or topic, e.g. "Travel", not by a person, and a name you give stays. Meldbot picks an icon from the name; you can choose another of over fifty, and one of ten colours.
 - **Purpose**: what the thread is always for and what to keep to in it. Meld Bot gets it with every message there, so you say it once. Other chats see it beside the name of the thread, so that Meld Bot knows what belongs there.
 - **A light start**: a thread shares the memory, the instructions and the skills, but not what was said in other chats. "Open a thread about this" under a message takes only that message along, up to 1500 characters. Meld Bot looks into other chats with a search when it needs to; it finds a thread by its name and purpose too.
@@ -65,10 +67,10 @@ A device you revoke stops getting them, and so does one you lock while it is onl
 
 Ask, and it does in Meldbot what you could do yourself: "open a thread for my Spanish", "write less formally from now on", "delete the chat about the trip".
 
-- **Right away**: open a thread and start work in it, pass work to one that is already there, name, copy or archive one, change its icon and colour, restore a deleted one, tell the main chat what came out of one.
+- **Right away**: open a thread and start work in it, pass work to one that is already there, name, copy or archive one, change its icon and colour, open one under another or move it there, restore a deleted one, tell the main chat what came out of one.
 - **After your yes** (on a server in containers right away): change the model, the instructions and skills, delete a chat, stop a reply in another chat, change a title you gave yourself. The purpose of a thread needs your yes everywhere. The request shows the old and the new text, and each change needs its own yes.
 - **Only look**: the settings. Meld Bot can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
-- **Never**: write as you, answer permission requests, change the permission mode of a chat, change the order of your threads.
+- **Never**: write as you, answer permission requests, change the permission mode of a chat, change the order of threads that stand side by side.
 
 `core/access.js` has the whole list.
 

@@ -7,16 +7,17 @@ import { EDITOR } from '../../../core/flow'
 import { MAX_GOAL } from '../../../core/marks.js'
 import { side } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
-import { useAgent } from '../../../src/lib/agents'
+import { LEAD, useAgent } from '../../../src/lib/agents'
 import { saveAgents } from '../../../src/lib/api'
 import { markOf } from '../../../src/lib/marks'
-import { nameOf } from '../../../src/lib/threads'
+import { nameOf, placesFor } from '../../../src/lib/threads'
 import { useAccounts } from '../../../src/lib/useAccounts'
 import type { Assignment, Chat, Status } from '../../../src/types'
 import { AccessMode } from '../AccessMode'
 import { BotRows } from '../Bot'
 import { useConversations } from '../chats'
 import { ChatModel } from '../ChatModel'
+import { Face } from '../Face'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
 import { colors, isIOS } from '../theme'
@@ -34,11 +35,12 @@ const close = () => router.back()
 
 /** The sheet of the open chat: what can be done with it, its permissions and the way to Meld Bot's settings. */
 export default function TalkScreen() {
-  const { chat, editor, look, notes } = useLocalSearchParams<{ chat?: string; /** Only the name, look and purpose. */ look?: string; notes?: string; /** Opened beside a board that has its own editor. */ editor?: string }>()
+  const { chat, editor, look, notes, place } = useLocalSearchParams<{ chat?: string; /** Only the name, look and purpose. */ look?: string; notes?: string; /** Only where it hangs in the tree. */ place?: string; /** Opened beside a board that has its own editor. */ editor?: string }>()
   const { status, chats, main, open, actionsOf } = useConversations()
   const current = chats.find(({ id }) => id === chat)
   if (editor && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} chat={chat} />
   if (look && current) return <Look chat={current} canKeep={Boolean(status?.notes)} />
+  if (place && current) return <Place chat={current} />
   if (notes && current) return <Sheet title={t('Notes: {title}', { title: current.title })}><ThreadNotes chat={current} /></Sheet>
   // After removal there is nothing left to show, so the chat disappears together with the sheet.
   const actions = current ? actionsOf(current, () => router.dismiss(2)) : []
@@ -94,6 +96,27 @@ function Look({ chat, canKeep }: { chat: Chat; canKeep: boolean }) {
       <Field above multiline label={t('Purpose')} maxLength={MAX_GOAL} value={goal} onChangeText={setGoal} placeholder={t('What this thread is for and what to keep to in it. Meld Bot has it in mind with every message.')} />
       <LookPicker {...mark} onChange={(change) => setMark({ ...mark, ...change })} />
       {canKeep && <Switch label={t('Keep only in this thread')} note={t('Nothing from here goes to the shared memory, and other chats cannot look inside. What is already remembered stays.')} value={local} onChange={setLocal} />}
+    </Sheet>
+  )
+}
+
+/** Where a thread hangs in the tree. It takes along everything under it. */
+function Place({ chat }: { chat: Chat }) {
+  const { chats, nest } = useConversations()
+  const places = placesFor(chats, chat.id)
+  const now = chats.some(({ id, main }) => id === chat.parent && !main) ? chat.parent : undefined
+  const pick = (under?: string) => {
+    if (under !== now) nest(chat.id, under)
+    close()
+  }
+  return (
+    <Sheet title={t('Move "{title}" under', { title: chat.title })}>
+      <Card>
+        <Row lead={<Face agent={LEAD} size={32} variant="flat" />} title="Meld Bot" note={t('On the first level')} selected={!now} onPress={() => pick()} />
+        {places.map(({ chat: place, depth }) => (
+          <Row key={place.id} size="medium" lead={<View style={{ marginLeft: Math.min(depth, 6) * 16 }}><ThreadIcon look={place} size={32} /></View>} title={place.title} selected={place.id === now} onPress={() => pick(place.id)} />
+        ))}
+      </Card>
     </Sheet>
   )
 }

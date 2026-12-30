@@ -435,6 +435,27 @@ test('threads the agent opens do not repeat a color while another is used less, 
   assert.equal(new Set(hub.titles().filter(({ archived, removed, main }) => !archived && !removed && !main).map(({ color }) => color)).size, 10)
 })
 
+test('a thread the agent opens in a thread hangs under it, unless it is told where, and can be moved without a circle', async (t) => {
+  const { change, hub } = serve(t)
+  const main = hub.titles().find((one) => one.main).id
+  const under = (title) => {
+    const { parent } = hub.titles().find((one) => one.title === title)
+    return hub.titles().find(({ id }) => id === parent)?.title
+  }
+  await change({ action: 'open_thread', title: 'Travel' }, { chat: main })
+  const { id } = hub.titles().find((one) => one.title === 'Travel')
+  await change({ action: 'open_thread', title: 'Oslo' }, { chat: id })
+  await change({ action: 'open_thread', title: 'Hotels', under: 'Oslo' }, { chat: main })
+  await change({ action: 'open_thread', title: 'Health', under: 'main' }, { chat: id })
+  assert.deepEqual(['Travel', 'Oslo', 'Hotels', 'Health'].map(under), [undefined, 'Travel', 'Oslo', undefined])
+
+  assert.equal(await change({ action: 'set_thread', chat: 'Hotels', under: 'Travel' }, { chat: main }), 'Changed.')
+  assert.equal(await change({ action: 'set_thread', chat: 'Oslo', under: 'main' }, { chat: main }), 'Changed.')
+  assert.deepEqual(['Oslo', 'Hotels'].map(under), [undefined, 'Travel'])
+  for (const place of ['Travel', 'Hotels']) assert.match(await change({ action: 'set_thread', chat: 'Travel', under: place }, { chat: main }), /cannot go under itself/)
+  assert.match(await change({ action: 'open_thread', title: 'X', under: 'Nowhere' }, { chat: main }), /There is no chat/)
+})
+
 test('asked for a thread, the agent opens it with a purpose and starts the work there itself, while this chat shows where it is', async (t) => {
   const { talk, hub, calls, seen, threads } = serve(t)
   let said

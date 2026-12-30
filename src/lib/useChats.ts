@@ -204,6 +204,9 @@ export function useChats(mirror: Mirror, { present, onProblem, onRefused, own }:
     rename: (chat: string, title: string) => run(mirror.rename(chat, title)),
     keepName: (chat: string) => run(mirror.keepName(chat)),
     changeThread: (chat: string, look: ThreadLook) => run(mirror.changeThread(chat, look)),
+    /** Older servers keep all threads on one level. */
+    canNest: Boolean(status?.nested) && online !== false,
+    nest: (chat: string, parent?: string) => run(mirror.nest(chat, parent)),
     arrange: (order: string[]) => run(mirror.arrange(order)),
     restore: (chat: Chat) => run(mirror.restore(chat)),
     // Someone may have answered on another device already; then the request disappears by itself.

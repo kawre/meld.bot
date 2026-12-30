@@ -13,12 +13,14 @@ import type { Chat, ThreadLook } from '../../src/types'
 import { useConversations } from './chats'
 import { Face } from './Face'
 import { Quote } from './Origin'
-import { isIOS, type } from './theme'
+import { colors, isIOS, type } from './theme'
 import { LookPicker, ThreadIcon } from './ThreadIcon'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
+import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Press } from './ui/Press'
+import { Round } from './ui/Round'
 
 type Place = {
   /** How much of the bottom of the screen the message field covers. */
@@ -48,13 +50,17 @@ type NewThreadProps = Place & {
   others: Chat[]
   onChange(look: ThreadLook): void
   onCreate(): void
+  /** The thread it is going to hang under. */
+  under?: Chat
+  /** Puts it on the first level instead. */
+  onTop(): void
   /** What goes along from another chat. */
   quote?: string
   onDrop(): void
 }
 
 /** A thread before it begins: what it is for and how to recognize it. The first message is enough too. */
-export function NewThread({ look, others, onChange, onCreate, quote, onDrop, ...place }: NewThreadProps) {
+export function NewThread({ look, others, onChange, onCreate, under, onTop, quote, onDrop, ...place }: NewThreadProps) {
   const [picking, pick] = useState(false)
   const mark = markOf(look, others)
   const change = (part: ThreadLook) => onChange({ ...look, ...part })
@@ -63,11 +69,18 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop, ...
       <Press label={t('Icon and color')} expanded={picking} hitSlop={8} onPress={() => pick(!picking)}><ThreadIcon look={mark} size={76} /></Press>
       <Field bare label={t('Name of the thread')} placeholder={t('e.g. Travel')} maxLength={80} value={look.title ?? ''} onChangeText={(title) => change({ title })} style={styles.name} />
       <Field bare multiline label={t('Purpose')} placeholder={t('What is it for? Meld Bot will keep to it here (optional)')} maxLength={MAX_GOAL} value={look.goal ?? ''} onChangeText={(goal) => change({ goal })} style={styles.goal} />
+      {under && (
+        <View style={styles.under}>
+          <Icon name="fromMain" size={14} color={colors.muted} />
+          <Label kind="subheadline" muted numberOfLines={1} style={styles.shrink}>{t('Under: {title}', { title: under.title })}</Label>
+          {!quote && <Round kind="plain" size="small" icon="close" label={t('Put it on the first level')} onPress={onTop} />}
+        </View>
+      )}
       {quote && <Quote text={quote} onDrop={onDrop} />}
       {picking && <LookPicker {...mark} onChange={change} />}
       <View style={styles.prompts}>
         {look.title?.trim() || look.goal?.trim() ? <Button kind="raised" size="medium" icon="add" label={t('Add to the list')} disabled={!look.title?.trim()} onPress={onCreate} />
-          : !quote && templates.map(({ name, icon, color, goal }) => (
+          : !quote && !under && templates.map(({ name, icon, color, goal }) => (
             <Button key={name} kind="raised" size="medium" lead={<ThreadIcon look={{ icon, color }} size={24} />} label={t(name)} onPress={() => onChange({ title: t(name), icon, color, goal: t(goal) })} />
           ))}
       </View>
@@ -109,5 +122,7 @@ const styles = StyleSheet.create({
   title: { marginTop: 8, textAlign: 'center' },
   name: { alignSelf: 'stretch', marginTop: 8, fontSize: type.title1.fontSize, fontWeight: '600', textAlign: 'center' },
   goal: { alignSelf: 'stretch', fontSize: type.subheadline.fontSize, textAlign: 'center' },
+  under: { flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: '100%' },
+  shrink: { flexShrink: 1 },
   prompts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 10 },
 })

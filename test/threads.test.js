@@ -9,7 +9,8 @@ import { topicOf } from '../core/title.js'
 import { createApi } from '../server/api.js'
 import { createTools } from '../server/tools.js'
 import { openMirror } from '../src/lib/mirror.ts'
-import { hasOutcome, lastLine, mainOf, moved, nameOf, passedFrom, threadsOf } from '../src/lib/threads.ts'
+import { above } from '../core/tree.js'
+import { below, besides, hasOutcome, lastLine, mainOf, moved, nameOf, orderWith, passedFrom, pathTo, placesFor, rowsOf, threadsOf, treeOf } from '../src/lib/threads.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, updatedAt: 1, messages: [{ id: `q-${id}`, role: 'user', text: `Ask ${id}` }, { id: `r-${id}`, role: 'assistant', text: `Say ${id}` }], ...more })
@@ -195,9 +196,146 @@ test('a device makes, changes and orders threads at once, and takes back what th
   await mirror.changeThread('a', { icon: 'pet', color: 'red' })
   await until(() => mirror.read().chats.find(({ id }) => id === 'a').icon === 'pet')
 
+  const tree = () => shape(treeOf(mirror.read().chats))
+  const nested = mirror.nest('b', 'a')
+  assert.equal(tree(), 'c a(b)', 'seen before the server answers')
+  await nested
+  await mirror.nest('c', 'b')
+  await until(() => hub.look('c').parent === 'b' && tree() === 'a(b(c))')
+  await assert.rejects(mirror.nest('a', 'c'), /not under one of its own/)
+  assert.equal(tree(), 'a(b(c))')
+  const gone = mirror.remove('b')
+  assert.equal(tree(), 'a(c)', 'what hung under it moves up at once')
+  await gone
+  await until(() => !mirror.read().chats.some(({ id }) => id === 'b'))
+  await mirror.restore({ ...talk('b'), parent: 'a' })
+  await until(() => tree() === 'a(b(c))')
+  await mirror.nest('c')
+  await mirror.nest('b')
+  await mirror.arrange(['c', 'a', 'b'])
+  await until(() => tree() === 'c a b')
+
   api = null
+  await assert.rejects(mirror.nest('b', 'a'))
+  await assert.rejects(mirror.remove('a'))
+  assert.equal(tree(), 'c a b')
   await assert.rejects(mirror.arrange(['b', 'a', 'c']))
   assert.deepEqual(ids(), ['c', 'a', 'b'])
+})
+
+/** The tree in short, e.g. `a(b(c) d) e`. */
+const shape = (tree) => tree.map(({ chat, children }) => `${chat.id}${children.length > 0 ? `(${shape(children)})` : ''}`).join(' ')
+const shapeOf = (hub, archived) => shape(treeOf(hub.snapshot().chats, archived))
+
+test('threads hang under one another as deep as needed, and nothing gets lost', () => {
+  const at = (id, parent, more) => talk(id, { ...(parent && { parent }), ...more })
+  const list = (...all) => all.map((chat, place) => ({ place, ...chat }))
+  const chats = list(at('a'), at('b', 'a'), at('c', 'b'), at('d', 'a'), at('e'), talk('m', { main: true }), at('f', 'm'), at('g', 'gone'))
+  assert.equal(shape(treeOf(chats)), 'a(b(c) d) e f g')
+  assert.deepEqual(rowsOf(treeOf(chats)).map(({ chat, depth, under, lines }) => [chat.id, depth, under?.id, lines]), [
+    ['a', 0, undefined, []], ['b', 1, 'a', [true]], ['c', 2, 'b', [true, false]], ['d', 1, 'a', [false]], ['e', 0, undefined, []], ['f', 0, undefined, []], ['g', 0, undefined, []],
+  ])
+  assert.deepEqual(rowsOf(treeOf(chats), ['b', 'e']).map(({ chat }) => chat.id), ['a', 'b', 'd', 'e', 'f', 'g'])
+  assert.deepEqual(rowsOf(treeOf(chats), ['a']).map(({ chat }) => chat.id), ['a', 'e', 'f', 'g'])
+  assert.deepEqual(below(treeOf(chats)[0]).map(({ id }) => id), ['b', 'c', 'd'])
+  assert.deepEqual([pathTo(chats, 'c'), pathTo(chats, 'a')], [['b', 'a'], []])
+
+  const archived = chats.map((chat) => (['b', 'e'].includes(chat.id) ? { ...chat, archived: true } : chat))
+  assert.equal(shape(treeOf(archived)), 'a(c d) f g', 'what hung under an archived one stays in sight, a level higher')
+  assert.equal(shape(treeOf(archived, true)), 'b e')
+
+  const long = list(...Array.from({ length: 1500 }, (_, index) => at(`n${index}`, index > 0 && `n${index - 1}`)))
+  assert.equal(rowsOf(treeOf(long)).at(-1).depth, 1499)
+})
+
+test('a circle in damaged data is cut open instead of hiding threads', () => {
+  const chats = [talk('a', { parent: 'c' }), talk('b', { parent: 'a' }), talk('c', { parent: 'b' }), talk('d', { parent: 'b' }), talk('self', { parent: 'self' })].map((chat, place) => ({ ...chat, place }))
+  assert.deepEqual(new Set(rowsOf(treeOf(chats)).map(({ chat }) => chat.id)), new Set(['a', 'b', 'c', 'd', 'self']))
+  assert.equal(rowsOf(treeOf(chats)).length, 5)
+  assert.deepEqual(above('d', (id) => chats.find((chat) => chat.id === id)), ['b', 'a', 'c'])
+})
+
+test('threads change places among those beside them, and move only where no circle closes', () => {
+  const chats = ['a', 'b', 'c', 'd', 'e'].map((id, place) => talk(id, { place, parent: { b: 'a', c: 'a', d: 'c' }[id] }))
+  const tree = treeOf(chats)
+  assert.deepEqual([besides(tree, 'b'), besides(tree, 'e'), besides(tree, 'none')], [['b', 'c'], ['a', 'e'], []])
+  assert.deepEqual(orderWith(tree, moved(['b', 'c'], 'c', 0)), ['a', 'c', 'd', 'b', 'e'])
+  assert.deepEqual(orderWith(tree, ['e', 'a']), ['e', 'a', 'b', 'c', 'd'])
+  assert.equal(shape(tree), 'a(b c(d)) e', 'the tree itself stays as it was')
+  assert.deepEqual(placesFor(chats, 'c').map(({ chat }) => chat.id), ['a', 'b', 'e'])
+  assert.deepEqual(placesFor(chats, 'a').map(({ chat }) => chat.id), ['e'])
+})
+
+test('a thread opened from a thread hangs under it, and one opened from the main chat does not', async (t) => {
+  const { hub, main, say, settled, start } = serve(t)
+  hub.create({ chat: 'trips', title: 'Trips', origin: { chat: main().id } })
+  hub.create({ chat: 'oslo', title: 'Oslo', origin: { chat: 'trips' } })
+  say('hotel', 'Find a hotel', { origin: { chat: 'oslo', text: 'By the sea' } })
+  hub.create({ chat: 'top', title: 'Top', origin: { chat: 'oslo' }, parent: null })
+  hub.create({ chat: 'placed', title: 'Placed', parent: 'trips' })
+  hub.create({ chat: 'lost', title: 'Lost', origin: { chat: 'nowhere' } })
+  await settled()
+  assert.equal(shapeOf(hub), 'trips(oslo(hotel) placed) top lost')
+  hub.branch({ chat: 'hotel', after: hub.look('hotel').messages.at(-1).id, copy: 'copy' })
+  assert.equal(hub.look('copy').parent, 'oslo', 'a copy stands beside the original')
+  hub.close()
+  assert.equal(shapeOf(start().hub), 'trips(oslo(hotel copy) placed) top lost')
+})
+
+test('a thread moves with everything under it, but never into a circle', (t) => {
+  const { hub, main } = serve(t)
+  for (const [chat, parent] of [['a'], ['b', 'a'], ['c', 'b'], ['d']]) hub.create({ chat, title: chat, parent })
+  hub.change({ chat: 'b', parent: 'd' })
+  assert.equal(shapeOf(hub), 'a d(b(c))')
+  for (const parent of ['b', 'c', 'none', main().id]) assert.throws(() => hub.change({ chat: 'b', parent }), { code: 'conflict' })
+  hub.change({ chat: 'b', icon: 'pet' })
+  assert.equal(hub.look('b').parent, 'd', 'another change leaves its place alone')
+  hub.change({ chat: 'b', parent: null })
+  assert.equal(shapeOf(hub), 'a b(c) d')
+  assert.throws(() => hub.change({ chat: main().id, parent: 'a' }), { code: 'invalid' })
+})
+
+test('threads under a deleted one move a level up and come back with it, and an archived one keeps them', (t) => {
+  const { hub, start } = serve(t)
+  for (const [chat, parent] of [['a'], ['b', 'a'], ['c', 'b'], ['d', 'b'], ['e']]) hub.create({ chat, title: chat, parent })
+  hub.archive({ chat: 'b', archived: true })
+  assert.deepEqual([shapeOf(hub), shapeOf(hub, true)], ['a(c d) e', 'b'])
+  hub.archive({ chat: 'b', archived: false })
+  assert.equal(shapeOf(hub), 'a(b(c d)) e')
+
+  hub.remove({ chat: 'b' })
+  assert.equal(shapeOf(hub), 'a(c d) e')
+  hub.change({ chat: 'd', parent: 'e' })
+  hub.remove({ chat: 'a' })
+  assert.equal(shapeOf(hub), 'c e(d)')
+  hub.restore({ chat: 'a' })
+  hub.restore({ chat: 'b' })
+  assert.equal(shapeOf(hub), 'a(b(c)) e(d)', 'one the user moved meanwhile stays there')
+  assert.equal(hub.look('b').heirs, undefined)
+
+  hub.remove({ chat: 'b' })
+  hub.close()
+  const { hub: again } = start()
+  assert.equal(shapeOf(again), 'a(c) e(d)')
+  again.restore({ chat: 'b' })
+  assert.equal(shapeOf(again), 'a(b(c)) e(d)')
+})
+
+test('threads opened from other threads before there was a tree find their place in it, once', (t) => {
+  const opened = (id, origin, note, more) => talk(id, { origin, messages: [{ id: `q-${id}`, role: 'user', text: 'x', note }, { id: `r-${id}`, role: 'assistant', text: 'y' }], ...more })
+  const by = '[From Meldbot: the user opened this thread from'
+  const saved = [
+    talk('m', { main: true }), talk('a', { place: 0 }),
+    opened('b', { chat: 'a', text: 'z' }, `${by} the chat "About a". This went along`, { place: 1 }),
+    opened('c', { chat: 'b', text: 'z' }, '[From Meldbot: you opened this thread yourself from the chat "About b", because', { place: 2 }),
+    opened('once-main', { chat: 'a', text: 'z' }, `${by} the main chat. This went along`, { place: 3 }),
+    opened('copy', { chat: 'a', message: 'r-a' }, `${by} the chat "About a". This went along`, { place: 4 }),
+  ]
+  const { hub, start } = serve(t, { saved })
+  assert.equal(shapeOf(hub), 'a(b(c)) once-main copy')
+  hub.change({ chat: 'b', parent: null })
+  hub.close()
+  assert.equal(shapeOf(start().hub), 'a b(c) once-main copy')
 })
 
 test('work waiting for a busy thread survives a restart as something to try again, and goes away with the thread', async (t) => {

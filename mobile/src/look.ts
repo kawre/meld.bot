@@ -44,6 +44,33 @@ function flag(name: string) {
 export const technicalShown = flag('technical.txt')
 export const backgroundFolded = flag('background-folded.txt')
 
+/** The threads whose branches are folded on this phone. */
+export const foldedThreads = (() => {
+  const file = new File(Paths.document, 'folded-threads.txt')
+  const watchers = new Set<() => void>()
+  let ids: readonly string[] = []
+  try {
+    if (file.exists) ids = file.textSync().split(' ').filter(Boolean)
+  } catch {}
+  function set(next: readonly string[]) {
+    ids = next
+    file.writeSync(next.join(' '))
+    watchers.forEach((watcher) => watcher())
+  }
+  return {
+    read: () => ids,
+    subscribe(watcher: () => void) {
+      watchers.add(watcher)
+      return () => void watchers.delete(watcher)
+    },
+    toggle: (id: string) => set(ids.includes(id) ? ids.filter((one) => one !== id) : [...ids, id]),
+    /** Opens the way to a thread, so that it shows on the list. */
+    unfold(path: string[]) {
+      if (ids.some((id) => path.includes(id))) set(ids.filter((id) => !path.includes(id)))
+    },
+  }
+})()
+
 function read(): Theme {
   try {
     const saved = store.exists ? store.textSync() : ''

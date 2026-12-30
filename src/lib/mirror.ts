@@ -4,6 +4,7 @@ import { t } from '../i18n/index.ts'
 import type { Access, AdapterTask, AgentFile, Ask, Chat, ChatJob, FlowJob, HubEvent, Message, Status, Notice, TaskReference, ThreadLook, Turn } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
+import { parentFrom } from './threads.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
 export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; thread?: ThreadLook; job?: ChatJob; error?: string }
@@ -362,7 +363,19 @@ export async function openMirror(storage: Storage, to = api.here) {
     stop: (chat: string) => (queues.get(chat) ?? Promise.resolve()).then(() => command('stop', { chat })),
     /** Deletes a chat even if it never reached the server. */
     async remove(id: string) {
-      if (known(id)) await change(id, null, 'remove')
+      const gone = known(id)
+      if (gone) {
+        // Those that hung under it move up at once, as they will on the server.
+        const heirs = state.chats.flatMap((chat) => (chat.parent === id ? [{ ...(drafts.get(chat.id) ?? chat), parent: gone.parent }] : []))
+        for (const heir of heirs) drafts.set(heir.id, heir)
+        try {
+          await change(id, null, 'remove')
+        } catch (error) {
+          for (const heir of heirs) if (drafts.get(heir.id) === heir) drafts.delete(heir.id)
+          set({})
+          throw error
+        }
+      }
       if (state.unsent.some(({ chat }) => chat === id)) set({ unsent: state.unsent.filter(({ chat }) => chat !== id) })
     },
     createWorkflow: boards.create,
@@ -397,6 +410,11 @@ export async function openMirror(storage: Storage, to = api.here) {
     async changeThread(id: string, thread: ThreadLook) {
       const chat = drafts.get(id) ?? known(id)
       if (chat) await change(id, { ...chat, ...thread }, 'thread-change', thread)
+    },
+    /** Hangs a thread, with everything under it, under another one; without `parent` right under the main chat. */
+    async nest(id: string, parent?: string) {
+      const chat = drafts.get(id) ?? known(id)
+      if (chat) await change(id, { ...chat, parent }, 'thread-change', { parent: parent ?? null })
     },
     /** `order` has the ids of the threads on the list, from the top. */
     async arrange(order: string[]) {
@@ -460,7 +478,7 @@ function withUnsent({ chats, turns, unsent }: State) {
       title: titleOf(message),
       ...thread,
       ...(access && { access }),
-      ...(origin && { origin }),
+      ...(origin && { origin, parent: parentFrom(all.get(origin.chat)) }),
       ...(job && { job }),
     }
     const turn = busy[id]

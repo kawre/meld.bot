@@ -275,6 +275,8 @@ export type Chat = {
   color?: string
   /** What a thread is always for; the agent gets it with every message. */
   goal?: string
+  /** The thread it hangs under in the tree; without one it is right under the main chat. */
+  parent?: string
   /** Its place on the list, in the order the user chose. */
   place?: number
   /** The user gave the title, so the agent leaves it alone. */
@@ -398,6 +400,8 @@ export type Status = {
   schedules?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
+  /** Threads can hang under other threads. Older servers do not send this. */
+  nested?: boolean
   notes?: boolean
   modes?: boolean
   chatModels?: boolean
