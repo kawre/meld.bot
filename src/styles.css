@@ -1426,12 +1426,12 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   .found li:hover :is(time, .ui-dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
   /* Its row of emoji lies outside the message, so the pointer there must not hide the button. */
-  .row .actions:has([aria-expanded='true']) { opacity: 1; }
+  .row .actions:has([aria-expanded='true'], .reading) { opacity: 1; }
 }
 @media (hover: none) {
   /* The bin is always visible here, so the date and dot must fit next to it. */
   .found .ui-row { padding-right: 58px; }
-  .row:not(.is-last) .actions { display: none; }
+  .row:not(.is-last) .actions:not(:has(.reading)) { display: none; }
 }
 
 /* Chat search: a fixed height, so the window does not jump while typing. */
@@ -1503,6 +1503,9 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .settings-page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .settings-page[hidden] { display: none; }
 .settings-page .ui-sheet-content { padding-block: 18px; }
+.reading-settings { display: grid; gap: 14px; margin-top: 10px; padding-top: 22px; border-top: 1px solid var(--line); }
+.reading-settings > :is(h3, p) { margin: 0; }
+.reading-settings > h3 { font-size: var(--text-field); font-weight: 600; }
 .device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .device-row > div { min-width: 0; overflow-wrap: anywhere; }
 .device-row p { margin-top: 4px; font-size: var(--text-footnote); }

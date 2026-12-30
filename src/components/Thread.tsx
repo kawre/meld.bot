@@ -25,6 +25,8 @@ import { isNotice, noticeIcon, noticeTask, noticeText } from '../lib/background'
 import { taskId } from '../lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { AdapterIcon } from './AdapterIcon'
+import { useStopReading } from '../lib/speech'
+import { ReadButton } from './ReadButton'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { captionOf } from '../lib/pictures'
@@ -105,6 +107,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     reacting.current = react
     choosing.current = onAnswer
   })
+  useStopReading(chat.messages)
   const toggle = useCallback((message: Message, emoji: string) => reacting.current?.(message, emoji), [])
   const hold = useCallback((message: Message, from: HTMLElement) => setPicking({ id: message.id, from, touch: true }), [])
   const scroller = useRef<HTMLDivElement>(null)
@@ -400,6 +403,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                     <div className="actions">
                       {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
+                      <ReadButton id={message.id} text={message.text} />
                       {onThread && !turn?.tail.includes(message) && <Aside onPress={() => onThread(message)} />}
                       {changes && !turn?.tail.includes(message) && <Branch onPress={() => changes.branch(message)} />}
                     </div>
@@ -441,6 +445,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
             {endsInChat && !blocked && canRetry && tail && (
               <div className="actions">
                 {tail.role === 'assistant' && tail.text && !tail.choice && <CopyButton text={tail.text} />}
+                {tail.role === 'assistant' && tail.text && !tail.choice && <ReadButton id={tail.id} text={tail.text} />}
                 <Round icon="retry" label={t('Retry the reply')} onPress={onRetry} />
                 {onThread && tail.role === 'assistant' && tail.text && <Aside onPress={() => onThread(tail)} />}
                 {changes && tail.role === 'assistant' && tail.text && <Branch onPress={() => changes.branch(tail)} />}

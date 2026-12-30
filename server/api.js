@@ -41,11 +41,12 @@ const fail = (status, code, error) => json({ code, error }, status)
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
  * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
+ * @param {ReturnType<import('./speech.js').openSpeech>} [options.speech]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, memory, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
+export function createApi({ hub, chat, memory, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, speech, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, notes: Boolean(memory), modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
+    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, notes: Boolean(memory), modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(speech && { speech: speech.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const threadOf = (id) => {
@@ -115,6 +116,25 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
         return saved
       },
       transcribe: ({ data }) => dictation.transcribe({ data }),
+    }),
+    ...(speech && {
+      'speech-save'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        const saved = speech.save(body)
+        hub.refresh()
+        return saved
+      },
+      'speech-remove'() {
+        const saved = speech.remove()
+        hub.refresh()
+        return saved
+      },
+      async speak({ text }) {
+        const before = speech.ready()
+        const sound = await speech.speak({ text })
+        if (speech.ready() !== before) hub.refresh()
+        return sound
+      },
     }),
     ...(view && { 'browser-control'(body, { safe = true }) {
       if (!safe) throw new ChatError('forbidden', 'This network is not encrypted, so allow it in the app on your computer.')
@@ -234,6 +254,7 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
         if (name === 'apps' && apps) return json(await apps.show())
         if (name === 'adapters' && adapters) return json(adapters.show())
         if (name === 'dictation' && dictation) return json(dictation.show())
+        if (name === 'speech' && speech) return json(speech.show())
         if (name === 'app-logo' && apps) return json({ logo: await logos(id) })
         if ((name === 'browser' || name === 'desktop') && view) {
           const open = signal => relay(name === 'desktop' ? view.desktop : view, url.searchParams, signal ? AbortSignal.any([req.signal, signal]) : req.signal)
