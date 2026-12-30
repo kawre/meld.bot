@@ -50,7 +50,7 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop }: N
           <span className="new-thread-edit"><Icon name="edit" size={11} /></span>
         </Press>
         <div className="new-thread-text">
-          <Field bare className="new-thread-name" label={t('Name of the thread')} placeholder={quote ? t('What about this?') : t('What is this thread about?')} maxLength={80} autoComplete="off" value={look.title ?? ''} onChange={({ target }) => change({ title: target.value })} />
+          <Field bare className="new-thread-name" label={t('Name of the thread')} placeholder={t('e.g. Travel')} maxLength={80} autoComplete="off" value={look.title ?? ''} onChange={({ target }) => change({ title: target.value })} />
           <Field bare multiline className="new-thread-goal" label={t('Purpose')} placeholder={t('What is it for? Meld Bot will keep to it here (optional)')} rows={2} maxLength={MAX_GOAL} value={look.goal ?? ''} onChange={({ target }) => change({ goal: target.value })} />
         </div>
       </div>

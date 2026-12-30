@@ -51,7 +51,7 @@ const RENAME_CHAT = {
     'Gives this thread a short title. A new one gets one by itself, so use it only when the thread has moved on to another topic or the user asks, not for a passing question. It works once in a reply, and not when the user has named the thread.',
   inputSchema: {
     type: 'object',
-    properties: { title: { type: 'string', description: `Only the topic, in two to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Trip to Oslo", "Login bug".` } },
+    properties: { title: { type: 'string', description: `Only the topic, in one to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Travel", "Login bug". Avoid personal and former agent names.` } },
     required: ['title'],
   },
 }
@@ -182,7 +182,7 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
   function renameChat({ title }) {
     const next = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
     if (!next) throw refuse('The title is empty.')
-    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the topic, in two to four words.`)
+    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the topic, in one to four words.`)
     if (named) throw refuse('You have already renamed the chat in this reply.')
     if (!onTitle(next)) throw refuse('The user named this chat, so the title stays.')
     named = true

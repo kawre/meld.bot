@@ -2,6 +2,7 @@
 
 /** Messages the server sends in English: errors, notes and names. A test checks that every one is here. */
 export const server = {
+  'Invalid avatar.': 'Nieprawidłowy awatar.',
   'Enter the whole address of the service, e.g. https://api.example.com/v1.': 'Wpisz cały adres usługi, np. https://api.example.com/v1.',
   'Without HTTPS the service has to be in a private network. Enter an address starting with https://.': 'Bez HTTPS usługa musi być w sieci prywatnej. Wpisz adres zaczynający się od https://.',
   'Enter the language as a code, e.g. en, or leave the field empty.': 'Wpisz język jako kod, np. pl, albo zostaw pole puste.',
@@ -1238,7 +1239,12 @@ export const ui = {
   'Leave this out': 'Pomiń to',
   'Meld Bot keeps these files between chats. Only you and it can read them.': 'Meld Bot przechowuje te pliki między rozmowami. Czytacie je tylko Ty i on.',
   Memory: 'Pamięć',
-  'Memory, instructions and skills': 'Pamięć, instrukcje i umiejętności',
+  'Meld Bot settings': 'Ustawienia Meld Bota',
+  Appearance: 'Wygląd',
+  'Restore default': 'Przywróć domyślny',
+  'Shape {number}': 'Kształt {number}',
+  'Color {number}': 'Kolor {number}',
+  'Main chat': 'Główny czat',
   'Move this talk to a thread?': 'Odłożyć to jako osobną rozmowę?',
   'Name of the thread': 'Nazwa rozmowy',
   'New thread': 'Nowa rozmowa',
@@ -1346,8 +1352,7 @@ export const ui = {
   'Light bulb': 'Żarówka',
   'Move up': 'Przesuń wyżej',
   'Move down': 'Przesuń niżej',
-  'What about this?': 'Co z tym zrobić?',
-  'What is this thread about?': 'O czym będzie ta rozmowa?',
+  'e.g. Travel': 'Np. Podróże',
   'Your assistant': 'Twój asystent',
   '{used} of {limit} characters': '{used} z {limit} znaków',
   'Meld Bot can lead coding agents in other programs: hand out tasks, read the answers and send corrections.': 'Meld Bot może kierować agentami programującymi w innych programach: zlecać zadania, czytać odpowiedzi i wysyłać poprawki.',

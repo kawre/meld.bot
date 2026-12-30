@@ -4,6 +4,7 @@ import { afterEach, test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { setLanguage } from '../src/i18n/index.ts'
+import { syncAgents, useAgents } from '../src/lib/agents.ts'
 import { attend, attended, directionTo, onAttend } from '../src/lib/gaze.ts'
 import { elsewhereOf, isEncrypted, maySendSecrets, summaryOf } from '../src/lib/server.ts'
 import { callOf, emptySkill, keepSkill, offeredSkills, skillFromFile, startersOf, withStarter } from '../src/lib/skills.ts'
@@ -14,6 +15,40 @@ import { sendToken } from '../src/lib/useVault.ts'
 
 afterEach(() => setLanguage('en'))
 const menu = { id: 'a', name: 'Weekly menu', about: 'On Sundays', text: 'Plan dinners' }
+
+test('a new avatar syncs independently of former names and resets on a server without appearance settings', (t) => {
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const writes = []
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { setItem: (key, value) => writes.push([key, value]) } })
+  t.after(() => {
+    syncAgents({ former: {} })
+    if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
+    else delete globalThis.localStorage
+  })
+  const read = () => {
+    let agents
+    function Probe() {
+      agents = useAgents()
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+    return agents
+  }
+  const former = { byte: 'Byte' }
+  syncAgents({ former })
+  const original = read()
+  syncAgents({ former, appearance: { shape: 'cloud', color: '#58DFBD', rev: 1 } })
+  const changed = read()
+  assert.deepEqual([changed.meldbot.shape, changed.meldbot.color], ['cloud', '#58DFBD'])
+  assert.deepEqual(changed.byte, original.byte)
+  assert.deepEqual(writes, [['meldbot.former', JSON.stringify(former)]])
+  syncAgents({ former })
+  assert.deepEqual(read(), original)
+  localStorage.setItem = () => { throw new Error('Storage blocked') }
+  syncAgents({ former: { luna: 'Luna' }, appearance: { shape: 'cloud', color: '#58DFBD', rev: 1 } })
+  assert.equal(read().luna.name, 'Luna')
+  assert.deepEqual(read().meldbot, changed.meldbot)
+})
 
 test('a skill is added, changed in place and refused when something is missing or its name is taken', () => {
   const [, added] = keepSkill([menu], { name: ' Trips ', about: 'Travel', text: 'Ask where' })

@@ -61,7 +61,7 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop, ...
   return (
     <Hello {...place}>
       <Press label={t('Icon and color')} expanded={picking} hitSlop={8} onPress={() => pick(!picking)}><ThreadIcon look={mark} size={76} /></Press>
-      <Field bare label={t('Name of the thread')} placeholder={quote ? t('What about this?') : t('What is this thread about?')} maxLength={80} value={look.title ?? ''} onChangeText={(title) => change({ title })} style={styles.name} />
+      <Field bare label={t('Name of the thread')} placeholder={t('e.g. Travel')} maxLength={80} value={look.title ?? ''} onChangeText={(title) => change({ title })} style={styles.name} />
       <Field bare multiline label={t('Purpose')} placeholder={t('What is it for? Meld Bot will keep to it here (optional)')} maxLength={MAX_GOAL} value={look.goal ?? ''} onChangeText={(goal) => change({ goal })} style={styles.goal} />
       {quote && <Quote text={quote} onDrop={onDrop} />}
       {picking && <LookPicker {...mark} onChange={change} />}

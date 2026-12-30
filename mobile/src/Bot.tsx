@@ -1,30 +1,38 @@
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
+import { StyleSheet, View } from 'react-native'
 import { MAX_NOTES } from '../../core/skills'
+import { fade } from '../../src/design/tokens'
 import { fromServer, t } from '../../src/i18n'
-import { LEAD } from '../../src/lib/agents'
+import { accents, LEAD } from '../../src/lib/agents'
 import { getMemory, saveAgents, saveMemory, saveShared } from '../../src/lib/api'
 import { useAccounts } from '../../src/lib/useAccounts'
-import type { Memory, Shared, Status } from '../../src/types'
-import { useConversations } from './chats'
+import { useBotLook } from '../../src/lib/useBotLook'
+import { shapes } from '../../src/skin/bloub/values'
+import type { BotLook, Memory, Shared, Status } from '../../src/types'
+import { Face } from './Face'
 import { ModelPicker } from './ModelPicker'
 import { Action, Problem } from './Panel'
 import { Skills } from './Skills'
+import { useConversations } from './chats'
 import { colors } from './theme'
+import { Button } from './ui/Button'
 import { Card } from './ui/Card'
 import { Field } from './ui/Field'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
+import { Press } from './ui/Press'
 import { Row } from './ui/Row'
 import { Switch } from './ui/Switch'
 
 /** The settings of the agent. They hold for the main chat, all threads and workflows alike. */
 export const botPages = (status: Status) => [
   { id: 'memory', title: t('Memory'), icon: 'memory', shown: true },
+  { id: 'appearance', title: t('Appearance'), icon: 'agent', shown: Boolean(status.editable && status.appearance) },
   { id: 'instructions', title: t('Instructions'), icon: 'edit', shown: Boolean(status.editable && status.shared) },
   { id: 'skills', title: t('Skills'), icon: 'skill', shown: Boolean(status.editable && status.shared) },
   { id: 'model', title: t('Model'), icon: 'settings', shown: Boolean(status.editable && status.agents[LEAD]) },
-].filter(({ shown }) => shown) as { id: string; title: string; icon: 'memory' | 'edit' | 'skill' | 'settings' }[]
+].filter(({ shown }) => shown) as { id: string; title: string; icon: 'agent' | 'memory' | 'edit' | 'skill' | 'settings' }[]
 
 export const BotRows = ({ status, onOpen }: { status: Status; onOpen(page: string): void }) => (
   <Card divided>
@@ -36,6 +44,7 @@ export const BotRows = ({ status, onOpen }: { status: Status; onOpen(page: strin
 
 export function BotPage({ page, status }: { page: string; status: Status }) {
   if (page === 'memory') return <MemoryPage />
+  if (page === 'appearance' && status.appearance) return <AppearancePage saved={status.appearance} />
   if (page === 'model') return <ModelPage status={status} />
   return <SharedPage part={page === 'skills' ? 'skills' : 'notes'} initial={status.shared!} />
 }
@@ -105,3 +114,46 @@ function ModelPage({ status }: { status: Status }) {
     }} />
   </>
 }
+
+function AppearancePage({ saved }: { saved: BotLook }) {
+  const { connection, setStatus, online } = useConversations()
+  const { look, changed, change, reset, save } = useBotLook(saved)
+  return <>
+    <View style={styles.preview}>
+      <Face look={look} size={96} variant="flat" />
+      <Label kind="headline">Meld Bot</Label>
+      <Label muted kind="footnote">{t('The same in the main chat and in all threads.')}</Label>
+    </View>
+    <Label kind="headline">{t('Color')}</Label>
+    <View style={styles.choices}>
+      {accents.map((color, i) => (
+        <Press key={color} label={t('Color {number}', { number: i + 1 })} selected={color === look.color} onPress={() => change({ color })}
+          style={[styles.ring, { borderColor: color === look.color ? color : 'transparent' }]}>
+          <View style={[styles.tone, { backgroundColor: color }]} />
+        </Press>
+      ))}
+    </View>
+    <Label kind="headline">{t('Shape')}</Label>
+    <View style={styles.choices}>
+      {shapes.map((shape, i) => (
+        <Press key={shape} label={t('Shape {number}', { number: i + 1 })} selected={shape === look.shape} onPress={() => change({ shape })}
+          style={[styles.cell, shape === look.shape && { backgroundColor: fade(look.color, 0.2), borderColor: look.color }]}>
+          <Face look={{ ...look, shape }} size={34} variant="flat" />
+        </Press>
+      ))}
+    </View>
+    <Action label={t('Save')} disabled={!online || !changed} work={async () => {
+      setStatus(await save(connection))
+      router.back()
+    }} />
+    <Button kind="quiet" label={t('Restore default')} onPress={reset} />
+  </>
+}
+
+const styles = StyleSheet.create({
+  preview: { alignItems: 'center', gap: 6 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  ring: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 2 },
+  tone: { width: 26, height: 26, borderRadius: 13 },
+  cell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
+})

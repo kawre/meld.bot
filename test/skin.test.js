@@ -143,7 +143,9 @@ test('a new thread asks for its name, look and purpose, and offers a few to star
   const named = page({ title: 'Trip to Rome' })
   assert.match(named, /Add to the list/)
   assert.doesNotMatch(named, /Stock market/)
-  assert.doesNotMatch(page({}, { quote: 'The valve' }), /Stock market/)
+  const quoted = page({}, { quote: 'The valve' })
+  assert.doesNotMatch(quoted, /Stock market/)
+  for (const html of [page({}), quoted]) assert.match(html, /placeholder="e\.g\. Travel"/)
 })
 
 test('islands keep fixed content outside the button, and a closed card does not take focus', async () => {
@@ -567,4 +569,42 @@ test('a report has separate scrollable blocks but one message and one set of act
   assert.deepEqual(parts(nested), ['prose'])
   assert.match(nested, /<blockquote>.*<table>.*<\/blockquote>.*<li>.*<pre .*<\/li>/s)
   assert.deepEqual(parts(draw(Prose, { text })), [])
+})
+
+test('a thread has a way back, its own name and optional purpose, and keeps the source passage', async () => {
+  const { from } = await load()
+  const { Origin } = await from('components/Origin.tsx')
+  const { Island } = await from('components/Island.tsx')
+  const chat = talk('trip', { icon: 'travel', color: 'green', goal: 'Visit Rome.', messages: [{ text: 'Hi' }] })
+  const props = { chat, onEdit() {}, onMain() {} }
+  const header = draw(Island, { title: chat.title, look: chat, status: null, onMain() {} })
+  assert.match(header, /class="island-trigger".*About trip.*class="island-content".*Visit Rome\..*Main chat/)
+  assert.doesNotMatch(header, /Side thread/)
+  const withoutGoal = draw(Island, { title: 'Travel', look: talk('work'), status: null })
+  assert.match(withoutGoal, /class="island-trigger".*>Travel</)
+  assert.doesNotMatch(withoutGoal, /island-goal|Main chat/)
+  assert.equal(draw(Origin, props), '')
+  assert.match(draw(Origin, { chat: { ...chat, messages: [] } }), /Visit Rome\./)
+  assert.match(draw(Origin, { chat: { ...chat, origin: { text: 'By train' } } }), /By train/)
+  assert.match(draw(Origin, { chat: talk('work') }), /Say what this thread is for/)
+})
+
+test('the avatar follows the saved look in lists and in chat and returns to plush on reset', async () => {
+  const { from } = await load()
+  const { syncAgents } = await from('lib/agents.ts')
+  const { Avatar } = await from('components/Agents.tsx')
+  const { Companion } = await from('components/Companion.tsx')
+  const { BotSettings } = await from('components/BotSettings.tsx')
+  const appearance = { shape: 'cloud', color: '#58DFBD', rev: 1 }
+  const status = { editable: true, appearance, former: { byte: 'Byte' }, providers: [], agents: { meldbot: { model: '', provider: 'a' } } }
+  syncAgents(status)
+  const avatar = () => draw(Avatar, { size: 32 })
+  assert.match(avatar(), /#58DFBD/i)
+  assert.doesNotMatch(avatar(), /meld-portrait/)
+  assert.match(draw(Companion, { agent: 'meldbot', working: false }), /#58DFBD/i)
+  assert.doesNotMatch(draw(Avatar, { agent: 'byte', size: 32 }), /#58DFBD/i)
+  const settings = draw(BotSettings, { status, online: true, page: 'appearance', accounts: [] })
+  assert.match(settings, /Appearance.*Color 3" aria-pressed="true".*Shape 7" aria-pressed="true".*Restore default/s)
+  syncAgents({ ...status, appearance: { ...look, rev: 2 } })
+  assert.match(avatar(), /meld-portrait/)
 })

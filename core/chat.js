@@ -1,4 +1,5 @@
 // The core: chat and settings. Knows nothing about HTTP, Electron or any particular provider.
+import { faces } from './appearance.js'
 import { measurePrompt } from './context.js'
 import { GUIDE as APP } from './control.js'
 import { createDesk } from './desk.js'
@@ -88,6 +89,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
     const config = configOf(provider)
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
+  const appearance = () => settings.load().agents?.[LEAD]?.appearance ?? { shape: faces.meldbot.shape, color: faces.meldbot.color, rev: 0 }
   const former = () => formerOf(settings.load().agents)
   /** The name and role the user gave to an agent of their own, back when there were several. */
   const made = (id) => settings.load().agents?.[id]?.custom
@@ -143,6 +145,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
 
   return {
     made,
+    appearance,
     editable: Boolean(settings.save),
     agents: () => [LEAD],
     /** Replaces tokens known to the agent in anything that people will see or that will be saved. */
@@ -159,6 +162,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         provider: current?.id ?? '',
         rev: settings.load().rev ?? 0,
         shared: shared(),
+        appearance: appearance(),
         agents: { [LEAD]: show(LEAD) },
         ...(flows && { editor: show(EDITOR) }),
         former: Object.fromEntries(Object.entries(former()).map(([id, { name }]) => [id, name])),
@@ -239,12 +243,20 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
     assign(team) {
       const valid = Object.entries(Object(team)).map(([agent, job]) => {
         if (![LEAD, EDITOR].includes(agent)) throw new ChatError('not-found', 'This agent no longer exists.')
+        const saved = settings.load().agents?.[agent]
+        if (agent === LEAD && job?.appearance) {
+          const { shape, color, rev } = job.appearance
+          if (rev !== appearance().rev) throw changed('These settings were')
+          if (typeof shape !== 'string' || !/^[a-z]{1,20}$/.test(shape) || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
+            throw new ChatError('invalid', 'Invalid avatar.')
+          }
+          return [agent, { ...saved, appearance: { shape, color: color.toUpperCase(), rev: rev + 1 } }]
+        }
         const { think, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('These settings were')
         if (!find(job?.provider) || typeof job.model !== 'string') {
           throw new ChatError('invalid', 'Invalid account assignment.')
         }
-        const saved = settings.load().agents?.[agent]
         const notes = agent === EDITOR && typeof job.notes === 'string' ? job.notes.trim().slice(0, MAX_NOTES) : saved?.notes ?? ''
         return [agent, { ...saved, provider: job.provider, model: job.model, think: typeof job.think === 'boolean' ? job.think : think, notes, rev: rev + 1 }]
       })

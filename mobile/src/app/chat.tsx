@@ -160,8 +160,9 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   useEffect(() => {
     settling.current = settle
   })
+  const side = !board && chat && !chat.main ? chat : undefined
   const faced = agent === LEAD && Boolean(board || chat?.main)
-  const { icon, color } = !board && chat ? chat : {}
+  const { icon, color } = side ?? {}
   const title = useMemo(() => () => <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />, [name, faced, icon, color])
   /** A clean thread about one message: only the message goes along. */
   const openThread = (message: Message) => {
@@ -190,12 +191,12 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
             <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
-            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={!board && !chat.main && <Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} />} react={canReact && chat === active ? react : undefined} />
+            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={side && <Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} />} react={canReact && chat === active ? react : undefined} />
           </HeaderHeightContext>
         ) : !board && !chat ? (
           <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
-        ) : !board && chat && !chat.main ? (
-          <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} /></ThreadStart>
+        ) : side ? (
+          <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} /></ThreadStart>
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}

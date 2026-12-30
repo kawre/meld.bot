@@ -32,7 +32,7 @@ const close = () => router.back()
 /** The sheet of the open chat: what can be done with it, its permissions and the way to Meld Bot's settings. */
 export default function TalkScreen() {
   const { chat, editor, look } = useLocalSearchParams<{ chat?: string; /** Only the name, look and purpose. */ look?: string; /** Opened beside a board that has its own editor. */ editor?: string }>()
-  const { status, chats, actionsOf } = useConversations()
+  const { status, chats, main, open, actionsOf } = useConversations()
   const current = chats.find(({ id }) => id === chat)
   if (editor && status?.editable && status.editor) return <EditorModel status={status} editor={status.editor} chat={chat} />
   if (look && current) return <Look chat={current} />
@@ -40,8 +40,13 @@ export default function TalkScreen() {
   const actions = current ? actionsOf(current, () => router.dismiss(2)) : []
   return (
     <Sheet title={current ? nameOf(current) : t('New thread')}>
+      {current?.goal && <Label muted>{current.goal}</Label>}
       {actions.length > 0 && (
         <Card divided>
+          {current && !current.main && main && <Row size="medium" icon="back" title={t('Main chat')} onPress={() => {
+            close()
+            open(main.id)
+          }} />}
           {actions.map(({ title, icon, destructive, leaves, onPress }) => (
             <Row key={title} size="medium" icon={icon} title={title} danger={destructive} onPress={() => {
               if (leaves) close()

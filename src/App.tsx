@@ -105,7 +105,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
-  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
@@ -159,6 +159,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** Nothing has been said yet, in the main chat or in a new thread. */
   const first = known && !turn && !active?.messages.length
   const side = active && !active.main ? active : undefined
+  const backToMain = side && main ? () => go(main.id) : undefined
   const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
   const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
@@ -448,14 +449,12 @@ export function App({ mirror }: { mirror: Mirror }) {
             // A workflow is removed for good, so it needs a second click.
             items={[{ label: t('Remove the workflow'), icon: 'remove', danger: true, sure: t('Remove for good?'), run: () => removeFlow(flow.id) }]}
           />}
-          {view === 'chats' && active && (
+          {view === 'chats' && active?.main && (
             <ChatTitle
               key={active.id}
               title={nameOf(active)}
-              lead={side && <ThreadIcon look={side} size={22} />}
               about={{ name: t('Name of the thread'), actions: t('Chat actions') }}
-              onRename={side && ((title) => rename(active.id, title))}
-              items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]}
+              items={actionsOf(active)}
             />
           )}
         </Titlebar>
@@ -518,7 +517,10 @@ export function App({ mirror }: { mirror: Mirror }) {
         ) : (
         <>
         <main className="main" data-empty={first || undefined}>
-          <header className="topbar">
+          <header className="topbar" data-thread={side ? true : undefined}>
+            {backToMain && (narrow
+              ? <Round kind="floating" size="large" icon="back" label={t('Main chat')} onPress={backToMain} />
+              : <Button className="thread-back" kind="quiet" size="small" icon="back" label={t('Main chat')} about={t('Main chat')} onPress={backToMain} />)}
             {narrow && (
               <>
                 <Round
@@ -530,14 +532,19 @@ export function App({ mirror }: { mirror: Mirror }) {
                   aria-controls="history"
                   onPress={() => toggleSidebar(true)}
                 />
-                {active && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
+                {active?.main && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
               </>
             )}
-            <Island key={active?.id ?? 'new'} title={!active ? t('New thread') : titlebar ? undefined : side?.title} look={!active ? markOf(look, chats) : titlebar ? undefined : side} status={status} onSettings={() => setTuning('memory')} />
+            <Island key={active?.id ?? 'new'} title={active ? side?.title : t('New thread')} look={active ? side : markOf(look, chats)} status={status} onMain={backToMain} onSettings={() => setTuning('memory')} />
             {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
-              {side && !narrow && hasOutcome(side) && <Round kind="floating" size="large" icon="toMain" label={t('Send the outcome to the main chat')} busy={reporting.includes(side.id)} disabled={Boolean(turn)} onPress={() => void sendOutcome(side)} />}
-              {active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]} />}
+              {side ? (
+                <Actions key={side.id} large label={t('Chat actions')} items={[
+                  { label: t('Name, icon and purpose'), icon: 'edit', run: () => setShaping(side.id) },
+                  ...(narrow ? [{ label: t('New thread'), icon: 'newChat' as const, run: () => go(null) }] : []),
+                  ...actionsOf(side),
+                ]} />
+              ) : active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={actionsOf(active)} />}
               <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>

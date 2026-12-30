@@ -3,6 +3,9 @@ export const faces = {
   editor: { shape: 'hexagon', color: '#73B7FF', expression: 'attentive' },
 }
 
-export function noticeFace(agent) {
+export const defaultLook = ({ shape, color }) => shape === faces.meldbot.shape && color === faces.meldbot.color
+
+export function noticeFace(agent, look) {
+  if (agent === 'meldbot' && look) return { ...faces.meldbot, shape: look.shape, color: look.color }
   if (Object.hasOwn(faces, agent)) return faces[agent]
 }

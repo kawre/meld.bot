@@ -410,6 +410,7 @@ export type Status = {
   editor?: Assignment & { ready: boolean; assigned: boolean; rev: number }
   /** Names of the agents from before there was one, by id. They are still in older chats and workflows. */
   former?: Record<string, string>
+  appearance?: BotLook
   /** The agent's instructions and skills. */
   shared?: Shared
   /** The default provider. */
@@ -427,6 +428,8 @@ export type Update = {
   latest: string | null
   version?: string
 }
+
+export type BotLook = { shape: string; color: string; rev: number }
 
 export type Assignment = {
   provider: string
