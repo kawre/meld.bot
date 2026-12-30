@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { setLanguage } from '../src/i18n/index.ts'
 import { server } from '../src/i18n/pl.ts'
-import { foldAt, foldText, gather, isNews, plainDetail } from '../src/lib/deeds.ts'
+import { chatOf, describeDeed, foldAt, foldText, gather, isNews, plainDetail, unfolded } from '../src/lib/deeds.ts'
+import { nameDeed } from '../src/lib/activity.ts'
 import { plainAction, plainProblem } from '../src/lib/technical.ts'
 import { replyView } from '../src/lib/useReplyView.ts'
 import { createControl } from '../core/control.js'
@@ -88,4 +89,37 @@ test('every change an agent can make in the app shows in the chat, with the name
   assert.equal(shown('remove_agent', 'agent-abc123'), '')
   assert.equal(shown('start_task', 'shop: Dark mode'), 'Dark mode')
   assert.equal(shown('request_workflow_edit', 'News: shorter'), 'News')
+})
+
+test('a row says which task or thread an action went to, and leads there once it worked', (t) => {
+  t.after(() => setLanguage('en'))
+  const references = [{ number: 7, title: 'Dark mode', state: 'working', kind: 't3code', chats: ['main'] }]
+  const chats = [{ id: 'main', title: 'Old', main: true, messages: [] }, { id: 't-1', title: 'Travel', messages: [] }, { id: 't-2', title: 'Twice', messages: [] }, { id: 't-3', title: 'Twice', messages: [] }]
+  const row = (kind, detail, more) => {
+    const deed = { id: 'd', agent: 'meldbot', kind, detail, state: 'done', at: 1, ...more }
+    const { task, program, subject, leads } = describeDeed(deed, { chat: 'main', references, about: chatOf(deed, chats) })
+    return [nameDeed(deed), subject, leads, task?.number, program]
+  }
+  assert.deepEqual(row('message_task', '#7: Make it: darker'), ['Sent to a task', '#7 Dark mode', true, 7, 't3code'])
+  assert.deepEqual(row('message_task', '#7: Darker', { state: 'failed' }), ['Writing to a task', '#7 Dark mode', false, 7, 't3code'])
+  assert.deepEqual(row('stop_task', '#9'), ['Stopped a task', '#9', false, undefined, 't3code'])
+  assert.deepEqual(row('start_task', 'shop: New logo', { state: 'working' }), ['Starting a task', 'New logo', false, undefined, 't3code'])
+  assert.deepEqual(row('open_thread', 'Trip', { thread: 't-1' }), ['Created a thread', 'Travel', true, undefined, undefined])
+  assert.deepEqual(row('from_a_newer_server', 'x', { thread: 't-1' }), ['Sent to a thread', 'Travel', true, undefined, undefined])
+  assert.deepEqual(row('message_thread', 'Travel', { thread: 't-1' }).slice(0, 3), ['Sent to a thread', 'Travel', true])
+  assert.deepEqual(row('message_thread', 't-1', { state: 'failed' }).slice(0, 3), ['Passing work to a thread', 'Travel', false])
+  assert.deepEqual(row('set_thread', 't-1').slice(0, 3), ['Changed a thread', 'Travel', true])
+  assert.deepEqual(row('archive_chat', 'gone-1234').slice(0, 3), ['Archived a thread', '', false])
+  assert.deepEqual(row('archive_chat', 'Twice').slice(0, 3), ['Archived a thread', 'Twice', false])
+  assert.deepEqual(row('tell_main_chat', '').slice(0, 3), ['Sent to the main chat', '', false])
+  setLanguage('pl')
+  assert.equal(row('message_task', '#7: Darker')[0], 'Wysłano do zadania')
+})
+
+test('a way to a thread stays in view and in order while other actions fold', () => {
+  const deed = (id, more) => ({ id, agent: 'meldbot', kind: 'start_task', detail: '', state: 'done', at: 1, ...more })
+  const deeds = [deed('1'), deed('2'), deed('t', { kind: 'open_thread', thread: 'x' }), deed('3'), deed('4')]
+  assert.deepEqual(unfolded(deeds), { shown: deeds, text: undefined })
+  const more = unfolded([...deeds, deed('5')])
+  assert.deepEqual([more.shown.map(({ id }) => id), more.text], [['t'], 'Actions: 5'])
 })

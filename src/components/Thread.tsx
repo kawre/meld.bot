@@ -78,7 +78,7 @@ type ThreadProps = {
   /** Opens a clean side thread that takes only this passage along. */
   onThread?(message: Message): void
   /** Opens the thread an outcome came from. Missing when it no longer exists. */
-  threadOf?(from: { thread?: string }): { chat: Chat; open(): void } | undefined
+  threadOf?(from: { thread?: string; kind?: string; detail?: string }): { chat: Chat; open(): void } | undefined
   /** What stands at the very top instead of the greeting. */
   head?: ReactNode
   /** A message found in the search: it is shown first. */
@@ -151,7 +151,8 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
   const still = useReducedMotion()
   const agent = chat.agent ?? 'meldbot'
   const { name, color, greeting } = useAgent(agent)
-  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, useContext(ShowTechnical), line)
+  const technical = useContext(ShowTechnical)
+  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry, beat, working } = useReplyView(chat, turn, still, technical, line)
   const rows = only ? all.filter(({ id }) => only.has(id)) : all
   const { start, end, showOlder, showNewer, showLatest } = useThreadWindow(rows, goal, fresh)
   const more = end < rows.length
@@ -368,7 +369,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                 <Fragment key={message.id}>
                   {separator}
                   <div className={`row assistant${isLast ? ' is-last' : ''}`} data-step="true">
-                    <Deeds deeds={deeds} talker={agent} threadOf={threadOf} target={isLast ? target : undefined} />
+                    <Deeds deeds={deeds} talker={agent} technical={technical} threadOf={threadOf} target={isLast ? target : undefined} />
                   </div>
                 </Fragment>
               )

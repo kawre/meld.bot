@@ -1,7 +1,9 @@
 import type { IconName } from '../design/icons.ts'
 import { t, type Text } from '../i18n/index.ts'
-import type { Deed, Message } from '../types.ts'
+import type { Chat, Deed, Message, TaskReference } from '../types.ts'
+import { taskOf } from './chatTasks.ts'
 import { plainAction } from './technical.ts'
+import { mainOf } from './threads.ts'
 
 export const deedStates: Record<Deed['state'], Text> = {
   waiting: 'waiting for your approval',
@@ -31,7 +33,7 @@ const NEWS = new Set([
   ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'delete_file',
   'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
 ])
-export const isNews = ({ kind }: Pick<Deed, 'kind'>) => NEWS.has(kind)
+export const isNews = ({ kind, thread }: Pick<Deed, 'kind' | 'thread'>) => NEWS.has(kind) || Boolean(thread)
 
 const PLAIN = new Set(['open_thread', 'message_thread', 'archive_chat', 'set_model', 'set_thread', 'search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
 const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
@@ -51,6 +53,42 @@ export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>, nam
   if (kind === 'token' || kind === 'find_app_action') return name
   if (kind === 'app') return [name, rest.length > 0 && plainAction(name, rest.join(': '))].filter(Boolean).join(': ')
   return ''
+}
+
+const ON_CHAT = new Set(['message_thread', 'set_thread', 'archive_chat', 'set_chat_title', 'restore_chat', 'stop_reply'])
+const MACHINE_ID = /^(?=.*\d)[\da-z]+(?:-[\da-z]+)+$/i
+
+/** The chat an action or a notice is about, when it is still there. */
+export function chatOf({ thread, kind = '', detail = '' }: { thread?: string; kind?: string; detail?: string }, chats: Chat[]) {
+  if (thread) return chats.find(({ id }) => id === thread)
+  if (kind === 'tell_main_chat') return mainOf(chats)
+  if (!ON_CHAT.has(kind) || !detail) return undefined
+  const titled = chats.filter(({ title }) => title === detail)
+  return chats.find(({ id }) => id === detail) ?? (titled.length === 1 ? titled[0] : undefined)
+}
+
+const TASKS = ['list_tasks', 'start_task', 'read_task', 'message_task', 'stop_task', 'archive_task', 'show_task_pictures']
+type Known = { chat: string; references: TaskReference[]; /** The chat it is about. */ about?: Chat; nameOf?(id: string): string | undefined }
+
+/** What a row in the chat says: the program or the chat an action went to, and which one exactly. */
+export function describeDeed(deed: Deed, { chat, references, about, nameOf }: Known) {
+  const task = taskOf(deed, chat, references)
+  const { kind, detail } = deed
+  const number = TASKS.includes(kind) ? /^#\d{1,9}(?=$|: )/.exec(detail)?.[0] : undefined
+  const plain = number ?? plainDetail(deed, nameOf)
+  return {
+    task,
+    program: TASKS.includes(kind) ? task?.kind ?? references.at(-1)?.kind ?? '' : undefined,
+    subject: task ? `#${task.number} ${task.title}` : about ? (about.main ? '' : about.title) : ON_CHAT.has(kind) && kind !== 'set_chat_title' && MACHINE_ID.test(plain) ? '' : plain,
+    leads: ['done', 'working'].includes(deed.state) && Boolean(task || (about && about.id !== chat)),
+  }
+}
+
+/** Rows shown while the older ones are folded. A way to a thread is never folded. */
+export function unfolded(deeds: Deed[]) {
+  const others = deeds.filter(({ thread }) => !thread)
+  const folded = new Set(others.slice(0, foldAt(others)))
+  return { shown: deeds.filter((deed) => !folded.has(deed)), text: folded.size > 0 ? foldText(others) : undefined }
 }
 
 export function foldAt(deeds: Deed[]) {

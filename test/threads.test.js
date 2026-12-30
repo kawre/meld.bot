@@ -9,7 +9,7 @@ import { topicOf } from '../core/title.js'
 import { createApi } from '../server/api.js'
 import { createTools } from '../server/tools.js'
 import { openMirror } from '../src/lib/mirror.ts'
-import { hasOutcome, lastLine, mainOf, moved, nameOf, openedBy, passedFrom, threadsOf } from '../src/lib/threads.ts'
+import { hasOutcome, lastLine, mainOf, moved, nameOf, passedFrom, threadsOf } from '../src/lib/threads.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, updatedAt: 1, messages: [{ id: `q-${id}`, role: 'user', text: `Ask ${id}` }, { id: `r-${id}`, role: 'assistant', text: `Say ${id}` }], ...more })
@@ -224,12 +224,8 @@ test('work waiting for a busy thread survives a restart as something to try agai
   assert.equal(again.look('gone').messages.some(({ by }) => by), false)
 })
 
-test('a thread that was given work is linked once, and the work says where it came from', () => {
-  const chats = { a: talk('a'), b: talk('b', { messages: [], goal: 'Trips' }) }
-  const deed = (kind, thread) => ({ id: `${kind}-${thread}`, kind, thread })
-  const found = openedBy([deed('open_thread', 'a'), deed('command'), deed('message_thread', 'a'), deed('open_thread', 'b')], ({ thread }) => (thread ? { chat: chats[thread] } : undefined))
-  assert.deepEqual(found.map(({ chat, note }) => [chat.id, note]), [['a', 'Passed on here · Say a'], ['b', 'Trips']])
-  assert.deepEqual([passedFrom({ main: true, title: 'x' }), passedFrom(chats.a), passedFrom()], ['Passed on from the main chat', 'Passed on from: About a', 'Passed on from another chat'])
+test('work passed on to a thread says where it came from', () => {
+  assert.deepEqual([passedFrom({ main: true, title: 'x' }), passedFrom(talk('a')), passedFrom()], ['Passed on from the main chat', 'Passed on from: About a', 'Passed on from another chat'])
 })
 
 test('threads are listed by their place, and one that has none yet comes last', () => {

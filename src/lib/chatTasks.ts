@@ -55,6 +55,13 @@ function ofDeed({ kind, detail, result = '' }: Deed, known: Known) {
   return known.workflows.filter(({ id, name }) => [id, name].some((one) => plain(detail) === plain(one) || (kind === 'request_workflow_edit' && detail.startsWith(`${one}: `)))).map(({ id }) => flowId(id))
 }
 
+/** The task in another program that an action was about. */
+export function taskOf(deed: Deed, chat: string, references: TaskReference[]) {
+  if (!TASK_DEEDS.includes(deed.kind)) return undefined
+  const [id] = ofDeed(deed, { chat, references, workflows: [] })
+  return id ? references.find(({ number }) => taskId(number) === id) : undefined
+}
+
 function ofNotice(message: Message, known: Known) {
   if (message.by === EDITOR) return known.workflows.filter(({ name }) => name === afterColon(message.text)).map(({ id }) => flowId(id))
   const task = noticeTask(message, known.references)

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
+import { chatOf } from '../../../src/lib/deeds'
 import { nameOfMode } from '../../../src/lib/access'
 import type { Goal } from '../../../src/lib/pending'
 import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
@@ -179,8 +180,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const openThread = (message: Message) => {
     if (chat) open(null, { chat: chat.id, message: message.id, text: quoteOf(message) })
   }
-  const threadOf = ({ thread }: { thread?: string }) => {
-    const found = thread && chats.find((one) => one.id === thread)
+  const threadOf = (from: { thread?: string; kind?: string; detail?: string }) => {
+    const found = chatOf(from, chats)
     return found ? { chat: found, open: () => open(found.id) } : undefined
   }
   const source = (chat: Chat) => {
