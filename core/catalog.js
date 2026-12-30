@@ -46,6 +46,10 @@ const FIXED = [
     where: ['Meld Bot', 'Memory'], value: ({ facts }) => (facts.files ? 'on' : 'off, because this server has no safe place for it'),
   },
   {
+    name: 'Model in a chat', does: 'The user can give one chat an account, a model and an effort of its own, below its message field. Other chats, workflows and new threads keep to those of Meld Bot. Only the user chooses it.',
+    where: ['Model in this chat'], value: () => 'set for each chat; without it the model of Meld Bot answers',
+  },
+  {
     name: 'Workflow editor', does: 'The model that builds and changes workflows: for the user in the chat beside a board, and for you when you ask it. Only the user chooses it.',
     where: ['Workflows', 'Chat beside the board', 'Pick a model'],
     value: ({ status: { editor, providers } }) => (editor ? `${providers.find(({ id }) => id === editor.provider)?.label ?? 'no account'}, model: ${editor.model || 'default'}` : 'this server has no workflows'),

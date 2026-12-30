@@ -77,7 +77,7 @@ function start(t, { ask = () => assert.fail(), extra = [], computer, command = (
   const ask1 = async (messages, options = {}) => {
     let text = ''
     const request = { chat: 'c', messages, think: options.think ?? false, tools: options.tools, opening: options.opening, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
-    for await (const part of await provider.reply(request, { model: 'b', effort: options.effort }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
+    for await (const part of await provider.reply(request, { model: options.model ?? 'b', effort: options.effort }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
   return { provider, reply: ask1, folder }
@@ -144,6 +144,20 @@ test('ACP: pictures the agent has shown, with or without a caption, do not start
   const second = await reply(chat)
   assert.deepEqual([JSON.parse(second).session, JSON.parse(second).blocks], ['s1', ['text']])
   assert.equal(JSON.parse(await reply([...chat, bot(second), shown('One more'), user('three')])).session, 's1')
+})
+
+test('ACP: a kept session goes back to the default model of the account once no other is picked', async (t) => {
+  const { reply } = start(t)
+  const said = []
+  const models = []
+  for (const model of ['b', '']) {
+    said.push(user(`with "${model}"`))
+    const text = await reply(said, { model })
+    said.push(bot(text))
+    const { session, set } = JSON.parse(text)
+    models.push([session, set[1]])
+  }
+  assert.deepEqual(models, [['s1', 'b'], ['s1', 'a']])
 })
 
 test('ACP: the chosen effort reaches the agent, also in a kept session, and longer thinking raises it', async (t) => {

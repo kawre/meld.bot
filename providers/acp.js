@@ -118,7 +118,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
   }
 
   /** Sets the model and thinking depth, if the agent offers them. */
-  async function configure(link, session, model, effort) {
+  async function configure(link, session, model = '', effort) {
     const set = async (category, value) => {
       const option = optionOf(session.options, category)
       if (!value || !option || option.currentValue === value) return
@@ -128,7 +128,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     }
     // A mode that asks for permission, whatever is set in the agent itself.
     await set('mode', 'default')
-    await set('model', model)
+    await set('model', model || session.model)
     await set('thought_level', effort)
   }
 
@@ -302,7 +302,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         if (meta) rmSync(file, { force: true })
         else writeFileSync(file, text)
         const result = await open(link, cwd, servers, meta)
-        session = { tools: servers.map(({ name }) => name), profile, instructions, address: tools?.url, id: result.sessionId, link, options: result.configOptions, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
+        session = { tools: servers.map(({ name }) => name), profile, instructions, address: tools?.url, id: result.sessionId, link, options: result.configOptions, model: optionOf(result.configOptions, 'model')?.currentValue, seen: '', gallery: picturesOf && createGallery(picturesOf(result.sessionId)) }
         if (chat) {
           session.kept = true
           sessions.delete(chat)

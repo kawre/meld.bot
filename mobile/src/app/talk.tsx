@@ -16,6 +16,7 @@ import type { Assignment, Chat, Status } from '../../../src/types'
 import { AccessMode } from '../AccessMode'
 import { BotRows } from '../Bot'
 import { useConversations } from '../chats'
+import { ChatModel } from '../ChatModel'
 import { haptics } from '../haptics'
 import { ModelPicker } from '../ModelPicker'
 import { colors, isIOS } from '../theme'
@@ -59,6 +60,7 @@ export default function TalkScreen() {
           ))}
         </Card>
       )}
+      {status && <ChatModel chat={chat} status={status} />}
       <AccessMode chat={chat} />
       {status && (
         <View style={styles.group}>
@@ -67,7 +69,7 @@ export default function TalkScreen() {
             close()
             router.push({ pathname: '/settings', params: { page } })
           }} />
-          <Label kind="footnote" muted>{t('The same in the main chat and in all threads.')}</Label>
+          <Label kind="footnote" muted>{t('The same in all chats, except where a chat has a model of its own.')}</Label>
         </View>
       )}
     </Sheet>

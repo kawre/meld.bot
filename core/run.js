@@ -31,7 +31,7 @@ const TOGETHER = 1500
  * @param {(message: string, agent: string, emoji: string) => void} options.onReaction to a message already saved in the chat
  * @param {(turn: import('../src/types.ts').Turn) => void} options.onChange
  */
-export function startRun({ chat, id, agent, history, view = (messages) => ({ messages }), think, main, goal, local, access, newId, now, onTitle, onNext, onReaction, onChange }) {
+export function startRun({ chat, id, agent, history, view = (messages) => ({ messages }), think, main, goal, local, job, access, newId, now, onTitle, onNext, onReaction, onChange }) {
   const { hide = (data) => data } = chat
   const controller = new AbortController()
   const { signal } = controller
@@ -164,7 +164,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
       compacted = Number.isSafeInteger(omitted) && omitted > 0 ? omitted : 0
       const said = recent.filter(({ text, files }) => text || files?.length).map((message) => withChoice(message, history)).map(({ role, text, files, note }) => ({ role, text, files: forModel(files, role), ...(note && { note }) }))
       const messages = opening ? [{ role: 'assistant', text: opening, files: [] }, ...said] : said
-      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, main, goal, local, access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, ...(!main && { title: reportTitle }), react: reportReaction, choice: reportChoice })
+      const reply = await chat.reply({ chat: id, agent, messages, older: Boolean(opening), think, main, goal, local, ...(job && { job }), access, ...(prompt.by && { by: prompt.by }) }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction, record, feeling: reportFeeling, status: reportStatus, ...(!main && { title: reportTitle }), react: reportReaction, choice: reportChoice })
       if (signal.aborted) return null
       accepted = true
       publish()

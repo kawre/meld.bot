@@ -161,6 +161,10 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
     return chat
   }
   const own = () => app().status().agents[LEAD]
+  const jobIn = (chat) => {
+    const job = app().chats().find(({ id }) => id === chat)?.job
+    return app().status().providers.some(({ id }) => id === job?.provider) ? job : undefined
+  }
   const saveShared = (change) => ({ command: 'settings shared', body: { rev: app().status().shared.rev, ...change } })
 
   const accountName = ({ provider, model }) => [app().status().providers.find(({ id }) => id === provider)?.label ?? 'no account', model].filter(Boolean).join(' · ')
@@ -211,7 +215,7 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
       return {
         command: 'settings agents', target: accountName(next), body: { [LEAD]: { ...next, rev: now.rev } }, title: 'wants to use another model',
         changes: real([...diff('Model', accountName(now), accountName(next)), ...diff('Always think longer', now.think, next.think)]),
-        said: 'Changed. It applies from the next reply on, in every chat.',
+        said: 'Changed. It applies from the next reply on, in every chat without a model of its own.',
       }
     },
     set_instructions(input) {
@@ -351,7 +355,7 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
         ...(found.length > MAX_CHATS && { more: found.length - MAX_CHATS }),
       }
     },
-    models: async () => ({ now: accountName(own()), thinksLonger: own().think, ...await each(async ({ id }) => (await app().models(id)).fields.model?.options.map(({ value, name }) => ({ model: value, name })) ?? [], ({ dynamic }) => dynamic) }),
+    models: async (_, here) => ({ now: accountName(jobIn(here.chat) ?? own()), ...(jobIn(here.chat) && { pickedForThisChat: true, otherChats: accountName(own()) }), thinksLonger: own().think, ...await each(async ({ id }) => (await app().models(id)).fields.model?.options.map(({ value, name }) => ({ model: value, name })) ?? [], ({ dynamic }) => dynamic) }),
     limits: () => each(async ({ id }) => {
       const { fiveHour, weekly } = await app().limits(id)
       const show = (window) => window && `${window.used}% used${window.resetsAt ? `, resets ${new Date(window.resetsAt * 1000).toISOString().slice(0, 16)}` : ''}`

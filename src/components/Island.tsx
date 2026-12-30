@@ -1,8 +1,10 @@
 import { fromServer, t } from '../i18n'
 import { LEAD, useAgent } from '../lib/agents'
 import { cachedDetails, problemOf, useDetails } from '../lib/useAccounts'
+import { nameOfEffort } from '../lib/useEffort'
 import { useIsland } from '../lib/useIsland'
-import type { Status, ThreadLook } from '../types'
+import { jobIn } from '../lib/models'
+import type { ChatJob, Status, ThreadLook } from '../types'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
 import { DynamicIsland } from '../ui/DynamicIsland'
@@ -10,14 +12,14 @@ import { Avatar } from './Agents'
 import { ModelIcon } from './ModelIcon'
 import { ThreadIcon } from './ThreadIcon'
 
-type Props = { /** Title of the side thread; the main chat goes by the name of the agent. */ title?: string; look?: ThreadLook; status: Status | null; onMain?: () => void; onSettings(): void }
+type Props = { /** Title of the side thread; the main chat goes by the name of the agent. */ title?: string; look?: ThreadLook; status: Status | null; own?: ChatJob; onMain?: () => void; onSettings(): void }
 
 /** Where the user is: with Meld Bot in the main chat or in a thread. It expands on hover into a card with the account and model. */
-export function Island({ title, look, status, onMain, onSettings }: Props) {
+export function Island({ title, look, status, own: picked, onMain, onSettings }: Props) {
   const state = useIsland()
   const { open, close } = state
   const { name, role } = useAgent(LEAD)
-  const job = status?.agents[LEAD]
+  const { job, own } = jobIn(status, picked)
   const provider = status?.providers.find(({ id }) => id === job?.provider)
   const answer = useDetails(open && status?.editable && provider?.dynamic ? provider.id : null)
   const error = answer instanceof Error ? answer : null
@@ -49,6 +51,12 @@ export function Island({ title, look, status, onMain, onSettings }: Props) {
           {provider && <ModelIcon provider={provider.id} model={model} size={15} />}
           {models?.options.find(({ value }) => value === model)?.name ?? (model || t('Default'))}
         </dd>
+        {own?.effort && (
+          <>
+            <dt>{t('Effort')}</dt>
+            <dd>{nameOfEffort(own.effort)}</dd>
+          </>
+        )}
         {job?.think && (
           <>
             <dt>{t('Thinking')}</dt>
@@ -56,6 +64,7 @@ export function Island({ title, look, status, onMain, onSettings }: Props) {
           </>
         )}
       </dl>
+      {own && <p className="island-goal">{t('Set only for this chat')}</p>}
       {status?.editable && (
         <Button
           kind="soft"

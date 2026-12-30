@@ -1,12 +1,12 @@
 import { USER, withReaction } from '../../core/reactions.js'
 import { titleOf } from '../../core/title.js'
 import { t } from '../i18n/index.ts'
-import type { Access, AdapterTask, AgentFile, Ask, Chat, FlowJob, HubEvent, Message, Status, Notice, TaskReference, ThreadLook, Turn } from '../types.ts'
+import type { Access, AdapterTask, AgentFile, Ask, Chat, ChatJob, FlowJob, HubEvent, Message, Status, Notice, TaskReference, ThreadLook, Turn } from '../types.ts'
 import * as api from './api.ts'
 import { createBoards } from './boards.ts'
 
 /** A message the server has not confirmed yet. Without `error` it is being sent. */
-export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; thread?: ThreadLook; error?: string }
+export type Unsent = { chat: string; agent?: string; message: Message; think: boolean; access?: Access; origin?: Chat['origin']; thread?: ThreadLook; job?: ChatJob; error?: string }
 
 /** What the device remembers between runs. Without `store` this is data from before the shared server: so far only here. */
 export type Cache = {
@@ -273,9 +273,9 @@ export async function openMirror(storage: Storage, to = api.here) {
         while (true) {
           const item = state.unsent.find((one) => one.chat === chat && !submitted.has(one))
           if (!item || item.error) return
-          const { agent, message: { id, text, files }, think, access, origin, thread } = item
+          const { agent, message: { id, text, files }, think, access, origin, thread, job } = item
           try {
-            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), ...(origin && { origin }), ...(thread && { thread }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+            await command('send', { chat, agent, message: { id, text, files }, think, ...(access && { access }), ...(origin && { origin }), ...(thread && { thread }), ...(job && { job }), zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
             submitted.add(item)
             // Usually an event from the server has done this already; what remains here are messages that arrived twice.
             if (arrived(item, state.chats.find((one) => one.id === chat), state.turns[chat])) {
@@ -393,7 +393,7 @@ export async function openMirror(storage: Storage, to = api.here) {
       if (chat) await change(id, { ...chat, renamed: undefined }, 'keep-name')
     },
     /** An empty thread that waits for the first message. */
-    createThread: (id: string, thread: ThreadLook, origin?: Chat['origin']) => command('thread-create', { chat: id, ...thread, ...(origin && { origin }) }),
+    createThread: (id: string, thread: ThreadLook, origin?: Chat['origin'], job?: ChatJob) => command('thread-create', { chat: id, ...thread, ...(origin && { origin }), ...(job && { job }) }),
     async changeThread(id: string, thread: ThreadLook) {
       const chat = drafts.get(id) ?? known(id)
       if (chat) await change(id, { ...chat, ...thread }, 'thread-change', thread)
@@ -428,6 +428,11 @@ export async function openMirror(storage: Storage, to = api.here) {
       if (chat) await change(id, { ...chat, access: mode }, 'access', { mode })
       else await command('access', { chat: id, mode })
     },
+    async pickModel(id: string, job: ChatJob | null) {
+      const chat = drafts.get(id) ?? known(id)
+      if (chat) await change(id, { ...chat, job: job ?? undefined }, 'chat-model', { job })
+      else await command('chat-model', { chat: id, job })
+    },
   }
 }
 
@@ -449,13 +454,14 @@ function withUnsent({ chats, turns, unsent }: State) {
   const all = new Map(chats.map((chat) => [chat.id, chat]))
   const busy = { ...turns }
   const paused = new Set<string>()
-  for (const { chat: id, agent, message, access, origin, thread, error } of unsent) {
+  for (const { chat: id, agent, message, access, origin, thread, job, error } of unsent) {
     const chat = all.get(id) ?? {
       id, agent, updatedAt: message.at ?? 0, messages: [],
       title: titleOf(message),
       ...thread,
       ...(access && { access }),
       ...(origin && { origin }),
+      ...(job && { job }),
     }
     const turn = busy[id]
     if (error) paused.add(id)
