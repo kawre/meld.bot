@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { dot, radius, side } from '../../src/design/tokens'
 import { t } from '../../src/i18n'
 import { LEAD, useAgent } from '../../src/lib/agents'
@@ -32,9 +33,22 @@ const about = ({ chat, working, asking }: State, text: string) =>
 
 const Doing = ({ children }: { children: ReactNode }) => (
   <View style={styles.progress}>
-    <ActivityIndicator size="small" color={colors.tint} />
-    <Label kind="subheadline" style={styles.working}>{children}…</Label>
+    <View style={styles.spinner}><ActivityIndicator size="small" color={colors.tint} /></View>
+    <Label kind="subheadline" numberOfLines={1} style={[styles.working, styles.doing]}>{children}…</Label>
   </View>
+)
+
+const Glow = ({ color }: { color: string }) => (
+  <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Defs>
+      <RadialGradient id="glow" gradientUnits="userSpaceOnUse" cx={42} cy={42} rx={250} ry={140}>
+        <Stop offset={0} stopColor={color} stopOpacity={0.18} />
+        <Stop offset={0.5} stopColor={color} stopOpacity={0.05} />
+        <Stop offset={1} stopColor={color} stopOpacity={0} />
+      </RadialGradient>
+    </Defs>
+    <Rect width="100%" height="100%" rx={radius.large} fill="url(#glow)" />
+  </Svg>
 )
 
 /** The main chat: the only place with the face of Meld Bot, always on top. */
@@ -44,9 +58,10 @@ export function MainCard({ actions, ...state }: State & { actions: HeldAction[] 
   const text = preview(chat) || greeting
   return (
     <Held href={hrefOf(chat)} style={styles.main} label={about(state, text)} actions={actions}>
+      <Glow color={color} />
       {working && <WorkMark color={color} />}
       <View>
-        <Face agent={LEAD} size={60} variant="flat" />
+        <Face agent={LEAD} size={56} variant="flat" />
         {chat.unread && <View style={styles.dot}><Dot /></View>}
       </View>
       <View style={styles.body}>
@@ -54,9 +69,9 @@ export function MainCard({ actions, ...state }: State & { actions: HeldAction[] 
           <Label kind="headline" numberOfLines={1} style={styles.title}>{nameOf(chat)}</Label>
           {chat.updatedAt > 0 && <Label kind="footnote" muted style={styles.time}>{when(chat.updatedAt)}</Label>}
         </View>
-        {asking ? <Label kind="subheadline" style={styles.working}>{t('Waits for you')}</Label>
+        {asking ? <Label kind="subheadline" numberOfLines={1} style={styles.working}>{t('Waits for you')}</Label>
           : working ? <Doing>{t('Working')}</Doing>
-            : <Label kind="subheadline" muted={!chat.unread} numberOfLines={2}>{text}</Label>}
+            : <Label kind="subheadline" muted={!chat.unread} numberOfLines={1}>{text}</Label>}
       </View>
     </Held>
   )
@@ -95,10 +110,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    minHeight: 92,
+    minHeight: 84,
     marginHorizontal: side - 6,
     marginTop: 6,
-    padding: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: radius.large,
     borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
@@ -110,6 +126,8 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', top: -1, right: -2, borderWidth: 2, borderRadius: dot / 2 + 2, borderColor: colors.raised },
   body: { flex: 1, gap: 3 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  spinner: { height: 0, justifyContent: 'center' },
+  doing: { flexShrink: 1 },
   working: { fontWeight: '500', color: colors.tint },
   time: { maxWidth: '44%', fontVariant: ['tabular-nums'] },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },

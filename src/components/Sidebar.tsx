@@ -106,13 +106,13 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
     <div className="home-seat">
       <Press className="home" {...common(main, name)}>
         {mark}
-        <span className="member-face"><LiveAvatar size={52} agent={LEAD} />{main.unread && <Dot ring />}</span>
+        <span className="member-face"><LiveAvatar size={48} agent={LEAD} />{main.unread && <Dot ring />}</span>
         <span className="home-text">
           <strong>{name}</strong>
           <small>{busy.includes(main.id) ? doing || t('Writing…') : lastLine(main) || role}</small>
         </span>
       </Press>
-      {onSettings && <Round className="home-settings" icon="settings" label={t('Meld Bot settings')} onPress={onSettings} />}
+      {onSettings && <Round className="home-settings" size="small" icon="settings" label={t('Meld Bot settings')} onPress={onSettings} />}
     </div>
   ) : (
     <Press className="tile" {...common(main, name)} {...hover(name, lastLine(main) || role)}>
