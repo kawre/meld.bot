@@ -7,7 +7,7 @@ const isSet = (value) => (value ? 'set' : 'not set')
  * Settings that are always there. `where` is the way to it in the words of the interface; a test checks that they exist
  * and that no page of the settings is missing here.
  * @type {{name: string, does: string, where: string[], value: (state: {status: object, facts: Facts}) => string}[]}
- * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, dictation?: boolean, vault?: 'apart' | 'here' | 'off', files?: boolean, apps?: string[]}} Facts what the server knows about itself
+ * @typedef {{version?: string, updates?: boolean, code?: boolean, computer?: boolean, dictation?: boolean, speech?: boolean, vault?: 'apart' | 'here' | 'off', files?: boolean, apps?: string[]}} Facts what the server knows about itself
  */
 const FIXED = [
   { name: 'Theme', does: 'A light or dark look, or the same as the system.', where: ['User settings', 'Theme'], value: () => ON_DEVICE },
@@ -35,6 +35,10 @@ const FIXED = [
   {
     name: 'Dictation', does: 'The speech recognition service that turns the voice of the user into text in the message field: its address, API key, model and language.', where: ['Server settings', 'Dictation'],
     value: ({ facts }) => `service: ${isSet(facts.dictation)}`,
+  },
+  {
+    name: 'Reading aloud', does: 'The speech service behind the speaker button that reads messages aloud: its address, API key, model and voice. Without it the device reads with its own voice.', where: ['Server settings', 'Dictation'],
+    value: ({ facts }) => `service: ${isSet(facts.speech)}`,
   },
   {
     name: 'Instructions and skills', does: 'What you keep to in every chat. Not locked: read them with read_app and change them with change_app.',

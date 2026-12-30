@@ -15,6 +15,8 @@ import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
+import { useStopReading } from '../../src/lib/speech'
+import { ReadingState, useReadAloud } from './reading'
 import { ThreadIcon } from './ThreadIcon'
 import type { Goal } from '../../src/lib/pending'
 import { useRecent } from '../../src/lib/useRecent'
@@ -486,6 +488,7 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, a
   // A row that was already in the history on opening needs no clock and no measuring.
   const [enter] = useState(animate)
   const [had] = useState(message.reactions)
+  const aloud = useReadAloud(message.id, message.text || (files ? captionOf(files, message.text) : ''))
   const actions: HeldAction[] = []
   const heading = message.at ? momentOf(message.at) : undefined
   const caption = !mine && files ? captionOf(files, text) : ''
@@ -493,6 +496,7 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, a
   // A message of files alone has no bubble to hold.
   if (onReact && (copyText || !files || !mine)) actions.push(reactionMenu(COMMON, message.reactions?.[USER], (emoji) => onReact(message, emoji)))
   if (copyText) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(copyText) })
+  if (copyText && !mine) actions.push(aloud)
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
   if (onThread) actions.push({ title: t('Open a thread about this'), icon: 'fromMain', onPress: () => onThread(message) })
@@ -556,6 +560,7 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, a
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
       {files && !mine ? null : actions.length > 0 ? <Held actions={actions} heading={heading} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
       {message.reactions && <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />}
+      {!mine && <ReadingState id={message.id} />}
       {!mine && !flat && !files && failure}
     </View>
   )

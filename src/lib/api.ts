@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, SpeechSettings, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -192,6 +192,14 @@ export const getDictation = async (to?: Connection): Promise<Dictation> => (awai
 export const saveDictation = (settings: { url: string; key: string; model: string; language: string }, to?: Connection) => command<Dictation>('dictation-save', settings, to)
 export const removeDictation = (to?: Connection) => command<Dictation>('dictation-remove', {}, to)
 export const transcribe = async (data: string, to?: Connection) => (await command<{ text: string }>('transcribe', { data }, to, 180_000)).text
+export const getSpeech = async (to?: Connection): Promise<SpeechSettings> => (await call('/api/speech', undefined, AbortSignal.timeout(PATIENCE), to)).json()
+export const saveSpeech = (settings: { url: string; key: string; model: string; voice: string }, to?: Connection) => command<SpeechSettings>('speech-save', settings, to)
+export const removeSpeech = (to?: Connection) => command<SpeechSettings>('speech-remove', {}, to)
+/** Nothing when the service cannot speak, so the device has to. */
+export async function speak(text: string, to?: Connection) {
+  const { data, type } = await command<{ data?: string; type?: string }>('speak', { text }, to, 120_000)
+  return data && type ? { data, type } : null
+}
 
 /** A command for the shared server, e.g. `send` or `rename`. */
 export async function command<T = object>(name: string, body: object, to?: Connection, patience = PATIENCE): Promise<T> {

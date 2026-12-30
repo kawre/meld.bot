@@ -2,7 +2,7 @@ import {
   Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Brain, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CircleAlert, Clock3, Cloud, CloudOff, Copy, CornerDownRight, CornerUpLeft, Ellipsis, FileText, Flag, GitFork, Globe, Info, KeyRound, Layers, LayoutGrid, Lightbulb, ListTodo, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plug, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
-  Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserRound, Workflow, Wrench, X,
+  Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserRound, Volume2, Workflow, Wrench, X,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { IconName as AnyIcon } from '../design/icons'
@@ -38,6 +38,7 @@ const glyphs = {
   insert: [ArrowUpLeft],
   attach: [Paperclip],
   mic: [Mic],
+  speaker: [Volume2, 1.06],
   think: [Lightbulb],
   copy: [Copy],
   retry: [RotateCw],

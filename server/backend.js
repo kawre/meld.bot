@@ -21,6 +21,7 @@ import { createFilter } from './addresses.js'
 import { createApi } from './api.js'
 import { createDevices } from './devices.js'
 import { openDictation } from './dictation.js'
+import { openSpeech } from './speech.js'
 import { openShelf } from './files.js'
 import { openMedia, parseMaxBytes } from './media.js'
 import { createPdfReader } from './pdf.js'
@@ -75,13 +76,14 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
   // Only names, and a vault that is down must not hide the other settings.
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
-  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place, files: files.state() === 'on', dictation: dictation.ready() })
+  const facts = async () => ({ apps: await connected(), version: app.version, updates: Boolean(updates?.available()), code: Boolean(env?.MELDBOT_PASSWORD), computer: Boolean(computer), vault: vaulted.place, files: files.state() === 'on', dictation: dictation.ready(), speech: speech.ready() })
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, pipeline: createPipeline({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
   const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
   const links = openAdapters({ store, vault })
   const dictation = openDictation({ store, vault, env })
+  const speech = openSpeech({ store, vault, dictation })
   const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
   const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), chats: () => hub.titles(), papers })
   const settings = createSettings({ store, providers, vault, env, legacy: legacy?.() })
@@ -99,7 +101,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
     returns: createReturns(adapters),
     ready: () => chat.status().ready,
     api: createApi({
-      hub, chat, memory, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, push,
+      hub, chat, memory, papers, media, files, vaulted, flows, schedules, devices, adapters: vault && links, dictation, speech, push,
       serverUrl: serverOrigin(env ?? {}),
       serverName: env?.MELDBOT_NAME || undefined,
       view: computer ? createViewer({ address: computer }) : undefined,

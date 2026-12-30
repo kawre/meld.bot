@@ -27,6 +27,8 @@ import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
 import { Splash } from './components/Splash'
+import { ServerVoice } from './components/ReadButton'
+import { reader } from './lib/speech'
 import { ShowTechnical, Thread } from './components/Thread'
 import { ServerNotice } from './components/Update'
 import { Titlebar, type View } from './components/Titlebar'
@@ -112,6 +114,10 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
+  useEffect(() => reader.subscribe(() => {
+    const now = reader.read()
+    if (now?.state === 'failed') onProblem(now.problem)
+  }), [onProblem])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
   const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess, job: picked, setJob, canSetJob } =
@@ -430,6 +436,7 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   return (
     <ShowTechnical value={technical}>
+    <ServerVoice value={status?.speech ?? false}>
     <div
       ref={applySidebarWidth}
       className="app"
@@ -721,6 +728,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         }} onStatus={setStatus} onClose={() => setTuning(null)} />
       )}
     </div>
+    </ServerVoice>
     </ShowTechnical>
   )
 }
