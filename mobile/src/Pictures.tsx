@@ -33,12 +33,13 @@ type Props = {
   caption?: string
   /** What a long press on a picture offers. */
   actions: HeldAction[]
+  heading?: string
   /** Asks the server for the picture at this position. Missing in the list preview. */
   onLoad?(index: number): Promise<unknown>
 }
 
 /** Pictures an agent shows. They come from the server together with the message, never from the web. */
-export function Pictures({ files, caption, actions, onLoad }: Props) {
+export function Pictures({ files, caption, actions, heading, onLoad }: Props) {
   const [open, setOpen] = useState<number | null>(null)
   const window = useWindowDimensions()
   const viewable = files.filter((file) => file.data.startsWith('data:image/') || isViewableImage(file))
@@ -66,7 +67,7 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
             return (
               <View key={position} style={[styles.card, { flexGrow: cardRatio(file), flexBasis: CARD * cardRatio(file) * 0.8, maxWidth: CARD * cardRatio(file) * 1.3 }]}>
                 {actions.length > 0
-                  ? <Held style={styles.cardPress} label={label} actions={actions} onPress={open}>{card}</Held>
+                  ? <Held style={styles.cardPress} label={label} actions={actions} heading={heading} onPress={open}>{card}</Held>
                   : <Press style={styles.cardPress} label={label} onPress={open}>{card}</Press>}
               </View>
             )
@@ -74,7 +75,7 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
         </View>
       ) : (
         viewable.map((file, index) => (
-          <SinglePicture key={index} file={file} actions={actions} onOpen={() => setOpen(index)} />
+          <SinglePicture key={index} file={file} actions={actions} heading={heading} onOpen={() => setOpen(index)} />
         ))
       )}
       {seats.map(({ file, index }) => (
@@ -93,7 +94,7 @@ export function Pictures({ files, caption, actions, onLoad }: Props) {
   )
 }
 
-function SinglePicture({ file, actions, onOpen }: { file: Attachment; actions: HeldAction[]; onOpen(): void }) {
+function SinglePicture({ file, actions, heading, onOpen }: { file: Attachment; actions: HeldAction[]; heading?: string; onOpen(): void }) {
   const { state, retry } = usePicture(file, images)
   const window = useWindowDimensions()
   const room = (window.width - 2 * side) * 0.84
@@ -119,7 +120,7 @@ function SinglePicture({ file, actions, onOpen }: { file: Attachment; actions: H
   }
   const picture = <Image source={{ uri: state.src }} resizeMode="contain" style={[styles.picture, size]} />
   return actions.length > 0
-    ? <Held style={undefined} label={file.name} actions={actions} onPress={onOpen}>{picture}</Held>
+    ? <Held style={undefined} label={file.name} actions={actions} heading={heading} onPress={onOpen}>{picture}</Held>
     : <Press label={file.name} accessibilityHint={t('Enlarge the view')} onPress={onOpen}>{picture}</Press>
 }
 

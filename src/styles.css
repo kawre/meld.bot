@@ -850,7 +850,7 @@ ul { list-style: none; }
   padding-bottom: calc(24px + var(--thread-overlap));
 }
 .messages > .older { align-self: center; }
-.stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); }
+.stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); font-weight: 500; }
 .new-line { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-size: var(--text-caption2); font-weight: 600; line-height: 1; animation: new-line 0.3s ease-out; }
 .new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent); }
 .new-line > span { padding: 3px 8px; border-radius: 9px; background: var(--accent); }
@@ -867,7 +867,7 @@ ul { list-style: none; }
 .reply, .failed { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(100% - 76px, 640px); }
 .failed > .reply, .reply > .from-bot { max-width: 100%; }
 .failed > .technical { max-width: 100%; padding-inline: 14px; }
-.row { display: flex; align-items: center; gap: 6px; }
+.row { display: flex; align-items: center; gap: 3px; }
 .row.user { flex-direction: row-reverse; }
 .from-user { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: min(85%, 560px); }
 .from-user p, .from-bot { padding: 7px 14px; border-radius: 19px; overflow-wrap: anywhere; }
@@ -963,9 +963,13 @@ ul { list-style: none; }
 .code-head > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .code pre { margin: 0; padding: 2px 16px 14px; }
 .code pre:focus-visible { outline-offset: -2px; }
-.actions { display: flex; flex: none; }
+.actions { display: flex; flex: none; align-items: center; }
+.sent { padding-inline: 5px; color: var(--muted); font-size: var(--text-caption1); white-space: nowrap; }
 /* The user's own messages stay clean until the pointer or focus reaches them. */
 @media (hover: hover) {
+  .actions { --round-medium: var(--round-small); }
+  .row .sent { opacity: 0; transition: opacity 0.14s; }
+  .row:is(:hover, :focus-within) .sent { opacity: 1; }
   .row.user .actions { opacity: 0; transition: opacity 0.14s; }
   .row.user:is(:hover, :focus-within) .actions { opacity: 1; }
 }
@@ -1002,7 +1006,9 @@ ul { list-style: none; }
   .row:is(:hover, :focus-within) .react, .row .react[aria-expanded='true'] { opacity: 1; }
 }
 /* A finger presses the bubble itself instead. */
-@media (hover: none) { .row .react { display: none; } }
+@media (hover: none) { .row :is(.react, .sent) { display: none; } }
+.picker-row:has(> time) { padding-top: 24px; }
+.picker-row > time { position: absolute; inset: 6px 0 auto; color: var(--muted); font-size: var(--text-caption1); line-height: 16px; text-align: center; }
 @media (prefers-reduced-motion: no-preference) {
   .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
   @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
@@ -1026,10 +1032,10 @@ ul { list-style: none; }
 .thread { overflow-anchor: none; }
 .send-paused { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .send-paused > span { width: 100%; text-align: right; }
-.reply-seat { display: flex; align-items: center; gap: 5px; margin-top: -13px; }
+.reply-seat { display: flex; align-items: center; gap: 2px; margin-top: -13px; }
 .reply-seat:not(:has(.companion)) { margin-top: -8px; }
 /* What the agent is doing, in its own words: beside the dots and lighter than a message. */
-.doing { min-width: 0; padding-right: 14px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; animation: doing 0.3s var(--ease); }
+.doing { min-width: 0; padding-inline: 5px 14px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); text-overflow: ellipsis; white-space: nowrap; animation: doing 0.3s var(--ease); }
 @keyframes doing { from { opacity: 0; transform: translateX(-6px); } }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .from-user p { transition: background-color .24s, box-shadow .24s; }
@@ -1094,7 +1100,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 @keyframes tick-pop { 0% { scale: .58; } 60% { scale: 1.24; } }
 @keyframes tick-draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 
-.companion { width: 60px; height: 48px; }
+.companion { width: 48px; height: 48px; }
 .companion > * { width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .picker-menu, .consent, .context-menu[role='dialog'], .flow-run { animation: sheet-in 160ms var(--ease); }
@@ -1608,7 +1614,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   .deed-detail:empty { display: none; }
   .row.assistant .actions { padding-top: 0; }
   /* On a line of its own, this button would leave a gap while it is hidden. */
-  .row.assistant:has(> .actions > .react:only-child) { flex-wrap: nowrap; }
+  .row.assistant:has(> .actions[data-lone]) { flex-wrap: nowrap; }
   .scrim {
     display: block;
     position: absolute;

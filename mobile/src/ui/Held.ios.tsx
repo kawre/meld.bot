@@ -21,10 +21,11 @@ function item(action: HeldAction, index: number) {
  * The system context menu. Expo Router attaches it only to a link, so a message and a group header are links too,
  * but their view leads nowhere.
  */
-export function Held({ actions, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
+export function Held({ actions, heading, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
   const access: ViewProps = {
     accessible: accessible ?? Boolean(href ?? onPress),
     accessibilityLabel: label,
+    accessibilityHint: heading,
     accessibilityState: { expanded },
     ...accessOf(actions),
   }
@@ -34,7 +35,7 @@ export function Held({ actions, href, onPress, style, label, accessible, expande
         {href ? <Row {...access} look={style}>{children}</Row> : <Still {...access} look={style} onTap={onPress}>{children}</Still>}
       </Link.Trigger>
       {href ? <Link.Preview /> : null}
-      <Link.Menu>{actions.map(item)}</Link.Menu>
+      <Link.Menu title={heading}>{actions.map(item)}</Link.Menu>
     </Link>
   )
 }
@@ -46,8 +47,8 @@ function Row({ look, ...props }: PressableProps & Look) {
 }
 
 /** Takes only the screen reader label from the link and skips its navigation to a screen. */
-function Still({ look, onTap, children, accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }: ViewProps & Look & { onTap?(): void }) {
-  const access = { accessible, accessibilityLabel, accessibilityState, accessibilityActions, onAccessibilityAction }
+function Still({ look, onTap, children, accessible, accessibilityLabel, accessibilityHint, accessibilityState, accessibilityActions, onAccessibilityAction }: ViewProps & Look & { onTap?(): void }) {
+  const access = { accessible, accessibilityLabel, accessibilityHint, accessibilityState, accessibilityActions, onAccessibilityAction }
   if (!onTap) return <View {...access} collapsable={false} style={StyleSheet.flatten(look)}>{children}</View>
   return (
     // An empty long press makes lifting the finger after the menu opens not count as a tap.
