@@ -112,7 +112,8 @@ test('the reply gets the last context state, without adding up calls', async (t)
   assert.equal(ctx.provider, 'chatgpt')
   assert.equal(ctx.model, 'b')
   assert.equal(ctx.used, 12345)
-  assert.equal(ctx.limit, 200000)
+  assert.equal(ctx.limit, 189474)
+  assert.equal(ctx.window, 200000)
   assert.ok(ctx.parts.instructions > 0)
   assert.ok(ctx.parts.history > 0)
   assert.equal(ctx.parts.attachments, 0)
@@ -131,7 +132,8 @@ test('Claude tells the exact model behind the chosen alias', async (t) => {
   assert.equal(ctx.provider, 'claude')
   assert.equal(ctx.model, 'sonnet')
   assert.equal(ctx.used, 17)
-  assert.equal(ctx.limit, 200000)
+  assert.equal(ctx.limit, 367000)
+  assert.equal(ctx.window, 1000000)
   assert.equal(ctx.exact, 'claude-sonnet-5-6')
   assert.ok(ctx.parts.instructions > 0)
   assert.ok(ctx.parts.history > 0)
@@ -176,7 +178,7 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
   if (text === 'context') {
     const model = 'claude-sonnet-5-6'
     send({ type: 'assistant', message: { id: 'm1', model, content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 2 } } })
-    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 200000, inputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 7, outputTokens: 2 }, helper: { inputTokens: 1, outputTokens: 1 } } })
+    send({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: { [model]: { contextWindow: 1000000, inputTokens: 10, cacheReadInputTokens: 5, cacheCreationInputTokens: 7, outputTokens: 2 }, helper: { inputTokens: 1, outputTokens: 1 } } })
   } else if (text === 'limit' || text === 'signed-out') {
     send({ type: 'assistant', error: text === 'limit' ? 'rate_limit' : 'authentication_failed' })
     send({ type: 'result', subtype: 'success', is_error: true, result: 'refusal' })

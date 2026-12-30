@@ -293,6 +293,12 @@ test('below the message field the model and context show only for the current ch
   const messages = [{ role: 'assistant', context: { ...job, used: 12345, limit: 200000 } }]
   const props = { job, accounts: [], messages }
   const info = draw(ModelInfo, props)
+  assert.doesNotMatch(info, /To the chat summary/)
+  assert.doesNotMatch(info, /summary-ring/)
+  const waiting = draw(ModelInfo, { ...props, filled: 45 })
+  assert.match(waiting, /aria-label="Context after the last reply:[^"]+ · To the chat summary: 45%"/)
+  assert.match(waiting, /class="summary-ring" title="To the chat summary: 45% · At 100%[^"]+" style="--filled:45%"><\/span>/)
+  assert.doesNotMatch(waiting, />[^<]*(chat summary|45%)[^<]*</)
   assert.match(info, /gpt-test.*role="meter"/)
   assert.match(info, /Context<div class="context-meter"/)
   assert.match(info, /aria-valuemax="200000" aria-valuenow="12345"/)
@@ -328,6 +334,8 @@ test('the context window dialog renders growth chart, breakdown, compaction, and
   assert.match(html, /Reported by model/)
   assert.match(html, /Estimated split/)
   assert.match(html, /6 older messages summarized/)
+  assert.match(html, /data-kind="summary"/)
+  assert.match(html, /Compactions<!-- --> \(<!-- -->1<!-- -->\)|Compactions \(1\)/)
   assert.match(html, /Last data is from sonnet 4.6; current model is opus/)
   assert.match(html, /<th scope="col">Turn 2<.*<th scope="col">Whole chat</)
   assert.match(html, /Cache share<.*<td>77%<.*<td>70%</)

@@ -33,6 +33,7 @@ export type ContextTurn = {
   exact?: string
   used: number
   limit: number
+  window?: number
   percent: number
   delta: number
   estimated: boolean
@@ -314,10 +315,10 @@ export function analyzeContext({ messages = [], job, accounts = [], status }: Co
     const modelChanged = Boolean(previous && (turnProvider !== previous.provider || turnModel !== previous.model))
     const delta = previous ? used - previous.used : used
     const compacted = ctx?.compacted && ctx.compacted > 0 ? ctx.compacted : 0
-    const newlyCompacted = compacted > lastCompacted
+    const summarized = Boolean(previous) && compacted > lastCompacted
     if (compacted > lastCompacted) lastCompacted = compacted
     const dropped = Boolean(previous && !modelChanged && previous.used > 0 && used < previous.used * DROP_RATIO && previous.used - used >= DROP_MIN_TOKENS)
-    const compactionKind: ContextTurn['compactionKind'] = newlyCompacted || (dropped && breakdown.summary > 0) ? 'summary' : dropped ? 'drop' : null
+    const compactionKind: ContextTurn['compactionKind'] = summarized ? 'summary' : dropped ? 'drop' : null
 
     turns.push({
       index: turns.length + 1,
@@ -330,6 +331,7 @@ export function analyzeContext({ messages = [], job, accounts = [], status }: Co
       exact,
       used,
       limit,
+      window: measured ? ctx!.window : undefined,
       percent: formatPercent(used, limit),
       delta,
       estimated: !measured,
@@ -396,7 +398,7 @@ export function analyzeContext({ messages = [], job, accounts = [], status }: Co
       turns: turns.length,
       maxUsed: turns.reduce((max, turn) => Math.max(max, turn.used), 0),
       avgGrowth,
-      compactions: turns.filter((turn) => turn.compactionKind !== null).length,
+      compactions: turns.filter((turn) => turn.compactionKind === 'summary').length,
       spent: sumSpent(spentList),
     },
   }

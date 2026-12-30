@@ -329,7 +329,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         describeSkills(skills, Boolean(desk)),
       ].filter(Boolean).join('\n')
       const onContext = reportContext
-        ? (used, limit, exact) => reportContext({ provider: provider.id, model: config.model || '', used, limit, ...(exact && { exact }) })
+        ? (used, limit, exact, window) => reportContext({ provider: provider.id, model: config.model || '', used, limit, ...(exact && { exact }), ...(window > limit && { window }) })
         : undefined
       const place = { chat: thread || (task?.chat ?? ''), agent: id, ...(editing && { browser: false }) }
       const opening = thread && !editing ? [remembered(), recall?.list?.(thread)].filter(Boolean) : []

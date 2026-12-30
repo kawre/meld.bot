@@ -37,10 +37,11 @@ const AUTH_REQUIRED = -32000
  * @param {import('./consent.js').Ask} options.ask permission request
  * @param {string} [options.computer] address of the tools of the agents' separate computer
  * @param {(session: object) => string | undefined} [options.planOf] name of the account's plan
+ * @param {(window: number, model: string) => number} [options.compactsAt] where the program compacts the context of this model, when that is before its window is full
  * @param {(session: string) => string} [options.picturesOf] the folder where the agent leaves pictures it makes in a session
  * @returns {import('../core/ports.js').Provider & {stop(): void}}
  */
-export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf, maxSessions = 32 }) {
+export function createAcpProvider({ id, label, via, login, install, note, command, args, folder, ask, computer, planOf, system, picturesOf, compactsAt = (window) => window, maxSessions = 32 }) {
   // The agent remembers the chat itself; `seen` says whether that matches what the window shows.
   const sessions = new Map()
   const turns = new Map()
@@ -110,6 +111,11 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     })
   const close = (link, sessionId) => void link.call('session/close', { sessionId }).catch(() => {})
   const optionOf = (options, category) => options?.find((option) => option.category === category)
+
+  function modelOf(session) {
+    const model = optionOf(session.options, 'model')
+    return `${model?.currentValue ?? ''} ${model?.options?.find(({ value }) => value === model.currentValue)?.name ?? ''}`
+  }
 
   /** Sets the model and thinking depth, if the agent offers them. */
   async function configure(link, session, model, effort) {
@@ -218,7 +224,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     turns.set(session.id, turn)
     listeners.set(session.id, (update) => {
       // Text from before a tool call, and every earlier message, are progress notes.
-      if (update.sessionUpdate === 'usage_update') onContext?.(update.used, update.size)
+      if (update.sessionUpdate === 'usage_update') onContext?.(update.used, compactsAt(update.size, modelOf(session)), undefined, update.size)
       if (update.sessionUpdate === 'tool_call') pause()
       if (onAction && ['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) tell(update, { completed: 'done', failed: 'failed' }[update.status] ?? 'working')
       if (update.sessionUpdate !== 'agent_message_chunk') return

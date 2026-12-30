@@ -39,6 +39,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
       return send({ id, result: { stopReason: 'end_turn' } })
     }
     if (text === 'crash') process.exit(1)
+    if (text === 'context') send({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'usage_update', used: 407000, size: 1048576 } } })
     if (text === 'wait') return say(params.sessionId, 'holding')
     if (text.startsWith('tool')) { turn.quiet = text.endsWith(\'quietly\'); turn.choice = text.includes('choice'); return send({ id: 'p', method: 'session/request_permission', params: { sessionId: params.sessionId, toolCall: { title: 'rm' }, options: [{ optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }] } }) }
     say(params.sessionId, JSON.stringify({ session: params.sessionId, blocks: params.prompt.map((b) => b.type), set: options.map((o) => o.currentValue), rules: rules[params.sessionId] }))
@@ -96,6 +97,26 @@ test('ACP: continues the session, and after the history changes starts a new one
 
   const edited = JSON.parse(await reply([user('one', [image]), bot('another reply'), user('two')]))
   assert.deepEqual([edited.session, edited.blocks], ['s2', ['text', 'image', 'text']])
+})
+
+test('the context is measured against where the program compacts it, not against the whole window of the model', async (t) => {
+  const measure = async (provider, model) => {
+    const seen = []
+    const request = { chat: model, messages: [user('context')], think: false, instructions: 'Be nice.', onContext: (...values) => seen.push(values) }
+    for await (const _ of await provider.reply(request, { model }, new AbortController().signal));
+    return seen
+  }
+  assert.deepEqual(await measure(start(t).provider, 'b'), [[407000, 1048576, undefined, 1048576]])
+
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-agy-'))
+  const agent = AGENT.replace("{ value: 'b', name: 'B' }", "{ value: 'b', name: 'Gemini 4 Neon (High)' }, { value: 'c', name: 'Gemini 3 Flash' }")
+  const provider = createAntigravity({ folder, ask: () => assert.fail(), command: () => process.execPath, args: ['-e', agent, '--'], pictures: () => folder })
+  t.after(() => {
+    provider.stop()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  assert.deepEqual(await measure(provider, 'b'), [[407000, 512000, undefined, 1048576]])
+  assert.deepEqual(await measure(provider, 'c'), [[407000, 1048576, undefined, 1048576]])
 })
 
 test('ACP: a kept session hears the memory and the list of threads again only when they change, each on its own', async (t) => {

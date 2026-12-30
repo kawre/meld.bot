@@ -122,6 +122,35 @@ test('between summaries the model sees the same beginning, so kept sessions and 
   assert.ok(same > changed * 2)
 })
 
+test('a chat shows how close it is to its next notes and starts over once they are written', async (t) => {
+  const { hub, summed, say } = serve(temp(t))
+  const seen = []
+  hub.subscribe((event) => seen.push(...(event?.chats ?? []).map(({ filled }) => filled)))
+  let before = 0
+  for (let index = 1; index <= 40; index++) {
+    const notes = summed.length
+    await say(wordy(index))
+    const { filled } = hub.look('c')
+    if (summed.length > notes) assert.ok(filled < 60, `${filled}% right after the notes`)
+    else assert.ok(filled >= before && filled < 100, `${filled}% after ${before}%`)
+    before = filled
+  }
+  assert.ok(summed.length > 2)
+  assert.equal(seen.filter((filled, index) => filled === 100 && seen[index - 1] !== 100).length, summed.length, 'the notes begin exactly at 100%')
+
+  const { messages } = hub.look('c')
+  hub.branch({ chat: 'c', after: messages.at(-1).id, copy: 'late' })
+  assert.equal(hub.look('late').filled, hub.look('c').filled)
+})
+
+test('messages left out for lack of notes are not counted as summed up', () => {
+  const history = Array.from({ length: 40 }, (_, index) => ({ id: `m${index}`, role: index % 2 ? 'assistant' : 'user', text: 'x'.repeat(200) }))
+  const recall = createRecall({ store: { readRecap: () => undefined }, chat: () => null, read: () => null, limits: LIMITS })
+  const { messages, compacted } = recall.view('c', history)
+  assert.ok(messages.length < 40)
+  assert.equal(compacted, undefined)
+})
+
 test('a short chat goes to the model as it is, without notes', async (t) => {
   const seen = []
   const { asked, summed, say } = serve(temp(t), {

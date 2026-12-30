@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { locale, t } from '../i18n'
 import { analyzeContext, contextTone, formatTokens } from '../lib/context'
 import type { Account } from '../lib/useAccounts'
@@ -9,9 +9,9 @@ import { ContextSheet } from './ContextSheet'
 import { EffortPicker } from './EffortPicker'
 import { ModelIcon } from './ModelIcon'
 
-type Props = { job?: Assignment; accounts: Account[]; messages?: Message[]; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
+type Props = { job?: Assignment; accounts: Account[]; messages?: Message[]; filled?: number; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
 
-export function ModelInfo({ job, accounts, messages, status, think = false, onStatus }: Props) {
+export function ModelInfo({ job, accounts, messages, filled, status, think = false, onStatus }: Props) {
   const [open, setOpen] = useState(false)
   const report = useMemo(() => analyzeContext({ messages, job, accounts, status }), [messages, job, accounts, status])
 
@@ -29,12 +29,14 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
   const summary = matching
     ? matching.estimated
       ? t('Estimated context window: {used} of {limit} tokens', { used: number(matching.used), limit: number(matching.limit) })
-      : t('Context window after the last reply: {used} of {limit} tokens', { used: number(matching.used), limit: number(matching.limit) })
+      : t('Context after the last reply: {used} tokens; at {limit} it is compacted automatically', { used: number(matching.used), limit: number(matching.limit) })
     : report.modelMismatch && current
       ? t('Last data is from {from}; current model is {to}', { from: report.modelMismatch.name, to: name })
       : t('No context window data for this model in this chat')
 
-  const hint = `${summary} · ${t('Click to view context growth and breakdown')}`
+  const waiting = filled === undefined ? null : t('To the chat summary: {percent}%', { percent: filled })
+  const label = [summary, waiting].filter(Boolean).join(' · ')
+  const hint = `${label} · ${t('Click to view context growth and breakdown')}`
 
   return (
     <>
@@ -48,7 +50,7 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
           className="context-info"
           data-tone={tone}
           title={hint}
-          label={summary}
+          label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
           onPress={() => setOpen(true)}
@@ -76,9 +78,16 @@ export function ModelInfo({ job, accounts, messages, status, think = false, onSt
               {formatTokens(current.used, loc)}
             </strong>
           )}
+          {waiting && (
+            <span
+              className="summary-ring"
+              title={`${waiting} · ${t('At 100% Meld Bot sums up the older messages and keeps the latest ones word for word.')}`}
+              style={{ '--filled': `${filled}%` } as CSSProperties}
+            />
+          )}
         </Press>
       </div>
-      {open && <ContextSheet report={report} onClose={() => setOpen(false)} />}
+      {open && <ContextSheet report={report} filled={filled} onClose={() => setOpen(false)} />}
     </>
   )
 }
