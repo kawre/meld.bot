@@ -5,7 +5,7 @@ import { createActions } from '../core/actions.js'
 import { NEWS } from '../core/background.js'
 import { setLanguage } from '../src/i18n/index.ts'
 import { describeAction, statusOf } from '../src/lib/activity.ts'
-import { backgroundOf, isNotice, noticeIcon, summaryOf } from '../src/lib/background.ts'
+import { backgroundOf, isNotice, noticeIcon, summaryOf, toolsOf } from '../src/lib/background.ts'
 
 const action = (id, agent, more) => ({ id, agent, kind: 'command', detail: '', state: 'working', at: 1, ...more })
 const nameOf = (id) => (id === 'luna' ? 'Luna' : '?')
@@ -70,6 +70,15 @@ test('folded background work says how many tasks are in each state, with what ne
   setLanguage('pl')
   assert.deepEqual(said(), ['Czeka na Ciebie: 1', 'W toku: 3', 'Czeka: 2', 'Gotowe: 1', 'Nie udało się: 1'])
   assert.deepEqual(summaryOf([]), [])
+})
+
+test('background work names each program and workflows once', () => {
+  const task = (id, program, kind) => ({ id, chat: 'c', title: id, program, waiting: false, ...(kind && { kind }) })
+  const flows = [{ id: 'f', name: 'Report', steps: [{ id: 's', title: 'Start' }] }]
+  const runs = [{ id: 'r', workflow: 'f', state: 'working', steps: { s: { state: 'working' } } }]
+  const all = backgroundOf(flows, runs, {}, [task('1', 'T3 Code', 't3code'), task('2', 'T3 Code', 't3code'), task('3', 'Other')], 'c', [{ chat: 'c', workflow: 'f', run: 'r' }])
+  assert.deepEqual(toolsOf(all).map(({ workflow, kind, name }) => [workflow, kind, name]), [[undefined, 't3code', 'T3 Code'], [undefined, undefined, 'Other'], ['f', undefined, 'Workflow']])
+  assert.deepEqual(toolsOf([]), [])
 })
 
 test('only workflows still running show as background work, with the step they are on', () => {

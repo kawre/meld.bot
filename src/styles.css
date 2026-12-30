@@ -711,23 +711,36 @@ ul { list-style: none; }
 @media (hover: hover) { .pending-choice:hover { background: color-mix(in srgb, var(--accent) 16%, var(--raised)); } }
 @media (max-width: 520px) { .pending-choice-text { flex-direction: column; align-items: stretch; } }
 /* What runs in the background: a card tucked behind the message field */
-.background { margin: 0 14px; padding: 5px 5px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--paper); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
+.background { margin: 0 14px; padding: 4px 4px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--paper); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
 @keyframes background-in { from { opacity: 0; translate: 0 8px; } }
-.background .background-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border-radius: 12px; text-align: left; white-space: nowrap; }
-.background-sign { flex: none; display: grid; place-items: center; width: 18px; }
-.background strong { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
-.background-step { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; }
-.background small { flex: none; color: var(--muted); font-size: var(--text-footnote); font-variant-numeric: tabular-nums; }
-.background [data-asking='true'] small { color: var(--ink); font-weight: 500; }
+.background .background-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; border-radius: 13px; text-align: left; white-space: nowrap; }
+.background .adapter-icon { width: 26px; height: 26px; border-radius: 8px; }
+.background .adapter-icon:not([data-kind]) { background: var(--soft); }
+.background .adapter-icon svg { width: 15px; height: 15px; }
+.background .adapter-icon[data-kind] svg { width: 100%; height: 100%; }
+.background-about { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.background-about > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.background strong { flex: 0 1 auto; font-weight: 600; }
+.background-step { flex: 1 1 0; color: var(--muted); font-size: var(--text-footnote); }
+.background small { flex: none; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--text-footnote); font-variant-numeric: tabular-nums; }
+.background-sign { flex: none; display: grid; place-items: center; width: 16px; }
+.background-sign .ui-spinner { width: 12px; height: 12px; }
 .background .background-line > svg { flex: none; color: var(--muted); }
-.background .background-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 4px 8px; border-radius: 12px; color: var(--muted); font-size: var(--text-footnote); text-align: left; }
+.background .background-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 3px 8px; border-radius: 13px; color: var(--muted); font-size: var(--text-footnote); text-align: left; }
 .background-head > svg { flex: none; }
 .background-title { flex: 1; }
+.background-tools { flex: none; display: flex; gap: 4px; }
 .background-summary { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; font-variant-numeric: tabular-nums; }
 .background-summary > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.background-summary [data-state='asking'] { color: var(--ink); font-weight: 500; }
+.background :is(.background-summary [data-state='asking'], [data-state='asking'] small) { color: var(--ink); font-weight: 500; }
+.background :is(.background-summary [data-state='failed'], [data-state='failed'] small) { color: var(--error); }
 @media (pointer: coarse) { .background .background-head { min-height: 44px; } }
-.background-more { padding: 4px 8px; color: var(--muted); font-size: var(--text-footnote); }
+.background-more { padding: 4px 8px 4px 44px; color: var(--muted); font-size: var(--text-footnote); }
+@media (max-width: 520px) {
+  .background .background-line { min-height: 48px; }
+  .background-about { flex-direction: column; align-items: stretch; gap: 0; line-height: 1.35; }
+  .background-step { flex: none; }
+}
 @media (hover: hover) { .background .ui-press:hover { background: var(--hover); } }
 @media (prefers-reduced-motion: reduce) { .background { animation: none; } }
 

@@ -1,12 +1,13 @@
 import { useId } from 'react'
 import { t } from '../i18n'
-import { backgroundOf, summaryOf } from '../lib/background'
+import { backgroundOf, summaryOf, toolsOf } from '../lib/background'
 import { taskId } from '../lib/chatTasks'
 import { useStored } from '../lib/useStored'
 import type { AdapterTask, FlowJob, FlowRun, Turn, Workflow } from '../types'
 import { Icon } from '../ui/Icon'
 import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
+import { ToolIcon } from './AdapterIcon'
 
 const MAX_SHOWN = 4
 
@@ -20,6 +21,11 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen, 
   return (
     <section className="background" aria-label={t('Running in the background')}>
       <Press className="background-head" aria-expanded={!folded} aria-controls={list} onPress={() => setFolded(!folded)}>
+        {folded && (
+          <span className="background-tools">
+            {toolsOf(all).map(({ id, workflow, kind, name }) => <ToolIcon key={id} workflow={workflow} kind={kind} label={name} />)}
+          </span>
+        )}
         {folded ? (
           <span className="background-summary">
             {summaryOf(all).map(({ state, icon, text }) => (
@@ -33,17 +39,22 @@ export function Background({ workflows, runs, jobs, turns, tasks, chat, onOpen, 
         <Icon name={folded ? 'chevronUp' : 'chevronDown'} size={14} />
       </Press>
       <ul id={list} hidden={folded}>
-        {all.slice(0, MAX_SHOWN).map(({ id, workflow, number, name, step, progress, state, icon }) => {
+        {all.slice(0, MAX_SHOWN).map(({ id, workflow, number, name, step, progress, state, kind, icon }) => {
           const about = (
             <>
-              <span className="background-sign">{icon ? <Icon name={icon} size={16} /> : state === 'asking' ? <Icon name="question" size={16} /> : <Spinner />}</span>
-              <strong>{name}</strong>
-              <span className="background-step">{step}</span>
-              <small>{progress}</small>
+              <ToolIcon workflow={workflow} kind={kind} />
+              <span className="background-about">
+                <strong>{name}</strong>
+                <span className="background-step">{step}</span>
+              </span>
+              <small>
+                <span className="background-sign">{icon ? <Icon name={icon} size={14} /> : state === 'asking' ? <Icon name="question" size={14} /> : <Spinner />}</span>
+                {progress}
+              </small>
             </>
           )
           return (
-            <li key={id} data-asking={state === 'asking'}>
+            <li key={id} data-state={state}>
               {workflow || number ? (
                 <Press className="background-line" onPress={() => (workflow ? onOpen(workflow) : number && onTask(taskId(number)))}>
                   {about}

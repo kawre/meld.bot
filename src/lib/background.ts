@@ -9,7 +9,7 @@ import { inLine, progress } from './schedules.ts'
 import { THREAD } from './threads.ts'
 
 type State = 'asking' | 'working' | 'waiting' | 'done' | 'failed'
-export type BackgroundTask = { id: string; workflow?: string; number?: number; name: string; step?: string; progress: string; state: State; icon?: StatusIcon }
+export type BackgroundTask = { id: string; workflow?: string; number?: number; kind?: string; name: string; step?: string; progress: string; state: State; icon?: StatusIcon }
 
 const statuses = {
   investigating: { icon: 'search', label: 'Investigating', state: 'working' },
@@ -43,10 +43,10 @@ export function noticeTask({ by, text }: Pick<Message, 'by' | 'text'>, reference
 
 export function backgroundOf(workflows: Workflow[], runs: FlowRun[], turns: Record<string, Turn>, tasks: AdapterTask[] = [], chat?: string, jobs: FlowJob[] = []): BackgroundTask[] {
   const own = jobs.filter((job) => job.chat === chat)
-  const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, waiting, status }) => {
+  const handed = tasks.filter((task) => task.chat === chat).map(({ id, number, title, program, kind, waiting, status }) => {
     const now = waiting ? 'waiting_user' : status
     const known = now && statuses[now]
-    return { id, ...(number && { number }), name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), state: known ? known.state : 'working' as const, ...(known && { icon: known.icon }) }
+    return { id, ...(number && { number }), ...(kind && { kind }), name: number ? `#${number} ${title}` : title, step: program, progress: known ? t(known.label) : t('Working'), state: known ? known.state : 'working' as const, ...(known && { icon: known.icon }) }
   })
   const building = workflows.filter(({ id }) => own.some(({ workflow, run }) => workflow === id && !run)).flatMap(({ id, name, chat }) => {
     const turn = turns[chat]
@@ -76,3 +76,9 @@ export const summaryOf = (all: Pick<BackgroundTask, 'state'>[]) => groups.flatMa
   const count = all.filter(({ state }) => state === group.state).length
   return count ? [{ state: group.state, icon: 'icon' in group ? group.icon : undefined, text: `${t(group.label)}: ${count}` }] : []
 })
+
+/** Each program and workflows once, in the order they show; `name` is for screen readers. */
+export const toolsOf = (all: BackgroundTask[]) => [...new Map(all.map(({ workflow, kind, step }) => {
+  const name = workflow ? t('Workflow') : step ?? ''
+  return [workflow ? 'workflow' : `${kind} ${name}`, { workflow, kind, name }] as const
+}))].map(([id, tool]) => ({ id, ...tool }))
