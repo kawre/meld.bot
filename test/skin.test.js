@@ -568,3 +568,35 @@ test('a report has separate scrollable blocks but one message and one set of act
   assert.match(nested, /<blockquote>.*<table>.*<\/blockquote>.*<li>.*<pre .*<\/li>/s)
   assert.deepEqual(parts(draw(Prose, { text })), [])
 })
+
+test('the thread bar shows the purpose or title and keeps the source passage in the conversation', async () => {
+  const { from } = await load()
+  const { ThreadBar, Origin } = await from('components/Origin.tsx')
+  const chat = talk('trip', { icon: 'travel', color: 'green', goal: 'Visit Rome.', messages: [{ text: 'Hi' }] })
+  const props = { chat, onEdit() {}, onMain() {} }
+  assert.match(draw(ThreadBar, props), /--tone:#55B96A.*Side thread.*Visit Rome\..*Main chat/)
+  assert.match(draw(ThreadBar, { chat: talk('work') }), /Side thread.*About work/)
+  assert.equal(draw(Origin, props), '')
+  assert.match(draw(Origin, { chat: { ...chat, origin: { text: 'By train' } } }), /By train/)
+  assert.match(draw(Origin, { chat: talk('work') }), /Say what this thread is for/)
+})
+
+test('the avatar follows the saved look in lists and in chat and returns to plush on reset', async () => {
+  const { from } = await load()
+  const { syncAgents } = await from('lib/agents.ts')
+  const { Avatar } = await from('components/Agents.tsx')
+  const { Companion } = await from('components/Companion.tsx')
+  const { BotSettings } = await from('components/BotSettings.tsx')
+  const appearance = { shape: 'cloud', color: '#58DFBD', rev: 1 }
+  const status = { editable: true, appearance, former: { byte: 'Byte' }, providers: [], agents: { meldbot: { model: '', provider: 'a' } } }
+  syncAgents(status)
+  const avatar = () => draw(Avatar, { size: 32 })
+  assert.match(avatar(), /#58DFBD/i)
+  assert.doesNotMatch(avatar(), /meld-portrait/)
+  assert.match(draw(Companion, { agent: 'meldbot', working: false }), /#58DFBD/i)
+  assert.doesNotMatch(draw(Avatar, { agent: 'byte', size: 32 }), /#58DFBD/i)
+  const settings = draw(BotSettings, { status, online: true, page: 'appearance', accounts: [] })
+  assert.match(settings, /Appearance.*Color 3" aria-pressed="true".*Shape 7" aria-pressed="true".*Restore default/s)
+  syncAgents({ ...status, appearance: { ...look, rev: 2 } })
+  assert.match(avatar(), /meld-portrait/)
+})

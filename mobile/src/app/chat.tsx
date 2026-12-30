@@ -7,12 +7,13 @@ import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
-import { round } from '../../../src/design/tokens'
+import { fade, round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { nameOfMode } from '../../../src/lib/access'
 import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
+import { hexOf, markOf } from '../../../src/lib/marks'
 import { nameOf, quoteOf } from '../../../src/lib/threads'
 import type { Ask, Chat, Message, ThreadLook } from '../../../src/types'
 import { Background } from '../Background'
@@ -60,7 +61,7 @@ function BoardChat({ own }: { own: string }) {
 function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own?: string }) {
   const { id, fresh } = useLocalSearchParams<{ id?: string; /** Begins a new thread. */ fresh?: string }>()
   const main = useConversations()
-  const { server } = main
+  const { server, main: home } = main
   const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
   const { chats, active, origin, look, setLook, create, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
   const { workflows, runs, jobs, turns, tasks, references } = shared
@@ -160,6 +161,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   useEffect(() => {
     settling.current = settle
   })
+  const side = !board && chat && !chat.main ? chat : undefined
+  const tone = side && hexOf(markOf(side).color)
   const faced = agent === LEAD && Boolean(board || chat?.main)
   const { icon, color } = !board && chat ? chat : {}
   const title = useMemo(() => () => <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />, [name, faced, icon, color])
@@ -184,22 +187,36 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
+        {side && tone && (
+          <View style={[styles.threadBar, { marginTop: isIOS ? top : 0, backgroundColor: fade(tone, 0.14) }]}>
+            <Press style={styles.summary} onPress={() => shape(side.id)}>
+              <View style={[styles.dot, { backgroundColor: tone }]} />
+              <View style={styles.details}>
+                <Label kind="subheadline" style={styles.name}>{t('Side thread')}</Label>
+                <Label kind="footnote" muted numberOfLines={2}>{side.goal || side.title}</Label>
+              </View>
+            </Press>
+            {home && <Button kind="raised" size="small" icon="back" label={t('Main chat')} style={styles.home} onPress={() => open(home.id)} />}
+          </View>
+        )}
         {chat && (chat.messages.length > 0 || current) ? (
-          <HeaderHeightContext value={focused ? 0 : top}>
-            {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
+          <HeaderHeightContext value={focused || side ? 0 : top}>
+            {focused && <TaskBar task={focused} top={isIOS && !side ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
             <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
-            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={!board && !chat.main && <Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} />} react={canReact && chat === active ? react : undefined} />
+            }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={side && <Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} />} react={canReact && chat === active ? react : undefined} />
           </HeaderHeightContext>
         ) : !board && !chat ? (
           <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
-        ) : !board && chat && !chat.main ? (
-          <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={chat} {...source(chat)} onEdit={() => shape(chat.id)} /></ThreadStart>
+        ) : side ? (
+          <HeaderHeightContext value={0}>
+            <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} /></ThreadStart>
+          </HeaderHeightContext>
         ) : (
           <Welcome key={agent} agent={agent} covered={full} onTouch={rise.touch} onPick={(text) => dock.current?.write(text)} />
         )}
-        {isIOS && <Fade />}
+        {isIOS && !side && <Fade />}
         {chat && away && (
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Glass cannot stand transparency, so the button grows instead of fading in. */}
@@ -285,6 +302,11 @@ function Title({ name, faced, look, onPress }: { name: string; faced: boolean; l
 }
 
 const styles = StyleSheet.create({
+  threadBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  details: { flex: 1 },
+  home: { flexShrink: 0 },
   computer: { alignSelf: 'flex-start', marginBottom: 12 },
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },

@@ -170,7 +170,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     find: (id) => find(id), asks, pause: noticePause,
     tell(notice) {
       const about = find(notice.chat)
-      const face = about && (isThread(about) ? { icon: about.icon, color: about.color } : noticeFace(about.workflow ? EDITOR : LEAD))
+      const face = about && (isThread(about)
+        ? { icon: about.icon, color: about.color }
+        : noticeFace(about.workflow ? EDITOR : LEAD, chat.appearance?.()))
       if (face) notice.face = face
       flush()
       for (const listener of listeners) listener({ seq, notice })

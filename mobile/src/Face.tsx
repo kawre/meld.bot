@@ -1,10 +1,11 @@
 import { BODY_RADIUS, BotEngine, EXPRESSIONS, HALF_VIEWBOX, SHAPES } from '@meowsora/bloub'
 import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { attended, directionTo, onAttend } from '../../src/lib/gaze'
-import { Dimensions, View } from 'react-native'
+import { Dimensions, Image, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
-import { type AgentId, useAgent } from '../../src/lib/agents'
+import { defaultLook } from '../../core/appearance.js'
+import { type AgentId, LEAD, useAgent } from '../../src/lib/agents'
+import { attended, directionTo, onAttend } from '../../src/lib/gaze'
 import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
 import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
@@ -25,9 +26,17 @@ type Props = { agent?: AgentId; /** A look nobody has saved yet. */ look?: Appea
  * It stands still; when touched, its eyes briefly change to a random expression and then return to their own.
  */
 export const Face = memo(function Face({ agent, look, size, variant }: Props) {
-  const id = useId()
   const own = useAgent(agent)
-  const { shape, color, expression } = dress(look ?? own)
+  const face = look ?? own
+  if (variant === 'flat' && (agent ?? LEAD) === LEAD && defaultLook(face)) {
+    return <Image source={require('../../src/skin/bloub/meldbot.png')} style={{ width: size, height: size }} />
+  }
+  return <Character look={face} size={size} variant={variant} />
+})
+
+function Character({ look, size, variant }: Props & { look: Appearance }) {
+  const id = useId()
+  const { shape, color, expression } = dress(look)
   const fit = variant && fits.get(shape)
   const span = BOX / (fit?.scale ?? 1)
   const viewBox = `${-span * (0.5 + (fit?.x ?? 0))} ${-span * (0.5 + (fit?.y ?? 0))} ${span} ${span}`
@@ -124,4 +133,4 @@ export const Face = memo(function Face({ agent, look, size, variant }: Props) {
       </Svg>
     </View>
   )
-})
+}

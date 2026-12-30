@@ -1,28 +1,37 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { type CSSProperties, useEffect, useEffectEvent, useState } from 'react'
 import { MAX_NOTES } from '../../core/skills.js'
 import { fromServer, t } from '../i18n'
-import { LEAD } from '../lib/agents'
+import { accents, LEAD } from '../lib/agents'
 import { getMemory, saveAgents, saveMemory, saveShared } from '../lib/api'
 import type { Account } from '../lib/useAccounts'
-import type { Memory, Shared, Status } from '../types'
+import { useBotLook } from '../lib/useBotLook'
+import { skin } from '../skin'
+import type { BotLook, Memory, Shared, Status } from '../types'
+import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
+import { Face } from './Agents'
 import { ModelPicker } from './ModelPicker'
 import { type Page, Pages } from './Pages'
 import { SaveForm } from './SaveForm'
 import { Skills } from './Skills'
 
-export type BotPage = 'memory' | 'instructions' | 'skills' | 'model'
+export type BotPage = 'memory' | 'appearance' | 'instructions' | 'skills' | 'model'
 
 type Props = { page: BotPage; status: Status; online: boolean; accounts: Account[]; onStatus(status: Status): void; onClose(): void }
 
 /** Everything about the agent in one place. It holds for the main chat, all threads and workflows alike. */
 export function BotSettings({ page, status, online, accounts, onStatus, onClose }: Props) {
+  const { appearance } = status
   const draft = useShared(status.shared, onStatus)
   const offline = !online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>
   const pages: Page<BotPage>[] = [
     { id: 'memory', label: t('Memory'), icon: 'memory', content: (shown) => <MemoryPage online={online} shown={shown} /> },
+    ...(status.editable && appearance ? [{ id: 'appearance' as const, label: t('Appearance'), icon: 'agent' as const, content: () => (
+      <AppearancePage saved={appearance} online={online} onStatus={onStatus} />
+    ) }] : []),
     ...(status.editable && draft.shared ? [
       { id: 'instructions' as const, label: t('Instructions'), icon: 'edit' as const, content: () => (
         <SaveForm action={t('Save')} disabled={!online} onSave={draft.save}>
@@ -138,6 +147,38 @@ function ModelPage({ status, online, accounts, onStatus }: { status: Status; onl
       </div>
       {note && <p>{fromServer(note)}</p>}
       <Switch name="think" label={t('Always think longer')} note={t('More careful replies, but slower and heavier on the limit')} defaultChecked={saved.think} />
+    </SaveForm>
+  )
+}
+
+function AppearancePage({ saved, online, onStatus }: { saved: BotLook; online: boolean; onStatus(status: Status): void }) {
+  const { look, changed, change, reset, save } = useBotLook(saved)
+  return (
+    <SaveForm action={t('Save')} disabled={!online || !changed} onSave={async () => onStatus(await save())}
+      extra={<Button kind="quiet" label={t('Restore default')} onPress={reset} />}>
+      {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
+      <div className="bot-preview">
+        <Face lead look={look} size={96} />
+        <strong>Meld Bot</strong>
+        <span>{t('The same in the main chat and in all threads.')}</span>
+      </div>
+      <div className="bot-picker" style={{ '--tone': look.color } as CSSProperties}>
+        <strong>{t('Color')}</strong>
+        <div className="look-tones" role="group" aria-label={t('Color')}>
+          {accents.map((color, i) => (
+            <Press key={color} label={t('Color {number}', { number: i + 1 })} pressed={look.color === color}
+              style={{ '--tone': color } as CSSProperties} onPress={() => change({ color })} />
+          ))}
+        </div>
+        <strong>{t('Shape')}</strong>
+        <div className="look-icons" role="group" aria-label={t('Shape')}>
+          {skin.shapes.map((shape, i) => (
+            <Press key={shape} label={t('Shape {number}', { number: i + 1 })} pressed={look.shape === shape} onPress={() => change({ shape })}>
+              <Face lead look={{ ...look, shape }} size={34} />
+            </Press>
+          ))}
+        </div>
+      </div>
     </SaveForm>
   )
 }

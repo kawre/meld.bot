@@ -19,7 +19,7 @@ import { DesktopButton } from './components/Desktop'
 import { Island } from './components/Island'
 import { LiveAvatar } from './components/LiveAvatar'
 import { ModelInfo } from './components/ModelInfo'
-import { Origin } from './components/Origin'
+import { Origin, ThreadBar } from './components/Origin'
 import { Pairing } from './components/Pairing'
 import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
@@ -541,6 +541,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>
+          {side && <ThreadBar chat={side} onEdit={() => setShaping(side.id)} onMain={main && (() => go(main.id))} />}
 
           {first ? (
             active?.main ? <Welcome />

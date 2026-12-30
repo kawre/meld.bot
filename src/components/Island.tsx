@@ -58,7 +58,7 @@ export function Island({ title, look, status, onSettings }: Props) {
           kind="soft"
           size="small"
           icon="settings"
-          label={t('Memory, instructions and skills')}
+          label={t('Meld Bot settings')}
           onPress={() => {
             close()
             onSettings()

@@ -30,11 +30,11 @@ function memoryStore() {
   const docs = new Map()
   return { id: 'base', docs, readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row), readDoc: (name) => docs.get(name), writeDoc: (name, data) => void docs.set(name, structuredClone(data)), close() {} }
 }
-function serve(t, { reply = async function* () { yield 'Hello **there**' }, noticePause = 40 } = {}) {
+function serve(t, { appearance, reply = async function* () { yield 'Hello **there**' }, noticePause = 40 } = {}) {
   const asks = createAsks()
   const store = memoryStore()
   const provider = { id: 'a', label: 'A', fields: [], reply: async (...args) => reply(...args) }
-  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) } })
+  const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {}, agents: { meldbot: { appearance } } }) } })
   const hub = createHub({ chat, store, asks, noticePause })
   t.after(() => hub.close())
   const notices = []
@@ -139,6 +139,14 @@ test('agent icons draw a silhouette and two eyes, share renders and retry after 
   assert.equal(await notificationIcon(custom), png)
   assert.equal(frames.length, 3)
   assert.equal(frames[2].fills[0][0], custom.color)
+})
+
+test('the main chat sends the chosen face with its notifications', async (t) => {
+  const { hub, notices } = serve(t, { appearance: { shape: 'cloud', color: '#58DFBD', rev: 1 } })
+  const { id } = hub.snapshot().chats.find(({ main }) => main)
+  hub.send({ chat: id, message: { id: 'm1', text: 'Hi' } })
+  await until(() => notices.length > 0)
+  assert.deepEqual(notices[0].face, { shape: 'cloud', color: '#58DFBD', expression: 'curious' })
 })
 
 test('a reply nobody has seen is announced once, with its text without marks', async (t) => {

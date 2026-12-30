@@ -1,3 +1,4 @@
+import { defaultLook } from '../../../core/appearance.js'
 import { BloubBot, type BotLayerContext } from '@meowsora/bloub'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { Direction, FigureProps, Skin } from '../contract'
@@ -79,7 +80,7 @@ export const characterSkin = (layer: Layer): Skin => ({
   glances,
   Figure: (props) => {
     const figure = <Figure {...props} layer={layer} />
-    return props.lead ? <MeldBot {...props} fallback={figure} /> : figure
+    return props.lead && defaultLook(props.look) ? <MeldBot {...props} fallback={figure} /> : figure
   },
   Working: Drops,
 })

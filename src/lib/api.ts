@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -143,7 +143,7 @@ export async function saveSettings(provider: string, values: Record<string, stri
 }
 
 /** Saves the account and model of the agent, or of the workflow editor. */
-export async function saveAgents(agents: Record<string, Assignment>, to?: Connection): Promise<Status> {
+export async function saveAgents(agents: Record<string, Assignment | { appearance: BotLook }>, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { agents }, undefined, to)).json()
 }
 

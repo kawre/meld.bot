@@ -112,7 +112,7 @@ export function Sidebar({ open, narrow, chats, main, active, busy, doing, onTogg
           <small>{busy.includes(main.id) ? doing || t('Writing…') : lastLine(main) || role}</small>
         </span>
       </Press>
-      {onSettings && <Round className="home-settings" icon="settings" label={t('Memory, instructions and skills')} onPress={onSettings} />}
+      {onSettings && <Round className="home-settings" icon="settings" label={t('Meld Bot settings')} onPress={onSettings} />}
     </div>
   ) : (
     <Press className="tile" {...common(main, name)} {...hover(name, lastLine(main) || role)}>

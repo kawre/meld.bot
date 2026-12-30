@@ -128,3 +128,25 @@ test('a reply streams in pieces as it is, also when it looks like a plan from th
   assert.deepEqual(await say('Hello', ', how are you?'), ['Hello', ', how are you?'])
   assert.deepEqual(await say('{"tasks":[{"agent":"byte",', '"task":"x"}]}'), ['{"tasks":[{"agent":"byte",', '"task":"x"}]}'])
 })
+
+test('changing the main avatar leaves model assignment, shared instructions and former agents alone', () => {
+  const settings = memory({ values: {}, shared: { notes: 'Be brief.' }, agents: { byte: { model: 'old' } } })
+  const start = () => createChat({ providers: [fake('a')], settings })
+  const chat = start()
+  const before = chat.status()
+  const change = (appearance) => chat.assign({ meldbot: { appearance } })
+  assert.deepEqual(before.appearance, { shape: 'ghost', color: '#B49AFF', rev: 0 })
+  const look = { shape: 'cloud', color: '#58DFBD', rev: 0 }
+  for (const bad of [{ shape: 'a b' }, { color: 'blue' }, { color: ['#ffffff'] }]) {
+    assert.throws(() => change({ ...look, ...bad }), { code: 'invalid' })
+  }
+  change(look)
+  assert.deepEqual(start().status(), { ...before, appearance: { ...look, rev: 1 } })
+  assert.throws(() => change(look), { code: 'conflict' })
+  chat.assign({ meldbot: { provider: 'a', model: 'new', think: true, rev: 0 } })
+  assert.deepEqual(chat.appearance(), { ...look, rev: 1 })
+  change({ ...before.appearance, rev: 1 })
+  assert.equal(chat.status().agents.meldbot.model, 'new')
+  assert.equal(chat.status().agents.meldbot.think, true)
+  assert.deepEqual(settings.load().agents.byte, { model: 'old' })
+})

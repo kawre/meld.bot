@@ -24,6 +24,8 @@ type Props = { chat: Chat; source?: string; onSource?(): void; onEdit(): void }
 /** The top of a side thread: what it is, what it is for and what went along. */
 export function Origin({ chat, source, onSource, onEdit }: Props) {
   const { title, origin, former, goal } = chat
+  const empty = chat.messages.length === 0
+  if (!empty && !source && !origin?.text && (!former || former === title)) return null
   const line = source ? t('Thread from: {title}', { title: source }) : former && former !== title ? t('Once a chat with {name}', { name: former }) : undefined
   const about = <>
     <Icon name="fromMain" size={13} color={colors.muted} />
@@ -31,11 +33,11 @@ export function Origin({ chat, source, onSource, onEdit }: Props) {
   </>
   return (
     <View style={styles.root}>
-      <Press label={`${title}, ${t('Name, icon and purpose')}`} style={styles.head} onPress={onEdit}>
+      {empty && <Press label={`${title}, ${t('Name, icon and purpose')}`} style={styles.head} onPress={onEdit}>
         <ThreadIcon look={chat} size={64} />
         <Label kind="title3" style={styles.center}>{title}</Label>
         <Label kind="subheadline" muted style={styles.center}>{goal || t('Say what this thread is for')}</Label>
-      </Press>
+      </Press>}
       {line && (source && onSource ? <Press label={line} hitSlop={10} style={styles.line} onPress={onSource}>{about}</Press> : <View style={styles.line}>{about}</View>)}
       {origin?.text && <Quote text={origin.text} />}
     </View>
