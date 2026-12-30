@@ -255,21 +255,21 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
       for (const place of places) {
         const timing = { duration: motion.arrive.duration, easing: bezier(motion.ease) }
         place.animate([
-          { marginTop: '0px', height: '0px', clipPath: 'inset(0)' },
-          { marginTop: getComputedStyle(place).marginTop, height: place.offsetHeight + 'px', clipPath: 'inset(0)' },
+          { marginTop: '0px', height: '0px', clipPath: 'inset(0)', overflow: 'clip' },
+          { marginTop: getComputedStyle(place).marginTop, height: place.offsetHeight + 'px', clipPath: 'inset(0)', overflow: 'clip' },
         ], timing)
         place.firstElementChild!.animate([{ opacity: 0, transform: `translateY(${motion.arrive.rise}px)` }, { opacity: 1, transform: 'none' }], timing)
       }
       if (added && tail.role === 'user' && live) {
         row.animate([
-          { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)' },
-          { marginTop: getComputedStyle(row).marginTop, height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)' },
+          { marginTop: '-16px', height: '0px', transform: 'scale(.9)', clipPath: 'inset(0)', overflow: 'clip' },
+          { marginTop: getComputedStyle(row).marginTop, height: height + 'px', transform: 'scale(1)', clipPath: 'inset(0)', overflow: 'clip' },
         ], { duration: motion.open.duration, easing: bezier(motion.open.curve) })
       } else if (!added && tail.role === 'assistant' && before.height !== height) {
         const [growing] = row.getAnimations()
         const from = growing ? row.offsetHeight : before.height
         growing?.cancel()
-        row.animate({ height: [from + 'px', height + 'px'], clipPath: ['inset(0)', 'inset(0)'] },
+        row.animate({ height: [from + 'px', height + 'px'], clipPath: ['inset(0)', 'inset(0)'], overflow: ['clip', 'clip'] },
           { duration: motion.grow.duration, easing: 'ease-out' })
       }
     }
