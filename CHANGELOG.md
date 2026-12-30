@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.38.0](https://github.com/kawre/meld.bot/compare/v1.37.0...v1.38.0) (2026-12-30)
+
+
+### Features
+
+* choose the bot's style separately from its color and shape ([#210](https://github.com/kawre/meld.bot/issues/210)) ([19b51a7](https://github.com/kawre/meld.bot/commit/19b51a7324fac9f0cadd1736d70d07580d314af0))
+* give Meld Bot's card a softer look and keep it steady whatever the text below ([#213](https://github.com/kawre/meld.bot/issues/213)) ([55091d1](https://github.com/kawre/meld.bot/commit/55091d1d4ac9dc56d31344865c8ba1ea8b7c990a))
+* pick the subscription for each workflow step and retire former agents ([#214](https://github.com/kawre/meld.bot/issues/214)) ([a08bcdf](https://github.com/kawre/meld.bot/commit/a08bcdfc3c01fda8ce30c7106d5bc4f4d5cc7319))
+* pick the subscription, model and effort for each chat ([#208](https://github.com/kawre/meld.bot/issues/208)) ([6f4f6f4](https://github.com/kawre/meld.bot/commit/6f4f6f416480d382441389d1add2ad7e564ffba3))
+* read replies aloud with a speaker button ([#211](https://github.com/kawre/meld.bot/issues/211)) ([6ac8db0](https://github.com/kawre/meld.bot/commit/6ac8db00702217acd09b58ca9ac4b8aabcf3c725))
+* tighten the actions beside the agent, liven up thinking and show message times quietly ([#209](https://github.com/kawre/meld.bot/issues/209)) ([6f36760](https://github.com/kawre/meld.bot/commit/6f36760759083929a4604f12a60b773a7082e492))
+
 ## [1.37.0](https://github.com/kawre/meld.bot/compare/v1.36.0...v1.37.0) (2026-12-30)
 
 
