@@ -177,13 +177,13 @@ ipcMain.on('call-user', () => {
   if (main && !main.isFocused()) main.flashFrame(true)
 })
 const notices = new Map()
-ipcMain.on('notify', (event, { title, body, chat, icon } = {}) => {
+ipcMain.on('notify', (event, { title, body, chat, icon, again } = {}) => {
   const win = main
   if (!win || event.sender !== win.webContents || !Notification.isSupported()) return
   if (typeof title !== 'string' || typeof body !== 'string') return
   const key = typeof chat === 'string' ? chat : ''
   notices.get(key)?.close()
-  const notice = new Notification({ title: title.slice(0, 100), body: body.slice(0, 300), icon: desktopIcon(icon, nativeImage) })
+  const notice = new Notification({ title: title.slice(0, 100), body: body.slice(0, 300), icon: desktopIcon(icon, nativeImage), silent: again === true })
   const forget = () => notices.get(key) === notice && notices.delete(key)
   notices.set(key, notice)
   notice.on('close', forget)

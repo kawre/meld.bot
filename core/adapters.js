@@ -122,6 +122,7 @@ export const describeAdapters = (held, pictures = false) =>
 
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
 const refuse = (text) => new Error(text)
+const WEIGHTS = { 'Task has a question': 'urgent', 'Task did not finish': 'urgent' }
 const key = (text) => String(text ?? '').trim().toLowerCase()
 
 /**
@@ -191,6 +192,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       const long = said.length > MAX_REPORT
       const all = [shorten(said, MAX_REPORT), rest].filter(Boolean).join('\n\n')
       return {
+        ...(WEIGHTS[text] && { weight: WEIGHTS[text] }),
         text: `${text}: ${label}`,
         note: `${about} in ${name} ${happened}.${branch ? ` Its branch is ${JSON.stringify(branch)}.` : ''}${pictures && ` ${UNSEEN}`}${long ? ` Its report is long, so its middle is left out here, at the mark […]. Read it whole with read_task whenever the missing part may matter.` : ''} ${all ? material(name, all, MAX_RESULT) : 'It gave no answer.'}`,
       }
@@ -213,7 +215,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     while (!signal.aborted) {
       const held = adapters.find(adapter)
       if (!held) return
-      if (job.reports?.length > 0 && now() - job.quietSince > QUIET) tell(tellOf('News from the task', 'has been going on by itself for a long time and is not finished. You are woken again when it ends'), { ...spoken, pictures: [] })
+      if (job.reports?.length > 0 && now() - job.quietSince > QUIET) tell({ ...tellOf('News from the task', 'has been going on by itself for a long time and is not finished. You are woken again when it ends'), weight: 'step' }, { ...spoken, pictures: [] })
       try {
         const { run } = job
         if (job.goesOn) {
@@ -287,12 +289,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         trouble ??= now()
         if (error?.code === 'not-found') {
           settle('unknown')
-          return { text: `Task can no longer be followed: ${label}`, note: [`${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}`, sentPictures() && UNSEEN, (sentPictures() || earlier()) && material(held.name, [sentPictures(), earlier()].filter(Boolean).join('\n\n'), MAX_RESULT)].filter(Boolean).join(' ') }
+          return { weight: 'urgent', text: `Task can no longer be followed: ${label}`, note: [`${about} in ${held.name} is no longer there, so Meldbot no longer follows it. ${error.message}`, sentPictures() && UNSEEN, (sentPictures() || earlier()) && material(held.name, [sentPictures(), earlier()].filter(Boolean).join('\n\n'), MAX_RESULT)].filter(Boolean).join(' ') }
         }
         if (!job.lost && (['setup', 'forbidden'].includes(error?.code) || now() - trouble > PATIENCE)) {
           if (!(error instanceof ChatError)) console.error(error)
           settle('unknown')
-          tell({ text: `Task cannot be checked for now: ${label}`, note: `${about} in ${held.name} may still be going on. Meldbot keeps trying, and you are woken with its answer once the connection works again. ${error instanceof ChatError ? error.message : 'It cannot be checked.'}` }, { lost: true })
+          tell({ weight: 'urgent', text: `Task cannot be checked for now: ${label}`, note: `${about} in ${held.name} may still be going on. Meldbot keeps trying, and you are woken with its answer once the connection works again. ${error instanceof ChatError ? error.message : 'It cannot be checked.'}` }, { lost: true })
         }
         await pause(delay, signal)
         delay = Math.min(delay * 2, LAST_PAUSE)
@@ -344,6 +346,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       background.change(job, change)
       return { pictures }
     },
+    going: background.going,
     /** What is still going on, for the user's devices. A task written to twice is one task. @returns {import('../src/types.ts').AdapterTask[]} */
     get tasks() {
       const latest = new Map(background.running.map((job) => [JSON.stringify([job.chat, job.adapter, job.task]), job]))

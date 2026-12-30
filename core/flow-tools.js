@@ -292,7 +292,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
       if (!ended.result?.trim() || (data && Object.keys(data).length === 0)) return
       if (!data && ended.result.length <= MAX_NOTE) return { text: `Workflow finished: ${name}`, note: SHOWN_AS_IT_IS, said: ended.result }
     }
-    return { text: `${ended.state === 'done' ? 'Workflow finished' : 'Workflow did not finish'}: ${name}`, note: [scheduled && SCHEDULED, report(ended, steps)].filter(Boolean).join(' ') }
+    return { ...(ended.state !== 'done' && { weight: 'urgent' }), text: `${ended.state === 'done' ? 'Workflow finished' : 'Workflow did not finish'}: ${name}`, note: [scheduled && SCHEDULED, report(ended, steps)].filter(Boolean).join(' ') }
   }
   async function outcomeOfEdit({ id, chat, workflow, rev, made }, answering) {
     const answer = await answering
@@ -302,6 +302,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
     const board = `${later ? 'A later request of yours for this workflow is still in progress, and you will be woken again. What is here may be out of date because of it, so do not ask again for anything it covers.\n\n' : ''}The workflow is now:\n${describe(now, status().agents)}`
     if (!answer || answer.error) {
       return {
+        weight: 'urgent',
         text: `Workflow editor did not finish: ${now.name}`,
         note: `The workflow editor did not finish: ${answer?.error ?? 'Meldbot was restarted.'} ${moved ? 'A part of the change may already be on the board.' : 'Nothing on the board has changed.'}\n\n${board}`,
       }
@@ -316,7 +317,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
     }
   }
   async function outcomeOf(job, answering) {
-    if (job.error) return { text: `Workflow did not finish: ${flows().get(job.workflow).name}`, note: `${SCHEDULED} It did not start: ${job.error}` }
+    if (job.error) return { weight: 'urgent', text: `Workflow did not finish: ${flows().get(job.workflow).name}`, note: `${SCHEDULED} It did not start: ${job.error}` }
     return job.run ? outcomeOfRun(job) : outcomeOfEdit(job, answering)
   }
   const background = createBackground({
@@ -337,6 +338,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
     get jobs() {
       return background.running.map(({ chat, workflow, run }) => ({ chat, workflow, ...(run && { run }) }))
     },
+    going: background.going,
     /** @param {() => void} listener */
     set onChange(listener) {
       background.onChange = listener

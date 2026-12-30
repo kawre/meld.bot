@@ -10,6 +10,7 @@ import { languages, t } from '../../../src/i18n'
 import { pairDevice } from '../../../src/lib/api'
 import { describeDevice, useDevices } from '../../../src/lib/useDevices'
 import { isEncrypted, summaryOf } from '../../../src/lib/server'
+import { noticeLevels, noticeLevelsNote } from '../../../src/lib/notices'
 import { describeUpdate, useServerUpdate } from '../../../src/lib/useServerUpdate'
 import { Accounts } from '../Accounts'
 import { Apps, Vault } from '../Access'
@@ -94,8 +95,8 @@ export default function Settings() {
 }
 
 function Notifications() {
-  const { server } = useConversations()
-  const { on } = useSyncExternalStore(push.subscribe, push.read)
+  const { server, status } = useConversations()
+  const { on, all = false } = useSyncExternalStore(push.subscribe, push.read)
   async function toggle(next: boolean) {
     try {
       await (next ? turnOn(server) : turnOff())
@@ -103,9 +104,14 @@ function Notifications() {
       Alert.alert(t('Something went wrong'), pendingMessage() ?? (error as Error).message)
     }
   }
+  const choose = (next: boolean) => void push.choose(next).catch((error: Error) => Alert.alert(t('Something went wrong'), pendingMessage() ?? error.message))
   const problem = pendingMessage()
   return <>
     <Switch inset label={t('Notifications')} note={t('About replies you have not seen, questions and requests that wait for you.')} value={on} onChange={(next) => void toggle(next)} />
+    {on && status?.pushLevels && <>
+      {noticeLevels.map(({ all: value, label }) => <Row key={label} size="medium" title={t(label)} selected={all === value} onPress={() => choose(value)} />)}
+      <Label kind="subheadline" muted style={{ paddingHorizontal: side, paddingVertical: 12 }}>{t(noticeLevelsNote)}</Label>
+    </>}
     {problem && <View style={{ paddingHorizontal: side, paddingBottom: 12 }}><Problem message={problem} /></View>}
   </>
 }

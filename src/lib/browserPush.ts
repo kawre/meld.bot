@@ -1,4 +1,5 @@
 const preference = 'meldbot.notifications'
+const everything = 'meldbot.notifications.all'
 const removal = 'meldbot.notifications.remove'
 
 export function browserPush(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, delivery: {
@@ -32,6 +33,11 @@ export function browserPush(storage: Pick<Storage, 'getItem' | 'setItem' | 'remo
 
   return {
     wanted,
+    all: () => storage.getItem(everything) === 'true',
+    setAll(all: boolean) {
+      revision++
+      storage.setItem(everything, JSON.stringify(all))
+    },
     sync,
     pause() {
       revision++

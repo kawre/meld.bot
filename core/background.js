@@ -47,7 +47,7 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     onChange()
   }
   const unread = ({ news = [] }) => news.filter(({ waits }) => !waits)
-  const add = (job, { text, note, said, waits }) => [...unread(job), { id: newId(), text, note: said ? note : `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE), ...(said && { said }), ...(waits && { waits }) }]
+  const add = (job, { text, note, said, waits, weight = waits && 'urgent' }) => [...unread(job), { id: newId(), text, note: said ? note : `${waits ? STOPPED : WOKEN}\n\n${note}`.slice(0, MAX_NOTE), ...(said && { said }), ...(waits && { waits }), ...(weight && { weight }) }]
 
   function end(job, last) {
     if (over.signal.aborted || job.ended || !jobs.has(job.id)) return
@@ -60,9 +60,9 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
     delivering.add(job.id)
     let delay = FIRST_PAUSE
     while (!over.signal.aborted && job.news?.length > 0) {
-      const [{ id, text, note, said }] = job.news
+      const [{ id, text, note, said, weight }] = job.news
       const news = { chat: job.chat, by, message: id, text, note }
-      const read = await (said ? hub().bring({ ...news, said }) : hub().wake(news))
+      const read = await (said ? hub().bring({ ...news, said }) : hub().wake({ ...news, ...(weight && { weight }) }))
       if (over.signal.aborted) return
       if (read) {
         change(job, { news: job.news.filter((one) => one.id !== id) })
@@ -114,6 +114,7 @@ export function createBackground({ store, doc, by, hub, outcome, newId = () => c
       onChange()
       void follow(next, extra)
     },
+    going: (chat) => [...jobs.values()].filter((job) => !job.ended && job.chat === chat).map(({ id }) => id),
     change,
     /** Nobody is told how it ended. */
     forget(id) {

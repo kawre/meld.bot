@@ -2,10 +2,10 @@ self.addEventListener('push', (event) => {
   event.waitUntil(show(event.data.json()))
 })
 
-async function show({ title, body, chat, face }) {
+async function show({ title, body, chat, face, again }) {
   const fallback = '/pwa-192x192.png'
   const icon = await self.notificationIcon?.(face)
-  const notify = icon => self.registration.showNotification(title, { body, tag: chat ?? 'meldbot', renotify: true, icon, data: { chat } })
+  const notify = icon => self.registration.showNotification(title, { body, tag: chat ?? 'meldbot', renotify: !again, icon, data: { chat } })
   if (!icon) return notify(fallback)
   return notify(icon).catch(() => notify(fallback))
 }

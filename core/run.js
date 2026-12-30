@@ -87,7 +87,12 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
     if (accepted) refresh()
   }
   const reportTitle = (title) => !over && !signal.aborted && onTitle(hide(title))
-  const ending = createEnding((kind, text) => (kind === 'title' ? onTitle(hide(text), true) : onNext(hide(text))))
+  let notify
+  const ending = createEnding((kind, text) => {
+    if (kind === 'title') onTitle(hide(text), true)
+    else if (kind === 'next') onNext(hide(text))
+    else if (['yes', 'no'].includes(text.toLowerCase())) notify = text.toLowerCase()
+  })
   /** Lets the text held back through before anything that comes after it. */
   function settle() {
     const rest = ending.close()
@@ -149,7 +154,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
       }
       if (spent && last >= 0) messages[last] = { ...messages[last], spent }
       const late = missed.map((message) => ({ ...message, delivery: 'received' }))
-      return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0 }
+      return { messages: [...earlier, sent, ...messages, ...late], again: late.length > 0, notify }
     }
     // After an error we do not keep asking on our own; "Retry" sends everything, follow-ups included.
     const late = missed.map((message) => ({ ...message, delivery: 'failed' }))
@@ -177,6 +182,7 @@ export function startRun({ chat, id, agent, history, view = (messages) => ({ mes
         const { writing } = timeline
         if (typeof value === 'string') {
           const text = ending.take(value)
+          if (text.trim()) notify = undefined
           if (text) timeline.apply(text)
         } else if (value.action) {
           timeline.apply(value)

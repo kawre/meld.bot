@@ -299,13 +299,16 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(job && { job }), ...(access && access !== 'normal' && { access }) }
     const text = chat.messages.length === 0 && chat.origin?.text
     const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
+    notices.read(id)
     save({ ...here(heard(read(noticed(chat)))), messages, updatedAt: now() })
     answer(id, messages, Boolean(think))
   }
 
-  function answer(id, history, think) {
+  const goingOn = (id) => [...(flowTools?.going?.(id) ?? []), ...(adapters?.going?.(id) ?? [])]
+  function answer(id, history, think, weight) {
     memory?.cancel(id)
     let next
+    const before = goingOn(id)
     const { id: asked, by } = history.at(-1)
     const lent = by !== undefined && by !== EDITOR && by !== NEWS
     const run = startRun({
@@ -328,8 +331,11 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     runs.set(id, run)
     void run.done.then((outcome) => {
       if (!outcome || runs.get(id) !== run) return
-      const { messages, again } = outcome
-      const saved = finish(id, messages, again ? {} : { asked, next })
+      const { messages, again, notify } = outcome
+      const step = weight === 'step' || goingOn(id).some((job) => !before.includes(job))
+      const inner = by !== undefined && Boolean(find(id)?.workflow)
+      const quiet = weight !== 'urgent' && (inner || (notify ? notify === 'no' : step))
+      const saved = finish(id, messages, again ? {} : { asked, next, quiet })
       if (!again) {
         recall?.note(id, () => save(get(id)))
         return memory?.note(get(id))
@@ -339,7 +345,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       answer(id, told, think)
     })
   }
-  function finish(id, messages, { asked, next } = {}) {
+  function finish(id, messages, { asked, next, quiet = false } = {}) {
     runs.delete(id)
     turns.delete(id)
     touch('turns', id)
@@ -357,7 +363,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       rows.set(id, { id, rev: ++seq, removed: null, chat })
       touch('chats', id)
     }
-    if (asked) notices.reply(id)
+    if (asked) notices.reply(id, quiet)
     const answered = requests.get(id)
     requests.delete(id)
     answered?.(chat.messages)
@@ -376,11 +382,11 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (runs.has(id) || queued.get(id)?.length > 0) queued.set(id, [...(queued.get(id) ?? []), start])
     else start()
   }
-  function post(id, message, before = get(id).messages) {
+  function post(id, message, before = get(id).messages, weight) {
     const chat = get(id)
     const messages = tell([...before, { id: newId(), role: 'user', at: now(), ...message }])
     save({ ...here(heard(chat)), messages, updatedAt: now() })
-    answer(id, messages, false)
+    answer(id, messages, false, weight)
     return messages.at(-1).id
   }
   /** A copy knows what the original has already remembered and noted down. */
@@ -498,7 +504,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         }
       }))
     },
-    wake({ chat: id, message, ...said }) {
+    wake({ chat: id, message, weight, ...said }) {
       return new Promise((resolve) => {
         if (closed) return
         const skip = (read) => {
@@ -511,7 +517,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
           const at = message === undefined ? -1 : chat.messages.findIndex((one) => one.id === message)
           if (at >= 0 && chat.messages.slice(at).some(({ role, delivery }) => role === 'user' && delivery === 'received')) return skip(true)
           try {
-            const posted = post(id, { ...said, ...(message && { id: message }) }, without(chat.messages, at))
+            const posted = post(id, { ...said, ...(message && { id: message }) }, without(chat.messages, at), weight)
             requests.set(id, (messages) => {
               if (!closed) resolve(messages.find((one) => one.id === posted)?.delivery !== 'failed')
             })
@@ -697,6 +703,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     read({ chat: id }) {
       const chat = get(id)
+      notices.read(id)
       if (chat.unread) save(read(chat))
     },
     seen({ asks: ids }) {

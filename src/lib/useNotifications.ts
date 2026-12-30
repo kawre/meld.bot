@@ -25,7 +25,7 @@ const ready = () => Promise.race([
   new Promise<never>((_, reject) => setTimeout(() => reject(new Error(t('Could not turn on notifications. Reload the page and try again.'))), PATIENCE)),
 ])
 
-async function subscribe(mirror: Mirror, key: string) {
+async function subscribe(mirror: Mirror, key: string, all: boolean) {
   const { pushManager } = await ready()
   const wanted = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (sign) => sign.charCodeAt(0))
   let found = await pushManager.getSubscription()
@@ -35,21 +35,27 @@ async function subscribe(mirror: Mirror, key: string) {
     found = null
   }
   const { endpoint, keys } = (found ?? await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted })).toJSON()
-  await mirror.command('push-save', { kind: 'web', endpoint, ...keys, words: noticeWords() })
+  await mirror.command('push-save', { kind: 'web', endpoint, ...keys, words: noticeWords(), ...(all && { all }) })
 }
 
 export function useNotifications(mirror: Mirror, status: Status | null, online: boolean | null, onProblem: (message: string) => void) {
-  const push = useMemo(() => browserPush({
+  const push = useMemo(() => {
+    const made = browserPush({
     getItem: key => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value),
     removeItem: key => localStorage.removeItem(key),
   }, {
-    subscribe: key => subscribe(mirror, key),
+    subscribe: key => subscribe(mirror, key, made.all()),
     subscription: async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription(),
     remove: async id => { await mirror.command('push-remove', { id }) },
-  }), [mirror])
+    })
+    return made
+  }, [mirror])
   const [wanted, setWanted] = useState(() => {
     try { return push.wanted() } catch { return false }
+  })
+  const [all, setAll] = useState(() => {
+    try { return push.all() } catch { return false }
   })
   const [problem, setProblem] = useState<string>()
   const revision = useRef(0)
@@ -60,7 +66,7 @@ export function useNotifications(mirror: Mirror, status: Status | null, online: 
   const on = wanted && supported && !blocked
 
   const show = useEffectEvent(async (notice: Notice) =>
-    window.desktop?.notify?.({ title: notice.title, body: bodyOf(notice, noticeWords()), chat: notice.chat, icon: await notificationIcon(notice.face) }))
+    (all || !notice.quiet) && window.desktop?.notify?.({ title: notice.title, body: bodyOf(notice, noticeWords()), chat: notice.chat, again: notice.again, icon: await notificationIcon(notice.face) }))
   useEffect(() => {
     if (on && window.desktop) return mirror.onNotice(show)
   }, [on, mirror])
@@ -79,7 +85,7 @@ export function useNotifications(mirror: Mirror, status: Status | null, online: 
   })
   useEffect(() => {
     if (supported && !window.desktop && key) void sync()
-  }, [on, key, language, mirror, online])
+  }, [on, all, key, language, mirror, online])
 
   useEffect(() => {
     if (window.desktop) return window.desktop.onOpenChat?.((id) => setChat(id ?? null))
@@ -106,6 +112,16 @@ export function useNotifications(mirror: Mirror, status: Status | null, online: 
     }
   }
 
+  function choose(next: boolean) {
+    try {
+      revision.current++
+      push.setAll(next)
+      setAll(next)
+    } catch (error) {
+      onProblem((error as Error).message)
+    }
+  }
+
   return {
     chat,
     opened: () => setChat(null),
@@ -122,6 +138,7 @@ export function useNotifications(mirror: Mirror, status: Status | null, online: 
         : blocked ? t('Notifications are blocked. Allow them for this page in the browser settings.')
         : t('About replies you have not seen, questions and requests that wait for you.')),
       toggle,
+      ...(status.pushLevels && on && { all, choose }),
     } : undefined,
   }
 }

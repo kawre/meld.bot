@@ -43,7 +43,7 @@ export const push = createPushSync(read(), state => {
   damaged = false
 }, {
   token: tokenOf,
-  save: (id, token) => send(id, 'push-save', { kind: 'expo', token, place: id, words: noticeWords() }),
+  save: (id, token, all) => send(id, 'push-save', { kind: 'expo', token, place: id, words: noticeWords(), ...(all && { all }) }),
   remove: (id, token) => send(id, 'push-remove', { id: token }),
 })
 
