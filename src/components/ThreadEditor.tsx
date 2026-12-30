@@ -6,15 +6,17 @@ import type { Chat, ThreadLook } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Sheet } from '../ui/Sheet'
+import { Switch } from '../ui/Switch'
 import { LookPicker } from './LookPicker'
 import { ThreadIcon } from './ThreadIcon'
 
-type Props = { chat: Chat; onSave(look: ThreadLook): void; onClose(): void }
+type Props = { chat: Chat; canKeep: boolean; onSave(look: ThreadLook): void; onClose(): void }
 
 /** The name, look and purpose of a thread that is already there. */
-export function ThreadEditor({ chat, onSave, onClose }: Props) {
+export function ThreadEditor({ chat, canKeep, onSave, onClose }: Props) {
   const [title, setTitle] = useState(chat.title)
   const [goal, setGoal] = useState(chat.goal ?? '')
+  const [local, setLocal] = useState(Boolean(chat.local))
   const [mark, setMark] = useState(() => markOf(chat))
   return (
     <Sheet title={t('Thread')} onClose={onClose}>
@@ -23,7 +25,7 @@ export function ThreadEditor({ chat, onSave, onClose }: Props) {
         onSubmit={(event) => {
           event.preventDefault()
           const name = title.trim()
-          onSave({ ...(name && name !== chat.title && { title: name }), ...mark, goal: goal.trim() })
+          onSave({ ...(name && name !== chat.title && { title: name }), ...mark, goal: goal.trim(), ...(local !== Boolean(chat.local) && { local }) })
           onClose()
         }}
       >
@@ -43,6 +45,7 @@ export function ThreadEditor({ chat, onSave, onClose }: Props) {
             placeholder={t('What this thread is for and what to keep to in it. Meld Bot has it in mind with every message.')}
           />
           <LookPicker {...mark} onChange={(change) => setMark({ ...mark, ...change })} />
+          {canKeep && <Switch label={t('Keep only in this thread')} note={t('Nothing from here goes to the shared memory, and other chats cannot look inside. What is already remembered stays.')} checked={local} onChange={({ target }) => setLocal(target.checked)} />}
         </div>
         <div className="ui-sheet-actions"><Button submit label={t('Save')} /></div>
       </form>

@@ -344,8 +344,8 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
     chats({ name = '' }, here) {
       const found = app().chats().filter(({ title }) => title.toLowerCase().includes(name.trim().toLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt)
       return {
-        chats: found.slice(0, MAX_CHATS).map(({ id, title, main, archived, updatedAt, working, removed, icon, color, goal }) => ({
-          id, title, ...(main && { main }), ...(goal && { goal }), ...(icon && { look: `${icon}, ${color}` }), ...(archived && { archived }), changed: new Date(updatedAt).toISOString().slice(0, 16),
+        chats: found.slice(0, MAX_CHATS).map(({ id, title, main, archived, updatedAt, working, removed, icon, color, goal, local }) => ({
+          id, title, ...(main && { main }), ...(goal && (!local || id === here.chat) && { goal }), ...(local && { keptToItself: true }), ...(icon && { look: `${icon}, ${color}` }), ...(archived && { archived }), changed: new Date(updatedAt).toISOString().slice(0, 16),
           ...(id === here.chat && { this: true }), ...(working && { replying: true }), ...(removed && { removed: true }),
         })),
         ...(found.length > MAX_CHATS && { more: found.length - MAX_CHATS }),
