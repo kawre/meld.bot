@@ -1,6 +1,6 @@
 import { memo, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../i18n'
-import { useAgent } from '../../lib/agents'
+import { LEAD, useAgent } from '../../lib/agents'
 import type { FlowStep, StepKind, StepRun } from '../../types'
 import { Icon } from '../../ui/Icon'
 import { Press } from '../../ui/Press'
@@ -43,7 +43,7 @@ type Props = {
 /** One step on the board. An agent's shows its look, a question to the user looks like the user's bubble. */
 export const Step = memo(function Step({ step, x, y, title, text, run, problem, selected, held, leaving, next, ports, onDown, onOpen, onKey }: Props) {
   const { id, kind } = step
-  const agent = useAgent(step.agent)
+  const agent = useAgent(LEAD)
   const works = kind === 'agent' || kind === 'check'
   const typing = title !== undefined || text !== undefined
   const name = title ?? (kind === 'start' && step.title === 'Start' ? t('Start') : step.title)
@@ -73,7 +73,7 @@ export const Step = memo(function Step({ step, x, y, title, text, run, problem, 
       >
         <span className="mark"><i /></span>
         <span className="step-face">
-          {works ? <Avatar agent={step.agent} size={36} glance="off" /> : <Icon name={kinds[kind].icon} size={18} />}
+          {works ? <Avatar agent={LEAD} size={36} glance="off" /> : <Icon name={kinds[kind].icon} size={18} />}
           {kind === 'check' && <i className="step-sign"><Icon name="branch" size={10} bold /></i>}
         </span>
         <span className="step-text">

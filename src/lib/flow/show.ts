@@ -51,8 +51,8 @@ function current(op: FlowOp, truth: Workflow): FlowOp {
   const step = (op.op === 'move' || op.op === 'change') && truth.steps.find(({ id }) => id === op.id)
   if (!step) return op
   if (op.op === 'move') return { op: 'move', id: step.id, x: step.x, y: step.y }
-  const { title, text, kind, agent } = step
-  return { op: 'change', id: step.id, change: { title, text, kind, ...(agent && { agent }) } }
+  const { title, text, kind } = step
+  return { op: 'change', id: step.id, change: { title, text, kind } }
 }
 
 /** News from the mirror. `still` shows them without playing. */

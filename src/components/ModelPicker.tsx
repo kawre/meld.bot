@@ -16,7 +16,7 @@ type Props = {
   accounts: Account[]
   value: Assignment
   onChange(value: Assignment): void
-  chat?: { name: string; common?: Assignment; own: boolean; onReset(): void }
+  chat?: { name: string; common?: Assignment; own: boolean; step?: boolean; onReset(): void }
 }
 
 /** Distance of the list from its button and from the edge of the screen. */
@@ -115,6 +115,7 @@ export function ModelPicker({ status, accounts, value, onChange, chat }: Props) 
 
   const chosen = chat && !chat.own ? -1 : shown?.models?.findIndex((item) => shown.provider.id === value.provider && item.value === model) ?? -1
 
+  const title = t(chat?.step ? 'Model in this step' : 'Model in this chat')
   const common = chat?.common && modelsOf(status, accounts, chat.common)
   const toggle = () => {
     if (open) return close()
@@ -127,8 +128,8 @@ export function ModelPicker({ status, accounts, value, onChange, chat }: Props) 
       {chat ? <Press
         ref={trigger}
         data-own={chat.own || undefined}
-        label={t('Model in this chat: {name}', { name: chat.name })}
-        title={chat.own ? t('Set only for this chat') : t('Model in this chat')}
+        label={t(chat.step ? 'Model in this step: {name}' : 'Model in this chat: {name}', { name: chat.name })}
+        title={chat.own ? t(chat.step ? 'Set only for this step' : 'Set only for this chat') : title}
         aria-haspopup="dialog"
         aria-expanded={open}
         onPress={toggle}
@@ -223,7 +224,7 @@ export function ModelPicker({ status, accounts, value, onChange, chat }: Props) 
             )}
             {chat && (
               <div className="picker-common">
-                <strong>{t('Model in this chat')}</strong>
+                <strong>{title}</strong>
                 <Row
                   size="small"
                   title={t('Same as Meld Bot')}
@@ -236,7 +237,7 @@ export function ModelPicker({ status, accounts, value, onChange, chat }: Props) 
                     close()
                   }}
                 />
-                <p>{t('Applies from the next reply. The chat and the memory stay.')}</p>
+                <p>{chat.step ? t('Applies from the next run. The memory and instructions of Meld Bot stay.') : t('Applies from the next reply. The chat and the memory stay.')}</p>
               </div>
             )}
           </div>

@@ -7,7 +7,7 @@ import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
 
-type Props = { provider?: Provider; status: Status; think: boolean; onStatus(status: Status): void; own?: { effort?: string; onPick(effort: string): void }; shared?: boolean }
+type Props = { provider?: Provider; status: Status; think: boolean; onStatus(status: Status): void; own?: { effort?: string; step?: boolean; onPick(effort: string): void }; shared?: boolean }
 
 export function EffortPicker({ provider, status, think, onStatus, own, shared }: Props) {
   const [open, setOpen] = useState(false)
@@ -56,8 +56,8 @@ export function EffortPicker({ provider, status, think, onStatus, own, shared }:
               onPress={() => void choose(effort)}
             />
           ))}
-          {(own || shared) && <p>{own ? t('Applies to this chat only.') : t('Applies to every chat without a model of its own.')}</p>}
-          <p>{t('Longer thinking always uses high effort')}</p>
+          {(own || shared) && <p>{own ? t(own.step ? 'Applies to this step only.' : 'Applies to this chat only.') : t('Applies to every chat without a model of its own.')}</p>}
+          {!own?.step && <p>{t('Longer thinking always uses high effort')}</p>}
           {problem && <p role="alert">{problem}</p>}
         </div>
       )}

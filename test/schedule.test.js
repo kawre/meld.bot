@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { nextAt, readTiming } from '../core/schedule.js'
 import { createScheduler, LATE } from '../core/scheduler.js'
 import { ChatError } from '../core/ports.js'
-import { readClock, rhythm, toggleDay } from '../src/lib/schedules.ts'
+import { managed, placeOf, readClock, rhythm, toggleDay } from '../src/lib/schedules.ts'
 
 const at = (text) => Date.parse(text)
 const iso = (time) => new Date(time).toISOString()
@@ -181,4 +181,12 @@ test('the clock works by itself', async (t) => {
   scheduler.save(mine)
   for (let left = 200; ran.length === 0 && left > 0; left--) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual(ran, ['w'])
+})
+
+test('the schedule says where its results go, and names no former agent', () => {
+  const chats = [{ id: 'm', main: true, title: 'x' }, { id: 's', title: 'Stocks' }]
+  assert.match(placeOf(undefined, chats), /on the board/)
+  assert.match(placeOf({ chat: 's' }, chats), /thread "Stocks"/)
+  for (const chat of ['m', 'deleted']) assert.match(placeOf({ chat }, chats), /main chat/)
+  assert.deepEqual(['user', 'byte', 'meldbot', 'editor', undefined].map(managed), ['Managed by you', 'Managed by Meld Bot', 'Managed by Meld Bot', '', ''])
 })

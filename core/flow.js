@@ -73,11 +73,11 @@ function readPlace(x, y) {
   if (![x, y].every((value) => Number.isFinite(value) && Math.abs(value) <= FAR)) throw invalid('Invalid data.')
   return { x: snap(x), y: snap(y) }
 }
-/** Only an agent and a check are done by a model. A step of an older workflow can still name a former agent. */
-const readAgent = (kind, agent = LEAD) => {
-  if (!works(kind)) return {}
-  if (!ID.test(agent)) throw invalid('Invalid data.')
-  return { agent }
+export const usesModel = ({ kind, text }) => works(kind) || (kind === 'end' && Boolean(text))
+function readJob(raw) {
+  const { provider, model, effort } = Object(raw)
+  if (![provider, model, effort ?? ''].every((value) => typeof value === 'string' && value.length <= 200) || !provider) throw invalid('Invalid data.')
+  return { provider, model, ...(effort && { effort }) }
 }
 
 /**
@@ -108,18 +108,18 @@ export function leads(/** @type {FlowLink[]} */ links, /** @type {string} */ fro
 /** @type {{[Op in FlowOp['op']]: (workflow: Workflow, op: any) => Partial<Workflow>}} */
 const apply = {
   add(workflow, { step }) {
-    const { id, kind, title, text, agent, x, y } = Object(step)
+    const { id, kind, title, text, x, y } = Object(step)
     if (!ID.test(id) || !KINDS.includes(kind) || kind === 'start') throw invalid('Invalid data.')
     if (workflow.steps.some((one) => one.id === id)) throw invalid('This step is already on the board.')
     if (workflow.steps.length >= LIMITS.steps) throw new ChatError('limit', 'A workflow can have at most 40 steps.')
-    return { steps: [...workflow.steps, { id, kind, title: readTitle(title), text: readText(text), ...readAgent(kind, agent), ...readPlace(x, y) }] }
+    return { steps: [...workflow.steps, { id, kind, title: readTitle(title), text: readText(text), ...readPlace(x, y) }] }
   },
   change(workflow, { id, change }) {
-    const { agent: before, ...step } = get(workflow, id)
-    const { title = step.title, text = step.text, kind = step.kind, agent = before } = Object(change)
+    const step = get(workflow, id)
+    const { title = step.title, text = step.text, kind = step.kind } = Object(change)
     if (!KINDS.includes(kind)) throw invalid('Invalid data.')
     if (kind !== step.kind && [kind, step.kind].includes('start')) throw invalid('A workflow has exactly one start.')
-    const next = { ...step, kind, title: readTitle(title), text: readText(text), ...readAgent(kind, agent) }
+    const next = { ...step, kind, title: readTitle(title), text: readText(text) }
     const steps = workflow.steps.map((one) => (one.id === id ? next : one))
     if (kind === step.kind) return { steps }
     const out = workflow.links.filter(({ from }) => from === id)
@@ -138,6 +138,12 @@ const apply = {
     const place = readPlace(x, y)
     get(workflow, id)
     return { steps: workflow.steps.map((one) => (one.id === id ? { ...one, ...place } : one)) }
+  },
+  assign(workflow, { id, job }) {
+    const { job: _, ...step } = get(workflow, id)
+    if (!usesModel(step)) throw invalid('No model works in this step.')
+    const next = job === null ? step : { ...step, job: readJob(job) }
+    return { steps: workflow.steps.map((one) => (one.id === id ? next : one)) }
   },
   remove(workflow, { id }) {
     if (get(workflow, id).kind === 'start') throw invalid('The start cannot be removed.')
@@ -195,11 +201,11 @@ export function redraw(workflow, plan) {
   const next = new Map(plan.steps.map((step) => [step.id, step]))
   for (const { id, kind } of workflow.steps) if (next.get(id)?.kind !== kind) put({ op: 'remove', id })
   for (const link of [...now.links]) if (!plan.links.some(same(link))) put({ op: 'unlink', ...link })
-  for (const { id, kind, title, text, agent } of plan.steps) {
+  for (const { id, kind, title, text } of plan.steps) {
     const known = now.steps.find((one) => one.id === id)
     const after = plan.links.filter(({ to }) => to === id).map(({ from }) => from)
-    if (!known) put({ op: 'add', step: { id, kind, title, text, ...(agent && { agent }), ...place(now, { after }) } })
-    else if (known.title !== title || known.text !== text.trim() || known.agent !== agent) put({ op: 'change', id, change: { title, text, ...(agent && { agent }) } })
+    if (!known) put({ op: 'add', step: { id, kind, title, text, ...place(now, { after }) } })
+    else if (known.title !== title || known.text !== text.trim()) put({ op: 'change', id, change: { title, text } })
     for (const link of plan.links) if (link.to === id && !now.links.some(same(link))) put({ op: 'link', link })
   }
   if (ops.some(({ op }) => op !== 'change')) for (const move of tidy(now)) put(move)

@@ -308,8 +308,7 @@ export type FlowStep = {
   title: string
   /** agent: what to do. script: the command to run. check: a yes/no question about the work so far. ask: what to ask the user. start: what the user should give. end: how to present the result. */
   text: string
-  /** Who does it; only for `agent` and `check`. */
-  agent?: import('./lib/agents').AgentId
+  job?: ChatJob
   /** The top left corner on the board: whole numbers, multiples of 8. */
   x: number
   y: number
@@ -324,7 +323,8 @@ export type CodeError = { path: string; text: string; line?: number }
 /** Removing a step also removes its links. */
 export type FlowOp =
   | { op: 'add'; step: FlowStep }
-  | { op: 'change'; id: string; change: Partial<Pick<FlowStep, 'title' | 'text' | 'agent' | 'kind'>> }
+  | { op: 'change'; id: string; change: Partial<Pick<FlowStep, 'title' | 'text' | 'kind'>> }
+  | { op: 'assign'; id: string; job: ChatJob | null }
   | { op: 'move'; id: string; x: number; y: number }
   | { op: 'remove'; id: string }
   | { op: 'link'; link: FlowLink }
@@ -400,6 +400,7 @@ export type Status = {
   notes?: boolean
   modes?: boolean
   chatModels?: boolean
+  stepModels?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
   build?: string

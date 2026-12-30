@@ -85,21 +85,26 @@ test('a chat that still names a former agent is answered by the only one', async
   }
 })
 
-test('a step of an older workflow keeps the model and the notes of the agent it names', async () => {
-  const a = fake('a', () => 'ok')
-  const b = fake('b', () => 'ok')
-  const custom = { name: 'Spark', role: 'Learning languages', shape: 'droplet', color: '#73B7FF' }
-  const chat = createChat({ providers: [a, b], settings: memory({ values: {}, agents: { 'agent-abc12345': { provider: 'b', model: 'b2', notes: 'Teach Spanish.', custom } } }) })
-  const step = async (agent) => {
-    for await (const _ of await chat.reply({ messages, agent, task: { id: 'step' } }, signal)) continue
+test('a step of a workflow is done by Meld Bot with its memory and instructions, on the account picked for the step', async () => {
+  const seen = []
+  const watched = (id) => ({ ...fake(id), rereads: true, reply: async (request, { model }) => {
+    seen.push([id, model, request.profile, request.instructions, request.reminder])
+    return (async function* () { yield 'ok' })()
+  } })
+  const files = { state: () => 'on', text: () => 'Likes tea.', tools: [] }
+  const agents = { meldbot: { provider: 'a', model: 'a1' }, byte: { provider: 'b', model: 'old', notes: 'Use tabs.' } }
+  const chat = createChat({ providers: [watched('a'), watched('b')], files, settings: memory({ values: {}, shared: { notes: 'Be brief.' }, agents }) })
+  const step = async (more) => {
+    for await (const _ of await chat.reply({ messages, task: { id: 'step' }, ...more }, signal)) continue
   }
-  await step('agent-abc12345')
-  assert.equal(b.calls[0].model, 'b2')
-  assert.match(b.calls[0].instructions, /You are Meld Bot[\s\S]*the part of Spark: Learning languages[\s\S]*Teach Spanish/)
-  await step('luna')
-  assert.match(a.calls[0].instructions, /the part of Luna/, 'without settings of its own it works on the account of the agent')
-  await step('agent-never-seen')
-  assert.doesNotMatch(a.calls[1].instructions, /the part of/)
+  await step({ agent: 'byte' })
+  await step({ job: { provider: 'b', model: 'b2' } })
+  assert.deepEqual(seen.map((one) => one.slice(0, 3)), [['a', 'a1', 'meldbot'], ['b', 'b2', 'meldbot']])
+  for (const [, , , instructions, reminder] of seen) {
+    assert.match(instructions, /You are Meld Bot[\s\S]*Be brief\./)
+    assert.doesNotMatch(instructions, /Use tabs|Byte/)
+    assert.match(reminder, /Likes tea\./)
+  }
 })
 
 test('does not save an unknown agent or account', () => {

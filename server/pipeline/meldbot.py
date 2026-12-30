@@ -334,7 +334,7 @@ class Reader:
                 raise Wrong(f'Too many values for {kind}(). Name them, for example after=...', call)
             for spot, value in list(zip(spots, call.args)) + [(one.arg, one.value) for one in call.keywords]:
                 if spot not in OPTIONS[kind] or spot in options:
-                    raise Wrong(f'{kind}() has no option {spot!r} here. It takes: {", ".join(sorted(OPTIONS[kind]))}.', call)
+                    raise Wrong(f'{kind}() has no option {spot!r} here. It takes: {", ".join(sorted(OPTIONS[kind] - {"by"}))}.', call)
                 options[spot] = value
         text = self.value(options[MAKERS[kind]]) if kind != 'step' and MAKERS[kind] in options else ''
         if not isinstance(text, str):
@@ -375,8 +375,6 @@ class Reader:
             found['line'] = min([node.lineno] + [one.lineno for one in node.decorator_list])
             found['text'] = '\n'.join(self.source.splitlines()[found['line'] - 1:node.end_lineno])[:4000]
             found['takes'] = takes
-        if kind in ('agent', 'check'):
-            found['agent'] = self.value(options['by']) if 'by' in options else 'meldbot'
         if each is not None:
             found['each'] = each.id
         if 'returns' in options:

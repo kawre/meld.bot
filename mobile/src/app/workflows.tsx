@@ -2,7 +2,6 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState, useSyncExternalStore } from 'react'
 import { LIMITS, problems, tidy } from '../../../core/flow'
 import { fromServer, t } from '../../../src/i18n'
-import { useAgents } from '../../../src/lib/agents'
 import { flowAsks } from '../../../src/lib/asks'
 import { lasted } from '../../../src/lib/flow/time'
 import { clockAt, inLine, managed, nextRun, progress, rhythm } from '../../../src/lib/schedules'
@@ -27,7 +26,6 @@ const caption = (run: FlowRun) => t(waiting(run) ? 'Waits for you' : inLine(run)
 
 export default function Workflows() {
   const { mirror, online, status, answer } = useConversations()
-  const agents = useAgents()
   const { workflows, runs, schedules, asks } = useSyncExternalStore(mirror.subscribe, mirror.read)
   const { id, step } = useLocalSearchParams<{ id?: string; step?: string }>()
   const flow = workflows.find(f => f.id === id)
@@ -55,11 +53,11 @@ export default function Workflows() {
     }} />
     {running.length > 0 && <Group title={t('Running now')}>
       {running.map(r => <Row key={r.id} icon={icon(r.by)} title={nameOf(r.workflow)}
-        note={[managed(agents, r.by), inLine(r) ? t('Waits in line') : progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
+        note={[managed(r.by), inLine(r) ? t('Waits in line') : progress(r), clockAt(r.startedAt)].filter(Boolean).join(' · ')} trail={<Spinner />} onPress={() => open(r.workflow)} />)}
     </Group>}
     {planned.length > 0 && <Group title={t('Scheduled')}>
       {planned.map(one => <Row key={one.id} icon={icon(one.by)} title={nameOf(one.id)}
-        note={[managed(agents, one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')}
+        note={[managed(one.by), rhythm(one), nextRun(one)].filter(Boolean).join(' · ')}
         trail={one.last && one.last.state !== 'started' ? <Icon name="warning" size={16} /> : undefined} onPress={() => open(one.id)} />)}
     </Group>}
     {loading && <Spinner size="large" label={t('Loading…')} />}

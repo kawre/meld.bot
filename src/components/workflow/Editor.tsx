@@ -5,6 +5,7 @@ import { saveAgents } from '../../lib/api'
 import type { Account } from '../../lib/useAccounts'
 import { newId } from '../../lib/ids'
 import { useChats } from '../../lib/useChats'
+import { placeOf } from '../../lib/schedules'
 import { usePresent } from '../../lib/usePresent'
 import type { Mirror } from '../../lib/mirror'
 import type { FlowEdit, FlowRun, Schedule, Workflow } from '../../types'
@@ -127,6 +128,7 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
               <ScheduleButton
                 workflow={workflow}
                 schedule={schedule}
+                place={placeOf(schedule, mirror.read().chats)}
                 ready={missing.length === 0}
                 server={server ?? status.name}
                 onSave={(timing) => mirror.saveSchedule(id, timing)}
@@ -168,6 +170,8 @@ export function Editor({ mirror, workflow, runs, edits, schedule, accounts, serv
           edits={edits}
           run={run}
           problems={bySteps}
+          status={status}
+          accounts={accounts}
           narrow={narrow}
           agent={EDITOR}
           working={Boolean(turn)}

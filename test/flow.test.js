@@ -1,7 +1,7 @@
 // The rules of workflows, shared by the server and every device.
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { applyOp, applyOps, GAP, GRID, latestRuns, newRun, newWorkflow, place, problems, SIZE, tidy } from '../core/flow.js'
+import { applyOp, applyOps, GAP, GRID, latestRuns, newRun, newWorkflow, place, problems, redraw, SIZE, tidy } from '../core/flow.js'
 import { fromServer, setLanguage } from '../src/i18n/index.ts'
 
 afterEach(() => setLanguage('en'))
@@ -27,10 +27,10 @@ test('a new workflow has its start and the id of its chat, and every operation m
   assert.throws(() => newWorkflow({ id: 'x'.repeat(51), name: 'a', now: 1 }))
 })
 
-test('a step is saved clean: on the grid, with only the known fields, and with an agent only where someone works', () => {
-  const next = applyOps(empty(), [add('a', 'agent', { title: ' A  b ', x: 13, y: -3, extra: 1 }), add('q', 'ask', { agent: 'byte' })])
+test('a step is saved clean: on the grid, with only the known fields, without a former agent', () => {
+  const next = applyOps(empty(), [add('a', 'agent', { title: ' A  b ', x: 13, y: -3, extra: 1, agent: 'byte' }), add('q', 'ask')])
   assert.deepEqual(next.steps.slice(1), [
-    { id: 'a', kind: 'agent', title: 'A b', text: 'Do it', agent: 'meldbot', x: 16, y: 0 },
+    { id: 'a', kind: 'agent', title: 'A b', text: 'Do it', x: 16, y: 0 },
     { id: 'q', kind: 'ask', title: 'q', text: 'Do it', x: 0, y: 0 },
   ])
   assert.equal(applyOp(next, { op: 'move', id: 'a', x: 101, y: 7 }).steps[1].x, 104)
@@ -46,7 +46,11 @@ test('what is not allowed says why and changes nothing', () => {
     [/4000 characters/, add('n', 'agent', { text: 'x'.repeat(4001) })],
     [/Invalid data/, add('n', 'agent', { x: NaN })],
     [/Invalid data/, add('n', 'agent', { text: 5 })],
-    [/Invalid data/, add('n', 'agent', { agent: '../x' })],
+    [/Invalid data/, { op: 'assign', id: 'a' }],
+    [/Invalid data/, { op: 'assign', id: 'a', job: { provider: '', model: '' } }],
+    [/Invalid data/, { op: 'assign', id: 'a', job: { provider: 'b', model: 5 } }],
+    [/no longer exists/, { op: 'assign', id: 'zzz', job: null }],
+    [/No model works/, { op: 'assign', id: 'start', job: { provider: 'b', model: '' } }],
     [/Invalid data/, { op: 'explode' }],
     [/Invalid data/, null],
     [/cannot be removed/, { op: 'remove', id: 'start' }],
@@ -78,11 +82,21 @@ test('removing a step takes its links along, and changing its kind keeps the lin
   const check = applyOp(fork, { op: 'change', id: 'a', change: { kind: 'check', text: 'Good?' } })
   assert.deepEqual(check.links, [{ from: 'start', to: 'a' }, { from: 'a', to: 'b', when: 'yes' }, { from: 'a', to: 'c', when: 'no' }])
   const both = applyOps(check, [{ op: 'unlink', from: 'a', to: 'c', when: 'no' }, link('a', 'b', 'no')])
-  const back = applyOp(both, { op: 'change', id: 'a', change: { kind: 'agent', agent: 'luna' } })
+  const back = applyOp(both, { op: 'change', id: 'a', change: { kind: 'agent' } })
   assert.deepEqual(back.links, [{ from: 'start', to: 'a' }, { from: 'a', to: 'b' }])
-  assert.equal(back.steps[1].agent, 'luna')
-  assert.equal(applyOp(chain(), { op: 'change', id: 'b', change: { kind: 'ask' } }).steps[2].agent, undefined)
   assert.match(failing(applyOps(fork, [add('d'), link('a', 'd')]), { op: 'change', id: 'a', change: { kind: 'check' } }), /one way for yes/)
+})
+
+test('a step keeps its own account when the code around it changes, and null brings back the one of Meld Bot', () => {
+  const job = { provider: 'b', model: 'b2', effort: 'high' }
+  const flow = applyOp(chain(), { op: 'assign', id: 'a', job: { ...job, extra: 1 } })
+  assert.deepEqual(flow.steps[1].job, job)
+  const plan = { steps: [flow.steps[0], { id: 'a', kind: 'agent', title: 'New', text: 'Other' }, { id: 'c', kind: 'agent', title: 'c', text: 'x' }], links: [{ from: 'start', to: 'a' }, { from: 'a', to: 'c' }] }
+  const redrawn = applyOps(flow, redraw(flow, plan))
+  assert.deepEqual(redrawn.steps.map(({ id, title, job }) => [id, title, job]), [['start', 'Start', undefined], ['a', 'New', job], ['c', 'c', undefined]])
+  assert.equal('job' in applyOp(redrawn, { op: 'assign', id: 'a', job: null }).steps[1], false)
+  const end = applyOp(empty(), add('e', 'end'))
+  assert.deepEqual(applyOp(end, { op: 'assign', id: 'e', job }).steps[1].job, job, 'a model words this result')
 })
 
 const apart = (steps) => steps.every((a, at) => steps.slice(at + 1).every((b) =>
@@ -120,7 +134,7 @@ test('problems name the step and what to do, and disappear when it can run', () 
   assert.deepEqual(problems(empty()), [{ text: 'Add at least one step between the start and the end.' }])
   const agents = { meldbot: { ready: true } }
   const bad = applyOps(empty(), [
-    add('a', 'agent', { text: '' }), add('c', 'check', { text: '', agent: 'byte' }), add('q', 'ask', { text: '' }), add('g', 'agent', { agent: 'gone' }),
+    add('a', 'agent', { text: '' }), add('c', 'check', { text: '' }), add('q', 'ask', { text: '' }), add('g'),
     link('start', 'a'), link('start', 'c'), link('start', 'q'),
   ])
   const found = problems(bad, agents)
