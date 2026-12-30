@@ -8,6 +8,7 @@ import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
 import { t, useLanguage } from '../i18n'
+import { passedFrom } from '../lib/threads'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
@@ -392,7 +393,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
               <Fragment key={message.id}>
                 {separator}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
-                  <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
+                  <Bubble message={message} from={mine && message.thread ? threadOf?.(message) : undefined} doing={message.team && turn?.doing} target={isLast ? target : undefined}
                     onPicture={onPicture} onChoose={onChoose} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
                     onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
                   {!mine && !message.choice && (isLast || !message.text || message.step) && (
@@ -532,6 +533,7 @@ function Rewrite({ text, copy, onSave, onClose }: { text: string; copy: boolean;
 
 type BubbleProps = {
   message: Message
+  from?: { chat: Chat; open(): void }
   pending: boolean
   onPicture: ThreadProps['onPicture']
   onChoose: ThreadProps['onChoose']
@@ -543,7 +545,7 @@ type BubbleProps = {
   onHold?(message: Message, element: HTMLElement): void
 }
 
-const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doing, target, onReact, onHold }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doing, target, onReact, onHold, from }: BubbleProps) {
   useLanguage()
   const { name: asker } = useAgent(message.by)
   const [had] = useState(message.reactions)
@@ -554,7 +556,8 @@ const Bubble = memo(function Bubble({ message, pending, onPicture, onChoose, doi
   if (message.role === 'user') {
     return (
       <div className="from-user" ref={target} data-pending={pending} {...held}>
-        {message.by && <small>{t('asked by {name}', { name: asker })}<Avatar agent={message.by} size={18} glance="off" /></small>}
+        {message.thread ? <small><Icon name="fromMain" size={14} />{from ? <Press onPress={from.open}>{passedFrom(from.chat)}</Press> : passedFrom()}</small>
+          : message.by && <small>{t('asked by {name}', { name: asker })}<Avatar agent={message.by} size={18} glance="off" /></small>}
         {message.files && <Files files={message.files} />}
         {message.text && <p>{message.text}</p>}
         {pills}

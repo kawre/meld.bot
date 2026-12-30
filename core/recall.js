@@ -20,7 +20,7 @@ const AROUND = 160
 const READ = 8_000
 const MAX_LOOKUPS = 20
 const ELSEWHERE = { each: 3, lookups: 8, characters: 24_000 }
-const LISTED = { threads: 12, characters: 1_500, line: 220 }
+const LISTED = { threads: 12, characters: 2_400, line: 300, goal: 90 }
 
 const INSTRUCTIONS = [
   'You keep the notes of an AI assistant about one long chat with its user. The assistant will no longer see the older messages, only your notes, so it forgets whatever you leave out.',
@@ -265,11 +265,12 @@ export function createRecall({ store, chat, read, chats = () => [], papers, limi
       .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, LISTED.threads)
       .sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity) || (a.id < b.id ? -1 : 1))
     if (latest.length === 0) return ''
-    const head = '[From Meldbot: the latest threads of the user beside this chat, and how each stands. It replaces any earlier list. It is background, not a request.'
+    const head = '[From Meldbot: the latest threads of the user beside this chat: what each is for, and how it stands. It replaces any earlier list. It is background, not a request.'
     const room = Math.min(LISTED.line, Math.floor((LISTED.characters - head.length - 1) / latest.length) - 1)
     const lines = latest.map((one) => {
-      const about = (briefOf(one.id)?.gist || one.goal || '').replace(/\s+/g, ' ').trim()
-      const line = `- ${JSON.stringify(one.title)}${about && `: ${about}`}`
+      const [goal, gist] = [one.goal, briefOf(one.id)?.gist].map((text) => (text ?? '').replace(/\s+/g, ' ').trim())
+      const purpose = goal.length > LISTED.goal && gist ? `${cut(goal, 0, LISTED.goal - 1)}…` : goal
+      const line = `- ${JSON.stringify(one.title)}${purpose && `, for: ${purpose}`}${gist && `; now: ${gist}`}`
       return line.length > room ? `${cut(line, 0, room - 1)}…` : line
     })
     return `${[head, ...lines].join('\n')}]`

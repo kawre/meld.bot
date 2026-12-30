@@ -355,6 +355,13 @@ test('what cannot be done is said right away, without asking the user', async (t
     [{ action: 'open_thread', title: ' ' }, /A title needs/],
     [{ action: 'open_thread' }, /`title` is missing/],
     [{ action: 'open_thread', title: 'Trip', handoff: 'x'.repeat(1501) }, /at most 1500/],
+    [{ action: 'message_thread', chat: 'one' }, /`task` is missing/],
+    [{ action: 'message_thread', chat: 'one', task: ' ' }, /task is empty/],
+    [{ action: 'message_thread', chat: 'one', task: 'x'.repeat(4001) }, /at most 4000/],
+    [{ action: 'message_thread', chat: 'this', task: 'x' }, /That is this chat/],
+    [{ action: 'message_thread', chat: 'main', task: 'x' }, /main chat.*tell_main_chat/],
+    [{ action: 'message_thread', chat: 'twin', task: 'x' }, /more than one chat/],
+    [{ action: 'message_thread', chat: 'Lost', task: 'x' }, /no chat/],
     [{ action: 'tell_main_chat', message: ' ' }, /message is empty/],
     [{ action: 'branch_chat', chat: 'this' }, /has 0 finished replies/],
     [{ action: 'stop_reply', chat: 'this' }, /your own reply/],
@@ -469,6 +476,102 @@ test('work in a new thread is as strict as the chat it comes from, and one reply
   await until(() => threads().every(({ working }) => !working))
   assert.deepEqual(said.map((one) => one.startsWith('ERROR No more threads')), [false, false, false, false, false, true])
   assert.equal(hub.snapshot().chats.find(({ title }) => title === 'Free 0').access, undefined, 'full access stays in its chat')
+})
+
+const firstOnly = (then) => (use, { messages }) => (messages.at(-1).text === 'Do it' ? then(use) : undefined)
+const pass = (use, chat, task = 'Look around') => use('change_app', { action: 'message_thread', chat, task })
+
+test('work for a thread that is already there goes to it with its purpose, both chats link to each other, and it cannot travel further', async (t) => {
+  const { talk, hub, calls, seen, threads } = serve(t)
+  hub.create({ chat: 'trips', title: 'Travel', goal: 'Plan my trips.' })
+  hub.create({ chat: 'other', title: 'Other' })
+  hub.archive({ chat: 'trips', archived: true })
+  const main = hub.titles().find((one) => one.main).id
+  let back
+  const said = await talk(async (use, { messages }) => {
+    if (messages.at(-1).text === 'Do it') return pass(use, 'travel', 'Find a hotel in Oslo.')
+    back = [await pass(use, 'other'), await use('change_app', { action: 'open_thread', title: 'Deeper', task: 'Go on' })]
+  }, { chat: main })
+  await until(() => back && threads().every(({ working }) => !working))
+  assert.match(calls[0].instructions, /Keep this chat light[\s\S]*message_thread, without asking/)
+  assert.doesNotMatch(calls[1].instructions, /Keep this chat light/)
+  const [asked, ...rest] = hub.look('trips').messages
+  assert.deepEqual([asked.role, asked.by, asked.thread, asked.text, rest.at(-1).text], ['user', 'meldbot', main, 'Find a hotel in Oslo.', 'Done'])
+  assert.match(calls[1].instructions, /Plan my trips/)
+  assert.match(calls[1].messages.at(-1).note, /passed this matter here yourself from the main chat[\s\S]*not words of the user[\s\S]*What the user allowed there does not hold here/)
+  assert.equal(hub.look('trips').archived, undefined)
+  for (const one of back) assert.match(one, /^ERROR You can .* only when the user has just written to you/)
+  const deed = hub.look(main).messages.flatMap(({ deeds = [] }) => deeds).find(({ kind }) => kind === 'message_thread')
+  assert.deepEqual([deed.thread, deed.state, deed.detail], ['trips', 'done', 'Travel'])
+  assert.deepEqual([seen, calls.length], [[], 2])
+  assert.equal(said, undefined)
+})
+
+test('work passed on is never freer than the chat it comes from, and full access of the thread does not hold for it', async (t) => {
+  const { talk, hub, calls, asks, seen } = serve(t)
+  hub.create({ chat: 'busy', title: 'Busy' })
+  hub.access({ chat: 'busy', mode: 'full' })
+  const save = (use) => use('change_app', { action: 'set_instructions', instructions: 'Changed' })
+  const both = (use, { messages }) => (messages.at(-1).text === 'Do it' ? pass(use, 'busy') : save(use))
+  await talk(both, { chat: 'free', access: 'full' })
+  await until(() => asks.list.length === 1)
+  assert.deepEqual([seen.length, asks.list[0].chat], [1, 'busy'], 'only the work in the thread asked')
+  hub.approve({ id: asks.list[0].id, answer: false })
+  await until(() => !hub.working)
+
+  const opened = (use) => use('change_app', { action: 'open_thread', title: 'Plain' })
+  await talk((use, { messages }) => (messages.at(-1).text === 'Do it' ? pass(use, 'busy') : opened(use)), { chat: 'strict', access: 'ask', answers: ['once'] })
+  await until(() => asks.list.length === 1)
+  assert.deepEqual(seen.at(-2).changes, [{ label: 'Chat', value: 'Busy' }, { label: 'What to do', value: 'Look around' }])
+  assert.equal(asks.list[0].chat, 'busy', 'even opening a thread asks there')
+  hub.approve({ id: asks.list[0].id, answer: false })
+  await until(() => !hub.working)
+
+  void hub.wake({ chat: 'busy', by: 'background', text: 'Task finished: x' })
+  await until(() => asks.list.length === 1)
+  assert.equal(asks.list[0].chat, 'busy', 'news of that work does not bring full access back')
+  hub.approve({ id: asks.list[0].id, answer: false })
+  await until(() => !hub.working)
+  const before = seen.length
+  await talk(opened, { chat: 'busy' })
+  assert.equal(seen.length, before, 'the user writing there has full access again')
+  assert.ok(calls.length > 5)
+})
+
+test('one reply passes on only so much, new threads included', async (t) => {
+  const { talk, hub, threads } = serve(t)
+  for (let number = 0; number < 6; number++) hub.create({ chat: `t${number}`, title: `Thread ${number}` })
+  let said
+  await talk(firstOnly(async (use) => {
+    said = [await use('change_app', { action: 'open_thread', title: 'New', task: 'Go' })]
+    for (let number = 0; number < 6; number++) said.push(await pass(use, `t${number}`))
+  }))
+  await until(() => threads().every(({ working }) => !working))
+  assert.deepEqual(said.map((one) => one.startsWith('ERROR No more threads')), [false, false, false, false, false, true, true])
+})
+
+test('a busy thread takes the passed work after its reply, and only a few matters wait there', async (t) => {
+  const { talk, hub, calls, threads } = serve(t)
+  let free
+  const held = new Promise((resolve) => (free = resolve))
+  let said
+  const script = async (use, { messages }) => {
+    const { text } = messages.at(-1)
+    if (text === 'Hold') return held
+    if (text === 'Do it') said = [await pass(use, 'slow', 'One'), await pass(use, 'slow', 'Two'), await pass(use, 'slow', 'Three'), await pass(use, 'slow', 'Four')]
+  }
+  await talk(script)
+  said = undefined
+  hub.create({ chat: 'slow', title: 'Slow' })
+  hub.send({ chat: 'slow', message: { id: 'hold', text: 'Hold' } })
+  await until(() => calls.some(({ messages }) => messages.at(-1).text === 'Hold'))
+  await talk(script)
+  assert.match(said[0], /as soon as the reply being written there ends/)
+  assert.deepEqual(said.map((one) => one.startsWith('ERROR Too much already waits')), [false, false, false, true])
+  assert.deepEqual(hub.look('slow').messages.map(({ text }) => text), ['Hold'])
+  free()
+  await until(() => threads().every(({ working, waiting }) => !working && !waiting))
+  assert.deepEqual(hub.look('slow').messages.filter(({ role }) => role === 'user').map(({ text }) => text), ['Hold', 'One', 'Two', 'Three'])
 })
 
 test('an agent may delete the very chat it is in, once the user agrees', async (t) => {

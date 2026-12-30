@@ -399,7 +399,7 @@ test('a chat gets a short list of the latest threads, in the order the user gave
   const { list } = createRecall({ store: { readBrief: (id) => briefs[id] }, chat: () => ({}), read: () => null, chats: () => all })
   const [head, ...lines] = list('main').split('\n')
   assert.match(head, /not a request/)
-  assert.deepEqual(lines, ['- "Podróże": Oslo in July, hotel chosen', '- "Giełda": Follow my companies', '- "Trening"]'])
+  assert.deepEqual(lines, ['- "Podróże", for: Plan trips; now: Oslo in July, hotel chosen', '- "Giełda", for: Follow my companies', '- "Trening"]'])
   assert.doesNotMatch(list('trip'), /Podróże|Meld Bot/)
 
   const before = list('main')
@@ -408,8 +408,10 @@ test('a chat gets a short list of the latest threads, in the order the user gave
 
   all = Array.from({ length: 30 }, (_, index) => ({ id: `t${index}`, title: `Thread ${index}`, goal: 'long purpose '.repeat(40), place: index, updatedAt: index }))
   const long = list('main')
-  assert.ok(long.length <= 1_500, `${long.length} characters`)
+  assert.ok(long.length <= 2_400, `${long.length} characters`)
   assert.deepEqual(long.match(/Thread \d+/g), Array.from({ length: 12 }, (_, index) => `Thread ${index + 18}`))
+  for (const { id } of all) briefs[id] = { upto: 'x', gist: `Stands at ${id} ${'and so on '.repeat(12)}` }
+  assert.equal(list('main').match(/for: long purpose .*?…; now: Stands at t\d+/g).length, 12, 'neither the purpose nor the state pushes the other out')
   all = threads.slice(0, 1)
   assert.equal(list('main'), '')
 })
