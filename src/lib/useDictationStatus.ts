@@ -1,5 +1,52 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { t } from '../i18n/index.ts'
+import { dictationControl } from './dictation.ts'
+
+type State = 'idle' | 'starting' | 'listening' | 'working' | 'send'
+
+export function useDictationSession(slot: string | undefined, onSend: () => void) {
+  const [state, setState] = useState<State>('idle')
+  const [control] = useState(dictationControl)
+  const origin = useRef(slot)
+  useLayoutEffect(() => {
+    if (state !== 'send') return
+    setState('idle')
+    if (origin.current === slot) onSend()
+  }, [state, slot, onSend])
+
+  return {
+    listening: state === 'listening',
+    working: state === 'working',
+    holding: state !== 'idle' && state !== 'send',
+    start() {
+      origin.current = slot
+      setState('starting')
+    },
+    listen(stop: () => void) {
+      control.listen(() => {
+        setState('working')
+        stop()
+      })
+      setState('listening')
+    },
+    stop: control.stop,
+    complete: (recognized: boolean) => setState(control.complete(recognized) ? 'send' : 'idle'),
+  }
+}
+
+export function useWaveform(level: RefObject<number | null>, count: number) {
+  const [bars, setBars] = useState<number[] | null>(null)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = level.current
+      if (next === null) return setBars(null)
+      level.current = 0
+      setBars((previous) => [...(previous ?? Array(count).fill(0)).slice(1), next])
+    }, 75)
+    return () => clearInterval(timer)
+  }, [level, count])
+  return bars
+}
 
 export function useDictationStatus({ listening, working, holding }: { listening: boolean; working: boolean; holding: boolean }) {
   const [seconds, setSeconds] = useState(0)

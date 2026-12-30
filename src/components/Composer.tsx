@@ -1,4 +1,4 @@
-import { useDictationStatus } from '../lib/useDictationStatus.ts'
+import { useDictationStatus, useWaveform } from '../lib/useDictationStatus.ts'
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
@@ -31,6 +31,7 @@ type Props = {
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
   dictation?: boolean
+  slot?: string
   think: boolean
   onThink(value: boolean): void
   /** Returns false when the message cannot be sent now; the draft stays in the field. */
@@ -65,7 +66,17 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
   return measure(content.replaceAll('\t', '        ')) > inlineBudget
 }
 
-export function Composer({ busy, input, agent, insertRef, skills = [], onSkills, suggestion, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
+function Waveform({ level, message }: { level: React.RefObject<number | null>; message: string }) {
+  const bars = useWaveform(level, 88)
+  return <>
+    <span role="status" className={bars ? 'sr-only' : undefined}>{message}</span>
+    {bars && <div className="dictation-wave" aria-hidden="true">
+      {bars.map((value, i) => <i key={i} style={{ height: 3 + value * 23, opacity: 0.4 + value * 0.6 }} />)}
+    </div>}
+  </>
+}
+
+export function Composer({ busy, input, agent, insertRef, skills = [], onSkills, suggestion, slot, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Attachment[]>([])
   const latestFiles = useRef(files)
@@ -95,10 +106,10 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice)
+  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
-  const canSend = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
+  const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
   const placeholder = message ? '' : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
   const measureLayout = useEffectEvent(() => {
@@ -143,8 +154,8 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
 
   function submit() {
     if (!canSend || latestFiles.current !== files) return
+    if (dictation.listening) return dictation.stop(true)
     if (!onSend(text.trim(), files)) return
-    if (dictation.listening) dictation.toggle()
     starter.current = ''
     setText('')
     editFiles(() => [])
@@ -209,8 +220,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
         <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
       {message && <div className="dictation-status">
-        {elapsed && <span aria-hidden="true" />}
-        <span role="status">{message}</span>
+        {elapsed ? <Waveform level={dictation.level} message={message} /> : <span role="status">{message}</span>}
         {elapsed && <time>{elapsed}</time>}
       </div>}
       <div className="composer-row" ref={rowRef}>

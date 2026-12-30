@@ -431,7 +431,9 @@ ul { list-style: none; }
 .dock { position: relative; z-index: 1; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
 .dictation-status { display: flex; align-items: center; gap: 9px; padding: 8px 12px 10px; color: var(--ink); font-size: var(--text-footnote); font-weight: 500; }
-.dictation-status > span[aria-hidden] { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.dictation-wave { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 3px; height: 26px; overflow: hidden; }
+.dictation-wave i { flex: 1 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 70%, var(--ink)); transition: height 75ms linear, opacity 75ms linear; }
+@media (prefers-reduced-motion: reduce) { .dictation-wave i { transition: none; } }
 .composer .dictation-toggle[aria-pressed='true'] { background: var(--error); color: var(--paper); }
 .dictation-status time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
