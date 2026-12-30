@@ -12,7 +12,7 @@ import { Press } from './Press'
 import { Row } from './Row'
 
 /** Android: a long press slides the same actions up from the bottom. iPhone has Held.ios.tsx. */
-export function Held({ actions, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
+export function Held({ actions, heading, href, onPress, style, label, accessible, expanded, children }: HeldProps) {
   const [open, setOpen] = useState(false)
   const tap = href ? () => router.push(href) : onPress
   return (
@@ -20,6 +20,7 @@ export function Held({ actions, href, onPress, style, label, accessible, expande
       <Pressable
         accessible={accessible ?? Boolean(tap)}
         accessibilityLabel={label}
+        accessibilityHint={heading}
         accessibilityRole={tap ? 'button' : undefined}
         accessibilityState={{ expanded }}
         {...accessOf(actions)}
@@ -29,17 +30,18 @@ export function Held({ actions, href, onPress, style, label, accessible, expande
       >
         {children}
       </Pressable>
-      {open && <Menu actions={actions} onClose={() => setOpen(false)} />}
+      {open && <Menu actions={actions} heading={heading} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function Menu({ actions, onClose }: { actions: HeldAction[]; onClose(): void }) {
+function Menu({ actions, heading, onClose }: { actions: HeldAction[]; heading?: string; onClose(): void }) {
   const { bottom } = useSafeAreaInsets()
   const [inner, setInner] = useState<HeldAction[] | null>(null)
   return (
     <Overlay style={styles.place} onClose={onClose} onBack={inner ? () => setInner(null) : onClose}>
       <ScrollView style={styles.menu} contentContainerStyle={{ paddingTop: 16, paddingHorizontal: 6, gap: 4, paddingBottom: bottom + 12 }}>
+        {heading && !inner && <Label kind="footnote" muted style={styles.heading}>{heading}</Label>}
         {(inner ?? actions).map((action, index) => action.items && action.row ? (
           <View key={`${index}-${action.title}`} style={styles.row} accessibilityLabel={action.title}>
             {action.items.map((one) => !one.items && (
@@ -81,6 +83,7 @@ function Menu({ actions, onClose }: { actions: HeldAction[]; onClose(): void }) 
 
 const styles = StyleSheet.create({
   place: { justifyContent: 'flex-end' },
+  heading: { textAlign: 'center', fontVariant: ['tabular-nums'], paddingBottom: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', paddingBottom: 8 },
   choice: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chosen: { backgroundColor: colors.active },

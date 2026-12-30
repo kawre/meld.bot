@@ -69,7 +69,7 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
           <Ellipse cx={18} cy={5} rx={18} ry={5} fill="url(#shadow)" />
         </Svg>
       </Animated.View>
-      <Drops color={color} working={working} feeling={feeling} />
+      <Drops color={color} working={working} feeling={feeling} peek />
       <Animated.View style={[styles.body, scale]}>
         <Animated.View style={[styles.pivot, nod]}>
           <Face agent={agent} size={40} variant="companion" />
@@ -80,7 +80,7 @@ export const Companion = memo(function Companion({ agent, working }: Props) {
 })
 
 const styles = StyleSheet.create({
-  seat: { width: 60, height: 48, alignItems: 'center', justifyContent: 'center' },
+  seat: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   shadow: { position: 'absolute', bottom: 0 },
   body: { position: 'absolute' },
   pivot: { transformOrigin: '50% 77%' },

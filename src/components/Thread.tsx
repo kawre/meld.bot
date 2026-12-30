@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm'
 import { isOpen } from '../../core/choice.js'
 import { EDITOR } from '../../core/flow.js'
 import { bezier, motion } from '../design/tokens'
-import { locale, t, useLanguage } from '../i18n'
+import { t, useLanguage } from '../i18n'
 import type { Chat, ChoiceAnswer, Member, Message, Turn } from '../types'
 import { Icon } from '../ui/Icon'
 import { Round } from '../ui/Round'
@@ -23,6 +23,7 @@ import { Files } from './Files'
 import { statusOf } from '../lib/activity'
 import { isNotice, noticeIcon, noticeTask, noticeText } from '../lib/background'
 import { taskId } from '../lib/chatTasks'
+import { dayName, hourOf, momentOf, opensDay } from '../lib/sent'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
@@ -37,16 +38,8 @@ import { Feelings } from '../lib/feelings'
 import { markMentions, mayMention, TaskReferences } from '../lib/taskReferences'
 import { TaskMention } from './TaskMention'
 
-const HOUR = 3600e3
-
-function stamp(time: number) {
-  const date = new Date(time)
-  const midnight = new Date().setHours(0, 0, 0, 0)
-  const hour = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  if (time >= midnight) return t('Today {hour}', { hour })
-  if (time >= midnight - 24 * HOUR) return t('Yesterday {hour}', { hour })
-  return `${date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, ${hour}`
-}
+const Day = ({ at }: { at: number }) => <time className="stamp" dateTime={new Date(at).toISOString()}>{dayName(at)}</time>
+const Sent = ({ at }: { at?: number }) => at && <time className="sent" dateTime={new Date(at).toISOString()} title={momentOf(at)}>{hourOf(at)}</time>
 
 const receipts = { pending: 'clock', received: 'received', failed: 'warning', cancelled: 'cancelled' } as const
 
@@ -341,11 +334,15 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
           )}
           {only && rows.length === 0 && <Empty icon="tasks" text={t('This chat has no messages about this task.')} />}
           {rows.slice(start, end).map((message, index) => {
-            const before = rows[start + index - 1]?.at ?? 0
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
-            const separator = message.id === fresh && <NewLine ref={divider} />
+            const separator = (
+              <>
+                {message.id === fresh && <NewLine ref={divider} />}
+                {message.at !== undefined && opensDay(message.at, rows[start + index - 1]?.at) && <Day at={message.at} />}
+              </>
+            )
             if (isNotice(message)) {
               const task = noticeTask(message, references)
               const thread = threadOf?.(message)
@@ -366,7 +363,6 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
               return (
                 <Fragment key={message.id}>
                   {separator}
-                  {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                   <div className={`row assistant${isLast ? ' is-last' : ''}`} data-step="true">
                     <Deeds deeds={deeds} talker={agent} threadOf={threadOf} target={isLast ? target : undefined} />
                   </div>
@@ -375,37 +371,45 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
             }
             if (mine && editing === message.id && changes) {
               return (
-                <Rewrite
-                  key={message.id}
-                  text={message.text}
-                  copy={changes.continuesInCopy(message)}
-                  onSave={(text) => {
-                    setEditing(null)
-                    if (text !== message.text) changes.edit(message, text)
-                  }}
-                  onClose={() => setEditing(null)}
-                />
+                <Fragment key={message.id}>
+                  {separator}
+                  <Rewrite
+                    text={message.text}
+                    copy={changes.continuesInCopy(message)}
+                    onSave={(text) => {
+                      setEditing(null)
+                      if (text !== message.text) changes.edit(message, text)
+                    }}
+                    onClose={() => setEditing(null)}
+                  />
+                </Fragment>
               )
             }
             return (
               <Fragment key={message.id}>
                 {separator}
-                {message.at && message.at - before > HOUR && <time className="stamp">{stamp(message.at)}</time>}
                 <div id={`message-${message.id}`} className={`row ${message.role}${isLast ? ' is-last' : ''}`} data-step={message.step || !!message.team}>
                   <Bubble message={message} doing={message.team && turn?.doing} target={isLast ? target : undefined}
                     onPicture={onPicture} onChoose={onChoose} pending={message.role === 'user' && deliveryOf(message) === 'pending'}
                     onReact={reactable(message) ? toggle : undefined} onHold={reactable(message) ? hold : undefined} />
-                  {!mine && reactable(message) && (isLast || !message.text || message.step) && <div className="actions">{reactButton(message)}</div>}
+                  {!mine && !message.choice && (isLast || !message.text || message.step) && (
+                    <div className="actions" data-lone>
+                      {reactable(message) && reactButton(message)}
+                      <Sent at={message.at} />
+                    </div>
+                  )}
                   {!isLast && !mine && message.text && !message.step && !message.choice && (
                     <div className="actions">
                       {reactable(message) && reactButton(message)}
                       <CopyButton text={message.text} />
                       {onThread && !turn?.tail.includes(message) && <Aside onPress={() => onThread(message)} />}
                       {changes && !turn?.tail.includes(message) && <Branch onPress={() => changes.branch(message)} />}
+                      <Sent at={message.at} />
                     </div>
                   )}
                   {mine && message.text && (
                     <div className="actions">
+                      <Sent at={message.at} />
                       {/* Until it arrives, the server has nothing to change. */}
                       {changes && !blocked?.waiting.has(message.id) && deliveryOf(message) !== 'pending' && deliveryOf(message) !== 'failed' && !turn?.tail.includes(message) && (
                         <Round icon="edit" label={t('Edit the message')} onPress={() => setEditing(message.id)} />
@@ -414,7 +418,12 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
                       {reactable(message) && reactButton(message)}
                     </div>
                   )}
-                  {mine && !message.text && reactable(message) && <div className="actions">{reactButton(message)}</div>}
+                  {mine && !message.text && (
+                    <div className="actions">
+                      <Sent at={message.at} />
+                      {reactable(message) && reactButton(message)}
+                    </div>
+                  )}
                 </div>
                 {mine && blocked?.id === message.id && (
                   <div className="send-paused">
@@ -453,6 +462,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
         <Picker
           key={picking.id}
           {...picking}
+          at={picked.at}
           mine={picked.role === 'user'}
           current={picked.reactions?.user}
           onPick={(emoji) => toggle(picked, emoji)}
