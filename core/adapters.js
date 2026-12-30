@@ -349,7 +349,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       const latest = new Map(background.running.map((job) => [JSON.stringify([job.chat, job.adapter, job.task]), job]))
       return [...latest.values()].flatMap(({ id, chat, adapter, task, title, waiting, status }) => {
         const held = adapters.find(adapter)
-        return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, waiting, ...(status && { status }) }] : []
+        return held ? [{ id, chat, number: log.get(adapter, task)?.number, title, program: held.name, ...(held.kindId && { kind: held.kindId }), waiting, ...(status && { status }) }] : []
       })
     },
     get references() {

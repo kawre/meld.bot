@@ -5,10 +5,7 @@ import { Empty } from '../ui/Empty'
 import { Icon } from '../ui/Icon'
 import { Row } from '../ui/Row'
 import { Spinner } from '../ui/Spinner'
-import { AdapterIcon } from './AdapterIcon'
-
-const Tile = ({ task: { workflow, kind = '' } }: { task: ChatTask }) =>
-  workflow ? <i className="adapter-icon" aria-hidden><Icon name="workflow" size={18} /></i> : <AdapterIcon kind={kind} />
+import { ToolIcon } from './AdapterIcon'
 
 const noteOf = ({ workflow, progress, project, program }: ChatTask) => [progress, workflow ? t('Workflow') : project ?? program].filter(Boolean).join(' · ')
 
@@ -29,7 +26,7 @@ export function ChatTasks({ tasks, focused, onOpen }: ListProps) {
             {list.map((task) => (
               <li key={task.id}>
                 <Row
-                  lead={<Tile task={task} />}
+                  lead={<ToolIcon workflow={task.workflow} kind={task.kind} />}
                   title={task.name}
                   note={noteOf(task)}
                   selected={task.id === focused}
@@ -54,7 +51,7 @@ export function TaskBar({ task, onWorkflow, onClose }: BarProps) {
   return (
     <div className="column task-bar" role="region" aria-label={t('Only messages about this task')}>
       <div className="task-bar-card">
-        <Tile task={task} />
+        <ToolIcon workflow={workflow} kind={task.kind} />
         <div className="task-bar-text">
           <strong title={name}>{name}</strong>
           <small>{[progress, ...(workflow ? [t('Workflow')] : [project, model, program])].filter(Boolean).join(' · ')}</small>

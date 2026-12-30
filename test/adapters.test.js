@@ -710,7 +710,7 @@ test('a task going on reaches the devices with its state, and is gone once it en
   await server.say('One', { agent: 'meldbot' })
   const [{ id: job, ...task }] = server.hub.snapshot().tasks
   assert.ok(job)
-  assert.deepEqual(task, { chat: 'c', number: 1, title: 'Fix login', program: 'T3 Code', waiting: false })
+  assert.deepEqual(task, { chat: 'c', number: 1, title: 'Fix login', program: 'T3 Code', kind: 't3code', waiting: false })
   t3.threads.get('t1').asking = true
   await until(() => events.at(-1)?.[0]?.waiting === true)
   t3.threads.get('t1').asking = false
