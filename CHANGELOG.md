@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.39.0](https://github.com/kawre/meld.bot/compare/v1.38.0...v1.39.0) (2026-12-30)
+
+
+### Features
+
+* let Meld Bot decide which replies are worth a notification ([#215](https://github.com/kawre/meld.bot/issues/215)) ([161b0f6](https://github.com/kawre/meld.bot/commit/161b0f6bd8ed28e59c421c8112ff951f49f2a1bf))
+
 ## [1.38.0](https://github.com/kawre/meld.bot/compare/v1.37.0...v1.38.0) (2026-12-30)
 
 
