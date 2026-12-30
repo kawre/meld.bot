@@ -322,3 +322,22 @@ test('a thread is found by its name, its purpose and the name of its former agen
   assert.match(search('Meld Bot'), /^Nothing in any chat matches/)
   assert.match(search('podróż', 'this'), /^Nothing in this chat matches/)
 })
+
+test('another chat tells what was settled in a thread, from its notes', () => {
+  const said = (...texts) => ({ messages: texts.map((text, index) => ({ id: `m${index}`, role: index % 2 ? 'assistant' : 'user', text, at: index + 1 })) })
+  const all = { main: said('Hello', 'Hi'), trip: said('Where to?', 'North.', 'Cheaper?', 'Yes.'), bare: said('Hm', 'Hm') }
+  const briefs = { trip: { upto: 'm1', gist: 'Norway in July, hotel chosen', text: '## Plan\n- Hotel Fjord' }, main: { upto: 'm1', gist: 'Many things', text: '- Sold the car' } }
+  const chats = () => [{ id: 'main', title: 'Meld Bot', main: true }, { id: 'trip', title: 'Travel' }, { id: 'bare', title: 'Bare' }, { id: 'gone', title: 'Gone', removed: true }]
+  const recall = createRecall({ store: { readBrief: (id) => briefs[id] }, chat: () => ({}), read: (id) => all[id], chats })
+  const look = (input, from = 'main') => recall.open(from).call(input)
+  assert.match(look({ chat: 'all', words: 'hotels in Norway' }), /Thread trip "Travel"; now: Norway in July, hotel chosen; its latest question is message 3$/)
+  const read = look({ chat: 'trip' })
+  assert.match(read, /Your notes on it:\n## Plan\n- Hotel Fjord[\s\S]*Messages from number 3 on are newer/)
+  assert.match(read, /not a permission/)
+  assert.match(look({ chat: 'main' }, 'trip'), /^The main chat main[\s\S]*Sold the car/)
+  assert.doesNotMatch(look({ chat: 'main' }, 'trip'), /are newer/)
+  assert.match(look({ chat: 'bare' }), /There are no notes on it yet/)
+  assert.throws(() => look({ chat: 'gone' }), /no such chat/)
+  assert.throws(() => look({ chat: 'this' }), /Give `words` or `message`/)
+  assert.throws(() => look({ chat: 'all' }), /Give `words` or `message`/)
+})

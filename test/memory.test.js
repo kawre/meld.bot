@@ -321,11 +321,12 @@ test('only the user is a source of facts, not a reply, a page or a report of ano
   memory.note(talk('mixed', ['user', 'The user likes React.', { by: 'news' }], ['assistant', 'Noted.'], ['user', 'I like tea.'], ['assistant', 'Fine.']))
   await until(() => readMemory('meldbot') !== null)
   assert.equal(readMemory('meldbot'), '## Food\n- Likes tea')
-  assert.match(promptOf(summaryCalls[0]), /\[1\] App: The user likes React\.[\s\S]*\[3\] User: I like tea\./)
+  assert.match(promptOf(summaryCalls[0]), /\[1\] 1970-01-01 App: The user likes React\.[\s\S]*\[3\] 1970-01-01 User: I like tea\./)
 
   memory.note(talk('report', ['user', 'Task finished.', { by: 'news' }], ['assistant', 'It is ready.']))
   await until(() => store.readDoc('memory').report)
-  assert.equal(summaryCalls.length, 1, 'without words of the user there is nothing to ask the model about')
+  assert.equal(summaryCalls.length, 2)
+  assert.equal(readMemory('meldbot'), '## Food\n- Likes tea')
 })
 
 test('a long talk is taken in part by part, so that its beginning counts too', async (t) => {
@@ -396,4 +397,63 @@ test('notes of a former agent join the memory, also when there is little room', 
   assert.equal(summaryCalls.length, 0)
   assert.equal(await memory.learn(`- Has a cat, ${'very '.repeat(10)}nice`), true)
   assert.equal(readMemory('meldbot'), '- Has a dog and a cat')
+})
+
+const notes = (chat, gist, memory = []) => JSON.stringify({ memory, chat, gist })
+
+test('one request updates the shared memory and the notes on the chat, which keep what is only about it', async (t) => {
+  const { memory, store, summaryCalls, readMemory } = stage(t, {
+    summarize: (_request, _signal, count) => count === 1
+      ? notes([fact('Hotel Fjord is booked', 'Plan', 2), fact('Budget 4000', 'Plan', 1), fact('No source', 'Plan', 9)], '  Trip to Oslo\n in July ', [fact('Allergic to nuts', 'Me', 1), fact('Wants Hotel Fjord', 'Me', 2)])
+      : notes([{ line: 3, text: 'Budget 5000', said: 1 }]),
+  })
+  const chat = talk('trip', ['user', 'Budget is 4000. I am allergic to nuts.'], ['assistant', 'I booked Hotel Fjord.'])
+  memory.note(chat)
+  await until(() => store.readBrief('trip'))
+  assert.equal(readMemory('meldbot'), '## Me\n- Allergic to nuts')
+  assert.deepEqual({ ...store.readBrief('trip') }, { upto: 'trip-1', gist: 'Trip to Oslo in July', text: '## Plan\n- Hotel Fjord is booked\n- Budget 4000' })
+
+  memory.note({ ...chat, messages: [...chat.messages, { id: 'q', role: 'user', text: 'Make it 5000.', at: 3 }, { id: 'a', role: 'assistant', text: 'Sure.', at: 4 }] })
+  await until(() => store.readBrief('trip').upto === 'a')
+  assert.deepEqual({ ...store.readBrief('trip') }, { upto: 'a', gist: 'Trip to Oslo in July', text: '## Plan\n- Hotel Fjord is booked\n- Budget 5000' })
+  assert.match(promptOf(summaryCalls[1]), /Gist: Trip to Oslo in July\n1\| ## Plan\n2\| - Hotel Fjord is booked/)
+  assert.equal(summaryCalls.length, 2)
+})
+
+test('threads from before get their notes after a start, the latest first, without changing the memory', async (t) => {
+  const { folder, vault, store, close } = stage(t)
+  const saved = (id, updatedAt, more) => ({ ...talk(id, ['user', `Ask ${id}`], ['assistant', `Say ${id}`]), agent: 'meldbot', updatedAt, icon: 'chat', color: 'blue', place: 0, ...more })
+  const chats = [saved('lead', 9, { main: true }), saved('old', 1), saved('agent', 5, { title: 'Ola', former: 'Ola' }), saved('hidden', 7, { archived: true }), saved('unread', 8)]
+  chats.forEach((chat, index) => store.writeChat({ id: chat.id, rev: index + 1, removed: null, chat }))
+  store.writeDoc('memory', { lead: 'lead-1', old: 'old-1', agent: { id: 'agent-1', at: 2 }, hidden: 'hidden-1' })
+  store.writeRecap('agent', { upto: 'agent-0', text: 'Earlier we chose a tent.' })
+  close()
+
+  const next = stage(t, { folder, vault, summarize: (request) => JSON.stringify({ memory: [fact('Should not be kept')], gist: 'About it', ...(/Give also "title"/.test(request.messages[0].text) && { title: 'Camping' }) }) })
+  await until(() => next.store.readBrief('old'))
+  assert.deepEqual(next.summaryCalls.map((call) => /Say (\w+)/.exec(promptOf(call))[1]), ['lead', 'agent', 'old'])
+  assert.match(promptOf(next.summaryCalls[1]), /\[1\] Notes: Earlier we chose a tent\./)
+  assert.deepEqual([next.hub.look('agent').title, next.hub.look('old').title], ['Camping', 'old'])
+  assert.equal(next.readMemory('meldbot'), null)
+  assert.deepEqual([next.store.readBrief('hidden'), next.store.readBrief('unread')], [undefined, undefined])
+})
+
+test('notes on a chat go with its copy, come back when it is restored, and are gone for good with it', async (t) => {
+  const { folder, vault, hub, store, close } = stage(t, { summarize: () => notes([fact('Tea', '', 1)], 'Drinks') })
+  hub.send({ chat: 'c', message: { id: 'm', text: 'I like tea.' } })
+  await until(() => store.readBrief('c'))
+  hub.branch({ chat: 'c', after: hub.look('c').messages.at(-1).id, copy: 'copy' })
+  assert.deepEqual(store.readBrief('copy'), store.readBrief('c'))
+  hub.remove({ chat: 'c' })
+  hub.restore({ chat: 'c' })
+  assert.equal(store.readBrief('c').gist, 'Drinks')
+  assert.ok(store.readDoc('memory').c)
+
+  hub.remove({ chat: 'c' })
+  store.writeChat({ id: 'c', rev: 99, removed: 1, chat: { id: 'c', agent: 'meldbot', title: 'c', updatedAt: 1, messages: [] } })
+  close()
+  const next = stage(t, { folder, vault, summarize: () => '{}' })
+  assert.equal(next.store.readBrief('c'), undefined)
+  assert.equal(next.store.readDoc('memory').c, undefined)
+  assert.equal(next.store.readBrief('copy').gist, 'Drinks')
 })
