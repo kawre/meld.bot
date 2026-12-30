@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { t } from '../i18n/index.ts'
 import { dictationControl } from './dictation.ts'
+import { reader } from './speech.ts'
 
 type State = 'idle' | 'starting' | 'listening' | 'working' | 'send'
 
@@ -19,6 +20,7 @@ export function useDictationSession(slot: string | undefined, onSend: () => void
     working: state === 'working',
     holding: state !== 'idle' && state !== 'send',
     start() {
+      reader.stop()
       origin.current = slot
       setState('starting')
     },

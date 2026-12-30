@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { LIMITS } from '../../core/dictation.js'
+import { LIMITS, SPEECH } from '../../core/dictation.js'
 import { t } from '../i18n'
-import { removeDictation, saveDictation } from '../lib/api'
+import { removeDictation, removeSpeech, saveDictation, saveSpeech } from '../lib/api'
 import { maySendSecrets } from '../lib/server'
-import { useDictationSettings } from '../lib/useDictationSettings'
+import { useDictationSettings, useSpeechSettings } from '../lib/useDictationSettings'
 import { useTask } from '../lib/useSignIn'
 import type { Status } from '../types'
 import { Button } from '../ui/Button'
@@ -56,6 +56,39 @@ export function DictationSettings({ status, online }: { status: Status; online: 
           <Field above label={t('Language you speak, e.g. en (empty: any)')} name="language" defaultValue={settings.language} maxLength={LIMITS.language} autoComplete="off" spellCheck={false} />
         </SaveForm>
       )}
+      {status.speech !== undefined && <ReadingSettings key={settings?.url} safe={safe} online={online} />}
     </div>
+  )
+}
+
+function ReadingSettings({ safe, online }: { safe: boolean; online: boolean }) {
+  const { settings, setSettings, error, loading } = useSpeechSettings(online)
+  const { busy, problem, run } = useTask()
+  return (
+    <section className="reading-settings" aria-labelledby="reading-title">
+      <h3 id="reading-title">{t('Reading aloud')}</h3>
+      <p>{t('The speaker under a reply reads it aloud. This server can send the text to a speech service that works like the one from OpenAI. Without it, each device reads with its own voice.')}</p>
+      {settings && <p>{!settings.on ? t('Now: the voice of the device.') : settings.url ? t('Now: the service below.') : t('Now: the same service as dictation.')}</p>}
+      {(error || problem) && <p className="error" role="alert">{error || problem}</p>}
+      {loading && <div className="loading"><Spinner label={t('Loading…')} /></div>}
+      {settings && (
+        <SaveForm
+          inline
+          action={t('Save')}
+          disabled={!online || busy}
+          onSave={async (field) => setSettings(await saveSpeech({ url: field('url'), key: field('key'), model: field('model'), voice: field('voice') }))}
+          extra={settings.on && (
+            <Button kind="quiet" size="small" disabled={!online || busy} label={t('Use the voice of the device')} onPress={() => void run(async () => setSettings(await removeSpeech()))} />
+          )}
+        >
+          <Field above label={settings.shared ? t('Address of the service (empty: same as dictation)') : t('Address of the service')} name="url" defaultValue={settings.url} placeholder={settings.shared || 'https://api.example.com/v1'} maxLength={LIMITS.url} required={!settings.shared} autoComplete="off" spellCheck={false} />
+          {safe
+            ? <Field above type="password" label={t('API key (if needed)')} name="key" placeholder={settings.key ? t('Saved. Enter a new one to change it') : undefined} maxLength={LIMITS.key} autoComplete="new-password" />
+            : <p>{t('Use HTTPS or Tailscale to send secrets.')}</p>}
+          <Field above label={t('Model (if needed)')} name="model" defaultValue={settings.model} placeholder="tts-1" maxLength={LIMITS.model} autoComplete="off" spellCheck={false} />
+          <Field above label={t('Voice (if needed)')} name="voice" defaultValue={settings.voice} placeholder="alloy" maxLength={SPEECH.voice} autoComplete="off" spellCheck={false} />
+        </SaveForm>
+      )}
+    </section>
   )
 }

@@ -176,6 +176,8 @@ export type TaskReference = {
   state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
 }
 export type Dictation = { url: string; model: string; language: string; key: boolean }
+/** `shared` is the address next to the one of dictation, used when `url` is empty. */
+export type SpeechSettings = { on: boolean; shared: string; url: string; model: string; voice: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }
 
 /** An app of the user connected through Composio. `waiting` is for the user to sign in, and `unknown` means that Composio did not answer. `label` is the user's own note about which account it is. */
@@ -410,6 +412,8 @@ export type Status = {
   /** Other programs with coding agents can be connected. Older servers do not send it. */
   adapters?: boolean
   dictation?: boolean
+  /** The server has a service that reads aloud. Older servers do not send this. */
+  speech?: boolean
   httpsOrigin?: string
   push?: string
   /** Name of the computer the server runs on. */

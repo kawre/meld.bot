@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { Dictation } from '../types.ts'
-import { type Connection, getDictation } from './api.ts'
+import { type Connection, getDictation, getSpeech } from './api.ts'
 
-export function useDictationSettings(online: boolean, to?: Connection) {
-  const [settings, setSettings] = useState<Dictation | null>(null)
+function useServiceSettings<T>(load: (to?: Connection) => Promise<T>, online: boolean, to?: Connection) {
+  const [settings, setSettings] = useState<T | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
     if (!online) return
     let left = false
-    getDictation(to).then((next) => {
+    load(to).then((next) => {
       if (left) return
       setSettings(next)
       setError('')
@@ -16,6 +15,9 @@ export function useDictationSettings(online: boolean, to?: Connection) {
     return () => {
       left = true
     }
-  }, [online, to])
+  }, [load, online, to])
   return { settings, setSettings, error, loading: online && !settings && !error }
 }
+
+export const useDictationSettings = (online: boolean, to?: Connection) => useServiceSettings(getDictation, online, to)
+export const useSpeechSettings = (online: boolean, to?: Connection) => useServiceSettings(getSpeech, online, to)
