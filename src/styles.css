@@ -298,6 +298,8 @@ ul { list-style: none; }
 .main[data-empty] .elsewhere { bottom: 16px; }
 .starters { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; padding-top: 16px; }
 .main[data-empty]:not(:has(> .starters))::after { content: ''; flex: 1; }
+/* The icons need the whole height. */
+.main[data-empty]:has(.look-picker)::after { display: none; }
 /* A side thread: the passage it was opened from and, once it has begun, where it comes from. */
 .quote { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 2px 0 2px 14px; border-left: 2px solid var(--edge); color: var(--muted); font-size: var(--text-subheadline); }
 .quote p { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }

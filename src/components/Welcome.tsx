@@ -62,7 +62,7 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop }: N
             <Button submit size="small" kind="soft" icon="add" label={t('Add to the list')} disabled={!look.title?.trim()} />
             <small>{t('or write the first message below')}</small>
           </>
-        ) : !quote && templates.map(({ name, icon, color, goal }) => (
+        ) : !quote && !picking && templates.map(({ name, icon, color, goal }) => (
           <Button key={name} kind="soft" size="small" lead={<ThreadIcon look={{ icon, color }} size={20} />} label={t(name)} onPress={() => onChange({ title: t(name), icon, color, goal: t(goal) })} />
         ))}
       </div>
