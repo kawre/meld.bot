@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { fromServer, locale, t } from '../i18n'
 import type { Account } from '../lib/useAccounts'
-import { remainingQuota, untilReset } from '../lib/quota'
+import { exhausted, remainingQuota, untilReset } from '../lib/quota'
 import { useMinute } from '../lib/useMinute'
 import { useIsland } from '../lib/useIsland'
-import { type LimitState, useLimits } from '../lib/useLimits'
+import { useLimits } from '../lib/useLimits'
 import type { QuotaWindow } from '../types'
 import { Dot } from '../ui/Dot'
 import { DynamicIsland } from '../ui/DynamicIsland'
@@ -75,9 +75,6 @@ export function Titlebar({ accounts, narrow, view = 'chats', onView, hasWorkflow
     </>
   )
 }
-
-const exhausted = (quota: LimitState) =>
-  quota?.rejected || [quota?.fiveHour, quota?.weekly].some((w) => w && w.used >= 100)
 
 function Subscriptions({ accounts }: Pick<Props, 'accounts'>) {
   const state = useIsland()

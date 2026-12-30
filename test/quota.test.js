@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { setLanguage } from '../src/i18n/index.ts'
-import { remainingQuota, untilReset } from '../src/lib/quota.ts'
+import { exhausted, remainingQuota, untilReset } from '../src/lib/quota.ts'
 
 afterEach(() => setLanguage('en'))
 
@@ -17,6 +17,15 @@ test('without a reset ahead only the remaining quota is known', () => {
   assert.deepEqual(remainingQuota({ used: 0 }, 5, 0), { remaining: 100 })
   assert.deepEqual(remainingQuota({ used: 100, resetsAt: 10 }, 5, 10000), { remaining: 0 })
   assert.deepEqual(remainingQuota(undefined, 5), {})
+})
+
+test('a subscription is used up when the provider refuses or a window is full', () => {
+  assert.equal(exhausted({ fiveHour: { used: 99 }, weekly: { used: 0 } }), false)
+  assert.equal(exhausted({ fiveHour: { used: 100 } }), true)
+  assert.equal(exhausted({ weekly: { used: 104 } }), true)
+  assert.equal(exhausted({ rejected: true }), true)
+  assert.equal(exhausted(null), false)
+  assert.equal(exhausted(undefined), false)
 })
 
 test('the time until reset is short and follows the language', () => {
