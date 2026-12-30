@@ -137,3 +137,24 @@ test('browser re-enabling waits for an in-flight removal', async () => {
   await Promise.all([off, on])
   assert.deepEqual(calls, ['off', 'on'])
 })
+
+test('choosing which notifications registers again and is kept when switched off and on', async () => {
+  const { start, delivery } = phone()
+  const saved = []
+  delivery.save = async (id, token, all) => saved.push([id, all])
+  const push = start()
+  await push.enable('a')
+  await push.choose(true)
+  await push.disable(['a'])
+  await push.choose(true)
+  await start().enable('a')
+  assert.deepEqual(saved, [['a', false], ['a', true], ['a', true]])
+})
+
+test('browser keeps the choice of all notifications apart from the switch', () => {
+  const disk = new Map()
+  const push = browserPush({ getItem: key => disk.get(key) ?? null, setItem: (key, value) => disk.set(key, value), removeItem: key => disk.delete(key) }, {})
+  assert.equal(push.all(), false)
+  push.setAll(true)
+  assert.deepEqual([push.all(), push.wanted()], [true, false])
+})

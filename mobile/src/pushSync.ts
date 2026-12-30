@@ -1,9 +1,9 @@
 type Target = { on: boolean; token?: string; pending: boolean }
-export type PushState = { on: boolean; targets: Record<string, Target> }
+export type PushState = { on: boolean; all?: boolean; targets: Record<string, Target> }
 
 export function createPushSync(initial: PushState, persist: (state: PushState) => void, delivery: {
   token(): Promise<string>
-  save(id: string, token: string): Promise<void>
+  save(id: string, token: string, all: boolean): Promise<void>
   remove(id: string, token: string): Promise<void>
 }) {
   let state = initial
@@ -26,7 +26,7 @@ export function createPushSync(initial: PushState, persist: (state: PushState) =
       if (state.targets[id] !== target) return
       const sending = { ...target, token }
       write({ ...state, targets: { ...state.targets, [id]: sending } })
-      if (target.on) await delivery.save(id, token)
+      if (target.on) await delivery.save(id, token, state.all === true)
       else await delivery.remove(id, token)
       if (state.targets[id] !== sending) return
       const targets = { ...state.targets }
@@ -41,7 +41,7 @@ export function createPushSync(initial: PushState, persist: (state: PushState) =
   async function change(ids: string[], on: boolean, enabled = state.on) {
     const targets = { ...state.targets }
     for (const id of ids) targets[id] = { token: targets[id]?.token, on, pending: true }
-    write({ on: enabled, targets })
+    write({ ...state, on: enabled, targets })
     await Promise.all(ids.map(run))
   }
 
@@ -52,6 +52,10 @@ export function createPushSync(initial: PushState, persist: (state: PushState) =
       return () => void listeners.delete(listener)
     },
     enable: (id: string) => change([id], true, true),
+    async choose(all: boolean) {
+      write({ ...state, all })
+      await change(Object.keys(state.targets).filter(id => state.targets[id].on), true)
+    },
     disable: (ids: string[]) => change([...new Set([...ids, ...Object.keys(state.targets)])], false, false),
     forget: (ids: string[]) => change(ids.filter(id => state.on || state.targets[id]), false),
     async reconnect(current?: string) {

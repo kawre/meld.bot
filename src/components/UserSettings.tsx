@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { languages, t } from '../i18n'
 import { chooseLanguage, readChoice } from '../i18n/web'
+import { noticeLevels, noticeLevelsNote } from '../lib/notices'
 import type { Theme } from '../types'
 import { Button } from '../ui/Button'
 import { Sheet } from '../ui/Sheet'
@@ -11,7 +12,7 @@ type Props = {
   onTheme(theme: Theme): void
   technical: boolean
   onTechnical(on: boolean): void
-  notifications?: { on: boolean; disabled: boolean; note: string; toggle(on: boolean): Promise<void> }
+  notifications?: { on: boolean; disabled: boolean; note: string; toggle(on: boolean): Promise<void>; all?: boolean; choose?(all: boolean): void }
   /** Missing when the server needs no code. */
   onLock?(): void
   onClose(): void
@@ -56,6 +57,15 @@ export function UserSettings({ theme, onTheme, technical, onTechnical, notificat
         </div>
         <Switch label={t('Show technical actions')} note={t('Commands, searches, files and other steps of the work.')} checked={technical} onChange={({ target }) => onTechnical(target.checked)} />
         {notifications && <Switch label={t('Notifications')} note={notifications.note} checked={notifications.on} disabled={notifications.disabled} onChange={({ target }) => void notifications.toggle(target.checked)} />}
+        {notifications?.choose && (
+          <div className="themes notice-levels" role="group" aria-label={t('Which notifications')} aria-describedby="notice-levels">
+            <strong>{t('Which notifications')}</strong>
+            {noticeLevels.map(({ all, label }) => (
+              <Button key={label} kind="quiet" size="tiny" label={t(label)} pressed={notifications.all === all} onPress={() => notifications.choose?.(all)} />
+            ))}
+            <p id="notice-levels">{t(noticeLevelsNote)}</p>
+          </div>
+        )}
       </div>
       {onLock && (
         <div className="ui-sheet-actions">

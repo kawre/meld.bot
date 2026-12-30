@@ -30,12 +30,12 @@ function memoryStore() {
   const docs = new Map()
   return { id: 'base', docs, readChats: () => [...rows.values()], writeChat: (row) => void rows.set(row.id, row), readDoc: (name) => docs.get(name), writeDoc: (name, data) => void docs.set(name, structuredClone(data)), close() {} }
 }
-function serve(t, { appearance, reply = async function* () { yield 'Hello **there**' }, noticePause = 40 } = {}) {
+function serve(t, { appearance, reply = async function* () { yield 'Hello **there**' }, noticePause = 40, adapters } = {}) {
   const asks = createAsks()
   const store = memoryStore()
   const provider = { id: 'a', label: 'A', fields: [], reply: async (...args) => reply(...args) }
   const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {}, agents: { meldbot: { appearance } } }) } })
-  const hub = createHub({ chat, store, asks, noticePause })
+  const hub = createHub({ chat, store, asks, noticePause, adapters })
   t.after(() => hub.close())
   const notices = []
   hub.subscribe((event) => event?.notice && notices.push(event.notice))
@@ -197,6 +197,100 @@ test('a choice left open is announced as a question', async () => {
   assert.equal(bodyOf(told[0], words), 'Which one?')
 })
 
+const chatOf = (...messages) => ({ title: 'Trip', unread: true, messages: messages.map((message, at) => ({ id: `r${at}`, role: 'assistant', text: 'Done', ...message })) })
+async function announce(chat, quiet) {
+  const told = []
+  createNotices({ find: () => chat, asks: createAsks(), tell: (notice) => told.push(notice), pause: 1 }).reply('c', quiet)
+  await until(() => told.length > 0)
+  return told[0]
+}
+
+test('a mark in the reply decides about the notification and never shows', async (t) => {
+  for (const [mark, quiet] of [['no', true], ['yes', undefined], ['perhaps', undefined]]) {
+    const { hub, notices, send } = serve(t, { reply: async function* () { yield `Started.\n<chat-next></chat-next><chat-notify>${mark}</chat-notify>` } })
+    send()
+    await until(() => notices.length > 0)
+    assert.equal(notices[0].quiet, quiet, mark)
+    assert.equal(notices[0].text, 'Started.')
+    assert.doesNotMatch(JSON.stringify(hub.look('c')), /chat-notify/)
+    assert.equal(hub.look('c').unread, true)
+  }
+})
+
+test('a mark before more text does not count', async (t) => {
+  const { notices, send } = serve(t, { reply: async function* () {
+    yield 'Looking.\n<chat-notify>no</chat-notify>'
+    yield { action: { id: 'a', name: 'x', state: 'done' } }
+    yield 'Your flight was cancelled.'
+  } })
+  send()
+  await until(() => notices.length > 0)
+  assert.equal(notices[0].quiet, undefined)
+})
+
+test('news that needs the user is never quiet, and a step is quiet unless the agent says otherwise', async (t) => {
+  for (const [weight, mark, quiet] of [['urgent', 'no', undefined], ['step', '', true], ['step', 'yes', undefined], [undefined, 'no', true], [undefined, '', undefined]]) {
+    const { hub, notices } = serve(t, { reply: async function* () { yield `News.${mark && `\n<chat-notify>${mark}</chat-notify>`}` } })
+    hub.create({ chat: 'w', title: 'W' })
+    void hub.wake({ chat: 'w', by: 'background', text: 'Task', note: 'Task', ...(weight && { weight }) })
+    await until(() => notices.length > 0)
+    assert.equal(notices[0].quiet, quiet, `${weight} ${mark}`)
+    assert.equal('weight' in hub.look('w').messages[0], false)
+  }
+})
+
+test('a reply that only started work is quiet without a mark', async (t) => {
+  const jobs = []
+  const { notices, send } = serve(t, { adapters: { going: () => [...jobs], tasks: [], references: [] }, reply: async function* () {
+    jobs.push(`job ${jobs.length}`)
+    yield 'I passed it on.'
+  } })
+  send()
+  await until(() => notices.length > 0)
+  assert.equal(notices[0].quiet, true)
+})
+
+test('questions and errors are loud whatever the agent thinks', async () => {
+  const choice = { question: 'Which?', kind: 'one', options: [{ label: 'A' }, { label: 'B' }] }
+  for (const message of [{ choice }, { error: 'Broken' }, { text: 'Shall I book it? 🙂' }]) assert.equal((await announce(chatOf(message), true)).quiet, undefined)
+  assert.equal((await announce(chatOf({}), true)).quiet, true)
+})
+
+test('a quiet reply does not hide an important one still waiting to be announced', async () => {
+  const chat = chatOf({ text: 'Booked for Friday' })
+  const told = []
+  const notices = createNotices({ find: () => chat, asks: createAsks(), tell: (notice) => told.push(notice), pause: 20 })
+  notices.reply('c')
+  chat.messages.push({ id: 'later', role: 'assistant', text: 'Tidying up' })
+  notices.reply('c', true)
+  await until(() => told.length > 0)
+  await pause(40)
+  assert.deepEqual(told, [{ kind: 'reply', title: 'Trip', chat: 'c', text: 'Booked for Friday' }])
+})
+
+test('replies close together ring once, but not after the user has read the chat or when it matters', async () => {
+  const chat = chatOf({})
+  const told = []
+  let time = 0
+  const notices = createNotices({ find: () => chat, asks: createAsks(), tell: (notice) => told.push(notice), pause: 1, now: () => time })
+  const next = async (at, quiet) => {
+    time = at
+    const { length } = told
+    notices.reply('c', quiet)
+    await until(() => told.length > length)
+    return Boolean(told.at(-1).again)
+  }
+  assert.equal(await next(0, true), false)
+  assert.equal(await next(1000), false)
+  assert.equal(await next(5000), true)
+  assert.equal(await next(20_999), true)
+  assert.equal(await next(21_000), false)
+  notices.read('c')
+  assert.equal(await next(22_000), false)
+  chat.messages.push({ id: 'e', role: 'assistant', text: '', error: 'Broken' })
+  assert.equal(await next(23_000), false)
+})
+
 test('a picture without words is announced too', async (t) => {
   const { hub, notices } = serve(t)
   hub.create({ chat: 'q', title: 'Q', icon: 'gift', color: 'pink' })
@@ -307,6 +401,34 @@ test('a phone app gets no text of the reply, because others carry it', async () 
   assert.deepEqual([sent[0].body.title, sent[0].body.body, sent[0].body.data], ['Trip', 'New reply', { place: 's1', chat: 'c' }])
   assert.doesNotMatch(JSON.stringify(sent), /Secret/)
   assert.equal(count(), 0)
+})
+
+test('quiet replies reach only the devices that want everything', async () => {
+  const { sent, push } = sender()
+  push.save(browser('https://push.example/important').target)
+  push.save({ ...browser('https://push.example/all').target, all: true })
+  await push.send({ ...notice, quiet: true })
+  assert.deepEqual(sent.map(({ path }) => path), ['/all'])
+  await push.send(notice)
+  assert.equal(sent.length, 3)
+  push.save(browser('https://push.example/all').target)
+  await push.send({ ...notice, quiet: true })
+  assert.equal(sent.length, 3)
+})
+
+test('a repeated notice replaces the last one without a sound', async () => {
+  const { sent, push } = sender()
+  const { target, open } = browser()
+  push.save(target)
+  push.save({ kind: 'expo', token: 'ExponentPushToken[abc-1]', place: 's1', words })
+  await push.send(notice)
+  await push.send({ ...notice, again: true })
+  const web = sent.filter(({ headers }) => headers)
+  const phone = sent.filter(({ url }) => url).map(({ body }) => body)
+  assert.deepEqual(web.map(({ body }) => open(body).again), [undefined, true])
+  assert.match(web[0].headers.topic, /^[\w-]{32}$/)
+  assert.equal(web[0].headers.topic, web[1].headers.topic)
+  assert.deepEqual(phone.map(({ sound, interruptionLevel, collapseId, tag }) => [sound, interruptionLevel, collapseId, tag]), [['default', undefined, 'c', 'c'], [undefined, 'passive', 'c', 'c']])
 })
 
 test('expired, revoked and removed devices get nothing more; one that fails does not hold up the others', async (t) => {

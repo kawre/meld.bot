@@ -1473,6 +1473,8 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .preferences { gap: 18px; }
 .preferences > p { margin-top: -6px; }
 .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.notice-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.notice-levels p { grid-column: 1 / -1; margin: 3px 0 0; color: var(--muted); font-size: var(--text-footnote); }
 .themes strong { grid-column: 1 / -1; margin-bottom: 3px; font-size: var(--text-subheadline); font-weight: 550; }
 .themes .ui-button[data-size] { padding-inline: 4px; min-height: 38px; border: 1px solid var(--line); border-radius: var(--radius-small); }
 .themes .theme-option[data-size] { flex-direction: column; gap: 8px; padding-block: 12px; }

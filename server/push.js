@@ -1,4 +1,4 @@
-import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto'
+import { createCipheriv, createECDH, createHash, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto'
 import { request as httpsRequest } from 'node:https'
 import { bodyOf } from '../core/notices.js'
 import { ChatError } from '../core/ports.js'
@@ -12,6 +12,7 @@ const MAX_TARGETS = 50
 
 const invalid = () => new ChatError('invalid', 'Invalid data.')
 const encode = (data) => Buffer.from(data).toString('base64url')
+const topicOf = (chat) => createHash('sha256').update(chat).digest('base64url').slice(0, 32)
 const decode = (text) => Buffer.from(typeof text === 'string' ? text : '', 'base64url')
 
 export function encrypt(text, { p256dh, auth }, { salt = randomBytes(16), secret } = {}) {
@@ -34,18 +35,19 @@ function newKeys() {
   return { jwk, key: encode(Buffer.concat([Buffer.from([4]), decode(jwk.x), decode(jwk.y)])) }
 }
 
-function readTarget({ kind, endpoint, p256dh, auth, token, place, words }) {
+function readTarget({ kind, endpoint, p256dh, auth, token, place, words, all }) {
   const said = Object.fromEntries(KINDS.map((name) => [name, words?.[name]]))
   if (Object.values(said).some((word) => typeof word !== 'string' || !word || word.length > 100)) throw invalid()
+  const wide = all === true && { all }
   if (kind === 'expo') {
     if (typeof token !== 'string' || !/^Expo(nent)?PushToken\[[\w-]{1,100}\]$/.test(token)) throw invalid()
     if (typeof place !== 'string' || !/^[\w-]{1,64}$/.test(place)) throw invalid()
-    return { id: token, kind, place, words: said }
+    return { id: token, kind, place, words: said, ...wide }
   }
   const url = typeof endpoint === 'string' && endpoint.length <= 2000 ? URL.parse(endpoint) : null
   if (kind !== 'web' || url?.protocol !== 'https:' || url.port || url.username || url.password) throw invalid()
   if (decode(p256dh).length !== 65 || decode(auth).length !== 16) throw invalid()
-  return { id: url.href, kind, p256dh, auth, words: said }
+  return { id: url.href, kind, p256dh, auth, words: said, ...wide }
 }
 
 export function createPush({ store, isKnown, allow, request = httpsRequest, fetch = globalThis.fetch, now = Date.now }) {
@@ -70,15 +72,15 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
   }
 
   async function sendWeb(target, notice) {
-    const { id, words, ...keys } = target
+    const { id, words, p256dh, auth } = target
     const url = new URL(id)
-    const body = encrypt(JSON.stringify({ title: notice.title, body: bodyOf(notice, words), chat: notice.chat, face: notice.face }), keys)
+    const body = encrypt(JSON.stringify({ title: notice.title, body: bodyOf(notice, words), chat: notice.chat, face: notice.face, ...(notice.again && { again: true }) }), { p256dh, auth })
     const signal = AbortSignal.timeout(PATIENCE)
     const host = await allow(url.hostname, 443)
     const status = await new Promise((resolve, reject) => {
       request({
         host, servername: url.hostname, port: 443, path: url.pathname + url.search, method: 'POST', agent: false, signal,
-        headers: { host: url.host, authorization: passFor(url.origin), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', 'content-length': body.length, ttl: DAY, urgency: 'high' },
+        headers: { host: url.host, authorization: passFor(url.origin), 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', 'content-length': body.length, ttl: DAY, urgency: 'high', ...(notice.chat && { topic: topicOf(notice.chat) }) },
       }, (answer) => {
         answer.resume()
         resolve(answer.statusCode)
@@ -88,12 +90,12 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
     else if (status >= 300) throw new Error(`status ${status}`)
   }
 
-  async function sendExpo(target, { kind, title, chat }) {
+  async function sendExpo(target, { kind, title, chat, again }) {
     const { id, words, place } = target
     const response = await fetch(EXPO, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ to: id, title, body: words[kind], sound: 'default', priority: 'high', channelId: 'default', ttl: DAY, data: { place, ...(chat && { chat }) } }),
+      body: JSON.stringify({ to: id, title, body: words[kind], ...(again ? { interruptionLevel: 'passive' } : { sound: 'default' }), ...(chat && { collapseId: chat, tag: chat }), priority: 'high', channelId: 'default', ttl: DAY, data: { place, ...(chat && { chat }) } }),
       signal: AbortSignal.timeout(PATIENCE),
     })
     if (!response.ok) throw new Error(`status ${response.status}`)
@@ -112,7 +114,7 @@ export function createPush({ store, isKnown, allow, request = httpsRequest, fetc
     async send(notice) {
       const gone = saved.targets.filter(({ device }) => device && !isKnown(device))
       if (gone.length > 0) keep({ ...saved, targets: saved.targets.filter((one) => !gone.includes(one)) })
-      await Promise.all(saved.targets.map((target) => (target.kind === 'expo' ? sendExpo : sendWeb)(target, notice)
+      await Promise.all(saved.targets.filter(({ all }) => all || !notice.quiet).map((target) => (target.kind === 'expo' ? sendExpo : sendWeb)(target, notice)
         .catch((error) => console.error(`A notification was not delivered (${target.kind}): ${error.message}`))))
     },
   }
