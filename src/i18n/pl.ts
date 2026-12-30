@@ -805,8 +805,6 @@ export const ui = {
   'Context after the last reply: {used} tokens; at {limit} it is compacted automatically': 'Kontekst po ostatniej odpowiedzi: {used} tokenów; przy {limit} jest automatycznie kompresowany',
   'Compacted automatically at {limit}; the model itself holds {window}': 'Automatyczna kompresja przy {limit}; sam model mieści {window}',
   'To the chat summary: {percent}%': 'Do streszczenia rozmowy: {percent}%',
-  'To the chat summary:': 'Do streszczenia rozmowy:',
-  Summary: 'Streszczenie',
   'At 100% Meld Bot sums up the older messages and keeps the latest ones word for word.': 'Przy 100% Meld Bot streści starsze wiadomości, a najnowsze zachowa dosłownie.',
   'Estimated context window: {used} of {limit} tokens': 'Szacowane okno kontekstu: {used} z {limit} tokenów',
   'Context window usage': 'Zużycie okna kontekstu',

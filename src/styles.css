@@ -492,14 +492,14 @@ ul { list-style: none; }
 }
 .context-info[data-tone='warn'] .context-info-value { color: var(--accent); }
 .context-info[data-tone='high'] .context-info-value { color: var(--error); }
-.context-info + .summary-info { margin-left: 0; }
-.summary-info-short { display: none; }
-@media (max-width: 760px) {
-  .summary-info-name { display: none; }
-  .summary-info-short { display: inline; }
-}
-@media (max-width: 430px) {
-  .context-info:has(+ .summary-info) .context-meter { display: none; }
+.summary-ring {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor var(--filled), color-mix(in srgb, currentColor 35%, var(--paper)) 0);
+  mask: radial-gradient(closest-side, transparent 60%, var(--ink) 64%);
 }
 .context-meter {
   width: 24px;

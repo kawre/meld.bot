@@ -294,7 +294,11 @@ test('below the message field the model and context show only for the current ch
   const props = { job, accounts: [], messages }
   const info = draw(ModelInfo, props)
   assert.doesNotMatch(info, /To the chat summary/)
-  assert.match(draw(ModelInfo, { ...props, filled: 45 }), /title="To the chat summary: 45% · At 100%[^"]+".*>45%</)
+  assert.doesNotMatch(info, /summary-ring/)
+  const waiting = draw(ModelInfo, { ...props, filled: 45 })
+  assert.match(waiting, /aria-label="Context after the last reply:[^"]+ · To the chat summary: 45%"/)
+  assert.match(waiting, /class="summary-ring" title="To the chat summary: 45% · At 100%[^"]+" style="--filled:45%"><\/span>/)
+  assert.doesNotMatch(waiting, />[^<]*(chat summary|45%)[^<]*</)
   assert.match(info, /gpt-test.*role="meter"/)
   assert.match(info, /Context<div class="context-meter"/)
   assert.match(info, /aria-valuemax="200000" aria-valuenow="12345"/)

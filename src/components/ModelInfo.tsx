@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { locale, t } from '../i18n'
 import { analyzeContext, contextTone, formatTokens } from '../lib/context'
 import type { Account } from '../lib/useAccounts'
@@ -34,7 +34,9 @@ export function ModelInfo({ job, accounts, messages, filled, status, think = fal
       ? t('Last data is from {from}; current model is {to}', { from: report.modelMismatch.name, to: name })
       : t('No context window data for this model in this chat')
 
-  const hint = `${summary} · ${t('Click to view context growth and breakdown')}`
+  const waiting = filled === undefined ? null : t('To the chat summary: {percent}%', { percent: filled })
+  const label = [summary, waiting].filter(Boolean).join(' · ')
+  const hint = `${label} · ${t('Click to view context growth and breakdown')}`
 
   return (
     <>
@@ -48,7 +50,7 @@ export function ModelInfo({ job, accounts, messages, filled, status, think = fal
           className="context-info"
           data-tone={tone}
           title={hint}
-          label={summary}
+          label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
           onPress={() => setOpen(true)}
@@ -76,21 +78,14 @@ export function ModelInfo({ job, accounts, messages, filled, status, think = fal
               {formatTokens(current.used, loc)}
             </strong>
           )}
+          {waiting && (
+            <span
+              className="summary-ring"
+              title={`${waiting} · ${t('At 100% Meld Bot sums up the older messages and keeps the latest ones word for word.')}`}
+              style={{ '--filled': `${filled}%` } as CSSProperties}
+            />
+          )}
         </Press>
-        {filled !== undefined && (
-          <Press
-            className="context-info summary-info"
-            title={`${t('To the chat summary: {percent}%', { percent: filled })} · ${t('At 100% Meld Bot sums up the older messages and keeps the latest ones word for word.')}`}
-            label={t('To the chat summary: {percent}%', { percent: filled })}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onPress={() => setOpen(true)}
-          >
-            <span className="summary-info-name">{t('To the chat summary:')}</span>
-            <span className="summary-info-short">{t('Summary')}</span>
-            <strong className="context-info-value">{filled}%</strong>
-          </Press>
-        )}
       </div>
       {open && <ContextSheet report={report} filled={filled} onClose={() => setOpen(false)} />}
     </>
