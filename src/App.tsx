@@ -41,6 +41,7 @@ import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
 import { statusOf } from './lib/activity'
+import { chatOf } from './lib/deeds'
 import { agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { type Focus, useChatTasks } from './lib/chatTasks'
 import { TaskReferences } from './lib/taskReferences'
@@ -588,8 +589,8 @@ export function App({ mirror }: { mirror: Mirror }) {
                   aim(side.origin?.message)
                 })} onEdit={() => setShaping(side.id)} />}
                 onThread={online === false ? undefined : openThread}
-                threadOf={({ thread }) => {
-                  const chat = thread && chats.find(({ id }) => id === thread)
+                threadOf={(from) => {
+                  const chat = chatOf(from, chats)
                   return chat ? { chat, open: () => go(chat.id) } : undefined
                 }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
                 if (focus) closeTask()

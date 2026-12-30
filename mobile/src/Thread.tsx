@@ -89,7 +89,7 @@ type Props = {
   /** Opens a clean side thread that takes only this passage along. */
   onThread?(message: Message): void
   /** Opens the thread an outcome came from. Missing when it no longer exists. */
-  threadOf?(from: { thread?: string }): { chat: Chat; open(): void } | undefined
+  threadOf?(from: { thread?: string; kind?: string; detail?: string }): { chat: Chat; open(): void } | undefined
   /** What stands at the very top. */
   head?: ReactNode
   /** Puts the user's reaction on a message or takes it back. Missing in the list preview and when the server has no reactions. */
@@ -155,7 +155,8 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
-  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry: retriable, beat, working } = useReplyView(chat, turn, still, useSyncExternalStore(technicalShown.subscribe, technicalShown.read), line)
+  const technical = useSyncExternalStore(technicalShown.subscribe, technicalShown.read)
+  const { rows: all, tail, fresh, delivery, deliveryOf, canRetry: retriable, beat, working } = useReplyView(chat, turn, still, technical, line)
   const rows = only ? all.filter(({ id }) => only.has(id)) : all
   const ends = !only || Boolean(tail && only.has(tail.id))
   const canRetry = ends && retriable
@@ -325,7 +326,7 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
     if (item.deeds) {
       return (
         <View style={joined(index) ? styles.near : styles.far}>
-          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} threadOf={threadOf} />
+          <Deeds deeds={item.deeds} chat={chat.id} talker={chat.agent ?? 'meldbot'} technical={technical} references={references} onTask={only ? undefined : onTask} threadOf={threadOf} />
         </View>
       )
     }

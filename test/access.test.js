@@ -418,6 +418,7 @@ test('everything an agent can do has a name, an icon and a text in both language
   setLanguage('pl')
   for (const kind of [...kinds, ...COMMANDS_OF_THE_APP, 'command', 'browser', 'search', 'files', 'make_image']) {
     assert.notEqual(nameDeed({ kind }), ui['Other action'], kind)
+    assert.notEqual(nameDeed({ kind, state: 'done' }), nameDeed({ kind }), kind)
     assert.ok(iconOf({ kind }), kind)
   }
   assert.equal(nameDeed({ kind: 'from_a_newer_server' }), ui['Other action'])
