@@ -27,6 +27,10 @@ test('a new thread gets the colour the fewest others have and the last place, an
   assert.equal(colorFor([]), tones[0])
   assert.equal(colorFor([{ color: tones[0] }]), tones[1])
   assert.equal(colorFor(tones.map((color) => ({ color }))), tones[0])
+  assert.equal(colorFor([{ color: tones[0], archived: true }]), tones[0], 'an archived thread does not hold its colour')
+  assert.equal(colorFor([{ color: tones[0] }], 'red'), 'red')
+  assert.equal(colorFor([{ color: 'red' }], 'red'), tones[0], 'a taken colour gives way to a free one')
+  assert.equal(colorFor(tones.map((color) => ({ color })), 'red'), 'red', 'with all taken equally, the wanted one is fine')
   const bare = { id: 'a', title: 'Trip', messages: [] }
   assert.deepEqual(dressed(bare, [{ color: tones[0], place: 4 }, {}]), { ...bare, icon: 'travel', color: tones[1], place: 5 })
   const own = { ...bare, icon: 'pet', color: 'red', place: 0 }

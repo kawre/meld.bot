@@ -406,6 +406,28 @@ test('chats are opened, renamed, copied, deleted and restored, and their content
   assert.equal(hub.titles().find((one) => one.id === copy).removed, false)
 })
 
+test('threads the agent opens do not repeat a color while another is used less, unless the user wants exactly that one', async (t) => {
+  const { change, hub, talk } = serve(t)
+  await talk(async () => {})
+  const colorOf = (title) => hub.titles().find((one) => one.title === title).color
+  const open = (title, color) => change({ action: 'open_thread', title, ...(color && { color }) })
+  assert.doesNotMatch(await open('First', 'red'), /Its color/)
+  assert.match(await open('Second', 'red'), /Its color is teal, because more threads have red/)
+  await open('Third')
+  assert.deepEqual(['First', 'Second', 'Third'].map(colorOf), ['red', 'teal', 'green'], 'the chat they were opened from is a blue thread')
+
+  await change({ action: 'archive_chat', chat: 'First' })
+  await change({ action: 'remove_chat', chat: 'Second' }, { answers: ['once'] })
+  await open('Fourth', 'red')
+  await open('Fifth', 'teal')
+  assert.deepEqual(['Fourth', 'Fifth'].map(colorOf), ['red', 'teal'], 'archived and removed threads free their colors')
+
+  await change({ action: 'set_thread', chat: 'Fifth', color: 'red' })
+  assert.equal(colorOf('Fifth'), 'red')
+  for (let index = 0; index < 7; index++) await open(`More ${index}`)
+  assert.equal(new Set(hub.titles().filter(({ archived, removed, main }) => !archived && !removed && !main).map(({ color }) => color)).size, 10)
+})
+
 test('asked for a thread, the agent opens it with a purpose and starts the work there itself, while this chat shows where it is', async (t) => {
   const { talk, hub, calls, seen, threads } = serve(t)
   let said
