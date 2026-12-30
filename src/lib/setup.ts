@@ -2,7 +2,7 @@ import type { Assignment, Chat, Status } from '../types.ts'
 import type { Account } from './useAccounts.ts'
 
 export function isNewServer({ editable, locked, providers, agents, editor }: Status, chats: Chat[]) {
-  if (!editable || locked || chats.length > 0 || !providers.some(({ login }) => login)) return false
+  if (!editable || locked || chats.some(({ messages }) => messages.length > 0) || !providers.some(({ login }) => login)) return false
   const chosen = [...Object.values(agents), ...(editor ? [editor] : [])].some(({ assigned }) => assigned)
   return !chosen && !providers.some(({ fields }) => fields.some(({ type, filled }) => type === 'secret' && filled))
 }

@@ -107,4 +107,4 @@ export function aboutPdf({ pages = 1, missed }: Attachment) {
 
 /** For the user, when agents will not see all of it. */
 export const warnPdf = ({ name, missed }: Attachment) =>
-  missed ? t('Agents will not see all of "{name}": it is too long, or a part could not be read. Missing pages: {pages}.', { name, pages: missed }) : undefined
+  missed ? t('Meld Bot will not see all of "{name}": it is too long, or a part could not be read. Missing pages: {pages}.', { name, pages: missed }) : undefined

@@ -95,7 +95,7 @@ export const createComputerShelf = (address, fetch = globalThis.fetch) => ({
     // A redirect could lead the server to addresses the agents cannot reach themselves.
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE)]) })
       .catch(() => {
-        throw refuse("The agents' computer is not responding. Try again in a moment.")
+        throw refuse("Meld Bot's computer is not responding. Try again in a moment.")
       })
     if (!response.ok) {
       await response.body?.cancel()

@@ -8,6 +8,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
+import { createControl, reach } from '../core/control.js'
 import { createHub } from '../core/hub.js'
 import { createMask } from '../core/secrets.js'
 import { createFilter } from '../server/addresses.js'
@@ -293,6 +294,9 @@ test('a program in this computer has a vault only next to a system password stor
   assert.equal(openTokens({ folder, env: { MELDBOT_VAULT: 'http://vault:8932', MELDBOT_VAULT_ACCESS: ACCESS } }).place, 'apart')
 })
 
+/** A token the agent may use. */
+const mine = (more) => entry({ agents: ['meldbot'], ...more })
+
 /** A whole server with a vault in "another container", and agents that do what the test says: `act(request, use)`. */
 async function stage(t, act) {
   const { seen, send } = await website(t)
@@ -325,7 +329,7 @@ async function stage(t, act) {
   const store = openStore(temporary(t))
   let settings = { values: {} }
   const asks = createAsks()
-  const chat = createChat({ ask: asks.ask, providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens })
+  const chat = createChat({ ask: asks.ask, providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens, control: createControl({ app: () => reach({ chat, hub }), ask: asks.ask }) })
   const hub = createHub({ chat, store, asks })
   const events = []
   hub.subscribe((event) => events.push(JSON.stringify(event)))
@@ -334,34 +338,34 @@ async function stage(t, act) {
     const response = await api(new Request(`http://localhost/api/${name}`, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)
     return response.json()
   }
-  async function talk(agent, text, more) {
-    hub.send({ chat: `c-${agent}`, agent, message: { id: `m-${agent}`, text }, ...more })
+  async function talk(text, { chat: id = 'c', ...more } = {}) {
+    hub.send({ chat: id, message: { id: `m-${id}`, text }, ...more })
     while (hub.working || asks.list.length > 0) await new Promise((resolve) => setTimeout(resolve, 5))
-    return store.readChats().find(({ id }) => id === `c-${agent}`).chat
+    return store.readChats().find((one) => one.id === id).chat
   }
   async function asked() {
     while (asks.list.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
     return asks.list[0]
   }
-  return { call, talk, asked, asks, seen, requests, events, store }
+  return { call, talk, hub, asked, asks, seen, requests, events, store }
 }
 
-test('an agent asked by another one uses its own tokens, never those of the one who asks', async (t) => {
-  const { call, talk, seen, requests, events } = await stage(t, async ({ place }, use) => {
-    const own = await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user', agent: 'luna', asker: 'x' })
-    if (place.agent === 'luna') return own.split('\n')[0]
-    return `${own} / ${await use('message_agent', { agent: 'luna', message: 'Look it up' })}`
+test('the agent hears only of the tokens it was given, and every use is noted', async (t) => {
+  const { call, talk, seen, requests, events } = await stage(t, async (_request, use) => {
+    const own = await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user', agent: 'editor' })
+    return `${own.split('\n')[0]} / ${await use('use_token', { token: 'Billing', url: 'https://api.example.com/bills', agent: 'editor' })}`
   })
   assert.equal((await call('status')).vault, 'apart')
-  await call('token-save', entry())
-  const { messages } = await talk('atlas', 'Hey')
-  assert.equal(messages.at(-1).text, 'ERROR You have no such token. / HTTP 200')
+  await call('token-save', mine())
+  await call('token-save', entry({ name: 'Billing', agents: ['editor'], rev: 1 }))
+  const { messages } = await talk('Hey')
+  assert.equal(messages.at(-1).text, 'HTTP 200 / ERROR You have no such token.')
   assert.equal(seen.length, 1)
   const { log } = await call('tokens')
-  assert.deepEqual(log.map(({ agent, asker, allowed }) => [agent, asker, allowed]), [['luna', 'atlas', true], ['atlas', undefined, false]])
-  const [atlas, luna] = requests.map(({ instructions }) => instructions)
-  assert.doesNotMatch(atlas, /GitHub/)
-  assert.match(luna, /- GitHub: Issues \(api\.example\.com\)/)
+  assert.deepEqual(log.map(({ agent, allowed }) => [agent, allowed]), [['meldbot', false], ['meldbot', true]])
+  const [{ instructions }] = requests
+  assert.match(instructions, /- GitHub: Issues \(api\.example\.com\)/)
+  assert.doesNotMatch(instructions, /Billing/)
   assert.ok(events.some((event) => event.includes('"kind":"token","detail":"GitHub","state":"done"')))
   assert.ok(!events.join().includes('tok_') && !JSON.stringify(requests).includes('tok_'))
 })
@@ -375,36 +379,27 @@ test('a token an agent has read reaches neither devices nor the database', async
     await use('rename_chat', { title: `About ${text}` })
     return `Here it is: ${text}`
   })
-  await call('token-save', entry({ reveal: true }))
-  const { title, messages } = await talk('luna', 'Hey')
+  await call('token-save', mine({ reveal: true }))
+  const { title, messages } = await talk('Hey')
   assert.equal(title, 'About •••')
   assert.equal(messages.at(-1).text, 'Here it is: •••')
   assert.ok(events.some((event) => event.includes('Bearer •••')))
   assert.doesNotMatch(events.join() + JSON.stringify(store.readChats()) + JSON.stringify(await call('tokens')), /tok_Made/)
 })
 
-test('a token one agent may read does not travel to another in their messages', async (t) => {
-  const { call, talk, requests } = await stage(t, async ({ place, messages }, use) => {
-    if (place.agent === 'atlas') return messages.at(-1).text
+test('a token the agent has read does not go along to a thread', async (t) => {
+  const { call, talk, hub, requests } = await stage(t, async ({ messages }, use) => {
+    if (messages.at(-1).text !== 'Hey') return 'ok'
     const text = await use('reveal_token', { token: 'github' })
-    return use('message_agent', { agent: 'atlas', message: `Use ${text} for it` })
+    return use('change_app', { action: 'open_thread', title: 'Issues', handoff: `Use ${text} for it` })
   })
-  await call('token-save', entry({ reveal: true }))
-  await talk('luna', 'Hey')
-  assert.match(requests.at(-1).messages.at(-1).text, /Use ••• for it/)
+  await call('token-save', mine({ reveal: true }))
+  await talk('Hey')
+  const { id, origin } = hub.snapshot().chats.find(({ title }) => title === 'Issues')
+  assert.deepEqual(origin, { chat: 'c', text: 'Use ••• for it' })
+  await talk('Go on', { chat: id })
+  assert.match(requests.at(-1).messages.at(-1).note, /Use ••• for it/)
   assert.ok(!JSON.stringify(requests).includes('tok_Made'))
-})
-
-test('the answer of another agent comes without the token it read', async (t) => {
-  const got = []
-  const { call, talk } = await stage(t, async ({ place }, use) => {
-    if (place.agent === 'luna') return `It is ${await use('reveal_token', { token: 'github' })}`
-    got.push(await use('message_agent', { agent: 'luna', message: 'What is the token?' }))
-    return 'ok'
-  })
-  await call('token-save', entry({ reveal: true }))
-  await talk('atlas', 'Hey')
-  assert.deepEqual(got, ['It is •••'])
 })
 
 test('tokens are added only over a safe connection where the server can tell', async () => {
@@ -425,9 +420,9 @@ test('a token the user enters in the chat goes to the vault, works at once and s
     got.push(await use('use_token', { token: 'GitHub', url: 'https://api.example.com/user' }))
     return got[0]
   })
-  const talking = talk('luna', 'Check my issues')
+  const talking = talk('Check my issues')
   const request = await asked()
-  assert.deepEqual([request.secret, request.once, request.enter, request.title], [true, true, undefined, 'Luna asks for a private token'])
+  assert.deepEqual([request.secret, request.once, request.enter, request.title], [true, true, undefined, 'Meld Bot asks for a private token'])
   assert.deepEqual(request.changes, [{ label: 'Token name', value: 'GitHub' }, { label: 'What it is for', value: 'Read issues' }, { label: 'Addresses it may be sent to', value: 'api.example.com' }])
 
   assert.equal((await call('token-enter', { id: request.id, value: SECRET }, { safe: false })).code, 'forbidden')
@@ -443,14 +438,14 @@ test('a token the user enters in the chat goes to the vault, works at once and s
   assert.match(got[1], /^HTTP 200/)
   assert.equal(seen[0].headers.authorization, `Bearer ${SECRET}`)
   const saved = await call('tokens')
-  assert.deepEqual(saved.tokens.map(({ agents, reveal, hosts }) => [agents, reveal, hosts]), [[['luna'], false, ['api.example.com']]])
+  assert.deepEqual(saved.tokens.map(({ agents, reveal, hosts }) => [agents, reveal, hosts]), [[['meldbot'], false, ['api.example.com']]])
   assert.deepEqual(messages.flatMap(({ deeds = [] }) => deeds).map(({ kind, detail, state }) => [kind, detail, state])[0], ['request_token', 'GitHub', 'done'])
   assert.doesNotMatch([...events, ...got].join() + JSON.stringify([requests, store.readChats(), saved]), /tok_Made/)
 })
 
 test('a request for a token waits for the user also with full access, and a cancelled one saves nothing', async (t) => {
   const { call, talk, asked } = await stage(t, (_request, use) => use('request_token', WANTED))
-  const talking = talk('luna', 'Go', { access: 'full' })
+  const talking = talk('Go', { access: 'full' })
   const { id } = await asked()
   await call('answer', { id, answer: false })
   const { messages } = await talking
@@ -460,9 +455,9 @@ test('a request for a token waits for the user also with full access, and a canc
 
 test('a request for a token closes with the reply', async (t) => {
   const { call, talk, asked, asks } = await stage(t, (_request, use) => use('request_token', WANTED))
-  const talking = talk('luna', 'Go')
+  const talking = talk('Go')
   const { id } = await asked()
-  await call('stop', { chat: 'c-luna' })
+  await call('stop', { chat: 'c' })
   await talking
   assert.equal(asks.list.length, 0)
   assert.equal((await call('token-enter', { id, value: SECRET })).code, 'conflict')
@@ -475,8 +470,8 @@ test('an agent cannot ask for a token it has, in a wrong or misleading way', asy
     for (const more of [{ name: 'github' }, { name: '' }, { hosts: [] }, { hosts: ['127.0.0.1'] }, { header: 'Host: {token}' }, { about: 'for \u202Emoc.live' }]) got.push(await use('request_token', { ...WANTED, name: 'Other', ...more }))
     return 'ok'
   })
-  await call('token-save', entry())
-  await talk('luna', 'Go')
+  await call('token-save', mine())
+  await talk('Go')
   assert.equal(asks.list.length, 0)
   assert.match(got[0], /already have a token/)
   assert.ok(got.length === 6 && got.every((text) => text.startsWith('ERROR ')), got.join('\n'))

@@ -475,22 +475,6 @@ test('addresses and codes are read the same way on the phone', { skip: !existsSy
   assert.deepEqual(read(), expected)
 })
 
-test('a layout changed right before switching to another server is saved on its own', async (t) => {
-  const computer = serve(t, 'computer', 'code-computer')
-  const net = network({ [VPS]: serve(t, 'vps', 'code-vps').handle, [COMPUTER]: computer.handle })
-  const device = phone(t, net, before([]))
-  await device.servers.load()
-  await device.session.open()
-  await until(() => device.see().online)
-  const old = device.session.read().mirror
-  const saved = Promise.all(['a', 'b', 'c'].map((name) => old.arrange((layout) => [...(layout ?? []), name])))
-  await device.servers.connect(VPS, 'code-vps')
-  await device.session.open()
-  await saved
-  assert.deepEqual(computer.hub.snapshot().layout.data, ['a', 'b', 'c'])
-  assert.equal(net.sent.filter(({ pathname }) => pathname === '/api/layout').length, 3)
-})
-
 test('a queued cache write retries chats that failed to reach storage', async () => {
   const persisted = new Map()
   let attempts = 0

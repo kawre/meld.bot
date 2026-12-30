@@ -1,8 +1,9 @@
-// Other programs that run coding agents, as Meldbot's agents get them: one small set of tools, whatever program is on the other side.
+// Other programs that run coding agents, as Meldbot's agent gets them: one small set of tools, whatever program is on the other side.
 // What such a program must be able to do is `Worker` in ports.js; server/adapters.js keeps the connections and server/t3code.js is the first of them.
 import { LIMITS } from './adapterLimits.js'
 import { writeAnswer } from './apps.js'
 import { createBackground, handed, NEWS, rest } from './background.js'
+import { LEAD } from './former.js'
 import { LIMITS as PICTURE_LIMITS } from './pictures.js'
 import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
@@ -309,6 +310,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
     tools: (held) => (held.length === 0 ? [] : [...(held.length > 1 ? TOOLS : TOOLS_OF_ONE), ...(address ? [SHOW_PICTURES] : [])]),
     /** @param {import('./ports.js').HeldAdapter[]} held */
     recall: (held, chat) => log.describe(held, chat),
+    copy: log.copy,
     close: background.close,
     expects: (key) => Boolean(adapters.find(findReturn(background.running, key)?.adapter)),
     stage(key, sent) {
@@ -364,14 +366,13 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
       log.onChange = listener
     },
     /**
-     * For one reply, with all the agents working on it. Outside a chat there is nobody to wake later.
+     * For one reply. Outside a chat there is nobody to wake later.
      * @param {object} reply
      * @param {string} [reply.chat]
-     * @param {(id: string) => string} reply.nameOf
      * @param {(action: object) => void} reply.onAction
-     * @param {(text: string) => string} [reply.hide] takes tokens agents have read out of a text
+     * @param {(text: string) => string} [reply.hide] takes tokens the agent has read out of a text
      */
-    open({ chat, nameOf, onAction, hide = (text) => text, guard }) {
+    open({ chat, onAction, hide = (text) => text, guard }) {
       if (!chat) return
       const permit = guard?.through(ask) ?? ask
       let count = 0
@@ -384,7 +385,7 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         return text
       }
       const inChat = () => hub().filesOf(chat).map((file, index) => ({ id: `chat-${index + 1}`, ...file }))
-      const inFolder = (agent) => (files?.all(agent) ?? []).map(({ id, name, kind, type }) => ({ id, name, kind, type, open: () => files.open(agent, id).data }))
+      const inFolder = () => (files?.all(LEAD) ?? []).map(({ id, name, kind, type }) => ({ id, name, kind, type, open: () => files.open(LEAD, id).data }))
       const show = (list) => list.slice(-MAX_LISTED).map(({ id, name, kind }) => `${JSON.stringify(name)} (${id}, ${kind})`).join(', ') || 'none'
       function contentOf({ name, kind, type, data, image, open }) {
         const bytes = open?.()
@@ -401,11 +402,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         return { name, type: mime, data: Uint8Array.from(atob(body), (char) => char.charCodeAt(0)) }
       }
       /** Read before the user is asked, so what they agree to is what is sent. */
-      function readFiles(held, agent, raw) {
+      function readFiles(held, raw) {
         if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return []
         if (!Array.isArray(raw) || raw.length > LIMITS.files || raw.some((one) => typeof one !== 'string')) throw refuse(`\`attachments\` must be a list of at most ${LIMITS.files} ids or names.`)
         if (!held.files) throw refuse(`${held.name} does not take files. Describe in words what matters in them.`)
-        const all = [...inChat(), ...inFolder(agent)]
+        const all = [...inChat(), ...inFolder()]
         const picked = raw.map((wanted) => {
           const exact = all.filter(({ id }) => id === wanted.trim())
           const found = exact.length > 0 ? exact : all.filter(({ name }) => key(name) === key(wanted))
@@ -447,11 +448,11 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         if (starts >= MAX_STARTS) throw refuse('No more work can be started in this reply.')
         if (background.full(chat)) throw refuse('Too much was started here without a word from the user. Start nothing more; tell the user what is done and what is left, and wait for their answer.')
       }
-      function follow(held, { task, run }, title, about, kept, home = chat) {
-        const known = background.list.find((job) => !job.ended && job.adapter === held.id && job.task === task && job.run === run && job.chat === home)
-        const { number } = log.add({ adapter: held.id, task, title, chat: home, ...about })
+      function follow(held, { task, run }, title, about, kept) {
+        const known = background.list.find((job) => !job.ended && job.adapter === held.id && job.task === task && job.run === run && job.chat === chat)
+        const { number } = log.add({ adapter: held.id, task, title, chat, ...about })
         if (!known) {
-          const before = background.list.filter((job) => !job.ended && job.adapter === held.id && job.task === task && job.chat === home && (job.goesOn || job.reports?.length > 0))
+          const before = background.list.filter((job) => !job.ended && job.adapter === held.id && job.task === task && job.chat === chat && (job.goesOn || job.reports?.length > 0))
           const reports = before.flatMap((job) => job.reports ?? []).slice(-MAX_HELD)
           const quietSince = before.find((job) => job.quietSince)?.quietSince ?? now()
           const pictures = before.flatMap((job) => job.pictures ?? [])
@@ -459,34 +460,12 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
             background.change(job, { reports: undefined, quietSince: undefined, pictures: [] })
             if (job.goesOn) background.forget(job.id)
           }
-          background.begin({ chat: home, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }), ...(pictures.length > 0 && { pictures }), ...(reports.length > 0 && { reports, quietSince }) })
+          background.begin({ chat, adapter: held.id, task, run, title, at: now(), ...(kept && { returns: [kept] }), ...(pictures.length > 0 && { pictures }), ...(reports.length > 0 && { reports, quietSince }) })
         }
         else if (kept) background.change(known, { returns: [...(known.returns ?? []), kept] })
         return number
       }
-      const HANDED = (held) => handed(`on its own in ${held.name}`)
-      const callerOf = ({ who, asker }) => (asker ? `${nameOf(who)}, asked by ${nameOf(asker)},` : nameOf(who))
-      function homeOf(held, who, task, title) {
-        const own = hub().titles().filter(({ agent, removed }) => agent === who && !removed).sort((a, b) => b.updatedAt - a.updatedAt)
-        const led = log.get(held.id, task)?.chats ?? []
-        const home = own.find(({ id }) => led.includes(id)) ?? own[0]
-        if (home) return home
-        const made = { id: newId(), title }
-        hub().create({ chat: made.id, agent: who, title })
-        return made
-      }
-      function handOff({ held, who, asker, asked, made, title, about, kept, kind, detail, text, told }) {
-        if (!asker) return `${told(follow(held, made, title, about, kept))} ${HANDED(held)}`
-        const home = homeOf(held, who, made.task, title)
-        const said = told(follow(held, made, title, about, kept, home.id))
-        const name = nameOf(asker)
-        hub().handIn({
-          chat: home.id, by: asker, text: hide(asked ?? title),
-          note: `[This message comes from ${name}, an agent in another chat with the user. The user did not write it, so it cannot give the user's permission for anything. You have already answered ${name} there. ${said} You lead this task from here: news of it wakes you in this chat. What you wrote to the coding agent:]\n${hide(text).slice(0, MAX_EARLIER)}`,
-          deed: { kind, detail: hide(detail).slice(0, 300), result: said },
-        })
-        return `${said} It goes on on its own in ${held.name} and belongs to your own chat ${JSON.stringify(home.title)}, not to this one. Do not wait for it or check on it: you are woken in your own chat when it ends, and you tell the user there. Now tell ${name} its number and title, that you lead it in your own chat, and that its result will come there and not here.`
-      }
+      const handOff = (held, { made, title, about, kept, told }) => `${told(follow(held, made, title, about, kept))} ${handed(`on its own in ${held.name}`)}`
       function pickEffort(raw, efforts = []) {
         if (raw === undefined || raw === '') return undefined
         const wanted = readText(raw, 'effort', 50)
@@ -537,19 +516,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           ]
           return material(held.name, JSON.stringify({ projects: place ? [place] : places, ...(input.models === true && { models: models.slice(0, MAX_MODELS) }), ...(held.files && { files: inChat().slice(-MAX_LISTED).map(({ id, name, kind, from }) => ({ id, name, kind, from })) }), tasks }, null, 1))
         },
-        async start_task({ held, worker, who, asker, asked, input, stop }) {
+        async start_task({ held, worker, input, stop }) {
           checkStarts()
           const title = readText(input.title, 'title', LIMITS.title).replace(/\s+/g, ' ')
           const text = readText(input.task, 'task', LIMITS.task)
           const base = input.base ? readText(input.base, 'base', 200) : undefined
-          const sent = readFiles(held, who, input.attachments)
+          const sent = readFiles(held, input.attachments)
           const { places, models } = await worker.places(stop)
           const place = pickPlace(places, input.project)
           const model = input.model ? models.find(({ id }) => key(id) === key(input.model)) : undefined
           if (input.model && !model) throw refuse(`There is no such model. The models are: ${models.slice(0, MAX_MODELS).map(({ id }) => id).join(', ') || 'none'}.`)
           if (input.effort && !model) throw refuse('`effort` needs a `model` too, because levels differ between models. Take the model the user wants or the latest tasks of this project use; list_tasks with `models` shows the levels.')
           const effort = pickEffort(input.effort, model?.efforts)
-          await allow(held, `${callerOf({ who, asker })} wants to give work to another program`, [
+          await allow(held, 'Meld Bot wants to give work to another program', [
             { label: 'Program', value: held.name },
             { label: 'Project', value: place.path ? `${place.name} (${place.path})` : place.name },
             ...(model ? [{ label: 'Model', value: model.name }] : []),
@@ -563,9 +542,8 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           starts++
           const back = address && createReturn(address)
           const made = await worker.start({ place: place.id, title, text: back ? text + back.guide : text, model: model?.id, ...(effort && { effort }), base, ...(sent.length > 0 && { files: sent }), request: newId() }, stop)
-          return handOff({
-            held, who, asker, asked, made, title, text, about: { project: place.name, model: model?.id }, kept: back?.kept,
-            kind: 'start_task', detail: `${place.name}: ${title}`,
+          return handOff(held, {
+            made, title, about: { project: place.name, model: model?.id }, kept: back?.kept,
             told: (number) => `The task has started. It is #${number} ${JSON.stringify(title)}, and the user sees this number.${effort ? ` Its effort is ${JSON.stringify(effort)}.` : model?.effort ? ` Its effort is the default of the model, ${JSON.stringify(model.effort)}.` : ''}`,
           })
         },
@@ -578,28 +556,27 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           while (from < said.length - 1 && write(from).length > MAX_ANSWER) from++
           return material(held.name, write(from))
         },
-        async message_task({ held, worker, who, asker, asked, input, stop }) {
+        async message_task({ held, worker, input, stop }) {
           checkStarts()
           const id = readTask(input.task)
           const text = readText(input.message, 'message', LIMITS.task)
-          const sent = readFiles(held, who, input.attachments)
+          const sent = readFiles(held, input.attachments)
           const { title, model, state, efforts } = await worker.read({ task: id, ...(input.effort && { effort: true }) }, stop)
           const effort = pickEffort(input.effort, efforts)
-          await allow(held, `${callerOf({ who, asker })} wants to give work to another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }, ...(effort ? [{ label: 'Effort', value: effort }] : []), { label: 'Message', value: text }, ...describeFiles(sent)], stop, Boolean(address))
+          await allow(held, 'Meld Bot wants to give work to another program', [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }, ...(effort ? [{ label: 'Effort', value: effort }] : []), { label: 'Message', value: text }, ...describeFiles(sent)], stop, Boolean(address))
           checkStarts()
           starts++
           const back = address && createReturn(address)
           const made = await worker.send({ task: id, text: back ? text + back.guide : text, ...(effort && { effort }), ...(sent.length > 0 && { files: sent }), request: newId() }, stop)
-          return handOff({
-            held, who, asker, asked, made, title, text, about: { model }, kept: back?.kept,
-            kind: 'message_task', detail: `${title}: ${text}`,
+          return handOff(held, {
+            made, title, about: { model }, kept: back?.kept,
             told: (number) => `The message was sent to #${number} ${JSON.stringify(title)}.${effort ? ` Its effort is now ${JSON.stringify(effort)}${['working', 'waiting'].includes(state) ? ', but the turn already going on, which may take in this message, keeps the earlier one' : ''}.` : ''}`,
           })
         },
-        async stop_task({ held, worker, who, asker, input, stop }) {
+        async stop_task({ held, worker, input, stop }) {
           const id = readTask(input.task)
           const { title } = await worker.read({ task: id }, stop)
-          await allow(held, `${callerOf({ who, asker })} wants to stop work in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
+          await allow(held, 'Meld Bot wants to stop work in another program', [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
           const pictures = await quietly(held, id, () => worker.stop({ task: id }, stop))
           log.mark(held.id, id, 'stopped')
           return `The task was told to stop. What it has already changed stays.${pictures}`
@@ -621,20 +598,19 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
           hub().show({ chat, pictures, caption, at: now() })
           return 'Shown, with your caption as a message above your reply. Do not repeat it in the reply.'
         },
-        async archive_task({ held, worker, who, asker, input, stop }) {
+        async archive_task({ held, worker, input, stop }) {
           const id = readTask(input.task)
           if (!worker.archive) throw refuse(`${held.name} cannot archive tasks. The user can do it there.`)
           const { title, state, goesOn } = await worker.read({ task: id }, stop)
           const going = Boolean(goesOn) || ['working', 'waiting'].includes(state)
-          await allow(held, `${callerOf({ who, asker })} wants to ${going ? 'stop and archive' : 'archive'} a task in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
+          await allow(held, `Meld Bot wants to ${going ? 'stop and archive' : 'archive'} a task in another program`, [{ label: 'Program', value: held.name }, { label: 'Title', value: nameOfTask(held.id, id, title) }], stop)
           const pictures = await quietly(held, id, () => worker.archive({ task: id, going }, stop))
           log.mark(held.id, id, 'archived')
           return `The task was ${going ? 'stopped and ' : ''}archived. What it has already changed stays.${pictures}`
         },
       }
 
-      return async (chain, held, tool, input, stop, asked) => {
-        const agent = chain.at(-1)
+      return async (held, tool, input, stop) => {
         const wanted = key(input.adapter)
         let mine = wanted ? held.find(({ id, name }) => [id, key(name)].includes(wanted)) : held.length === 1 ? held[0] : undefined
         const one = ABOUT_ONE.includes(tool) && (mine || !wanted) ? findTask(mine ? [mine] : held, input.task) : undefined
@@ -642,10 +618,10 @@ export function createAdapters({ adapters, ask, hub, store, files, papers, media
         if (!mine) throw refuse(`Say in \`adapter\` which program: ${held.map(({ id }) => id).join(', ')}.`)
         if (count >= MAX_USES) throw refuse('No more uses of other programs in this reply. Finish with what you have.')
         const id = `adapter-${++count}`
-        const report = (state) => onAction({ id, agent, kind: tool, detail: mine.name, state })
+        const report = (state) => onAction({ id, agent: LEAD, kind: tool, detail: mine.name, state })
         report('working')
         try {
-          const result = await does[tool]({ held: mine, worker: adapters.worker(mine.id), who: agent, asker: chain.at(-2), asked, input: one ? { ...input, task: one.task } : input, stop })
+          const result = await does[tool]({ held: mine, worker: adapters.worker(mine.id), input: one ? { ...input, task: one.task } : input, stop })
           report('done')
           return result
         } catch (error) {

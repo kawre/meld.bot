@@ -5,13 +5,14 @@ import { isNewServer, shareAccounts } from '../src/lib/setup.ts'
 const subscription = { id: 'claude', login: 'claude login', fields: [{ name: 'model', type: 'select', filled: true }] }
 const keyed = (filled) => ({ id: 'api', fields: [{ name: 'key', type: 'secret', filled }, { name: 'model', type: 'text', filled: true }] })
 const free = { provider: 'claude', model: '', ready: true, assigned: false, rev: 0 }
-const status = { editable: true, locked: false, providers: [subscription, keyed(false)], agents: { meldbot: free, byte: free }, editor: free }
+const status = { editable: true, locked: false, providers: [subscription, keyed(false)], agents: { meldbot: free }, editor: free }
 
 test('a server is new only until someone chooses an account, saves a key or starts a chat', () => {
   assert.equal(isNewServer(status, []), true)
   assert.equal(isNewServer({ ...status, editor: undefined }, []), true)
-  assert.equal(isNewServer(status, [{ id: 'c1' }]), false)
-  assert.equal(isNewServer({ ...status, agents: { ...status.agents, byte: { ...free, assigned: true } } }, []), false)
+  assert.equal(isNewServer(status, [{ id: 'main', messages: [] }]), true, 'the empty main chat is always there')
+  assert.equal(isNewServer(status, [{ id: 'main', messages: [{ id: 'm' }] }]), false)
+  assert.equal(isNewServer({ ...status, agents: { meldbot: { ...free, assigned: true } } }, []), false)
   assert.equal(isNewServer({ ...status, editor: { ...free, assigned: true } }, []), false)
   assert.equal(isNewServer({ ...status, providers: [subscription, keyed(true)] }, []), false)
 })

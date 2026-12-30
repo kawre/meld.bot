@@ -1,12 +1,12 @@
 import { Component, type ReactNode, useMemo, useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { parse, SvgAst, type XmlAST } from 'react-native-svg'
-import { agentColors } from '../../src/lib/agents'
+import { accents } from '../../src/lib/agents'
 import { useAppLogo } from '../../src/lib/logos'
 import { useConversations } from './chats'
 import { colors, type } from './theme'
 
-const tints = agentColors.slice(0, -1)
+const tints = accents.slice(0, -1)
 const tintOf = (id: string) => tints[[...id].reduce((sum, sign) => (sum * 31 + sign.charCodeAt(0)) >>> 0, 0) % tints.length]
 
 function checked(node: XmlAST) {

@@ -262,7 +262,7 @@ test('a locked PDF asks for its password until it is right, and the password is 
   assert.deepEqual(ready, { name: 'bank.pdf', kind: 'pdf', data: ready.data, pages: 1 })
   assert.deepEqual(state.notices, [])
 
-  await app.post('send', { chat: 'c1', agent: 'atlas', message: { id: 'm1', text: 'How much?', files: [ready] } })
+  await app.post('send', { chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'How much?', files: [ready] } })
   await app.answered('c1')
   assert.match(app.asked[0][0].files[0].parts[0].text, /The balance is 120/)
   const original = Buffer.from(app.papers.file(ready.data))

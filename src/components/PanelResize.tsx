@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { useStored } from '../lib/useStored'
 
 const panels = {
-  left: { saved: 'meldbot.sidebarWidth', width: '--sidebar-width', label: 'Width of the agents panel', controls: 'history', initial: 280, min: 224, max: 480 },
+  left: { saved: 'meldbot.sidebarWidth', width: '--sidebar-width', label: 'Width of the chats panel', controls: 'history', initial: 280, min: 224, max: 480 },
   right: { saved: 'meldbot.asideWidth', width: '--aside-width', label: 'Width of the chat panel', controls: 'aside', initial: 300, min: 260, max: 640 },
   /** The chat beside a board, in the same place as the panel of a chat. */
   board: { saved: 'meldbot.boardChatWidth', width: '--aside-width', label: 'Width of the chat', controls: 'aside', initial: 380, min: 300, max: 640 },

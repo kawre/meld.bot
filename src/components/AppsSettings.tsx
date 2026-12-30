@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { LIMITS, POPULAR } from '../../core/apps.js'
 import { fromServer, t } from '../i18n'
-import { agentOf, useAgents } from '../lib/agents'
+import { agentOf, LEAD, useAgents } from '../lib/agents'
 import { allowApp, disconnectApp, saveAppKey } from '../lib/api'
 import { appStates, KEYS, useApps, useAppSearch } from '../lib/useApps'
-import { describeAppUse, namesOf, type Used } from '../lib/uses'
+import { describeAppUse, mayUse, type Used } from '../lib/uses'
 import type { App, Apps } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -30,9 +30,9 @@ export function AppsSettings({ place, online, open, modes, onSetup }: Props) {
 
   return (
     <div className="ui-sheet-content">
-      <p>{t('Agents can use your other apps, e.g. read your calendar or send an e-mail. Everything goes through the servers of Composio, which also keep the sign-ins to these apps.')}</p>
+      <p>{t('Meld Bot can use your other apps, e.g. read your calendar or send an e-mail. Everything goes through the servers of Composio, which also keep the sign-ins to these apps.')}</p>
       {off && <p>{t('This server has no safe place for the key. Connected apps work in the desktop app and on a server installed with the install command.')}</p>}
-      {place === 'here' && !onSetup && <p>{t('On this computer agents work as you, so a command you allow could get to the key.')}</p>}
+      {place === 'here' && !onSetup && <p>{t('On this computer Meld Bot works as you, so a command you allow could get to the key.')}</p>}
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
       {(error || apps?.problem) && <p className="error" role="alert">{error || fromServer(apps!.problem!)}</p>}
       {online && !off && !apps && !error && <div className="loading"><Spinner label={t('Loading…')} /></div>}
@@ -73,7 +73,7 @@ export function AppsSettings({ place, online, open, modes, onSetup }: Props) {
                       <strong>{app.name}</strong> {app.label && <span>{app.label}</span>}
                       <small role="status">
                         {app.state === 'waiting' ? <Spinner /> : <Dot color={app.state === 'on' ? 'var(--good)' : undefined} />}
-                        {[t(appStates[app.state]), app.state === 'on' && namesOf(app.agents, agents)].filter(Boolean).join(' · ')}
+                        {[t(appStates[app.state]), app.state === 'on' && mayUse(app.agents)].filter(Boolean).join(' · ')}
                       </small>
                     </div>
                     <Button kind="soft" size="tiny" label={t('Settings')} about={t('Settings: {name}', { name: app.name })} onPress={() => pick(app.id)} />
@@ -147,7 +147,7 @@ function KeyActions({ online, onChange, onForget }: { online: boolean; onChange(
   return (
     <div className="ui-field">
       {t('Key to Composio: saved')}
-      {sure && <p>{t('Agents will lose all these apps. Composio keeps the sign-ins, so disconnect the apps first if you do not want that.')}</p>}
+      {sure && <p>{t('Meld Bot will lose all these apps. Composio keeps the sign-ins, so disconnect the apps first if you do not want that.')}</p>}
       <div className="skill-actions">
         <Button kind="soft" size="tiny" label={t('Change key')} disabled={!online} onPress={onChange} />
         <Button kind="quiet" size="tiny" danger label={sure ? t('Remove key anyway') : t('Remove key')} disabled={!online} onPress={() => (sure ? onForget() : setSure(true))} />
@@ -159,7 +159,6 @@ function KeyActions({ online, onChange, onForget }: { online: boolean; onChange(
 type SheetProps = { app: App; error: string; busy: boolean; modes?: boolean; run(name: string, work: () => Promise<Apps>): Promise<boolean>; onClose(): void }
 
 function AppSheet({ app, error, busy, modes, run, onClose }: SheetProps) {
-  const agents = useAgents()
   const [sure, setSure] = useState(false)
   return (
     <Sheet title={app.name} onClose={onClose}>
@@ -178,13 +177,8 @@ function AppSheet({ app, error, busy, modes, run, onClose }: SheetProps) {
       >
         {error && <p className="error" role="alert">{error}</p>}
         <Field above label={t('Which account it is (your note)')} name="label" defaultValue={app.label} maxLength={LIMITS.label} autoComplete="off" placeholder={t('E.g. home e-mail')} />
-        <div className="ui-field" role="group" aria-label={t('Agents that may use it')}>
-          {t('Agents that may use it')}
-          {Object.entries(agents).map(([id, { name }]) => (
-            <Switch key={id} label={name} checked={app.agents.includes(id)} disabled={busy} onChange={({ target }) => void run(app.id, () => allowApp(app.id, { agent: id, on: target.checked }))} />
-          ))}
-        </div>
-        <p>{t(modes ? 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</p>
+        <Switch label={t('Meld Bot may use it')} note={t('In the main chat, in threads and in workflows.')} checked={app.agents.includes(LEAD)} disabled={busy} onChange={({ target }) => void run(app.id, () => allowApp(app.id, { agent: LEAD, on: target.checked }))} />
+        <p>{t(modes ? 'It reads without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'It reads without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</p>
       </SaveForm>
     </Sheet>
   )

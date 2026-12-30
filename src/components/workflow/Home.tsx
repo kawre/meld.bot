@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
-import { agentOf, flowsByAgent, useAgents } from '../../lib/agents'
+import { useAgents } from '../../lib/agents'
 import { inLine, managed, nextRun, progress, rhythm } from '../../lib/schedules'
 import type { Answer, Ask, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
@@ -40,11 +40,11 @@ type Props = {
   onRemove(id: string): void
 }
 
-/** The workflows under their agents, with an option to add a new workflow. */
+/** All workflows, the latest first, with an option to add a new one. */
 export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, status, asks, onAnswer, onOpen, onCreate, onRemove }: Props) {
   const [asked, ask] = useState<string | null>(null)
   const agents = useAgents()
-  const groups = flowsByAgent(agents, workflows)
+  const flows = workflows.toSorted((a, b) => b.updatedAt - a.updatedAt)
   const nameOf = (id: string) => workflows.find((one) => one.id === id)?.name
   const face = (by?: string) => <span className="flow-crew-faces">{by && agents[by] ? <Avatar agent={by} size={26} /> : <Icon name={by === 'user' ? 'user' : 'workflow'} size={18} />}</span>
   const running = runs.filter(({ state }) => state === 'working').toReversed()
@@ -83,18 +83,17 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
             </ul>
           </section>
         )}
-        {!loaded && groups.length === 0 ? <div className="loading" data-now><Spinner size="large" label={t('Loading…')} /></div> : groups.length > 0 ? groups.map(([owner, flows]) => (
-          <section key={owner} className="flow-group">
-            <h2 id={`flows-of-${owner}`}><Avatar agent={owner} size={22} glance="off" />{agentOf(agents, owner).name}</h2>
-            <ul className="flow-list" aria-labelledby={`flows-of-${owner}`}>
+        {!loaded && flows.length === 0 ? <div className="loading" data-now><Spinner size="large" label={t('Loading…')} /></div> : flows.length > 0 ? (
+          <section className="flow-now">
+            {(running.length > 0 || planned.length > 0) && <h2>{t('All workflows')}</h2>}
+            <ul className="flow-list" aria-label={t('All workflows')}>
               {flows.map(({ id, name, steps }) => {
-                const crew = [...new Set(steps.flatMap(({ agent }) => agent ?? []))].slice(0, 4)
                 const last = runs.findLast(({ workflow }) => workflow === id)
                 const count = steps.filter(({ kind }) => kind !== 'start' && kind !== 'end').length
                 return (
                   <li key={id}>
                     <Row
-                      lead={<span className="flow-crew-faces">{crew.length > 0 ? crew.map((agent) => <Avatar key={agent} agent={agent} size={26} />) : <Icon name="workflow" size={18} />}</span>}
+                      lead={<span className="flow-crew-faces"><Icon name="workflow" size={18} /></span>}
                       title={name}
                       note={[t('Steps: {count}', { count }), last && `${t(outcomes[last.state])}, ${whenOf(last.startedAt)}`].filter(Boolean).join(' · ')}
                       onPress={() => onOpen(id)}
@@ -107,7 +106,7 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
               })}
             </ul>
           </section>
-        )) : (
+        ) : (
           <div className="ui-empty">
             <Icon name="workflow" size={28} />
             <p>{t('No workflows yet')}</p>

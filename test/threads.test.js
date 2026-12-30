@@ -1,0 +1,208 @@
+// The main chat and the threads beside it, from the hub to a device.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createAsks } from '../core/asks.js'
+import { createChat } from '../core/chat.js'
+import { createControl, reach } from '../core/control.js'
+import { createHub } from '../core/hub.js'
+import { createApi } from '../server/api.js'
+import { openMirror } from '../src/lib/mirror.ts'
+import { hasOutcome, lastLine, mainOf, moved, nameOf, threadsOf } from '../src/lib/threads.ts'
+
+const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
+const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, updatedAt: 1, messages: [{ id: `q-${id}`, role: 'user', text: `Ask ${id}` }, { id: `r-${id}`, role: 'assistant', text: `Say ${id}` }], ...more })
+
+/** `saved` are chats already in the database, as rows or as chats. */
+function serve(t, { saved = [], agents, act = () => 'Done.' } = {}) {
+  const rows = new Map(saved.map((one, at) => (one.chat ? one : { id: one.id, rev: at + 1, chat: one })).map((row) => [row.id, structuredClone(row)]))
+  const store = { id: 'base', readChats: () => structuredClone([...rows.values()]), writeChat: (row) => void rows.set(row.id, structuredClone(row)), readDoc() {}, writeDoc() {}, close() {} }
+  const asked = []
+  const provider = {
+    id: 'a', label: 'A', fields: [],
+    reply: async (request) => {
+      asked.push(request)
+      return (async function* () { yield await act(request) })()
+    },
+  }
+  let now = 1000
+  const start = () => {
+    let ids = 0
+    const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {}, agents }) } })
+    const hub = createHub({ chat, store, asks: createAsks(), newId: () => `s${rows.size}-${++ids}`, now: () => ++now })
+    t.after(() => hub.close())
+    return { hub, chat }
+  }
+  const { hub, chat } = start()
+  const settled = async (one = hub) => {
+    do await pause()
+    while (one.working)
+  }
+  const list = (one = hub, archived = false) => threadsOf(one.snapshot().chats, archived).map(({ id }) => id)
+  const main = (one = hub) => mainOf(one.snapshot().chats)
+  const say = (id, text, more) => hub.send({ chat: id, message: { id: `m-${text.replaceAll(' ', '-')}`, text }, ...more })
+  return { hub, chat, start, asked, rows, settled, list, main, say }
+}
+
+test('there is always exactly one main chat, which cannot be renamed, archived, dressed or removed', async (t) => {
+  const { hub, main } = serve(t)
+  const { id } = main()
+  assert.deepEqual([main().title, main().messages, main().icon, hub.snapshot().chats.length], ['Meld Bot', [], undefined, 1])
+  assert.throws(() => hub.rename({ chat: id, title: 'Mine' }), { code: 'invalid' })
+  assert.throws(() => hub.change({ chat: id, icon: 'pet' }), { code: 'invalid' })
+  assert.throws(() => hub.archive({ chat: id, archived: true }), { code: 'invalid' })
+  assert.throws(() => hub.remove({ chat: id }), /always stays/)
+  await assert.rejects(hub.report({ chat: id }), { code: 'invalid' })
+})
+
+test('a thread is made for a purpose, which the model hears with every message, and the main chat does not', async (t) => {
+  const { hub, main, say, settled, asked } = serve(t)
+  const goal = 'Follow the companies I ask about.'
+  hub.create({ chat: 'stocks', title: 'Stock market', goal })
+  hub.create({ chat: 'stocks', title: 'Another' })
+  const { title, icon, color, named, messages } = hub.look('stocks')
+  assert.deepEqual([title, icon, color, named, messages, hub.look('stocks').goal], ['Stock market', 'chart', 'blue', true, [], goal])
+  for (const text of ['First', 'Second']) {
+    say('stocks', text)
+    await settled()
+  }
+  say(main().id, 'Hello')
+  await settled()
+  assert.deepEqual(asked.map(({ instructions }) => instructions.includes(goal)), [true, true, false])
+
+  hub.change({ chat: 'stocks', goal: '' })
+  say('stocks', 'Third')
+  await settled()
+  assert.doesNotMatch(asked.at(-1).instructions, /made this thread for one purpose/)
+  for (const wrong of [{ chat: 'x' }, { chat: 'x', title: ' ' }, { chat: 'x', title: 'X', icon: 'nope' }, { chat: '?', title: 'X' }]) assert.throws(() => hub.create(wrong), { code: 'invalid' })
+})
+
+test('the order of threads is the one the user gave, whatever happens in them, also after a restart', async (t) => {
+  const { hub, say, settled, list, start } = serve(t)
+  for (const id of ['a', 'b', 'c']) hub.create({ chat: id, title: `Thread ${id}` })
+  assert.deepEqual(list(), ['a', 'b', 'c'])
+  hub.arrange({ order: ['c', 'a', 'b'] })
+  say('b', 'News')
+  await settled()
+  hub.change({ chat: 'a', title: 'New name', icon: 'pet', color: 'red' })
+  assert.deepEqual(list(), ['c', 'a', 'b'])
+  hub.create({ chat: 'd', title: 'Late' })
+  hub.arrange({ order: ['b'] })
+  assert.deepEqual(list(), ['b', 'c', 'a', 'd'], 'those not named keep their order')
+  hub.archive({ chat: 'c', archived: true })
+  hub.archive({ chat: 'c', archived: false })
+  assert.deepEqual(list(), ['b', 'c', 'a', 'd'], 'one brought back has its place')
+  for (const order of [undefined, 'a', ['a b']]) assert.throws(() => hub.arrange({ order }), { code: 'invalid' })
+  hub.close()
+  assert.deepEqual(list(start().hub), ['b', 'c', 'a', 'd'])
+})
+
+test('a thread started by its first message gets its name from the model and an icon that suits it, unless one was chosen', async (t) => {
+  const { hub, say, settled } = serve(t, { act: () => 'Sure.\n<chat-title>Trip to Rome</chat-title><chat-next></chat-next>' })
+  say('one', 'Help me')
+  say('two', 'Help me too', { thread: { icon: 'pet', color: 'red', goal: 'Walks' } })
+  say('three', 'Help me three', { thread: { title: 'Mine' } })
+  await settled()
+  const look = (id) => (({ title, icon, goal }) => [title, icon, goal])(hub.look(id))
+  assert.deepEqual([look('one'), look('two'), look('three')], [['Trip to Rome', 'travel', undefined], ['Trip to Rome', 'pet', 'Walks'], ['Mine', 'chat', undefined]])
+})
+
+test('a thread takes along only what it was opened about, and brings back its outcome', async (t) => {
+  const { hub, main, say, settled, asked } = serve(t, { act: ({ profile }) => (profile === 'meldbot-report' ? 'We chose the blue one.' : 'Fine.') })
+  const { id } = main()
+  say(id, 'A very private matter')
+  await settled()
+  say('side', 'Which one', { origin: { chat: id, message: main().messages.at(-1).id, text: 'The two colours' } })
+  await settled()
+  const heard = JSON.stringify(asked.at(-1).messages)
+  assert.match(heard, /opened this thread from the main chat[\s\S]*The two colours/)
+  assert.doesNotMatch(heard, /private matter/)
+  assert.deepEqual(await hub.report({ chat: 'side' }), { chat: id })
+  await settled()
+  const [from, told] = main().messages.slice(-2)
+  assert.deepEqual([from.by, from.thread, told.text], ['thread', 'side', 'We chose the blue one.'])
+  await assert.rejects(hub.report({ chat: 'none' }), { code: 'not-found' })
+})
+
+test('starting the main chat afresh keeps the old one as a thread, once', async (t) => {
+  const { hub, main, say, settled, list } = serve(t)
+  const { id } = main()
+  hub.fresh({ chat: id, next: 'empty' })
+  assert.equal(main().id, id, 'an empty one stays')
+  say(id, 'Plan my garden')
+  await settled()
+  hub.fresh({ chat: id, next: 'new' })
+  hub.fresh({ chat: id, next: 'new' })
+  assert.deepEqual([main().id, main().messages, list()], ['new', [], [id]])
+  assert.deepEqual([hub.look(id).title, hub.look(id).messages.length], ['Plan my garden', 2])
+  assert.throws(() => hub.fresh({ chat: id, next: 'other' }), { code: 'conflict' })
+})
+
+test('chats from the time of several agents all stay: the latest of each on the side, older ones in the archive', (t) => {
+  const agents = { 'agent-spark': { provider: 'a', model: '', custom: { name: 'Spark', role: 'Learning Spanish', shape: 'ghost', color: '#ffffff' } } }
+  const saved = [
+    talk('lead-old', { updatedAt: 1 }), talk('lead-named', { updatedAt: 2, named: true }), talk('lead', { updatedAt: 9 }),
+    talk('byte-old', { agent: 'byte', updatedAt: 3 }), talk('byte', { agent: 'byte', updatedAt: 5 }),
+    talk('spark-old', { agent: 'agent-spark', updatedAt: 4 }), talk('spark', { agent: 'agent-spark', updatedAt: 6 }),
+    { id: 'bin', rev: 9, removed: 900, chat: talk('bin', { agent: 'byte', updatedAt: 8 }) },
+  ]
+  const { hub, main, list, start } = serve(t, { saved, agents })
+  const check = (one) => {
+    assert.equal(main(one).id, 'lead')
+    assert.deepEqual(new Set(list(one)), new Set(['byte', 'spark', 'lead-named']))
+    assert.deepEqual(new Set(list(one, true)), new Set(['lead-old', 'byte-old', 'spark-old']))
+    const { title, goal, agent, former } = one.look('spark')
+    assert.deepEqual([title, goal, agent, former], ['Spark', 'Learning Spanish', 'meldbot', 'Spark'])
+    assert.deepEqual([one.look('byte').title, one.look('byte').goal], ['About byte', undefined])
+    for (const { id, messages } of one.snapshot().chats) assert.deepEqual(messages.map(({ text }) => text), [`Ask ${id}`, `Say ${id}`])
+  }
+  check(hub)
+  hub.restore({ chat: 'bin' })
+  assert.equal(hub.look('bin').agent, 'meldbot')
+  hub.remove({ chat: 'bin' })
+  const order = list()
+  hub.close()
+  const { hub: again } = start()
+  check(again)
+  assert.deepEqual(list(again), order)
+})
+
+test('a device makes, changes and orders threads at once, and takes back what the server refuses', async (t) => {
+  const { hub, chat } = serve(t)
+  let api = createApi({ hub, chat })
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!api) throw new TypeError('no network')
+    return api(new Request(new URL(url, 'http://localhost'), init))
+  })
+  const mirror = await openMirror({ load: async () => ({}), save() {} })
+  t.after(() => mirror.close())
+  mirror.start()
+  const until = async (ready) => {
+    for (let left = 600; !ready(); left--) {
+      assert.ok(left > 0, `timed out: ${ready}`)
+      await pause()
+    }
+  }
+  const ids = () => threadsOf(mirror.read().chats).map(({ id }) => id)
+  for (const id of ['a', 'b', 'c']) await mirror.createThread(id, { title: `Thread ${id}`, goal: 'Help' })
+  await until(() => ids().length === 3)
+  const done = mirror.arrange(moved(ids(), 'c', 0))
+  assert.deepEqual(ids(), ['c', 'a', 'b'], 'seen before the server answers')
+  await done
+  assert.deepEqual(threadsOf(hub.snapshot().chats).map(({ id }) => id), ['c', 'a', 'b'])
+  await mirror.changeThread('a', { icon: 'pet', color: 'red' })
+  await until(() => mirror.read().chats.find(({ id }) => id === 'a').icon === 'pet')
+
+  api = null
+  await assert.rejects(mirror.arrange(['b', 'a', 'c']))
+  assert.deepEqual(ids(), ['c', 'a', 'b'])
+})
+
+test('threads are listed by their place, and one that has none yet comes last', () => {
+  const chats = [talk('b', { place: 1, updatedAt: 9 }), talk('new', { updatedAt: 1 }), talk('m', { main: true }), talk('a', { place: 0 }), talk('w', { workflow: 'x' }), talk('old', { place: 2, archived: true })]
+  assert.deepEqual(threadsOf(chats).map(({ id }) => id), ['a', 'b', 'new'])
+  assert.deepEqual(threadsOf(chats, true).map(({ id }) => id), ['old'])
+  assert.deepEqual([moved(['a', 'b', 'c'], 'a', 2), moved(['a', 'b', 'c'], 'c', 0), moved(['a', 'b'], 'a', 0)], [['b', 'c', 'a'], ['c', 'a', 'b'], ['a', 'b']])
+  assert.deepEqual(chats.slice(0, 3).map(nameOf), ['About b', 'About new', 'Meld Bot'])
+  assert.deepEqual([hasOutcome(chats[0]), hasOutcome(chats[2]), hasOutcome({ ...chats[0], messages: [] })], [true, false, false])
+  assert.equal(lastLine({ messages: [{ text: '**Bold** [link](https://a.b)\nmore' }, { text: 'step', step: 1 }] }), 'Bold link more')
+})

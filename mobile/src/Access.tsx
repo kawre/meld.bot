@@ -3,11 +3,11 @@ import { View } from 'react-native'
 import { LIMITS as appLimits, POPULAR } from '../../core/appCatalog'
 import { HEADER, LIMITS } from '../../core/tokens'
 import { t } from '../../src/i18n'
-import { useAgents } from '../../src/lib/agents'
+import { agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import { allowApp, disconnectApp, removeToken, saveAppKey } from '../../src/lib/api'
 import { maySendSecrets } from '../../src/lib/server'
 import { appStates, KEYS, useApps, useAppSearch } from '../../src/lib/useApps'
-import { describeAppUse, describeTokenUse, namesOf, type Used } from '../../src/lib/uses'
+import { describeAppUse, describeTokenUse, mayUse, type Used } from '../../src/lib/uses'
 import { sendToken, type TokenDraft, useVault, vaultText } from '../../src/lib/useVault'
 import type { App, Status } from '../../src/types'
 import { AppIcon } from './AppIcon'
@@ -21,12 +21,8 @@ import { Row } from './ui/Row'
 import { Switch } from './ui/Switch'
 import { colors } from './theme'
 
-function Permissions({ ids, toggle }: { ids: string[]; toggle(id: string, on: boolean): void }) {
-  const agents = useAgents()
-  return <Group title={t('Agents that may use it')}>
-    {Object.entries(agents).map(([id, agent]) => <Switch key={id} label={agent.name} value={ids.includes(id)} onChange={on => toggle(id, on)} />)}
-  </Group>
-}
+const Permission = ({ ids, toggle }: { ids: string[]; toggle(on: boolean): void }) =>
+  <Switch label={t('Meld Bot may use it')} note={t('In the main chat, in threads and in workflows.')} value={ids.includes(LEAD)} onChange={toggle} />
 
 function Log({ entries }: { entries: Used[] }) {
   if (!entries.length) return null
@@ -53,11 +49,11 @@ export function Vault({ status }: { status: Status }) {
       {field('value', t('Token'), LIMITS.value)}
       {field('hosts', t('Addresses it may be sent to'))}
       {field('header', t('Header it is sent in'))}
-      <Permissions ids={draft.agents} toggle={(id, on) => set({ ...draft, agents: on ? [...draft.agents, id] : draft.agents.filter(a => a !== id) })} />
-      <Switch label={t('These agents may read its text')} value={draft.reveal} onChange={reveal => set({ ...draft, reveal })}
-        note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, also to other agents, because they share a computer.')} />
+      <Permission ids={draft.agents} toggle={on => set({ ...draft, agents: on ? [LEAD] : [] })} />
+      <Switch label={t('Meld Bot may read its text')} value={draft.reveal} onChange={reveal => set({ ...draft, reveal })}
+        note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, because it works on that computer.')} />
       <Action label={t('Save')} disabled={!online || !draft.name.trim() || !draft.hosts.trim() || (!draft.id && !draft.value.trim())} work={async () => {
-        setVault(await sendToken(draft, draft.rev, id => Object.hasOwn(agents, id), connection))
+        setVault(await sendToken(draft, draft.rev, connection))
         set(undefined)
       }} />
       <Button kind="quiet" label={t('Cancel')} onPress={() => set(undefined)} />
@@ -77,12 +73,12 @@ export function Vault({ status }: { status: Status }) {
     </>}
     {vault?.state === 'on' && <>
       {!safe && <Problem message={t('Use HTTPS or Tailscale to send secrets.')} />}
-      {vault.tokens.map(token => <Row key={token.id} icon="token" title={token.name} note={namesOf(token.agents, agents)}
+      {vault.tokens.map(token => <Row key={token.id} icon="token" title={token.name} note={mayUse(token.agents) || undefined}
         disabled={!safe} onPress={() => set({ ...token, rev: vault.rev, value: '', hosts: token.hosts.join(', ') })} />)}
       <Button icon="add" label={t('New token')} disabled={!safe || !online} onPress={() => set({
-        rev: vault.rev, name: '', about: '', value: '', hosts: '', header: HEADER, reveal: false, agents: [],
+        rev: vault.rev, name: '', about: '', value: '', hosts: '', header: HEADER, reveal: false, agents: [LEAD],
       })} />
-      <Log entries={vault.log.map(use => describeTokenUse(use, id => agents[id]?.name ?? id))} />
+      <Log entries={vault.log.map(use => describeTokenUse(use, id => agentOf(agents, id).name))} />
     </>}
   </>
 }
@@ -104,8 +100,8 @@ export function Apps({ status }: { status: Status }) {
   if (editing) return <AppEditor key={editing.id} app={editing} state={state} close={() => select('')} />
   const offered = (search.found ?? POPULAR).filter(item => !apps.apps.some(app => app.id === item.id))
   return <>
-    <Label muted>{t('Agents can use your other apps, e.g. read your calendar or send an e-mail. Everything goes through the servers of Composio, which also keep the sign-ins to these apps.')}</Label>
-    {place === 'here' && <Label>{t('On this computer agents work as you, so a command you allow could get to the key.')}</Label>}
+    <Label muted>{t('Meld Bot can use your other apps, e.g. read your calendar or send an e-mail. Everything goes through the servers of Composio, which also keep the sign-ins to these apps.')}</Label>
+    {place === 'here' && <Label>{t('On this computer Meld Bot works as you, so a command you allow could get to the key.')}</Label>}
     <Problem message={error || apps.problem} />
     {apps.state === 'sealed' && <Label>{t('The saved key cannot be opened. Enter it again and connect the apps anew.')}</Label>}
     {!apps.key || changing || apps.state === 'sealed' ? <>
@@ -119,7 +115,7 @@ export function Apps({ status }: { status: Status }) {
       {changing && <Button kind="quiet" label={t('Cancel')} onPress={() => { setKey(''); change(false) }} />}
     </> : <>
       {apps.apps.map(app => <View key={app.id} style={{ gap: 10 }}>
-        <Row lead={<AppIcon id={app.id} name={app.name} />} title={app.name} note={`${app.label || t(appStates[app.state])} · ${namesOf(app.agents, agents)}`} onPress={() => select(app.id)} />
+        <Row lead={<AppIcon id={app.id} name={app.name} />} title={app.name} note={[app.label || t(appStates[app.state]), mayUse(app.agents)].filter(Boolean).join(' · ')} onPress={() => select(app.id)} />
         {app.state !== 'on' && (app.state === 'waiting' && pages[app.id] ?
           <Website url={pages[app.id]} label={t('Open the sign-in page')} /> :
           <Button kind="raised" label={t('Sign in again')} disabled={busy} onPress={() => void connect(app.id)} />)}
@@ -132,10 +128,10 @@ export function Apps({ status }: { status: Status }) {
         {offered.map(app => <Row key={app.id} lead={<AppIcon id={app.id} name={app.name} />} trail={<Icon name="add" size={20} color={colors.muted} />}
           title={t('Connect: {name}', { name: app.name })} disabled={busy} onPress={() => void connect(app.id)} />)}
       </Group>
-      <Log entries={apps.log.map(use => describeAppUse(use, id => agents[id]?.name ?? id))} />
+      <Log entries={apps.log.map(use => describeAppUse(use, id => agentOf(agents, id).name))} />
       <Button kind="raised" label={t('Change key')} disabled={busy} onPress={() => change(true)} />
       <Button kind="quiet" danger label={t('Remove key')} disabled={busy} onPress={() => confirm(t('Remove key'), () => void run('key', () => saveAppKey('', connection)),
-        t('Agents will lose all these apps. Composio keeps the sign-ins, so disconnect the apps first if you do not want that.'))} />
+        t('Meld Bot will lose all these apps. Composio keeps the sign-ins, so disconnect the apps first if you do not want that.'))} />
     </>}
   </>
 }
@@ -150,9 +146,9 @@ function AppEditor({ app, state, close }: { app: App; state: ReturnType<typeof u
     <Button label={t('Save')} disabled={busy} onPress={async () => {
       if (await state.run(app.id, () => allowApp(app.id, { label }, connection))) close()
     }} />
-    <Label muted>{t(status?.modes ? 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'They read without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</Label>
-    <Permissions ids={app.agents} toggle={(agent, on) => {
-      if (!busy) void state.run(app.id, () => allowApp(app.id, { agent, on }, connection))
+    <Label muted>{t(status?.modes ? 'It reads without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown, except in a chat with full access.' : 'It reads without asking. Sending, changing and deleting needs your yes, each time, with the whole content shown.')}</Label>
+    <Permission ids={app.agents} toggle={on => {
+      if (!busy) void state.run(app.id, () => allowApp(app.id, { agent: LEAD, on }, connection))
     }} />
     <Button kind="quiet" label={t('Done')} onPress={close} />
     <Button kind="quiet" danger disabled={busy} label={t('Disconnect')} onPress={() => confirm(t('Disconnect'), async () => {

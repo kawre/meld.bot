@@ -1,105 +1,69 @@
 import { faces } from '../../core/appearance.js'
 import { useSyncExternalStore } from 'react'
-import { EDITOR, ownerOf } from '../../core/flow.js'
+import { EDITOR } from '../../core/flow.js'
 import { onLanguage, t, type Text } from '../i18n/index.ts'
 import type { Appearance } from '../skin/contract'
-import type { Status, Workflow } from '../types'
+import type { Status } from '../types'
 
 export type AgentId = string
-export type Look = { name: string; role: string } & Omit<Appearance, 'expression'>
-export type Agent = Look & Appearance & { greeting: string; prompts: [title: string, text: string][]; custom?: boolean }
+export type Agent = { name: string; role: string } & Appearance & { greeting: string; prompts: [title: string, text: string][] }
 type Agents = Record<AgentId, Agent>
-type BuiltIn = Omit<Agent, 'role' | 'greeting' | 'prompts'> & { role: Text; greeting: Text; prompts: [title: Text, text: Text][] }
 
-const builtIn: Record<AgentId, BuiltIn> = {
-  meldbot: {
-    name: 'Meld Bot', role: 'Team lead', ...faces.meldbot,
-    greeting: 'What should we get done?',
-    prompts: [
-      ['Delegate to the team', 'Split this task between the team and combine the results: '],
-      ['Explain something', 'Explain with a simple example how this works: '],
-      ['Look something up', 'Search the web and answer briefly, with sources: '],
-    ],
-  },
-  byte: {
-    name: 'Byte', role: 'Coding', ...faces.byte,
-    greeting: 'What are we building?',
-    prompts: [
-      ['Find a bug', 'Find the cause of the bug and show the smallest fix. Here is the code and the error message:\n'],
-      ['Write tests', 'Write tests for this code, covering edge cases:\n'],
-      ['Explain code', 'Explain step by step what this code does:\n'],
-    ],
-  },
-  luna: {
-    name: 'Luna', role: 'Writing', ...faces.luna,
-    greeting: 'What are we writing?',
-    prompts: [
-      ['Shorten a text', 'Cut this text in half, keeping my style and the most important information:\n'],
-      ['Write an e-mail', 'Write a short, polite e-mail about '],
-      ['Correct mistakes', 'Correct the mistakes in this text and list what you changed:\n'],
-    ],
-  },
-  atlas: {
-    name: 'Atlas', role: 'Planning', ...faces.atlas,
-    greeting: 'Where are we headed?',
-    prompts: [
-      ['Make a plan', 'Break down into concrete steps how to reach this goal: '],
-      ['Compare options', 'Compare the cost, time and risk of these options. Which one is worth choosing?\n'],
-      ['Plan a trip', 'Plan a trip day by day. Where, when and with whom: '],
-    ],
-  },
-}
+const prompts: [title: Text, text: Text][] = [
+  ['Plan my day', 'Help me plan today. What I have to do: '],
+  ['Look something up', 'Search the web and answer briefly, with sources: '],
+  ['Write an e-mail', 'Write a short, polite e-mail about '],
+  ['Explain something', 'Explain with a simple example how this works: '],
+]
 
-/** Colors to choose from for a custom agent. */
-export const agentColors = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
+/** Colors of the app that tell things apart, e.g. connected programs without an icon. */
+export const accents = ['#B49AFF', '#73B7FF', '#58DFBD', '#A8D95B', '#FFB444', '#FF8A65', '#FF92B6', '#D7D3E0']
 
-/** The team lead: the start screen and chats without an agent belong to it. */
+/** The one agent. Every chat is with it. */
 export const LEAD = 'meldbot'
-const STORE = 'meldbot.agents'
+/** Older chats and workflows still name the agents from before there was one. */
+const FORMER_COLOR = '#D7D3E0'
+const STORE = 'meldbot.former'
 const listeners = new Set<() => void>()
-let looks: Record<AgentId, Look> = {}
+let former: Record<AgentId, string> = {}
 try {
-  // Custom agents are in the app settings; a copy lets us show them right after start.
-  looks = JSON.parse(localStorage.getItem(STORE) ?? '{}')
+  former = JSON.parse(localStorage.getItem(STORE) ?? '{}')
 } catch {
-  // They will show up after connecting.
+  // The names will come after connecting.
 }
-let current = merge()
 let editor = editorLook()
+let current = everyone()
 
 function editorLook(): Agent {
   return { name: t('Workflow editor'), role: t('Builds workflows'), ...faces.editor, greeting: t('What should this workflow do?'), prompts: [] }
 }
 
-function merge(): Agents {
-  const own = Object.entries(looks).map(([id, look]): [string, Agent] => [
-    id,
-    { ...look, expression: 'curious', greeting: t('What can I do for you?'), prompts: [], custom: true },
-  ])
-  const ours = Object.entries(builtIn).map(([id, agent]): [string, Agent] => [
-    id,
-    { ...agent, role: t(agent.role), greeting: t(agent.greeting), prompts: agent.prompts.map(([title, text]) => [t(title), t(text)]) },
-  ])
-  return Object.fromEntries([...ours, ...own])
+function everyone(): Agents {
+  const lead: Agent = {
+    name: 'Meld Bot', role: t('Your assistant'), ...faces.meldbot,
+    greeting: t('What should we get done?'),
+    prompts: prompts.map(([title, text]) => [t(title), t(text)]),
+  }
+  return {
+    ...Object.fromEntries(Object.entries(former).map(([id, name]) => [id, { ...lead, name, role: '', color: FORMER_COLOR, prompts: [] }])),
+    [LEAD]: lead,
+  }
 }
 function update() {
-  current = merge()
   editor = editorLook()
+  current = everyone()
   for (const listener of listeners) listener()
 }
 onLanguage(update)
 
-/** Takes custom agents from the app's state. */
-export function syncAgents({ agents }: Status) {
-  // A locked server does not list agents, which does not mean there are none.
-  if (Object.keys(agents).length === 0) return
-  const next = Object.fromEntries(Object.entries(agents).flatMap(([id, { custom }]) => (custom ? [[id, custom]] : [])))
-  if (JSON.stringify(next) === JSON.stringify(looks)) return
-  looks = next
+/** Takes the names of former agents from the app's state. */
+export function syncAgents({ former: next }: Status) {
+  if (!next || JSON.stringify(next) === JSON.stringify(former)) return
+  former = next
   try {
-    localStorage.setItem(STORE, JSON.stringify(looks))
+    localStorage.setItem(STORE, JSON.stringify(former))
   } catch {
-    // Storage is blocked: agents will load from the state.
+    // Storage is blocked: the names will load from the state.
   }
   update()
 }
@@ -110,13 +74,5 @@ const subscribe = (listener: () => void) => {
 }
 const read = () => current
 export const useAgents = () => useSyncExternalStore(subscribe, read, read)
-/** The lead takes over the chats of a removed agent. */
 export const agentOf = (agents: Agents, id = LEAD) => (id === EDITOR ? editor : agents[id] ?? agents[LEAD])
-export function flowsByAgent(agents: Agents, workflows: Workflow[]): [agent: AgentId, workflows: Workflow[]][] {
-  const sorted = [...workflows].sort((a, b) => b.updatedAt - a.updatedAt)
-  return Object.keys(agents).flatMap((id) => {
-    const own = sorted.filter((flow) => ownerOf(flow, agents) === id)
-    return own.length > 0 ? [[id, own]] : []
-  })
-}
 export const useAgent = (id?: AgentId) => agentOf(useAgents(), id)

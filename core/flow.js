@@ -1,5 +1,6 @@
 // The rules of workflows: what a board may look like and how a change is applied. Every device and the server use the same
 // functions, so a change made on a device looks at once the way the server will save it.
+import { LEAD } from './former.js'
 import { ChatError } from './ports.js'
 
 /**
@@ -21,8 +22,6 @@ export const GRID = 8
 const COLUMN = SIZE.width + GAP.x
 const ROW = SIZE.height + GAP.y
 const FAR = 100_000
-/** Whoever works on a step without a choice. */
-const LEAD = 'meldbot'
 export const EDITOR = 'editor'
 
 const ID = /^[\w-]{1,64}$/
@@ -50,9 +49,6 @@ export function putFile(files, path, text) {
 }
 export const snap = (/** @type {number} */ value) => Math.round(value / GRID) * GRID || 0
 
-/** @param {Workflow} workflow @param {Record<string, unknown>} agents */
-export const ownerOf = ({ owner }, agents) => (owner && Object.hasOwn(agents, owner) ? owner : LEAD)
-
 /** The id of the chat beside the board, known before the server answers. */
 export const chatOf = (/** @type {string} */ id) => `flow-${id}`
 
@@ -77,7 +73,7 @@ function readPlace(x, y) {
   if (![x, y].every((value) => Number.isFinite(value) && Math.abs(value) <= FAR)) throw invalid('Invalid data.')
   return { x: snap(x), y: snap(y) }
 }
-/** Only an agent and a check are done by someone. */
+/** Only an agent and a check are done by a model. A step of an older workflow can still name a former agent. */
 const readAgent = (kind, agent = LEAD) => {
   if (!works(kind)) return {}
   if (!ID.test(agent)) throw invalid('Invalid data.')
@@ -86,13 +82,13 @@ const readAgent = (kind, agent = LEAD) => {
 
 /**
  * A new, almost empty board.
- * @param {{id: string, name: string, now: number, owner?: string}} options
+ * @param {{id: string, name: string, now: number}} options
  * @returns {Workflow}
  */
-export function newWorkflow({ id, name, now, owner }) {
+export function newWorkflow({ id, name, now }) {
   // The id of the chat has to fit as well.
   if (!ID.test(id) || id.length > 50) throw invalid('Invalid data.')
-  return { id, name: readName(name), steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }], links: [], files: { [MAIN]: BLANK }, code: {}, rev: 0, updatedAt: now, chat: chatOf(id), ...(owner && { owner }) }
+  return { id, name: readName(name), steps: [{ id: 'start', kind: 'start', title: 'Start', text: '', x: 0, y: 0 }], links: [], files: { [MAIN]: BLANK }, code: {}, rev: 0, updatedAt: now, chat: chatOf(id) }
 }
 
 /** @param {Workflow} workflow @param {string} id */
@@ -165,10 +161,6 @@ const apply = {
     return { links }
   },
   rename: (_, { name }) => ({ name: readName(name) }),
-  own(_, { agent }) {
-    if (!ID.test(agent)) throw invalid('Invalid data.')
-    return { owner: agent }
-  },
   write: ({ files = {}, code: before = {}, error: old }, { path, text, code, error }) => ({
     files: putFile(files, path, text),
     code: code ?? before,
@@ -303,13 +295,13 @@ export function layout({ steps, links }) {
 /**
  * What keeps a workflow from running. The texts are in English and have translations like errors of the server.
  * @param {Workflow} workflow
- * @param {Record<string, {ready: boolean}>} [agents] `status.agents`; without them nobody checks who works on the steps
+ * @param {Record<string, {ready: boolean}>} [agents] `status.agents`; without them nobody checks whether a model is connected
  * @returns {{step?: string, text: string}[]}
  */
 export function problems({ steps, links, error }, agents) {
   if (error) return [{ text: `${error.path}${error.line ? `:${error.line}` : ''} ${error.text}` }]
   const start = steps.find(({ kind }) => kind === 'start')
-  const found = steps.flatMap(({ id, kind, text, agent }) => {
+  const found = steps.flatMap(({ id, kind, text }) => {
     const out = links.filter(({ from }) => from === id)
     const all = []
     if (kind !== 'start' && !leads(links, start?.id ?? '', id)) all.push('Nothing leads to this step from the start.')
@@ -318,11 +310,7 @@ export function problems({ steps, links, error }, agents) {
     if (kind === 'check' && !text) all.push('Write a question that can be answered with yes or no.')
     if (kind === 'ask' && !text) all.push('Write the question for this step.')
     if (kind === 'check' && out.length === 0) all.push('Connect what happens after yes or after no.')
-    if (works(kind) && agents) {
-      const job = Object.hasOwn(agents, agent) ? agents[agent] : undefined
-      if (!job) all.push('This agent no longer exists. Choose another one.')
-      else if (!job.ready) all.push('This agent has no working account.')
-    }
+    if (works(kind) && agents && !agents[LEAD]?.ready) all.push('Meld Bot has no working account.')
     return all.map((text) => ({ step: id, text }))
   })
   return steps.some(({ kind }) => kind !== 'start' && kind !== 'end') ? found : [{ text: 'Add at least one step between the start and the end.' }, ...found]

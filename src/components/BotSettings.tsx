@@ -1,0 +1,143 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import { MAX_NOTES } from '../../core/skills.js'
+import { fromServer, t } from '../i18n'
+import { LEAD } from '../lib/agents'
+import { getMemory, saveAgents, saveMemory, saveShared } from '../lib/api'
+import type { Account } from '../lib/useAccounts'
+import type { Memory, Shared, Status } from '../types'
+import { Field } from '../ui/Field'
+import { Spinner } from '../ui/Spinner'
+import { Switch } from '../ui/Switch'
+import { ModelPicker } from './ModelPicker'
+import { type Page, Pages } from './Pages'
+import { SaveForm } from './SaveForm'
+import { Skills } from './Skills'
+
+export type BotPage = 'memory' | 'instructions' | 'skills' | 'model'
+
+type Props = { page: BotPage; status: Status; online: boolean; accounts: Account[]; onStatus(status: Status): void; onClose(): void }
+
+/** Everything about the agent in one place. It holds for the main chat, all threads and workflows alike. */
+export function BotSettings({ page, status, online, accounts, onStatus, onClose }: Props) {
+  const draft = useShared(status.shared, onStatus)
+  const offline = !online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>
+  const pages: Page<BotPage>[] = [
+    { id: 'memory', label: t('Memory'), icon: 'memory', content: (shown) => <MemoryPage online={online} shown={shown} /> },
+    ...(status.editable && draft.shared ? [
+      { id: 'instructions' as const, label: t('Instructions'), icon: 'edit' as const, content: () => (
+        <SaveForm action={t('Save')} disabled={!online} onSave={draft.save}>
+          {offline}
+          <p>{t('What Meld Bot keeps to in every chat: how to write, what to avoid, what to always do.')}</p>
+          <Field
+            multiline
+            label={t('Instructions')}
+            rows={9}
+            maxLength={MAX_NOTES}
+            value={draft.notes}
+            onChange={({ target }) => draft.setNotes(target.value)}
+            placeholder={t('E.g. My name is Anna. I live in Warsaw. Be brief and avoid jargon.')}
+          />
+        </SaveForm>
+      ) },
+      { id: 'skills' as const, label: t('Skills'), icon: 'skill' as const, content: () => (
+        <SaveForm action={t('Save')} disabled={!online} onSave={draft.save}>
+          {offline}
+          <p>{t('Instructions for particular tasks. Meld Bot opens one only when it is needed, or when you call it with / in a message.')}</p>
+          <Skills skills={draft.skills} onChange={draft.setSkills} />
+        </SaveForm>
+      ) },
+    ] : []),
+    ...(status.editable ? [{ id: 'model' as const, label: t('Model'), icon: 'settings' as const, content: () => <ModelPage status={status} online={online} accounts={accounts} onStatus={onStatus} /> }] : []),
+  ]
+  return <Pages title="Meld Bot" page={page} pages={pages} onClose={onClose} />
+}
+
+/** Instructions and skills are saved together, so both pages work on one draft. */
+function useShared(shared: Shared | undefined, onStatus: (status: Status) => void) {
+  // The version the draft is based on, so a later change on another device is not silently overwritten.
+  const [seen, setSeen] = useState(shared)
+  const [notes, setNotes] = useState(shared?.notes ?? '')
+  const [skills, setSkills] = useState(shared?.skills ?? [])
+  function start(next: Shared) {
+    setSeen(next)
+    setNotes(next.notes)
+    setSkills(next.skills)
+  }
+  // An untouched draft follows the server.
+  if (shared && shared.rev > (seen?.rev ?? -1) && notes === (seen?.notes ?? '') && skills === (seen?.skills ?? skills)) start(shared)
+  return {
+    shared, notes, setNotes, skills, setSkills,
+    async save() {
+      const status = await saveShared({ notes, skills, rev: seen!.rev })
+      onStatus(status)
+      start(status.shared!)
+    },
+  }
+}
+
+function MemoryPage({ online, shown }: { online: boolean; shown: boolean }) {
+  const [memory, setMemory] = useState<Memory | null>(null)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const show = (next: Memory) => {
+    setMemory(next)
+    setText(next.text)
+    setError('')
+  }
+  const untouched = !memory || text === memory.text
+  const load = useEffectEvent(() => {
+    if (untouched) getMemory().then(show, (reason: Error) => setError(reason.message))
+  })
+  useEffect(() => {
+    if (online && shown) load()
+  }, [online, shown])
+
+  if (!memory || !memory.on) {
+    return (
+      <div className="ui-sheet-content">
+        {error ? <p className="error" role="alert">{error}</p>
+          : memory ? <p>{t('This server has no safe place for memory, so Meld Bot only knows what is said in a chat and in the instructions.')}</p>
+            : online ? <div className="loading"><Spinner label={t('Loading…')} /></div> : <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
+      </div>
+    )
+  }
+  return (
+    <SaveForm action={t('Save')} disabled={!online} onSave={async () => show(await saveMemory(text, memory.text))}>
+      {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
+      <p>{t('What Meld Bot remembers about you from the main chat and all threads. It keeps this up to date by itself, and you can correct or delete anything.')}</p>
+      <Field
+        multiline
+        label={t('Memory')}
+        rows={10}
+        maxLength={memory.limit}
+        value={text}
+        onChange={({ target }) => setText(target.value)}
+        placeholder={t('Nothing yet. It fills up as you talk.')}
+      />
+      <small className="memory-size">{t('{used} of {limit} characters', { used: text.length, limit: memory.limit })}</small>
+    </SaveForm>
+  )
+}
+
+function ModelPage({ status, online, accounts, onStatus }: { status: Status; online: boolean; accounts: Account[]; onStatus(status: Status): void }) {
+  const saved = status.agents[LEAD]
+  // The version from when the page was opened: a change on another device rejects the save instead of being lost.
+  const [seen, setSeen] = useState(saved)
+  const [job, setJob] = useState({ provider: saved.provider, model: saved.model })
+  const note = status.providers.find(({ id }) => id === job.provider)?.note
+  return (
+    <SaveForm action={t('Save')} disabled={!online} onSave={async (field) => {
+      const next = await saveAgents({ [LEAD]: { ...job, think: field('think') === 'on', rev: seen.rev } })
+      onStatus(next)
+      setSeen(next.agents[LEAD])
+    }}>
+      <p>{t('The model that answers in the main chat, in threads and in workflows.')}</p>
+      <div className="ui-field">
+        {t('Model')}
+        <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
+      </div>
+      {note && <p>{fromServer(note)}</p>}
+      <Switch name="think" label={t('Always think longer')} note={t('More careful replies, but slower and heavier on the limit')} defaultChecked={saved.think} />
+    </SaveForm>
+  )
+}

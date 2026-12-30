@@ -46,7 +46,7 @@ export function Pair({ server, problem, onRetry }: Props) {
       {problem === 'none' && (
         <>
           <Label kind="title1" style={styles.center}>{t('Connect to a server')}</Label>
-          <Label muted style={styles.text}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+          <Label muted style={styles.text}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and memory.')}</Label>
           <Button icon="add" label={t('Add server')} onPress={() => openServers({ add: true })} />
         </>
       )}

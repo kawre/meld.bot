@@ -1,9 +1,9 @@
-// Files of agents: each agent keeps its own, and only it and the user can read them.
-// Whose files a call is about comes from the server, never from the agent, so there is no name to forge.
+// The files of the agent, which it and the user can read. Whose files a call is about comes from the server, never from the agent,
+// so there is no name to forge.
 import { ChatError } from './ports.js'
 
-export const LIMITS = { name: 100, file: 3 * 1024 * 1024, all: 50 * 1024 * 1024, count: 100 }
-/** Where Meldbot keeps the agent's memory. Files with a dot at the start are for agents and for Meldbot: the user's list leaves them out. */
+export const LIMITS = { name: 100, file: 3 * 1024 * 1024, all: 200 * 1024 * 1024, count: 400 }
+/** Where Meldbot keeps the agent's memory. Files with a dot at the start are for the agent and for Meldbot: the user's list leaves them out. */
 export const MEMORY_FILE = '.memory.md'
 /** One reading fits in what the programs pass on to the model. */
 const PART = 30_000
@@ -50,7 +50,7 @@ const TOOLS = [
 
 /** Only what never changes: new instructions would restart the sessions programs keep. */
 export const GUIDE =
-  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work; .memory.md, when it exists, sums up past conversations. The user does not see files with a dot at the start of the name, so never keep results for them there. Do not pass their contents to another agent unless the user asks for it.'
+  'You have your own files, which stay between chats (list_files). Keep results worth coming back to there, and look there when the user refers to earlier work. Every chat and workflow sees the same files. .memory.md holds your memory of the user: Meldbot keeps it up to date by itself and shows it to you, so change it only when the user asks you to remember or forget something. The user does not see files with a dot at the start of the name, so never keep results for them there.'
 
 const invalid = (message) => new ChatError('invalid', message)
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
@@ -96,7 +96,7 @@ function kindOf(data) {
   } catch {
     // Not a text.
   }
-  throw invalid('Agents can keep only images and text files.')
+  throw invalid('Only images and text files can be kept here.')
 }
 
 /**
@@ -132,9 +132,9 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
     const files = own(agent)
     const old = files.find((file) => same(file.name, name))
     if (data.length > LIMITS.file) throw invalid('This file is too large (limit 3 MB).')
-    if (!old && files.length >= LIMITS.count) throw new ChatError('limit', 'This agent already has 100 files. Delete some first.')
+    if (!old && files.length >= LIMITS.count) throw new ChatError('limit', 'There are already 400 files. Delete some first.')
     const total = files.reduce((sum, file) => sum + (file === old ? 0 : file.size), data.length)
-    if (total > LIMITS.all) throw new ChatError('limit', "This agent's files would take more than 50 MB. Delete some first.")
+    if (total > LIMITS.all) throw new ChatError('limit', 'The files would take more than 200 MB. Delete some first.')
     const file = { id: old?.id ?? newId(), name: old?.name ?? name, size: data.length, ...kindOf(data), at: now(), by }
     shelf.put(agent, file, data)
     onChange(agent)
@@ -208,6 +208,11 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
       return Object.fromEntries(agents().filter((agent) => !only || only.has(agent)).map((agent) => [agent, all(agent)?.filter(isShown) ?? null]))
     },
     all,
+    /** The whole text of a file, or undefined when there is no such text. */
+    text(agent, name) {
+      const file = all(agent)?.find((one) => same(one.name, name))
+      return file?.kind === 'text' ? new TextDecoder().decode(shelf.read(agent, file.id)) : undefined
+    },
     /** Whether the user would lose files with this agent. Works without the key too, so that it is never removed together with files nobody has looked at. */
     holds: (agent) => all(agent)?.some(isShown) ?? shelf.holds(agent),
     /** Clears what a removed agent left. */

@@ -71,7 +71,7 @@ export function createViewer({ address, fetch = globalThis.fetch }) {
     if (!response?.ok || !response.body) {
       void response?.body?.cancel().catch(() => {})
       if (response?.status === 403 && url.pathname === '/desktop') throw outdated()
-      throw new ChatError('network', "The agents' computer is not responding. Try again in a moment.")
+      throw new ChatError('network', "Meld Bot's computer is not responding. Try again in a moment.")
     }
     return response.body
   }
@@ -99,12 +99,12 @@ export function createViewer({ address, fetch = globalThis.fetch }) {
     if (response?.status === 403) throw outdated()
     if (response?.status === 409) throw new ChatError('conflict', 'You are not controlling the computer now.')
     if (response?.status === 400 || response?.status === 413) throw new ChatError('invalid', 'Invalid data.')
-    throw new ChatError('network', "The agents' computer is not responding. Try again in a moment.")
+    throw new ChatError('network', "Meld Bot's computer is not responding. Try again in a moment.")
   }
   return view
 }
 
-const outdated = () => new ChatError('missing', "The agents' computer is older than Meldbot and cannot show its screen yet. Update the whole server.")
+const outdated = () => new ChatError('missing', "Meld Bot's computer is older than Meldbot and cannot show its screen yet. Update the whole server.")
 
 async function* lines(body, read) {
   const decoder = new TextDecoder()

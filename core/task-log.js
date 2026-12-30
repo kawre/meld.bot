@@ -1,4 +1,4 @@
-// The tasks agents have handed to other programs. Each has a short number, the same for the user and for agents, and it is remembered
+// The tasks handed to other programs. Each has a short number, the same for the user and for the agent, and it is remembered
 // after the task ends, so that a later correction reaches the same one.
 const DOC = 'adapter-log'
 const MAX = 300
@@ -41,6 +41,12 @@ export function createTaskLog({ store, now = Date.now }) {
       list = [...list.filter((one) => one !== old), next].slice(-MAX)
       keep()
       return next
+    },
+    /** A copy of a chat leads the same tasks. */
+    copy(from, to) {
+      if (!list.some(({ chats }) => chats.includes(from))) return
+      list = list.map((one) => (one.chats.includes(from) ? { ...one, chats: [...new Set([...one.chats, to])] } : one))
+      keep()
     },
     mark(adapter, task, state, model) {
       const old = get(adapter, task)

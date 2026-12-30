@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -142,15 +142,19 @@ export async function saveSettings(provider: string, values: Record<string, stri
   return (await call('/api/settings', { provider, values, rev }, undefined, to)).json()
 }
 
-/** Saves the given agents; `null` removes a custom one. */
-export async function saveTeam(agents: Record<string, Assignment | null>, to?: Connection): Promise<Status> {
+/** Saves the account and model of the agent, or of the workflow editor. */
+export async function saveAgents(agents: Record<string, Assignment>, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { agents }, undefined, to)).json()
 }
 
-/** Saves the instructions and skills of all agents. */
+/** Saves the agent's instructions and skills. */
 export async function saveShared(shared: Shared, to?: Connection): Promise<Status> {
   return (await call('/api/settings', { shared }, undefined, to)).json()
 }
+
+export const getMemory = async (to?: Connection): Promise<Memory> => (await call('/api/memory', undefined, undefined, to)).json()
+/** `before` is the text the user worked on; when the agent has remembered something since, the save is rejected. */
+export const saveMemory = (text: string, before: string, to?: Connection) => command<Memory>('memory', { text, before }, to)
 
 export const getTokens = async (to?: Connection): Promise<Tokens> => (await call('/api/tokens', undefined, undefined, to)).json()
 /** Adds a token or changes the one with this id. Without `value` its text stays as it was. */

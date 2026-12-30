@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { LIMITS } from '../../core/adapterLimits.js'
 import { fromServer, t, type Text } from '../i18n'
-import { useAgents } from '../lib/agents'
+import { LEAD } from '../lib/agents'
 import { finishAdapter, getAdapters, removeAdapter, saveAdapter, signInAdapter } from '../lib/api'
 import { useTask } from '../lib/useSignIn'
-import { namesOf } from '../lib/uses'
+import { mayUse } from '../lib/uses'
 import type { Adapter, AdapterKind, Adapters } from '../types'
 import { Button } from '../ui/Button'
 import { Dot } from '../ui/Dot'
@@ -18,9 +18,8 @@ import { SaveForm } from './SaveForm'
 
 const states: Record<Adapter['state'], Text> = { on: 'Connected', new: 'Not signed in', expired: 'The sign-in has expired' }
 
-/** Other programs with coding agents, which the user's agents can lead. */
+/** Other programs with coding agents, which Meld Bot can lead. */
 export function AdaptersSettings({ online }: { online: boolean }) {
-  const agents = useAgents()
   const [shown, setShown] = useState<Adapters | null>(null)
   const [picked, pick] = useState('')
   const [adding, setAdding] = useState<AdapterKind | null>(null)
@@ -34,7 +33,7 @@ export function AdaptersSettings({ online }: { online: boolean }) {
   return (
     <section className="adapters" aria-labelledby="adapters-title">
       <h2 id="adapters-title">{t('Custom adapters')}</h2>
-      <p>{t('Agents can lead coding agents in other programs: hand out tasks, read the answers and send corrections. All of them work the same way for your agents.')}</p>
+      <p>{t('Meld Bot can lead coding agents in other programs: hand out tasks, read the answers and send corrections.')}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
       {!shown && online && !problem && <div className="loading"><Spinner label={t('Loading…')} /></div>}
       {shown && shown.adapters.length > 0 && (
@@ -47,7 +46,7 @@ export function AdaptersSettings({ online }: { online: boolean }) {
                   <strong>{adapter.name}</strong> <span>{new URL(adapter.address).host}</span>
                   <small role="status">
                     <Dot color={adapter.state === 'on' ? 'var(--good)' : undefined} />
-                    {[t(states[adapter.state]), adapter.state === 'on' && namesOf(adapter.agents, agents)].filter(Boolean).join(' · ')}
+                    {[t(states[adapter.state]), adapter.state === 'on' && mayUse(adapter.agents)].filter(Boolean).join(' · ')}
                   </small>
                 </div>
                 <Button kind="soft" size="tiny" label={t('Settings')} about={t('Settings: {name}', { name: adapter.name })} onPress={() => pick(adapter.id)} />
@@ -96,7 +95,7 @@ function SignIn({ adapter, online, onDone }: { adapter: Adapter; online: boolean
       ) : (
         <>
           <ol>
-            <li><a href={page} target="_blank" rel="noreferrer">{t('Open the sign-in page')} <Icon name="openLink" size={14} /></a> {t('and choose how much agents may do there. Starting tasks needs more than reading.')}</li>
+            <li><a href={page} target="_blank" rel="noreferrer">{t('Open the sign-in page')} <Icon name="openLink" size={14} /></a> {t('and choose how much Meld Bot may do there. Starting tasks needs more than reading.')}</li>
             <li>{t('Then the browser says that a page at 127.0.0.1 cannot be opened. That is right: copy its whole address and paste it here within a minute.')}</li>
           </ol>
           <div className="app-search">
@@ -138,7 +137,6 @@ function Address({ name, example, value }: { name: string; example?: string; val
 }
 
 function AdapterSheet({ adapter, example, onDone, onClose }: { adapter: Adapter; example?: string; onDone(adapters: Adapters): void; onClose(): void }) {
-  const agents = useAgents()
   const [sure, setSure] = useState(false)
   const { busy, problem, run } = useTask()
   const change = (what: { agent: string; on: boolean } | { asks: boolean }) => void run(async () => onDone(await saveAdapter({ id: adapter.id, ...what })))
@@ -162,14 +160,9 @@ function AdapterSheet({ adapter, example, onDone, onClose }: { adapter: Adapter;
         }
       >
         {problem && <p className="error" role="alert">{problem}</p>}
-        <div className="ui-field" role="group" aria-label={t('Agents that may use it')}>
-          {t('Agents that may use it')}
-          {Object.entries(agents).map(([id, { name }]) => (
-            <Switch key={id} label={name} checked={adapter.agents.includes(id)} disabled={busy} onChange={({ target }) => change({ agent: id, on: target.checked })} />
-          ))}
-        </div>
+        <Switch label={t('Meld Bot may use it')} note={t('In the main chat, in threads and in workflows.')} checked={adapter.agents.includes(LEAD)} disabled={busy} onChange={({ target }) => change({ agent: LEAD, on: target.checked })} />
         <Switch
-          label={t('Ask me before each task')} note={t('Without it agents start, correct and stop tasks on their own. Coding agents there can change files and run commands.')}
+          label={t('Ask me before each task')} note={t('Without it Meld Bot starts, corrects and stops tasks on its own. Coding agents there can change files and run commands.')}
           checked={adapter.asks} disabled={busy} onChange={({ target }) => change({ asks: target.checked })}
         />
         <Field above label={t('Name')} name="name" defaultValue={adapter.name} maxLength={LIMITS.name} required autoComplete="off" />

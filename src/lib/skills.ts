@@ -25,9 +25,6 @@ export async function skillFromFile({ name, size }: { name: string; size: number
   return draft
 }
 
-/** Shared skills the agent has besides its own; its own win when the names are the same. */
-export const inheritedSkills = (own: Skill[], common: Skill[]) => common.filter(({ name }) => !findSkill(own, name))
-
 /** How a message that starts with this skill begins. */
 export const callOf = ({ name }: Pick<Skill, 'name'>) => `/${slugOf(name)} `
 
@@ -39,7 +36,7 @@ export function offeredSkills(skills: Skill[], text: string) {
 
 /** At most this many ways to start a chat, so that the first screen stays calm. */
 const MOST = 5
-/** What to start with: the agent's prompts and its own skills. The shared ones belong to nobody in particular. */
+/** What to start with: the prompts and the user's skills. */
 export const startersOf = (prompts: [title: string, text: string][], skills: Skill[] = []): (readonly [title: string, text: string])[] =>
   [...prompts, ...skills.map((skill) => [skill.name, callOf(skill)] as const)].slice(0, MOST)
 

@@ -115,7 +115,7 @@ export function Connect({ initial }: { initial: List }) {
       <Frame {...(step.name === 'add' ? { onBack: () => go({ name: 'list' }), back: t('Server list') } : {})}>
         {step.name === 'setup' && <Avatar size={80} />}
         <h1>{step.name === 'setup' ? t('Where should Meldbot run?') : t('Add server')}</h1>
-        <p>{step.name === 'setup' ? t('Your chats and agents will live there. You can change this later.') : t('Is Meldbot already running on your server?')}</p>
+        <p>{step.name === 'setup' ? t('Your chats and memory will live there. You can change this later.') : t('Is Meldbot already running on your server?')}</p>
         {problem}
         <div className="places">
           {step.name === 'setup' && (
@@ -144,7 +144,7 @@ export function Connect({ initial }: { initial: List }) {
     return (
       <Frame>
         <h1>{t('Servers')}</h1>
-        <p>{t('Chats and agents are on the server. Each server has its own.')}</p>
+        <p>{t('Chats and memory are on the server. Each server has its own.')}</p>
         {!managed && problem}
         <ul className="servers">
           {list.servers.map((server) => {

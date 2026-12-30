@@ -31,18 +31,19 @@ const fail = (status, code, error) => json({ code, error }, status)
 
 /**
  * @param {object} options
- * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agents' separate computer, if they have one
+ * @param {ReturnType<import('./viewer.js').createViewer>} [options.view] the browser on the agent's separate computer, if it has one
+ * @param {ReturnType<import('../core/memory.js').createMemory>} [options.memory]
  * @param {ReturnType<import('../core/papers.js').createPapers>} [options.papers] PDFs attached to messages
  * @param {ReturnType<import('./updates.js').createUpdates>} [options.updates] the host updates this server when asked
- * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what agents keep for themselves and the user
- * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps agents may use
+ * @param {ReturnType<import('../core/files.js').createFiles>} [options.files] what the agent keeps for itself and the user
+ * @param {ReturnType<import('./vault.js').openTokens>} [options.vaulted] the private tokens and the connected apps the agent may use
  * @param {ReturnType<import('../core/flows.js').createFlows>} [options.flows] workflows
  * @param {ReturnType<import('../core/scheduler.js').createScheduler>} [options.schedules] what starts by itself
  * @param {ReturnType<import('./adapters.js').openAdapters>} [options.adapters] other programs with coding agents
  * @param {ReturnType<import('./dictation.js').openDictation>} [options.dictation]
  * @returns {Handle}
  */
-export function createApi({ hub, chat, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
+export function createApi({ hub, chat, memory, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
     ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
@@ -166,12 +167,18 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
     branch: hub.branch,
     picture: hub.picture,
     rename: hub.rename,
+    'thread-create': hub.create,
+    'thread-change': hub.change,
+    'thread-order': hub.arrange,
     access: (body, { safe = true }) => hub.access(body, safe),
     read: hub.read,
     seen: hub.seen,
     remove: hub.remove,
     restore: hub.restore,
-    layout: hub.arrange,
+    archive: hub.archive,
+    report: ({ chat }) => hub.report({ chat }),
+    'start-fresh': hub.fresh,
+    ...(memory && { memory: (body) => memory.save(body) }),
     download: ({ provider }) => chat.download(provider),
     'sign-in': ({ provider }) => chat.signIn(provider).start(),
     'sign-in-state': ({ provider }) => ({ state: chat.signIn(provider).state() }),
@@ -209,6 +216,7 @@ export function createApi({ hub, chat, papers, media, view, updates, files, vaul
           return current && devices ? await devices.connect(current, true, open) : open()
         }
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
+        if (name === 'memory' && memory) return json(memory.show())
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())

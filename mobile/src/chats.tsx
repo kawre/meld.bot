@@ -1,17 +1,21 @@
-import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { router } from 'expo-router'
+import { createContext, type ReactNode, use, useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Alert, AppState, Share } from 'react-native'
 import { t } from '../../src/i18n'
-import { type Agent, agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import type { Connection } from '../../src/lib/api'
 import type { Mirror } from '../../src/lib/mirror'
-import { useChats, useLayout } from '../../src/lib/useChats'
+import { hasOutcome, moved, nameOf, threadsOf } from '../../src/lib/threads'
+import { useChats } from '../../src/lib/useChats'
 import type { Chat } from '../../src/types'
-import { ask } from './ask'
+import { haptics } from './haptics'
 import type { Command } from './ui/held-types'
 import type { Server } from './servers'
 
-/** What the "Chats" tab shows. */
-export type Filter = { /** Only with this agent. */ agent?: string; unread: boolean }
+/** `leaves` means that the action takes the user elsewhere, so a sheet with it closes first. */
+export type ChatAction = Command & { leaves?: boolean }
+
+/** Opens the chat screen on a thread that begins with the first message. */
+export const newThread = () => router.push({ pathname: '/chat', params: { fresh: '1' } })
 
 type Value = ReturnType<typeof useChats> & {
   mirror: Mirror
@@ -20,26 +24,11 @@ type Value = ReturnType<typeof useChats> & {
   server: Server
   /** Address and code of the open server, for requests outside the mirror. */
   connection: Connection
-  /** The order of agents and the groups, the same as on the computer. */
-  arranged: ReturnType<typeof useLayout>
-  /** The agent a new chat will start with. */
-  picked: string
-  filter: Filter
-  setFilter(filter: Filter): void
-  /** Agents that are doing something right now. */
-  working: string[]
-  start(agent: string): void
   /** Asks for confirmation and deletes the chat. */
   askRemove(chat: Chat, onRemoved?: () => void): void
-  /** Chat actions, the same in the agent sheet and on the list. */
-  actionsOf(chat: Chat, onRemoved?: () => void): Command[]
+  /** Chat actions, the same in the sheet of an open chat and on the list. */
+  actionsOf(chat: Chat, onRemoved?: () => void): ChatAction[]
 }
-
-/** The agent's chats, newest first; those of removed agents go to the lead, as on the computer. */
-export const chatsOf = (chats: Chat[], agents: Record<string, Agent>, id: string) =>
-  chats
-    .filter(({ agent }) => (agent && agents[agent] ? agent : LEAD) === id)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
 
 const Context = createContext<Value | null>(null)
 
@@ -50,31 +39,20 @@ const subscribe = (listener: () => void) => {
 }
 const isPresent = () => AppState.currentState === 'active'
 
-/** Chats shared by the list, the chat screen and the agent picker. */
+/** Chats shared by the list and the chat screen. */
 export function ChatsProvider({ server, mirror, connection, children }: { server: Server; mirror: Mirror; connection: Connection; children: ReactNode }) {
   // A missing account or a limit is described by the reply itself, so we do not interrupt the chat with another screen.
   const state = useChats(mirror, { present: useSyncExternalStore(subscribe, isPresent), onProblem })
-  const { chats, inFlight, helping, open, rename, remove } = state
-  const arranged = useLayout(mirror, onProblem)
-  const [choice, setPicked] = useState(LEAD)
-  const [filter, setFilter] = useState<Filter>({ unread: false })
-  const working = [...helping, ...chats.filter(({ id }) => inFlight.includes(id)).map((chat) => chat.agent ?? LEAD)]
-
-  function start(agent: string) {
-    setPicked(agent)
-    open(null)
-  }
+  const { chats, main, inFlight, reporting, arrange, remove, archive, report, startFresh } = state
+  const order = threadsOf(chats).map(({ id }) => id).join(' ')
 
   // Stable functions: list rows are not redrawn with every word of a reply.
-  const agents = useAgents()
-  // The agent may have been removed in the meantime.
-  const picked = agents[choice] ? choice : LEAD
-  const latest = useRef({ remove, rename, agents })
+  const latest = useRef({ main, remove, arrange, archive, report, startFresh })
   useEffect(() => {
-    latest.current = { remove, rename, agents }
+    latest.current = { main, remove, arrange, archive, report, startFresh }
   })
   const askRemove = useCallback((chat: Chat, onRemoved?: () => void) => {
-    Alert.alert(t('Delete the chat?'), chat.title, [
+    Alert.alert(t('Delete the thread?'), chat.title, [
       { text: t('Cancel'), style: 'cancel' },
       {
         text: t('Delete'),
@@ -86,32 +64,51 @@ export function ChatsProvider({ server, mirror, connection, children }: { server
       },
     ])
   }, [])
-  const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): Command[] => [
-    { title: t('Rename chat'), icon: 'rename', onPress: () => askName(chat, latest.current.rename) },
-    { title: t('Share chat'), icon: 'share', onPress: () => share(chat, agentOf(latest.current.agents, chat.agent).name) },
-    { title: t('Delete chat'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
-  ], [askRemove])
+  const busy = [...inFlight, ...reporting].join(' ')
+  const actionsOf = useCallback((chat: Chat, onRemoved?: () => void): ChatAction[] => {
+    if (chat.main) {
+      return chat.messages.length === 0 ? [] : [
+        { title: t('Share'), icon: 'share', onPress: () => share(chat) },
+        { title: t('Start afresh'), icon: 'newChat', leaves: true, onPress: () => Alert.alert(t('Start afresh'), t('Move this talk to a thread?'), [
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Start afresh'), onPress: () => latest.current.startFresh() },
+        ]) },
+      ]
+    }
+    const ids = order.split(' ')
+    const at = ids.indexOf(chat.id)
+    return [
+      ...(hasOutcome(chat) && !busy.split(' ').includes(chat.id) ? [{ title: t('Send the outcome to the main chat'), icon: 'toMain' as const, leaves: true, onPress: () => void sendOutcome(chat) }] : []),
+      { title: t('Name, icon and purpose'), icon: 'edit', leaves: true, onPress: () => router.push({ pathname: '/talk', params: { chat: chat.id, look: '1' } }) },
+      ...(at > 0 ? [{ title: t('Move up'), icon: 'chevronUp' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at - 1)) }] : []),
+      ...(at >= 0 && at < ids.length - 1 ? [{ title: t('Move down'), icon: 'chevronDown' as const, onPress: () => latest.current.arrange(moved(ids, chat.id, at + 1)) }] : []),
+      { title: t('Share'), icon: 'share', onPress: () => share(chat) },
+      { title: chat.archived ? t('Take out of the archive') : t('Archive'), icon: chat.archived ? 'unarchive' : 'archive', onPress: () => {
+        latest.current.archive(chat, !chat.archived)
+        if (!chat.archived) onRemoved?.()
+      } },
+      { title: t('Delete'), icon: 'remove', destructive: true, onPress: () => askRemove(chat, onRemoved) },
+    ]
+  }, [askRemove, busy, order])
+  async function sendOutcome(chat: Chat) {
+    if (!await latest.current.report(chat)) return
+    haptics.finished()
+    const { main } = latest.current
+    Alert.alert(t('The outcome is in the main chat'), undefined, [
+      { text: t('Close'), style: 'cancel' },
+      { text: t('Open'), onPress: () => main && router.navigate({ pathname: '/chat', params: { id: main.id } }) },
+    ])
+  }
 
-  return <Context value={{ ...state, mirror, server, connection, setStatus: mirror.setStatus, arranged, picked, filter, setFilter, working, start, askRemove, actionsOf }}>{children}</Context>
-}
-
-function askName({ id, title }: Chat, rename: (id: string, title: string) => void) {
-  ask({
-    title: t('Rename'),
-    action: t('Save'),
-    value: title,
-    onAnswer: (text) => {
-      const name = text.slice(0, 80)
-      if (name !== title) rename(id, name)
-    },
-  })
+  return <Context value={{ ...state, mirror, server, connection, setStatus: mirror.setStatus, askRemove, actionsOf }}>{children}</Context>
 }
 
 /** The system share sheet for the whole chat as text, without progress notes. */
-function share({ title, messages }: Chat, agent: string) {
-  const message = messages
+function share(chat: Chat) {
+  const title = nameOf(chat)
+  const message = chat.messages
     .filter(({ text, step }) => text && !step)
-    .map(({ role, text }) => `${role === 'user' ? t('You') : agent}: ${text}`)
+    .map(({ role, text }) => `${role === 'user' ? t('You') : 'Meld Bot'}: ${text}`)
     .join('\n\n')
   void Share.share({ title, message }).catch(() => {})
 }

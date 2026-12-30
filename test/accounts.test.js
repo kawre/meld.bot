@@ -104,7 +104,7 @@ test('the reply gets the last context state, without adding up calls', async (t)
   const settings = { load: () => ({ values: { chatgpt: { model: 'b' } } }) }
   const chat = createChat({ providers: [chatgpt(t)], settings })
   const run = startRun({
-    chat, id: 'test', agent: 'byte', history: [{ ...user('hey'), id: 'q' }],
+    chat, id: 'test', agent: 'meldbot', history: [{ ...user('hey'), id: 'q' }],
     think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
   })
   const { messages } = await run.done
@@ -122,7 +122,7 @@ test('the reply gets the last context state, without adding up calls', async (t)
 test('Claude tells the exact model behind the chosen alias', async (t) => {
   const settings = { load: () => ({ values: { claude: { model: 'sonnet' } } }) }
   const run = startRun({
-    chat: createChat({ providers: [claude(t)], settings }), id: 'test', agent: 'byte', history: [{ ...user('context'), id: 'q' }],
+    chat: createChat({ providers: [claude(t)], settings }), id: 'test', agent: 'meldbot', history: [{ ...user('context'), id: 'q' }],
     think: false, newId: () => 'a', now: Date.now, onChange() {}, onTitle() {}, onNext() {},
   })
   const { messages } = await run.done

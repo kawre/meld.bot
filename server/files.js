@@ -55,7 +55,7 @@ export function openShelf({ folder, store, vault }) {
     }
   }
   function check() {
-    if (state() !== 'on') throw new ChatError('missing', "Agents' files cannot be opened on this server now.")
+    if (state() !== 'on') throw new ChatError('missing', "Meld Bot's files cannot be opened on this server now.")
   }
 
   /** `place` ties the contents to one agent and one file, so a copy put in another agent's folder does not open. */

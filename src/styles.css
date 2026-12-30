@@ -80,7 +80,7 @@ ul { list-style: none; }
 [data-aside='true'] { --aside: clamp(260px, 100vw - var(--side) - 400px, var(--aside-width, 300px)); }
 [data-aside='true'] .aside { width: calc(var(--aside) + 1px); margin-right: 8px; border-width: 1px; }
 @media (min-width: 761px) {
-  .app:not([data-view='agents']) .main { margin-left: 8px; }
+  .app:not([data-view='chats']) .main { margin-left: 8px; }
   [data-aside='true'] .main { margin-right: 0; border-radius: 16px 0 0 16px; }
   [data-aside='true'] .aside { border-left: 0; border-radius: 0 16px 16px 0; }
 }
@@ -285,9 +285,11 @@ ul { list-style: none; }
 [data-desktop]:not([data-desktop='darwin']) .subscriptions { right: 154px; }
 [data-desktop='darwin'] .titlebar-left { padding-left: 84px; }
 
-/* The first visit to an agent: the field waits in the middle, with the agent peeking over its edge. */
+/* An empty chat: the field waits in the middle, with Meld Bot peeking over its edge. */
 .welcome { flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 16px; padding-top: calc(var(--bar) + env(safe-area-inset-top)); }
-.welcome h1 { flex: 1; min-width: 0; padding: 0 var(--bubble-inset) 16px; font-size: calc(var(--text-title1) * 1.15); font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; text-wrap: balance; }
+.welcome-text { flex: 1; min-width: 0; display: grid; gap: 10px; padding: 0 var(--bubble-inset) 16px; }
+.welcome-text > p { max-width: 54ch; color: var(--muted); font-size: var(--text-subheadline); text-wrap: pretty; }
+.welcome h1 { font-size: calc(var(--text-title1) * 1.15); font-weight: 500; letter-spacing: -0.035em; line-height: 1.15; text-wrap: balance; }
 .peek { flex: none; height: 72px; margin-right: 18px; overflow: hidden; }
 .peek .companion { width: 112px; height: 104px; }
 @media (prefers-reduced-motion: no-preference) { .peek .companion { animation: peek 0.55s var(--ease) both; } }
@@ -295,6 +297,52 @@ ul { list-style: none; }
 .main[data-empty] .dock { position: static; padding-bottom: 0; }
 .main[data-empty] .elsewhere { bottom: 16px; }
 .starters { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; padding-top: 16px; }
+.main[data-empty]:not(:has(> .starters))::after { content: ''; flex: 1; }
+/* The icons need the whole height. */
+.main[data-empty]:has(.look-picker)::after { display: none; }
+/* A side thread: the passage it was opened from and, once it has begun, where it comes from. */
+.quote { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 2px 0 2px 14px; border-left: 2px solid var(--edge); color: var(--muted); font-size: var(--text-subheadline); }
+.quote p { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+.thread-icon { flex: none; display: grid; place-items: center; width: var(--tile); height: var(--tile); border-radius: calc(var(--tile) * .3); color: color-mix(in srgb, var(--tone) 82%, var(--ink)); background: color-mix(in srgb, var(--tone) 20%, transparent); }
+.origin { display: grid; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-footnote); }
+.origin-head { display: flex; align-items: center; gap: 14px; }
+.origin-head > :first-child { flex: none; border-radius: 14px; }
+.origin-head > div { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.origin h2 { color: var(--ink); font-size: var(--text-title3); font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.origin-head p { font-size: var(--text-subheadline); overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; }
+.origin-goal { font-size: var(--text-subheadline); text-align: left; }
+.origin-from { display: flex; align-items: center; gap: 7px; }
+.origin-from svg { flex: none; }
+.origin-from .ui-press { min-width: 0; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { :is(.origin-from .ui-press, .origin-goal):hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+/* A thread before its first message. Its header stands right above the field. */
+.thread-begins, .new-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding-top: calc(var(--bar) + 16px + env(safe-area-inset-top)); padding-bottom: 18px; }
+.thread-begins .origin { border: 0; padding-bottom: 0; }
+.new-thread { overflow-y: auto; }
+.new-thread > :first-child { margin-top: auto; }
+.new-thread-head { display: flex; align-items: flex-start; gap: 16px; }
+.new-thread-icon { position: relative; flex: none; border-radius: 17px; }
+.new-thread-edit { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--ink); background: var(--raised); box-shadow: 0 0 0 1px var(--edge); }
+.new-thread-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.new-thread-text > * { width: 100%; min-height: 0; padding: 0; resize: none; }
+.new-thread-text .new-thread-name { font-size: var(--text-title1); font-weight: 500; letter-spacing: -0.03em; line-height: 1.25; text-overflow: ellipsis; }
+.new-thread-text .new-thread-goal { field-sizing: content; min-height: 2lh; max-height: 7lh; font-size: var(--text-subheadline); line-height: 1.5; }
+.new-thread-text ::placeholder { color: var(--muted); opacity: 1; }
+.new-thread-text .new-thread-name::placeholder { color: color-mix(in srgb, var(--ink) 50%, transparent); }
+.new-thread-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; }
+.new-thread-foot small { color: var(--muted); font-size: var(--text-footnote); }
+.new-thread-foot .thread-icon { margin-left: -4px; }
+.look-picker { display: grid; gap: 14px; }
+.look-tones { display: flex; flex-wrap: wrap; gap: 10px; }
+.look-tones > * { width: 26px; height: 26px; border-radius: 50%; background: var(--tone); }
+.look-tones > [aria-checked='true'] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--tone); }
+.look-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; }
+.look-icons > * { display: grid; place-items: center; height: 38px; border-radius: 11px; color: var(--muted); }
+.look-icons > [aria-checked='true'] { color: color-mix(in srgb, var(--tone) 82%, var(--ink)); background: color-mix(in srgb, var(--tone) 20%, transparent); }
+@media (hover: hover) { .look-icons > :hover:not([aria-checked='true']) { color: var(--ink); background: var(--hover); } }
+.thread-editor-head { display: flex; align-items: center; gap: 14px; }
+.thread-editor-head > .ui-input { flex: 1; }
+.memory-size { margin-top: -8px; color: var(--muted); font-size: var(--text-footnote); text-align: right; font-variant-numeric: tabular-nums; }
 /* Something on its way, in the middle of the place it will take. */
 .loading { flex: 1; display: grid; place-items: center; padding: 24px; }
 .loading[data-now] { --spinner-delay: 0ms; }
@@ -346,13 +394,6 @@ ul { list-style: none; }
 @media (pointer: coarse) { .picker-models .ui-row { min-height: var(--control-medium); } }
 
 /* Look of a custom agent */
-.look { display: grid; justify-items: center; gap: 12px; }
-.swatches { display: flex; gap: 9px; }
-.swatches > * { width: 24px; height: 24px; border-radius: 50%; background: var(--tint); }
-.swatches > [aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: min(100%, 308px); }
-.shapes > * { display: grid; place-items: center; min-width: 0; max-width: 48px; height: 44px; border-radius: 14px; }
-.shapes > [aria-pressed='true'] { background: var(--firm); }
 @media (max-height: 640px) {
   .onboarding h1 { margin-top: 6px; font-size: var(--text-title2); }
   .accounts { margin-block: 16px 10px; }
@@ -654,9 +695,6 @@ ul { list-style: none; }
 .skills { display: grid; gap: 8px; color: var(--ink); }
 .skills ul:empty { display: none; }
 .skills ul { margin-inline: -10px; }
-.skill-common { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 5px 10px; color: var(--muted); font-size: var(--text-subheadline); line-height: 1.3; }
-.skill-common svg { flex: none; }
-.skill-common small { font-size: var(--text-footnote); }
 .skill-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .files { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 4px 4px 8px; }
@@ -918,6 +956,13 @@ ul { list-style: none; }
 .deeds .deeds-more { min-height: 32px; margin-inline: 5px; padding-inline: 9px; justify-content: flex-start; color: var(--muted); }
 .deeds-more svg { transition: transform 0.18s var(--ease); }
 .deeds-more[aria-expanded='true'] svg { transform: rotate(90deg); }
+.opened-thread { display: flex; align-items: center; gap: 12px; width: min(360px, 100%); margin-block: 4px; padding: 10px 12px; border-radius: 18px; background: var(--soft); color: var(--ink); text-align: left; }
+.opened-thread > span:not(.thread-icon) { display: grid; flex: 1; min-width: 0; }
+.opened-thread :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opened-thread strong { font-size: var(--text-body); font-weight: 500; }
+.opened-thread small { color: var(--muted); font-size: var(--text-footnote); }
+.opened-thread > svg { color: var(--muted); }
+@media (hover: hover) { .opened-thread:hover { background: var(--pressed); } }
 .deed summary { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 8px; min-height: 32px; margin-inline: 5px; padding-inline: 9px; border-radius: 13px; list-style: none; cursor: pointer; }
 .deed summary::-webkit-details-marker { display: none; }
 .deed summary > svg { color: var(--muted); }
@@ -1040,8 +1085,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   user-select: none;
   -webkit-app-region: no-drag;
 }
-.sidebar:has(.context-menu) + .panel-resize,
-[data-dragging] .panel-resize { visibility: hidden; }
+.sidebar:has(.context-menu) + .panel-resize { visibility: hidden; }
 .panel-resize::after {
   content: '';
   position: absolute;
@@ -1063,50 +1107,53 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 [data-sidebar='true'] .sidebar { align-items: stretch; }
 [data-sidebar-anim] .sidebar { transition: width 0.24s var(--ease); }
 .sidebar nav { position: relative; flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
-/* The width does not follow the panel's, so the pinned grid and rows do not reflow while it slides out. */
-.sidebar:not([data-rail]) nav > .crew-section { width: calc(var(--side) - 12px); }
-/* The lead's card starts level with the chat's frame and has the same rounding. */
+/* The width does not follow the panel's, so the rows do not reflow while it slides out. */
+.sidebar:not([data-rail]) :is(.home-seat, .threads-head, nav > *) { width: calc(var(--side) - 12px); }
+/* The card of the main chat starts level with the chat's frame and has the same rounding. */
 @media (min-width: 761px) {
   .sidebar:not([data-rail]) { padding-top: env(safe-area-inset-top); }
 }
-/* Narrow sidebar: characters only. */
+/* Narrow sidebar: the main chat and the initials of threads. */
 .sidebar[data-rail] { padding-inline: env(safe-area-inset-left) 0; }
-.tiles { --fold-move: 0.26s cubic-bezier(0.25, 0.9, 0.3, 1); display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; overflow-anchor: none; }
-.tiles > .ui-round { color: var(--muted); }
+.tiles { width: 100%; }
+.tiles ul { display: grid; gap: 4px; }
 .tile { position: relative; display: grid; place-items: center; flex: none; width: 100%; height: 50px; }
 .sidebar:not([data-rail]) :is(.sidebar-head, .sidebar-foot) { padding-inline: 6px; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
-.group-head { color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
-/* The empty pinned section and empty default group are hidden. They appear only together with a lifted agent. */
-[data-grid] { min-height: var(--pinned-height, 0); }
-.crew-section[data-empty]:is([data-place='pinned'], [data-place='main']) { display: none; }
-[data-dragging='agent'] .sidebar:not([data-rail]) .crew-section[data-empty] { display: grid; }
-[data-grid] > .hole { height: auto; min-height: 46px; border-radius: 18px; box-shadow: var(--aim); }
-/* Pinned: the same list, only as a grid of larger tiles. */
-[data-grid] > .crew-list {
-  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
-  justify-content: center;
-  justify-items: center;
-  gap: 4px;
-  padding: 6px 4px;
-}
-[data-grid] > .crew-list:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 96px)); }
-[data-grid] > .crew-list > li { width: 100%; max-width: 104px; }
-.home {
-  width: 100%;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 8px 5px;
-  border-radius: 13px;
-  font-size: var(--text-caption1);
-  font-weight: 500;
-}
-.agent-summary { display: grid; width: 100%; min-width: 0; gap: 2px; text-align: left; }
-.agent-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.agent-name > *, .agent-summary small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The main chat is a card of its own; threads are plain rows below it. */
+.home-seat { position: relative; flex: none; }
+.home { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 76px; padding: 10px 48px 10px 12px; border-radius: 16px; text-align: left; }
+.home > .mark { --round: 16px; }
+.home:not([aria-current]) { --mark: color-mix(in srgb, var(--ink) 3%, transparent); --mark-edge: var(--line); }
+.home-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.home-text > * { overflow: hidden; text-overflow: ellipsis; }
+.home-text strong { font-size: var(--text-body); font-weight: 600; letter-spacing: -0.015em; white-space: nowrap; }
+.home-text small { display: -webkit-box; color: var(--muted); font-size: var(--text-footnote); line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.home-settings { position: absolute; top: 10px; right: 10px; color: var(--muted); }
+.threads-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-top: 4px; padding: 0 6px 0 12px; }
+.threads-head h2 { font-size: var(--text-subheadline); font-weight: 600; }
+.threads + .threads { margin-top: 12px; }
+.threads ul { display: grid; gap: 2px; }
+.threads li[data-held] { position: relative; z-index: 2; cursor: grabbing; }
+.threads li[data-held] .mark { --mark: var(--soft); box-shadow: var(--shadow-low); }
+.threads[data-dragging] { user-select: none; }
+@media (prefers-reduced-motion: no-preference) { .threads[data-dragging] li:not([data-held]) { transition: transform 0.18s var(--ease); } }
+.threads-empty { padding: 4px 12px; color: var(--muted); font-size: var(--text-footnote); text-wrap: pretty; }
+.threads-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 12px; border-radius: 12px; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
+.threads-fold small { font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
+.threads-fold > :last-child { margin-left: auto; transition: transform 0.2s var(--ease); }
+.threads-fold[aria-expanded='false'] > :last-child { transform: rotate(-90deg); }
+.sidebar .thread-row { min-height: 56px; gap: 12px; padding: 8px 12px; }
+.thread-seat { position: relative; display: grid; flex: none; }
+.thread-seat .ui-dot { position: absolute; top: -3px; right: -3px; }
+.thread-text { display: grid; flex: 1; gap: 1px; min-width: 0; text-align: left; }
+.thread-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-text strong { font-size: var(--text-subheadline); font-weight: 500; }
+.thread-text strong[data-unread] { font-weight: 650; }
+.thread-text small { min-height: 18px; color: var(--muted); font-size: var(--text-caption1); }
+.sidebar [data-chat][data-menu]:not([aria-current]) { --mark: var(--soft); }
+.rail-line { flex: none; width: 28px; border-bottom: 1px solid var(--edge); }
 .agent-tag {
   max-width: 54%;
   padding: 2px 6px;
@@ -1117,32 +1164,18 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   line-height: 1.25;
   font-weight: 500;
 }
-.home strong, .home .agent-tag { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.home strong { font-weight: 500; line-height: 16px; }
 .live-avatar { position: relative; display: grid; flex: none; }
 .working-badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 14px; border: 2px solid var(--under, var(--rail)); border-radius: 7px; background: var(--pressed); }
 .working-badge > * { width: 19px; height: 12px; }
 .member-face { position: relative; isolation: isolate; display: grid; flex: none; }
-/* The lead has a star, and a line separates it from the team. */
-.star { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border: 2px solid var(--under, var(--rail)); border-radius: 50%; color: var(--white); background: var(--accent); }
 .member-face .ui-dot { position: absolute; top: -2px; right: -2px; }
-/* In the narrow sidebar a line separates the pinned ones, unless an open group's line is right below them. */
-.tiles [data-place='pinned'] { margin-bottom: 9px; }
-.tiles [data-place='pinned']::after { content: ''; position: absolute; bottom: -8px; left: calc(50% - 14px); width: 28px; border-bottom: 1px solid var(--edge); }
-.tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true']) { margin-bottom: 0; }
-.tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true'])::after { opacity: 0; }
-/* At the very top the line separates nothing, so it shows only under the cursor. */
-.tiles [data-place='pinned'][data-empty] + [data-group] > .group-tile:not(:hover, :focus-visible) > .grip { opacity: 0; }
-.crew-list { display: grid; gap: 2px; }
-.crew-list > li { position: relative; }
-.group-head[data-menu] { background: var(--soft); }
 /*
- * The open chat has a light background and a thin frame. When the agent works, a light in its color runs along the frame.
+ * The open chat has a light background and a thin frame. While a reply is being written, a light runs along the frame.
  * The layers are always in place, so the light fades out where it happened to be instead of vanishing.
  */
-.sidebar :is([data-agent], [data-head]) { position: relative; isolation: isolate; }
-.sidebar :is([data-agent], [data-head]):is([aria-current], [data-current]) { --under: color-mix(in srgb, var(--ink) 6%, var(--rail)); --mark: var(--under); --mark-edge: color-mix(in srgb, var(--ink) 13%, transparent); }
-.sidebar .ui-row[aria-current] { background: none; }
+.sidebar [data-chat] { position: relative; isolation: isolate; }
+.sidebar [data-chat][aria-current] { --under: color-mix(in srgb, var(--ink) 6%, var(--rail)); --mark: var(--under); --mark-edge: color-mix(in srgb, var(--ink) 13%, transparent); }
+.sidebar .thread-row, .sidebar .thread-row:hover { background: none; }
 .mark {
   --round: 14px;
   position: absolute;
@@ -1167,7 +1200,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   mask: linear-gradient(var(--ink) 0 0) content-box, linear-gradient(var(--ink) 0 0);
   mask-composite: exclude;
 }
-[data-working]:not([aria-current], [data-current]) { --mark-edge: color-mix(in srgb, var(--ink) 8%, transparent); }
+[data-working]:not([aria-current]) { --mark-edge: color-mix(in srgb, var(--ink) 8%, transparent); }
 [data-working] > .mark > i { opacity: 1; }
 .mark > i::before {
   content: '';
@@ -1191,141 +1224,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   .mark > i::before { inset: 0; width: auto; aspect-ratio: auto; offset-path: none; background: var(--agent-color, var(--ink)); }
 }
 
-/* Groups */
-.crew-section { position: relative; margin-bottom: 10px; }
-/* Agents are inset from the group's frame, so nothing that highlights them touches it. Faces stay in line with the rest. */
-.sidebar:not([data-rail]) [data-group] {
-  &:has(> .crew-list) { margin-bottom: 4px; }
-  > .crew-list { padding: 0 6px 6px; }
-  > .crew-list .ui-row { padding-inline: 4px; border-radius: 12px; }
-  > .crew-list .mark { --round: 12px; }
-  > .crew-list > li::before { border-radius: 12px; }
-}
-.group-back { position: absolute; inset: 0; border-radius: 18px; transition: background 0.18s, scale 0.18s var(--ease); }
-.group-head { position: relative; display: flex; align-items: center; gap: 5px; width: 100%; min-height: 34px; padding: 0 10px; border-radius: 14px; text-align: left; }
-.group-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-head > svg { flex: none; transition: transform 0.2s var(--ease); }
-.group-head[aria-expanded='false'] > svg { transform: rotate(-90deg); }
-.faces { flex: none; display: flex; margin-left: auto; }
-.faces > * + * { margin-left: -5px; }
-.hole { position: relative; display: grid; place-items: center; height: 50px; border-radius: 14px; color: var(--muted); font-size: var(--text-footnote); }
-.sidebar:not([data-rail]) [data-group] > .hole { justify-items: start; padding-inline: 10px; height: 34px; font-size: var(--text-caption1); }
-.tiles .crew-section { width: 100%; }
-.tiles .crew-section:not([data-place='pinned']) { margin: 0; }
-.tiles .crew-list { gap: 6px; }
-/* A group in the narrow sidebar: open ones are separated by a line alone, folded ones are smaller faces side by side on a diagonal. */
-.tiles [data-group] { --step: 13px; --fold: calc(38px + (var(--stack) - 1) * 14px); }
-.tiles [data-group]:has(> .group-tile[aria-expanded='true']) { margin-top: -6px; }
-.tiles [data-place='pinned'] + [data-group]:has(> .group-tile[aria-expanded='true']) { margin-top: -9px; }
-.group-tile[aria-expanded='false'] { height: var(--fold); }
-.tiles .group-tile[data-current] { --under: var(--rail); --mark: transparent; }
-.tiles .group-tile[data-working]:not([data-current]) { --mark-edge: transparent; }
-.group-tile:not([aria-expanded='true']:focus-visible) > .mark { bottom: auto; height: var(--fold); }
-.group-tile > .mark, .tiles [data-group] > .group-back { inset-inline: calc(50% - max(46px, var(--fold)) / 2); }
-.tiles [data-group] > .group-back { border-radius: 14px; }
-.group-tile > .mark::after { transition-duration: 0.15s; }
-.tiles .crew-list[inert] > li {
-  --off: calc(var(--at) - (var(--stack) - 1) / 2);
-  position: absolute;
-  top: calc(var(--fold) / 2 - 25px + var(--off) * var(--step));
-  left: calc(var(--off) * var(--step));
-  width: 100%;
-}
-.tiles .crew-list[inert] > li[data-spare], .crew-list[inert] .member-face .ui-dot { opacity: 0; }
-.tiles .crew-list[inert] .tile { --under: var(--rail); --mark: transparent; --mark-edge: transparent; }
-.tiles .crew-list[inert] .mark > i { opacity: 0; }
-.tiles .crew-list[inert] .member-face { scale: 0.6; }
-.crew-list[inert] .star { translate: -33px 0; scale: 1.4; }
-.more { position: absolute; top: calc(var(--fold) / 2 + 16px); left: calc(50% - 16px); translate: -50% -50%; color: var(--muted); font-size: var(--text-caption2); font-weight: 500; line-height: 1; }
-.group-tile[aria-expanded='true'] > .more { opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .tiles .crew-list > li { transition: opacity var(--fold-move), translate 0.2s var(--ease); }
-  .tiles .member-face, .tiles .star { transition: scale var(--fold-move), translate var(--fold-move); }
-  .tiles .member-face .ui-dot, .more { transition: opacity var(--fold-move); }
-  .tiles :is(.hole, .faces), .group-tile > .ui-dot { animation: fold-in var(--fold-move); }
-  .tiles [data-place='pinned']:has(+ [data-group] > .group-tile[aria-expanded='true'])::after,
-  .tiles [data-place='pinned']:not([data-empty]) + [data-group] > .group-tile[aria-expanded='true'] > .grip { transition: opacity 0s 0.26s; }
-  @keyframes fold-in { from { opacity: 0; } }
-}
-.group-tile[aria-expanded='true'] { height: 21px; }
-/* Separator of an open group: a click folds the group. */
-.grip { position: absolute; top: 10px; left: 50%; translate: -50%; width: 28px; height: 1px; border-radius: 1px; background: var(--edge); transition: background 0.15s, width 0.2s var(--ease), height 0.15s, top 0.15s, opacity 0.2s; }
-.group-tile[aria-expanded='false'] > .grip { opacity: 0; transition: none; }
-.tiles .faces { margin: 0; }
-.faces > :only-child { color: var(--muted); }
-.group-tile > .ui-dot { position: absolute; top: calc(var(--fold) / 2 - 14px); left: calc(50% + 14px); translate: -50% -50%; }
 .sidebar nav { user-select: none; -webkit-touch-callout: none; }
-/* Dragging: an empty spot in the list, the lifted item under the cursor, and the target that will become a group. */
-.crew-list > li::before { content: ''; position: absolute; inset: 2px 0; border-radius: 14px; background: var(--active); opacity: 0; transition: opacity 0.18s; }
-.tiles .crew-list > li::before { inset: 3px calc(50% - 22px); }
-[data-group] .crew-list > li::before { background: var(--pressed); }
-.crew-list > li[data-held]::before { opacity: 1; }
-[data-joining] .crew-list > li[data-held]::before { opacity: 0; }
-.crew-list > li[data-held] > .ui-press { opacity: 0; }
-.crew-section[data-held] > :not(.group-back) { opacity: 0.38; }
-.crew-list > li[data-onto]::before { z-index: 1; pointer-events: none; }
-/*
- * Everything dragging highlights has the same thin frame: the group the agent will go to, a group in motion,
- * the agent a new group will be made with, and the pinning area. Outside a group only the agent's spot shows.
- */
-.sidebar { --aim: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent); }
-:is([data-into], .crew-section[data-held]) > .group-back {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  box-shadow: var(--aim);
-  animation: meld-aim 0.16s var(--ease);
-}
-@keyframes meld-aim { from { opacity: 0; } }
-.crew-list > li[data-onto]::before {
-  background: color-mix(in srgb, var(--ink) 12%, transparent);
-  box-shadow: var(--aim);
-  opacity: 1;
-  animation: meld-join 0.16s var(--ease);
-}
-@keyframes meld-join { from { opacity: 0; transform: scale(0.8); } }
-[data-dragging] * { cursor: grabbing !important; }
-[data-dragging] .sidebar .ui-press { pointer-events: none; }
-.lift {
-  top: 0;
-  left: 0;
-  width: max-content;
-  --under: var(--raised);
-  position: fixed;
-  z-index: 5;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  max-width: min(226px, 100vw - 80px);
-  min-height: 48px;
-  padding: 6px 14px 6px 9px;
-  border: 1px solid var(--edge);
-  border-radius: 17px;
-  background: var(--raised);
-  box-shadow: var(--shadow-low);
-  translate: clamp(4px, var(--drag-x), 100vw - 100% - 4px)
-    clamp(4px, var(--drag-y) - 50%, 100vh - 100% - 4px);
-  transform-origin: left center;
-  animation: meld-lift 0.18s var(--ease);
-}
-.lift .faces { margin: 0; align-items: center; }
-.lift.pin-lift {
-  display: grid;
-  width: 98px;
-  gap: 4px;
-  padding: 8px 5px;
-  border-radius: 13px;
-  box-shadow: var(--shadow-high);
-  translate: clamp(4px, var(--drag-x) - 50% - 8px, 100vw - 100% - 4px)
-    clamp(4px, var(--drag-y) - 50%, 100vh - 100% - 4px);
-  transform-origin: center;
-}
-.lift.pin-lift strong { font-size: var(--text-caption1); }
-.lift-label { min-width: 0; line-height: 1.3; }
-.lift-label > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lift-count { padding: 2px 6px; border-radius: 8px; background: var(--pressed); }
-@keyframes meld-lift { from { transform: scale(0.9); } }
-.agent-name strong, .lift strong { display: block; font-size: var(--text-subheadline); font-weight: 500; }
-.agent-summary small, .lift small { color: var(--muted); font-size: var(--text-caption1); }
 .found .ui-row { gap: 12px; }
 .found .ui-row > :last-child { flex: 1; min-width: 0; }
 .line { display: flex; align-items: center; gap: 8px; }
@@ -1338,8 +1237,6 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .sidebar nav :focus-visible { outline-offset: -2px; }
 .sidebar .tile:focus-visible { outline: none; }
 .tile:focus-visible > :first-child { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
-.group-tile:focus-visible > .mark { outline-offset: 0; }
-.group-tile[aria-expanded='true']:focus-visible > .mark { inset-inline: 13px; }
 .remove { position: absolute; inset-block: 0; right: 8px; margin-block: auto; }
 .sidebar-foot { display: flex; align-items: center; justify-content: space-between; }
 /* Server card */
@@ -1452,13 +1349,10 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .scrim { display: none; }
 
 @media (hover: hover) {
-  .home:not([aria-current]):hover { --mark: var(--hover); }
-  .tile:not(.group-tile, [aria-current]):hover { --mark: var(--hover); }
-  .tiles .group-tile[aria-expanded='false']:hover { --mark: var(--hover); }
-  .tiles .group-tile:hover ~ .crew-list[inert] > li { translate: calc(var(--off) * 1.5px) calc(var(--off) * 1.5px); }
-  .group-tile[aria-expanded='true']:hover > .grip { top: 9px; width: 32px; height: 3px; border-radius: 2px; background: var(--muted); }
+  .home:not([aria-current]):hover { --mark: var(--active); }
+  .threads-fold:hover { color: var(--ink); }
+  .tile:not([aria-current]):hover, .thread-row:not([aria-current]):hover { --mark: var(--hover); }
   .remove, .row:not(.is-last) .actions { opacity: 0; }
-  .group-head:hover { color: var(--ink); }
   .found li:hover :is(time, .ui-dot) { visibility: hidden; }
   li:hover .remove, .remove:focus-visible, .row:hover .actions, .row:focus-within .actions { opacity: 1; }
   /* Its row of emoji lies outside the message, so the pointer there must not hide the button. */
@@ -1499,7 +1393,7 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .ui-sheet details form { padding-top: 12px; }
 .ui-sheet summary { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--text-subheadline); list-style: none; cursor: pointer; }
 .ui-sheet p { font-size: var(--text-subheadline); line-height: 1.55; }
-.ui-sheet :is(.look, .token-log, .app-choice, .file-view pre, .pairing dl, .adapter-sign-in) {
+.ui-sheet :is(.token-log, .app-choice, .file-view pre, .pairing dl, .adapter-sign-in) {
   min-width: 0; padding: 16px; border-radius: var(--radius-medium); background: var(--rail); border: 1px solid var(--line);
 }
 .ui-sheet .pairing dl { width: 100%; gap: 5px; }

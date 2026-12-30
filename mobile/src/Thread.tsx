@@ -8,12 +8,13 @@ import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
-import { isNotice, noticeIcon, noticeTask } from '../../src/lib/background'
+import { isNotice, noticeIcon, noticeTask, noticeText } from '../../src/lib/background'
 import { taskId } from '../../src/lib/chatTasks'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
+import { ThreadIcon } from './ThreadIcon'
 import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, ChoiceAnswer, Member, Message, TaskReference, Turn } from '../../src/types'
@@ -80,11 +81,17 @@ type Props = {
     /** Whether an edited question goes on in a copy. */
     continuesInCopy(message: Message): boolean
   }
+  /** Opens a clean side thread that takes only this passage along. */
+  onThread?(message: Message): void
+  /** Opens the thread an outcome came from. Missing when it no longer exists. */
+  threadOf?(from: { thread?: string }): { chat: Chat; open(): void } | undefined
+  /** What stands at the very top. */
+  head?: ReactNode
   /** Puts the user's reaction on a message or takes it back. Missing in the list preview and when the server has no reactions. */
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, showBrowser, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, react }: Props) {
+export function Thread({ chat, showBrowser, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, onThread, threadOf, head, react }: Props) {
   const browser = useChatBrowser(turn?.actions)
 
   const reacting = useRef(react)
@@ -115,6 +122,11 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
     })
   }, [])
   const branch = useCallback((message: Message) => latest.current?.branch(message), [])
+  const asiding = useRef(onThread)
+  useEffect(() => {
+    asiding.current = onThread
+  })
+  const aside = useCallback((message: Message) => asiding.current?.(message), [])
   const scroller = useRef<ScrollHandle>(null)
   // New content scrolls to the bottom unless the reader has gone back in the history.
   const pinned = useRef(true)
@@ -263,12 +275,13 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   const draw = (item: Message, index: number) => {
     if (isNotice(item)) {
       const task = onTask && !only && noticeTask(item, references)
-      return <Notice icon={noticeIcon(item)} text={fromServer(item.text)} style={styles.news} onPress={task ? () => onTask(taskId(task.number)) : undefined} />
+      const thread = threadOf?.(item)
+      return <Notice icon={noticeIcon(item)} lead={thread && <ThreadIcon look={thread.chat} size={20} />} text={noticeText(item)} style={styles.news} onPress={thread?.open ?? (task ? () => onTask(taskId(task.number)) : undefined)} />
     }
     if (item.deeds) {
       return (
         <View style={joined(index) ? styles.near : styles.far}>
-          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} />
+          <Deeds deeds={item.deeds} talker={chat.agent ?? 'meldbot'} threadOf={threadOf} />
         </View>
       )
     }
@@ -295,6 +308,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
         onRetry={item === tail ? retry : undefined}
         onEdit={fixed && mine ? rewrite : undefined}
         onBranch={fixed && !mine && !item.step ? branch : undefined}
+        onThread={onThread && finished && !mine && item.text ? aside : undefined}
       />
     )
   }
@@ -362,7 +376,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
               }}
             />
           </View>
-        ) : undefined}
+        ) : only ? undefined : <>{head}</>}
         ListFooterComponent={
           <>
             {showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} />}
@@ -411,9 +425,9 @@ const Reply = memo(function Reply({ text, top, bottom }: { text: string; top: nu
   ))
 })
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -428,6 +442,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   if (copyText) actions.push({ title: t('Copy'), icon: 'copy', onPress: () => void Clipboard.setStringAsync(copyText) })
   if (onEdit) actions.push({ title: t('Edit the message'), icon: 'edit', onPress: () => onEdit(message) })
   if (onBranch) actions.push({ title: t('Continue in a copy from here'), icon: 'branch', onPress: () => onBranch(message) })
+  if (onThread) actions.push({ title: t('Open a thread about this'), icon: 'fromMain', onPress: () => onThread(message) })
   if (onRetry) actions.push({ title: t('Retry'), icon: 'retry', onPress: onRetry })
   const [top, bottom] = [tightAbove ? TIGHT : ROUND, tightBelow ? TIGHT : ROUND]
   const corners = mine

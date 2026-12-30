@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { HEADER, LIMITS } from '../../core/tokens.js'
 import { t } from '../i18n'
-import { agentOf, useAgents } from '../lib/agents'
+import { agentOf, LEAD, useAgents } from '../lib/agents'
 import { removeToken } from '../lib/api'
-import { describeTokenUse, namesOf, type Used } from '../lib/uses'
+import { describeTokenUse, mayUse, type Used } from '../lib/uses'
 import { sendToken, useVault, vaultText } from '../lib/useVault'
 import type { Token, Tokens } from '../types'
 import { Button } from '../ui/Button'
@@ -48,7 +48,7 @@ export function VaultSettings({ place, online }: Props) {
                     icon="token"
                     label={t('Edit: {name}', { name: token.name })}
                     title={token.name}
-                    note={[token.hosts.join(', '), namesOf(token.agents, agents)].join(' · ')}
+                    note={[token.hosts.join(', '), mayUse(token.agents)].join(' · ')}
                     trail={<Icon name="chevronRight" size={15} />}
                     onPress={() => setDraft(token)}
                   />
@@ -86,8 +86,7 @@ function Use({ title, end, note }: Used) {
 type EditorProps = { token: Partial<Token>; rev: number; onChange(vault: Tokens): void; onClose(): void }
 
 function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
-  const agents = useAgents()
-  const [allowed, setAllowed] = useState(token.agents ?? [])
+  const [allowed, setAllowed] = useState(!token.id || (token.agents ?? []).includes(LEAD))
   const [reveal, setReveal] = useState(token.reveal ?? false)
   const [sure, setSure] = useState(false)
   const [error, setError] = useState('')
@@ -108,7 +107,7 @@ function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
         action={token.id ? t('Save') : t('Add')}
         onSave={async (field) => {
           const [name, about, header, hosts, value] = ['name', 'about', 'header', 'hosts', 'value'].map(field)
-          onChange(await sendToken({ id: token.id, name, about, header, hosts, value, reveal, agents: allowed }, rev, (id) => id in agents))
+          onChange(await sendToken({ id: token.id, name, about, header, hosts, value, reveal, agents: allowed ? [LEAD] : [] }, rev))
           onClose()
         }}
         message={error || (sure ? t('Are you sure? It cannot be undone') : '')}
@@ -129,16 +128,11 @@ function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
           placeholder={token.id ? t('Saved. Paste a new one to replace it') : undefined}
         />
         <Field above label={t('Addresses it may be sent to')} name="hosts" defaultValue={token.hosts?.join(', ')} required autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="api.github.com" />
-        <div className="ui-field" role="group" aria-label={t('Agents that may use it')}>
-          {t('Agents that may use it')}
-          {Object.entries(agents).map(([id, { name }]) => (
-            <Switch key={id} label={name} checked={allowed.includes(id)} onChange={({ target }) => setAllowed(target.checked ? [...allowed, id] : allowed.filter((one) => one !== id))} />
-          ))}
-        </div>
+        <Switch label={t('Meld Bot may use it')} note={t('In the main chat, in threads and in workflows.')} checked={allowed} onChange={({ target }) => setAllowed(target.checked)} />
         <Field above label={t('Header it is sent in')} name="header" defaultValue={token.header ?? HEADER} autoComplete="off" autoCapitalize="none" spellCheck={false} />
         <Switch
-          label={t('These agents may read its text')}
-          note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, also to other agents, because they share a computer.')}
+          label={t('Meld Bot may read its text')}
+          note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, because it works on that computer.')}
           checked={reveal}
           onChange={({ target }) => setReveal(target.checked)}
         />

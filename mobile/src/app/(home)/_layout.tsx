@@ -29,10 +29,6 @@ export default function Home() {
       >
         {/* The icons are from Lucide, as on the computer. */}
         <Trigger name="index">
-          <Trigger.Icon src={require('../../../assets/tabs/agents.png')} renderingMode="template" />
-          <Trigger.Label>{t('Agents')}</Trigger.Label>
-        </Trigger>
-        <Trigger name="chats">
           <Trigger.Icon src={require('../../../assets/tabs/chats.png')} renderingMode="template" />
           <Trigger.Label>{t('Chats')}</Trigger.Label>
         </Trigger>

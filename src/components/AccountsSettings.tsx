@@ -25,7 +25,7 @@ export function AccountsSettings({ status, accounts, check, online, onStatus }: 
   return (
     <div className="ui-sheet-content">
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
-      <p>{t('Replies use up the limits of the chosen accounts. Meld Bot also uses the accounts of the agents it delegates work to.')}</p>
+      <p>{t('Replies use up the limits of the chosen account.')}</p>
       {accounts.length > 0 && (
         <ul className="accounts" aria-label={t('Subscriptions')}>
           {accounts.map((account) => (

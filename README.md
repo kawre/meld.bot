@@ -2,21 +2,36 @@
 
 A minimalist chat with the models from your ChatGPT, Claude and Google Antigravity subscriptions. One React codebase runs as a desktop app (Electron) and a PWA, and there is a phone app too.
 
-One Meldbot server holds everything: chats, agents, settings and work in progress. The computer, the browser and the phone show its state live, so every screen shows the same.
+One Meldbot server holds everything: chats, memory, settings and work in progress. The computer, the browser and the phone show its state live, so every screen shows the same.
 
-Meld Bot is the lead. It answers simple questions itself, and splits bigger tasks between agents and combines their results into one reply. Its team is Byte (programming), Luna (writing), Atlas (planning) and the agents you add yourself. You can also talk to each of them directly: they are in the sidebar on the left, below the lead. Arrange agents and put them in groups by dragging (dropping one on another makes a group) or from the right-click menu (Shift+F10, or a long press on a touch screen). The layout is shared by all devices.
+There is one agent, Meld Bot, and it does everything: it answers, searches, writes, runs commands, uses your apps and keeps its own files. Bigger work it hands to [other programs](#custom-adapters) with coding agents, such as T3 Code, or to workflows. It knows the same about you everywhere: one memory, one set of instructions and skills, one model.
 
-On the desktop every agent has its own account and model, so subscriptions work at the same time. You pick the model when creating an agent or in its edit window. Add your own agents, with a name, a look and instructions, with the plus in the sidebar ("New agent"); Meld Bot can hand work to them too. Hover over the agent's name above the chat to see its account and model, and add your own instructions under "Agent settings". A task handed out by Meld Bot uses up the limits of the accounts of everyone working on it.
+## The main chat and threads
 
-While working, agents write what they are doing, e.g. what they are looking for. You can add something then: the agent takes it into account right away, without starting over. A follow-up to Meld Bot reaches the whole working team. If the reply has already ended, the follow-up becomes the next question.
+The **main chat** is always there, at the top of the sidebar. Talk about anything in it. "Start afresh" in its menu gives you an empty one and keeps the old one as a thread.
 
-Above the message field you see what the agents are doing right now: searching, running a command, using the browser, working with files, reading a skill or waiting for another agent. "Steps" there shows what they have already done in this reply. Tasks and workflows running in the background are listed there too. Tap the heading of the list to fold it into a short summary of how many are in progress, waiting or waiting for you; each device remembers the choice.
+A **thread** is a chat for one matter you come back to, e.g. your investments, a trip or your training. It stays in the sidebar under the main chat until you archive it. Threads are not sorted by date: they keep the order you give them, by dragging, with Alt and the arrow keys, or with "Move up" and "Move down" in the menu.
+
+- **Name, icon and colour**: so that you recognize a thread at a glance, also in search, in notifications and above the chat. Meldbot picks an icon from the name; you can choose another of over fifty, and one of ten colours.
+- **Purpose**: what the thread is always for and what to keep to in it. Meld Bot gets it with every message there, so you say it once. Other chats do not see it.
+- **A light start**: a thread shares the memory, the instructions and the skills, but not what was said in other chats. "Open a thread about this" under a message takes only that message along, up to 1500 characters. Meld Bot looks into other chats with a search when it needs to.
+- **The way back**: "Send the outcome to the main chat" sums the thread up there in a few sentences, so that the main chat knows it from now on.
+- **Archive**: hides a thread without deleting anything. It is under the list, search finds it, and a new message brings it back.
+
+You do not have to set a thread up yourself. Tell Meld Bot what you want to take up, e.g. "I want to start investing, let's keep it in a thread of its own": it opens the thread with a name, an icon and a purpose, starts the work there at once, and leaves a link in the chat you are in, with the latest that was said there. When a thread is only its idea, it asks first. A purpose always needs your yes, because it holds for every message in the thread. It can start work in up to five new threads in one reply, and only when you have just written to it; a thread it opens from a chat that asks about everything asks about everything too, and full access never goes along.
+
+Pick the account and the model on the page "Model" of the Meld Bot settings (the button beside the main chat), or in the panel above a chat. The workflow editor can have a model of its own.
+
+
+While working, Meld Bot writes what it is doing, e.g. what it is looking for. You can add something then: it takes it into account right away, without starting over. If the reply has already ended, the follow-up becomes the next question. Chats work at the same time, so one long task does not hold up the others.
+
+Above the message field you see what Meld Bot is doing right now: searching, running a command, using the browser, working with files or reading a skill. "Steps" there shows what it has already done in this reply. Tasks and workflows running in the background are listed there too. Tap the heading of the list to fold it into a short summary of how many are in progress, waiting or waiting for you; each device remembers the choice.
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
-When an agent needs you to decide between a few clear options, it shows them in the chat as buttons: pick one, mark several and confirm, or write something else if the agent allows it. The agent goes on from your answer. You can also ignore the buttons and just write a message; the question then closes. A pick is only an answer, never a permission: requests to run a command or change something still appear separately above the message field.
+When Meld Bot needs you to decide between a few clear options, it shows them in the chat as buttons: pick one, mark several and confirm, or write something else if that is allowed. It goes on from your answer. You can also ignore the buttons and just write a message; the question then closes. A pick is only an answer, never a permission: requests to run a command or change something still appear separately above the message field.
 
-You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Agents hear about your reactions with your next message, and the agent you talk to may react to yours.
+You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Meld Bot hears about your reactions with your next message, and may react to yours.
 
 A line marked "New" shows where the messages you have not seen yet begin, also when you looked away in the middle of a reply. If they do not fit on the screen, the chat opens at that line instead of at the end. The line goes away when you write something or come back to the chat later. What you read on one device is not new on the others.
 
@@ -24,9 +39,9 @@ A long chat opens with its latest messages. The older ones load as you scroll up
 
 ## Skills and instructions
 
-Instructions and skills on the "Instructions and skills" page of the server settings apply to every agent. An agent's settings hold its own, which come first: its instructions matter more than the shared ones, and its skill replaces a shared one with the same name.
+Memory, instructions and skills are in the Meld Bot settings (the button beside the main chat), and hold in every chat and thread. The **memory** is what Meld Bot has learned about you: it writes it itself after each chat, and you can read and correct it. The **instructions** are yours, and it never changes them without your yes.
 
-A skill is a name, when to use it and what to do. An agent reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`. Type "/" to list available skills. "From a file" imports a `SKILL.md` from another agent program, or any text file.
+A skill is a name, when to use it and what to do. Meld Bot reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`. Type "/" to list available skills. "From a file" imports a `SKILL.md` from another agent program, or any text file.
 
 ## Notifications
 
@@ -34,26 +49,22 @@ Turn on **Notifications** in the user settings, on each device separately; they 
 
 - **Browser and installed PWA, on a computer or a phone**: Web Push, also when Meldbot is closed. The address must use HTTPS (`http://localhost` works too). On an iPhone or iPad add Meldbot to the Home Screen first, then turn notifications on in the installed app. The server makes its own keys on the first start and keeps them in its database, so there is nothing to set up. It must be able to reach the push services over HTTPS (port 443). The text is encrypted, so the push service cannot read it.
 - **Desktop app**: system notifications for the server open in the window, while the window is open, also minimized. On macOS they need a signed package.
-- **Phone app**: not in Expo Go. They need a build of your own: run `eas init` in `mobile/`, which adds the project ID, set `ios.bundleIdentifier` and `android.package` in `mobile/app.json`, add the credentials (`eas credentials`: an APNs key from a paid Apple Developer account for iPhone, an FCM V1 service account key for Android, together with `google-services.json` set as `android.googleServicesFile`), and make a new build with `eas build`. The setting shows only in such a build. These notifications go through Expo, Apple and Google, so they carry the name of the agent or workflow and a general sentence, never the text of a reply.
+- **Phone app**: not in Expo Go. They need a build of your own: run `eas init` in `mobile/`, which adds the project ID, set `ios.bundleIdentifier` and `android.package` in `mobile/app.json`, add the credentials (`eas credentials`: an APNs key from a paid Apple Developer account for iPhone, an FCM V1 service account key for Android, together with `google-services.json` set as `android.googleServicesFile`), and make a new build with `eas build`. The setting shows only in such a build. These notifications go through Expo, Apple and Google, so they carry the name of the chat or workflow and a general sentence, never the text of a reply.
 
-Web and desktop notifications request the agent’s avatar. The browser or operating system decides where it appears and may keep the app icon, especially on macOS and iOS. Windows can show the app identity separately. If the agent is unknown or drawing fails, Meldbot uses its app icon. The native phone app keeps its usual icon.
+Web and desktop notifications request a picture of the chat: the icon of the thread, or Meld Bot for the main chat. The browser or operating system decides where it appears and may keep the app icon, especially on macOS and iOS. Windows can show the app identity separately. If drawing fails, Meldbot uses its app icon. The native phone app keeps its usual icon.
 
 A device you revoke stops getting them, and so does one you lock while it is online. A run started on the board by hand, or scheduled only there, sends no notification when it ends or asks something on the board.
 
-## Agents talking to each other
+## What Meld Bot can do in the app
 
-Agents can message one another, when you ask for it or when another agent's part would clearly improve the result. The messages and replies show in the chat. One reply allows at most 8 of them. An asked agent may ask one more, and nobody can ask someone who is waiting for them. Meld Bot hands out work instead of messaging, but its team can message each other. Every message uses up the limits of the account of the agent asked.
+Ask, and it does in Meldbot what you could do yourself: "open a thread for my Spanish", "write less formally from now on", "delete the chat about the trip".
 
-## What agents can do in the app
+- **Right away**: open a thread and start work in it, name, copy or archive one, change its icon and colour, restore a deleted one, tell the main chat what came out of one.
+- **After your yes** (on a server in containers right away): change the model, the instructions and skills, delete a chat, stop a reply in another chat, change a title you gave yourself. The purpose of a thread needs your yes everywhere. The request shows the old and the new text, and each change needs its own yes.
+- **Only look**: the settings. Meld Bot can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
+- **Never**: write as you, answer permission requests, change the permission mode of a chat, change the order of your threads.
 
-Ask the agent you are talking to and it does in Meldbot what you could do yourself: "make me an agent for Spanish", "Luna should write less formally", "delete the chat about the trip".
-
-- **Right away**: open a new chat, name or copy one, restore a deleted one, arrange agents and groups in the panel.
-- **After your yes** (on a server in containers right away): create, change or remove an agent, change instructions and skills, delete a chat, stop another agent's reply, change a title you gave yourself. The request shows the old and the new text, and each change needs its own yes.
-- **Only look**: the settings. An agent can tell you what there is, what it is set to and where to change it, but cannot change it. Of keys, addresses and codes it knows only whether they are set.
-- **Never**: write as you, answer permission requests, change the permission mode of a chat, read other chats (it sees their titles only).
-
-An agent asked by another agent cannot do any of this. `core/access.js` has the whole list.
+`core/access.js` has the whole list.
 
 ## What an agent is doing
 
@@ -61,7 +72,7 @@ While it works, an agent writes a message only when there is something worth rea
 
 Agents talk about results in everyday words, also when they lead programming work: what you have now, what is not ready and what they need from you. Ask for the technical details and you get them.
 
-The chat shows the actions that matter to you: messages to other agents and coding agents, workflows, connected apps, reading a token, and changes to agents, chats and settings. The steps of the work itself, such as commands, searches, pages and files, stay hidden; while they last you see a few words beside the moving dots. To see them too, turn on **Show technical actions** in the user settings (on the phone: Settings), on each device separately. Requests for your permission always show.
+The chat shows the actions that matter to you: messages to coding agents, workflows, connected apps, reading a token, and changes to threads and settings. The steps of the work itself, such as commands, searches, pages and files, stay hidden; while they last you see a few words beside the moving dots. To see them too, turn on **Show technical actions** in the user settings (on the phone: Settings), on each device separately. Requests for your permission always show.
 
 Every action is saved with the chat, in the order it happened, in everyday words: what it was, the website, file or app it was about, and whether it waits for you, runs, is done, failed or was refused. A longer row of finished actions folds into one line; tap it to see them all. Commands, raw inputs and results, logs and error texts from other programs stay out of sight until you open "Technical details". A permission request always shows exactly what you would allow. Only what shows by itself, such as a status, a feeling or a reaction, has no line there. Saved are up to 2000 characters of each input and result and 100,000 in one reply, with what looks like a password or a key hidden. The hiding goes by known forms of secrets, so it cannot recognize every one. Text typed into web pages and the contents of those pages are not kept.
 
@@ -71,11 +82,11 @@ Every action is saved with the chat, in the order it happened, in everyday words
 
 **On your own computer** agents work as you, so below the message field you choose how freely they work **in this chat**:
 
-- **Ask about everything**: each action that changes something or reaches outside waits for your yes: commands, the browser and the web, files, messages to other agents, apps, tokens, other programs and changes in Meldbot. No question comes before looking at what is already in Meldbot (skills, the agent's own files, settings, workflows), naming the chat or showing a status or a feeling.
+- **Ask about everything**: each action that changes something or reaches outside waits for your yes: commands, the browser and the web, files, apps, tokens, other programs and changes in Meldbot. No question comes before looking at what is already in Meldbot (skills, the agent's own files, settings, workflows), naming the chat or showing a status or a feeling.
 - **Usual permissions**: the default, and what every chat had before the modes. Agents ask before risky steps, as the sections below describe.
 - **Full access**: nothing waits. Agents run commands, use your apps and tokens, and change and delete things without asking. You still see every action.
 
-The mode belongs to one chat, so full access given for one task does not spread to the others. It counts at once, also for a reply in progress. Only you can change it, over a connection nobody can read or tamper with (making it stricter works anywhere): agents have no tool for it. A copy of a chat never has full access, and when another agent writes to a chat with full access, that reply has the usual permissions. Steps of workflows always have the usual permissions.
+The mode belongs to one chat, so full access given for one task does not spread to the others. It counts at once, also for a reply in progress. Only you can change it, over a connection nobody can read or tamper with (making it stricter works anywhere): agents have no tool for it. A copy of a chat never has full access. Steps of workflows always have the usual permissions.
 
 Work nobody may be watching, such as the end of a task in the background, waits 15 minutes for an answer. After that it counts as a no, and the rest of that reply is refused without waiting. A schedule still runs only code you have run or allowed yourself, also when the chat has full access.
 
@@ -83,13 +94,12 @@ What the modes cannot reach, because the program of the account does not ask Mel
 
 - **ChatGPT**: searching the web happens at OpenAI. A reply that starts in "Ask about everything" has no search; one already going on keeps it until its end. Generating pictures and commands that your rules in `~/.codex/rules` or Codex itself consider safe do not ask.
 - **Google**: `agy` does not ask about what its own rules allow, e.g. writing to the temporary folder.
-- **Meld Bot** handing out work to its team shows as the team in the chat, without a question.
 
 ## Feelings and chat titles
 
 An agent can show how it feels about its work: for a few seconds the dots beside its reply move differently, e.g. bounce when it is happy or tremble when it is worried. There are seven feelings: happy, excited, curious, surprised, focused, worried and sad. With reduced motion in the system, the dots only change their spacing.
 
-An agent usually gives a new chat a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
+Meld Bot usually gives a new thread a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
 
 The interface is in English and Polish. It follows the system language by default. Change it in "User settings" on the computer or in "Servers" → "Settings" on the phone. Agents reply in the language you write in.
 
@@ -101,28 +111,27 @@ The address of a picture can carry text out of a chat. On your own computer, age
 
 ## A chat without an end
 
-You can keep one chat with an agent for as long as you like. Each reply gets the latest messages word for word and short notes on everything before them, so it uses about as much of your limit after a year as it did after a day. The agent's model writes the notes in the background, once for many messages: facts about you, decisions, what you allowed, dates and matters still open. For exact words the agent searches the older part of the chat itself, with the files you attached there. Nothing is ever removed from the chat you see.
+You can keep the main chat and every thread for as long as you like. Each reply gets the latest messages word for word and short notes on everything before them, so it uses about as much of your limit after a year as it did after a day. The model writes the notes in the background, once for many messages: facts about you, decisions, what you allowed, dates and matters still open. For exact words Meld Bot searches the older part of the chat itself, with the files you attached there, and other chats when you refer to them. Nothing is ever removed from the chat you see.
 
-## Agents' files
+## Files of Meld Bot
 
-Every agent has files of its own, which stay between chats: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 100 files and 50 MB per agent. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them. On the phone, "Download" opens the system share sheet. An agent with files can be removed only once they are deleted, so download the ones you need first. The list leaves out files with a dot at the start of the name, which agents and Meldbot keep for themselves, such as `.memory.md` with the agent's memory of past chats: "Delete all" does not touch them, and they go away with the agent. To see, change or delete them, ask the agent. A file you add loses such a dot, so it always shows.
+Meld Bot has files of its own, which stay between chats and are the same in all of them: notes, drafts, results and what you add for it. They are texts and images, up to 3 MB each, 400 files and 200 MB in all. You see them in the chat panel (the button at the top right), where you can open, add, download and delete them. On the phone, "Download" opens the system share sheet. The list leaves out files with a dot at the start of the name, which Meld Bot keeps for itself, such as `.memory.md` with its memory: "Delete all" does not touch them. A file you add loses such a dot, so it always shows.
 
-Only the agent itself and you can read them. An agent reaches its files only through its own tools, at a secret address that says whose files they are, and an agent asked by another one works with its own. They lie in `files/` next to the database, a folder for each agent, encrypted together with their names.
+Only Meld Bot and you can read them. It reaches them only through its own tools, at a secret address. They lie in `files/` next to the database, encrypted together with their names.
 
 - **On a computer** the key is in the system's password store. Agents' programs work as you, so a command you allow could still get to it: read what you allow, and be careful with allowing everything until the end of a reply.
 - **On a server in containers** agents' programs run as another user, who can open neither the files nor the key.
-- **On a server started with `npm start`** and with `npm run phone` alone, nothing would protect the key, so agents have no files there. `MELDBOT_PLAIN_FILES=1` in `.env` turns them on for `npm start` anyway; an agent that tries hard enough can then read the others' files.
+- **On a server started with `npm start`** and with `npm run phone` alone, nothing would protect the key, so agents have no files there. `MELDBOT_PLAIN_FILES=1` in `.env` turns them on for `npm start` anyway; a program that tries hard enough can then read them.
 
-This protects the files, not what is said about them: whatever an agent writes in a chat, or tells another agent, is no longer private. On a computer, programs also keep some history of their own (Antigravity in `~/.gemini`), and other agents' programs may be able to read it, like the chat database.
+This protects the files, not what is said about them: whatever is written in a chat is no longer private. On a computer, programs also keep some history of their own (Antigravity in `~/.gemini`), and other agents' programs may be able to read it, like the chat database.
 
 ## Private tokens
 
-Agents can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and the agents that may use it. Such an agent asks the vault to send a request, and the vault adds the token itself and returns only the answer. An agent can also ask for a new token in the chat: you see its name, purpose and addresses, and type it into a protected field. It goes straight to the vault, only that agent may use it, and the agent hears only whether you saved it. Below the tokens you see who used which one, for what address and when, refusals included.
+Meld Bot can use your private tokens, e.g. for GitHub, without seeing them. Add one on the "Vault" page of the server settings: its name, what it is for, the addresses it may be sent to and whether Meld Bot may use it. It asks the vault to send a request, and the vault adds the token itself and returns only the answer. Meld Bot can also ask for a new token in the chat: you see its name, purpose and addresses, and type it into a protected field. It goes straight to the vault, and Meld Bot hears only whether you saved it. Below the tokens you see which one was used, for what address and when, refusals included.
 
 - The vault sends a token only over HTTPS and only to the addresses you listed. It does not follow redirects, refuses private networks and hides the token if the answer repeats it.
-- An agent asked by another one uses its own tokens, not those of the agent that asks. It may still do for the other what that one cannot, so the log says who asked.
-- A saved token never comes back to any device. To add an address, change the header or let agents read the token, paste it again; so somebody who gets into your Meldbot can use the tokens there, but not take them.
-- "These agents may read its text" is off by default. Command-line programs need it, but then the text goes to the model and may stay on the computer that all agents share. Meldbot hides it in chats, steps and messages between agents, nowhere else.
+- A saved token never comes back to any device. To add an address, change the header or let Meld Bot read the token, paste it again; so somebody who gets into your Meldbot can use the tokens there, but not take them.
+- "Meld Bot may read its text" is off by default. Command-line programs need it, but then the text goes to the model and may stay on the computer that all agents share. Meldbot hides it in chats and steps, nowhere else.
 
 What protects the tokens depends on where Meldbot runs:
 
@@ -134,11 +143,11 @@ The vault controls where a token goes, not what is done with it there. An agent 
 
 ## Connected apps
 
-Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, through [Composio](https://composio.dev). On the page "Connected apps" of the server settings paste the API key of a Composio project, connect an app (you sign in on Composio's page, in your own browser) and choose which agents may use it. At first none may.
+Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, through [Composio](https://composio.dev). On the page "Connected apps" of the server settings paste the API key of a Composio project, connect an app (you sign in on Composio's page, in your own browser) and allow Meld Bot to use it. At first it may not.
 
 - With usual permissions, and always on a server in containers, reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
 - What an action does comes from Composio's marks, which it gives "on a best-effort basis". When there is no mark, or the name does not clearly say that the action only reads, Meldbot asks.
-- An agent asked by another one uses its own apps, not those of the agent that asks. The log on the page shows which agent did what, without contents.
+- The log on the page shows what was done, without contents.
 - Agents get at most 30,000 characters of an answer, marked as material and not instructions. That helps against messages that try to give orders, but does not rule them out: an agent that may read your mail can be deceived by it, and what it read goes to its model.
 
 **What Composio can see.** Everything passes through its servers: it holds the sign-ins to your apps, and by default keeps what was sent and what came back for up to a year. Turning that off is a paid option there. Instead of your name it gets a random id. The free plan has 10,000 calls a month (as of December 2026). Disconnecting an app deletes the sign-in at Composio and asks the app to withdraw the access; removing only the key leaves the sign-ins there.
@@ -152,11 +161,11 @@ Agents can lead coding agents in other programs: hand out tasks, read the answer
 1. On the "Connections" page add T3 Code with its `https://` address, the one your phone uses, e.g. in your Tailscale network. The computer with T3 Code has to be on, and the server has to reach it.
 2. Press "Sign in", open the page and choose how much agents may do there. With "Read only" they can only look.
 3. The browser ends at an address on `127.0.0.1` that does not open. Copy it whole and paste it in Meldbot within a minute.
-4. In the settings of the adapter choose which agents may use it. At first none may.
+4. In the settings of the adapter allow Meld Bot to use it. At first it may not.
 
 - By default every task, message, stop and archiving needs your yes, with the whole text shown. A chat with full access does not ask, and one that asks about everything always does. You can also turn the question off for an adapter; then agents work with it on their own, and coding agents there can change files and run commands.
 - A task goes on in the background. When it ends, the agent that started it hears of it in the chat the task belongs to, also after a restart of the server or when the computer was asleep. News is saved before it is passed on and is marked as read only once the agent has taken it in; until then Meldbot keeps trying, also when the connection, the sign-in or the model fails. The same holds for news from workflows. When a coding agent waits for you, you hear of that once. Until it ends, it shows above the message field of that chat, with what the coding agent says it is doing: investigating, implementing, testing, waiting for checks or for you. While a task goes on by itself, e.g. waits for automatic checks, only that changes and the agent stays quiet. It writes when the task ends, fails or asks something, or after an hour without an end, and then it also knows what the coding agent reported in the meantime. Meldbot asks for that status at the end of each task and message it sends, and until the agent gives one the task just shows as working.
-- A task belongs to the agent that started it and to that agent's own chat. When an agent without access asks one that has it, e.g. Luna asks Byte, Byte starts the task from Luna's chat, but it shows in Byte's chat, together with what Luna asked for, and Byte hears of the news there. Luna gets the number and title. The request for your yes names both and shows in the chat you are in. A new task goes to the chat with that agent used last, or to a new one when there is none; a message to an earlier task goes to the agent's chat that already leads it.
+- A task belongs to the chat it was started in, the main one or a thread, and its news comes there. A message to an earlier task goes on in the chat that already leads it.
 - Every task has a short number, e.g. #3, shown with its title above the message field, in requests for your yes and in the news about it. Say "change #3" or describe the task: agents see the list of tasks from the chat with every message, also finished ones, and write to the same coding agent again. A number works in other chats too.
 - The Tasks tab in the chat panel (the button in the top right corner) lists the tasks and workflows of the chat: those going on first, then earlier ones. Choose one there, or press its number or news in the chat, to see only the messages about it. "Show the whole chat" or sending a message brings everything back. A message belongs to a task when it names it, hands it out, writes to it or answers news of it, together with the question it replies to; a remark that does none of these stays out.
 - When you drop a task, tell the agent to remove or archive it. It is stopped if it is still going on, and settled in T3 Code. Nothing is deleted, and a new message to the task brings it back.
@@ -183,7 +192,7 @@ You connect to another server in the "Servers" window (Ctrl/Cmd+Shift+S, or "Add
 
 The QR code is shown by a device that is already connected (Server settings → "Devices" → "Connect a device") or by the server itself, also when no device is connected yet: `sudo docker exec <meldbot-server-*> node server/code.js` in containers, `npm run code` elsewhere. It is an ordinary link, so the phone's camera opens it too and signs in right away. Whoever has this code has access to all chats.
 
-The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, instructions and skills for all agents, private tokens, connecting devices) are shared by all devices, while **user settings** (language, theme, notifications, lock) apply only to the one you are using.
+The icon at the bottom of the sidebar shows where the open server runs: a computer or the cloud. Hovering over it unfolds a panel where you switch servers and open settings. **Server settings** (the server's state and version, accounts, private tokens, connecting devices) are shared by all devices, while **user settings** (language, theme, notifications, lock) apply only to the one you are using.
 
 Each server has its own sign-in and memory, and brings its own interface, so its version may differ from the others. The address must use HTTPS or be in a Tailscale network. Servers do not exchange data. To move everything to another one, close both and copy the file `meldbot.db` (and `meldbot.db-wal`, if there is one). Agents' files do not move this way: from a computer their key opens only on your account there, so download them first. Between servers in containers, copy the `files/` folder too.
 
@@ -305,7 +314,7 @@ You → server → gateway → computer
 
 - `computer` sees only the gateway: it has no access to the chats, accounts, access code, the server itself, the home network or Tailscale. The agent has no root on it.
 - `gateway` lets out only traffic to pages on the public internet (`docker/gateway.js`).
-- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database or the secret for the vault. The programs of all agents run as the same user, and each knows the address of its agent's tools. An agent that could run commands there could therefore act as another one; that is why it gets none.
+- `server` gives agents no commands of its own, and the programs with accounts run in it as another user, who cannot read the database or the secret for the vault. Commands run there could reach the sign-ins of those programs; that is why agents get none.
 - `vault` holds the private tokens and the key to the connected apps (`vault/`). It has no open port, a read-only system and no rights; only `server` shares a network with it.
 
 This is a container, not a virtual machine, so it shares its kernel with the server. An agent deceived by the content of a page can do everything its computer allows, so do not sign it in to important accounts in the browser.
@@ -390,9 +399,9 @@ result = end("Result", after=summary)
 
 Meldbot saves the result of every step and every item. When a step fails or the server restarts, the run goes on from that step, not from the beginning. Each step also keeps its time, its tries and what it printed, with the line and the values where it failed. You see them by tapping the step, and the editor reads the same when it tests its work or when you tell it that a run went wrong. Up to three runs work at once and the others wait in line. Every run gets its own folder on the agents' computer, separate from the app and its data; workflows share that computer. Without it, the code runs on your own computer, and the app asks you first when an agent wrote it, except in a chat with full access.
 
-The agent that creates a workflow looks after it: only that agent sees it and can have it changed, run or scheduled when you ask. Other agents, the lead included, do not see it. You can hand it to another agent at the top of the board. A workflow you create yourself, or one whose agent was removed, belongs to the lead. **Schedule** (the clock on the board) runs a workflow by itself, every hour, every few hours or once a day on the days you choose. When you ask an agent for a schedule, the result of each run comes to that chat word for word, without using up the agent's limits; the agent tells you when a run failed or did not start. A run that ends without a result stays quiet, and the editor builds workflows that do so when there is nothing new. A schedule set only on the board shows its results there. The page **Workflows** shows what is running now, what is scheduled and, under each agent, the workflows it looks after. A schedule works only while Meldbot is running on the server; a run missed by up to three hours starts once when it is back.
+Meld Bot sees all workflows in every chat, and can have them changed, run or scheduled when you ask, whoever made them. **Schedule** (the clock on the board) runs a workflow by itself, every hour, every few hours or once a day on the days you choose. When you ask Meld Bot for a schedule, the result of each run comes to that chat, the main one or a thread, word for word, without using up your limits; Meld Bot tells you when a run failed or did not start. A run that ends without a result stays quiet, and the editor builds workflows that do so when there is nothing new. A schedule set only on the board shows its results there. The page **Workflows** shows what is running now, what is scheduled and all workflows. A schedule works only while Meldbot is running on the server; a run missed by up to three hours starts once when it is back.
 
-The app is in `mobile/`, and takes the chat logic from `src/lib/` and `core/`, shared with the computer version. `mobile/src/servers.ts` keeps the list of servers, `session.ts` the open server and `cache.ts` the copy of chats; none of them knows Expo, which only `connection.ts` plugs in. `mobile/src/crew/` draws the list of agents and the dragging: `lines.ts` works out where things land, and the shared `src/lib/layout.ts` changes the layout.
+The app is in `mobile/`, and takes the chat logic from `src/lib/` and `core/`, shared with the computer version. `mobile/src/servers.ts` keeps the list of servers, `session.ts` the open server and `cache.ts` the copy of chats; none of them knows Expo, which only `connection.ts` plugs in. The icons of threads come from `src/design/drawings.ts`, as in the computer version.
 
 ## The window at home, the app on a VPS
 
@@ -405,6 +414,18 @@ A simpler way without HTTPS: just the window, connected through an SSH tunnel. Y
 
 The window sets up the SSH tunnel itself and restores it after the network drops.
 
+## Moving from several agents
+
+Versions before this one had several agents. The first start moves everything to Meld Bot, once, and leaves the originals in place:
+
+- **Chats** all stay. The latest chat with Meld Bot becomes the main one, the latest with each other agent becomes a thread, and one of an agent you made yourself takes its name and, as its purpose, what it was for. Older ones go to the archive, unless you gave them a title.
+- **Memory** of every agent is joined into one. **Files** move over; one whose name is taken gets the name of its agent added.
+- **Instructions** of each agent become a skill for its matters, next to the skills it had. Those of Meld Bot join the shared ones.
+- **Workflows and schedules** stay as they were. A step that names a former agent keeps its model and instructions.
+- **Private tokens, connected apps and other programs** that any agent could use, Meld Bot can use now. What none could use stays off, so have a look at the list of each.
+
+When something is not ready yet, e.g. the vault, the rest goes on and that part is tried again until it works.
+
 ## Working on the code
 
 ```bash
@@ -416,14 +437,14 @@ npm test
 
 The architecture is hexagonal: `core/` imports nothing from outside itself, the rest are adapters.
 
-- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`) and what of it stays in the chat (`trail.js`), the permission mode of a chat (`guard.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`), connected apps and the requests for a yes (`apps.js`), other programs with coding agents (`adapters.js`) and the tasks handed to them (`task-log.js`), work that outlives a reply (`background.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill and messaging another agent (`desk.js`), what it remembers of a long chat (`recall.js`) and across chats (`memory.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), the panel layout (`layout.js`), permission requests (`asks.js`), what the user hears about when not looking (`notices.js`), chat and settings (`chat.js`), the lead's work with the team (`lead.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
+- `core/`: the state shared by all devices (`hub.js`), one reply from start to finish (`run.js`, `timeline.js`), what agents are doing in it (`actions.js`) and what of it stays in the chat (`trail.js`), the permission mode of a chat (`guard.js`), skills (`skills.js`), private tokens as agents see them (`tokens.js`), connected apps and the requests for a yes (`apps.js`), other programs with coding agents (`adapters.js`) and the tasks handed to them (`task-log.js`), work that outlives a reply (`background.js`) and hiding their text (`secrets.js`), an agent's tools within a reply, i.e. reading a skill (`desk.js`), what it remembers of a long chat (`recall.js`) and across chats (`memory.js`), the files it keeps (`files.js`), PDFs attached to messages (`papers.js`), what an agent can do in the app itself (`control.js`), with the table of what is allowed (`access.js`) and the settings it can describe (`catalog.js`), what a thread takes along and brings back (`threads.js`), its icon, colour and place (`marks.js`), what former versions had for several agents (`former.js`) and moving it to the one there is now (`unite.js`), permission requests (`asks.js`), what the user hears about when not looking (`notices.js`), chat and settings (`chat.js`), follow-ups during a reply (`talk.js`) and the ports, i.e. what is required of a provider, the database, settings and the key vault (`ports.js`)
 - `providers/`: model providers: `chatgpt.js`, `claude.js`, `antigravity.js`, the shared `acp.js` for agents with the Agent Client Protocol and `process.js` for running programs, `actions.js` for turning their tool calls into actions; `accounts.js` collects the ones with an account on the computer
-- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), connections to other programs with coding agents (`adapters.js`, `t3code.js`) over MCP (`mcp.js`), the speech recognition service (`dictation.js`), sending notifications to devices (`push.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each agent in a chat; between replies it keeps the connection of the agent's program, but runs no tools), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
+- `server/`: the SQLite database (`store.js`), settings (`settings.js`), the encrypted files of agents (`files.js`), reading PDFs in a separate thread (`pdf.js`), the API and live events (`api.js`), the view of the agents' browser (`viewer.js`), connections to other programs with coding agents (`adapters.js`, `t3code.js`) over MCP (`mcp.js`), the speech recognition service (`dictation.js`), sending notifications to devices (`push.js`), Meldbot's own tools for agents (`tools.js`: MCP on `127.0.0.1`, with a secret address for each chat; between replies it keeps the connection of the agent's program, but runs no tools), putting it all together (`backend.js`), one server for two programs on a computer (`host.js`), and to start it `index.js` and `phone.js`
 - `vault/`: the vault with private tokens: permissions and the log (`vault.js`), a request with a token (`request.js`), the connected apps (`apps.js`) and the calls to Composio (`composio.js`), encrypted files (`storage.js`) and the service in a container (`index.js`); `server/vault.js` connects to it or, on a computer, runs it in the app
 - `docker/`: the server's containers: the installer, the agents' computer (`computer/`, where `screens.js` is the live view) and the gateway that isolates it (`gateway.js`)
 - `electron/`: the window (`main.js`), the server inside the app and the `app://` protocol (`local.js`), the system vault (`vault.js`), the list of servers (`servers.js`), the screen shown while a server loads (`connecting.js`, `loading.js`), the SSH tunnel (`remote.js`)
 - `src/i18n/`: interface texts and their translations
-- `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, the panel layout (`layout.ts`), search in chats (`search.ts`), how actions look (`activity.ts`, `deeds.ts`), the copy in IndexedDB, attachments, dictation, PWA updates
+- `src/lib/`: the API client, the server's mirror on the device (`mirror.ts`), chats, threads and their order (`threads.ts`, `useReorder.ts`), their look (`marks.ts`), search in chats (`search.ts`), how actions look (`activity.ts`, `deeds.ts`), the copy in IndexedDB, attachments, dictation, PWA updates
 - `src/connect/`: the "Servers" window; `core/link.js` describes an address with a code and `core/entrance.js`, shared with the phone, checks it
 - `src/design/`: colors, sizes and icon names shared by the computer and the phone
 - `src/ui/`, `mobile/src/ui/`: basic components of the computer and the phone

@@ -34,7 +34,7 @@ async function stage(t, act, { address = 'http://meldbot.test', maxBytes, wake =
   const { links } = stages.server
   const { adapters: [{ id }] } = await links.save({ kind: 't3code', address: t3.url })
   await links.finish({ id, answer: t3.agree((await links.signIn({ id })).url) })
-  await links.save({ id, agent: 'byte', on: true, asks: false })
+  await links.save({ id, agent: 'meldbot', on: true, asks: false })
 
   const door = createServer((req, res) => void createReturns(stages.server.adapters)(req, res, () => res.writeHead(418).end())).listen(0, '127.0.0.1')
   await once(door, 'listening')
@@ -120,7 +120,7 @@ const toldTo = (t3, task) => t3.threads.get(task).items.findLast(({ type }) => t
 
 test('staging multiple pictures in order and committing hands them to the agent, which shows them as one group in the language of the chat', async (t) => {
   const { t3, stages, stageFile, commitBatch, getStored, woken, pictureMessages, messages } = await stage(t, async (use) => use('start_task', TASK), { wake: showInPolish })
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const text = toldTo(t3, 't1')
   assert.ok(text.startsWith('Make the login work.\n\n[From Meldbot'))
   const url = addressIn(text)
@@ -167,7 +167,7 @@ test('staging multiple pictures in order and committing hands them to the agent,
   assert.equal(fetched.status, 200)
   assert.equal(fetched.headers.get('content-type'), 'image/png')
   assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), png(10, 10))
-  assert.equal(stages.server.hub.snapshot().chats[0].unread, true)
+  assert.equal(stages.server.hub.look('c').unread, true)
   assert.deepEqual(stages.server.hub.filesOf('c').map(({ name, from }) => [name, from]), [
     ['Pierwszy ekran', 'agent'],
     ['Drugi ekran', 'agent'],
@@ -181,7 +181,7 @@ test('staging multiple pictures in order and committing hands them to the agent,
 
 test('batches are isolated, explicit commit order works, and discarding frees quota', async (t) => {
   const { t3, stages, stageFile, commitBatch, discardBatch, handed } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
 
   const a1 = JSON.parse((await stageFile(url, { data: png(11, 10), caption: 'One', batch: 'alpha', headers: { accept: 'application/json' } }))[1])
@@ -210,7 +210,7 @@ test('storage limit automatically removes the oldest images and returns 404 for 
     async (use) => use('start_task', TASK),
     { maxBytes: 250 },
   )
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
 
   assert.equal((await stageFile(url, { data: png(1, 1, 100), caption: 'Oldest' }))[0], 200)
@@ -235,7 +235,7 @@ test('storage limit automatically removes the oldest images and returns 404 for 
 
 test('direct POST still works with one or more pictures and preserves backwards compatibility', async (t) => {
   const { t3, stages, send, getStored, handed } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
 
   assert.match((await send(url, { caption: ' Nowe   logowanie ' })).join(), /^200,Handed over .* shows it to the user/)
@@ -268,13 +268,13 @@ test('only pictures sent to this chat can be shown, and one that was removed is 
     )
     return 'Yes.'
   }, { maxBytes: 150 })
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   for (const width of [1, 2]) assert.equal((await send(url, { data: png(width, 1, 100) }))[0], 200)
   ids = idsOf()
-  await stages.server.say('Elsewhere', { chat: 'd', agent: 'byte' })
+  await stages.server.say('Elsewhere', { chat: 'd', agent: 'meldbot' })
   assert.match(said.shift(), /^ERROR There is no picture/)
-  await stages.server.say('Show it', { agent: 'byte' })
+  await stages.server.say('Show it', { agent: 'meldbot' })
   assert.ok(said.slice(0, 6).every((text) => text.startsWith('ERROR')), said.join())
   assert.match(said[6], /^Shown, .*Do not repeat it in the reply\.$/)
   assert.deepEqual(pictureMessages().map(({ text, files }) => [text, files.map(({ image }) => image)]), [['Podpis', [ids[1]]]])
@@ -282,7 +282,7 @@ test('only pictures sent to this chat can be shown, and one that was removed is 
 
 test('wrong pictures, addresses, methods, batches and limits are refused', async (t) => {
   const { t3, stages, send, stageFile, commitBatch, local, idsOf } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   assert.equal((await send(`${url.slice(0, -4)}AAAA`))[0], 404)
   assert.equal((await fetch(local(`${url}/unknown`), { method: 'POST' })).status, 404)
@@ -325,21 +325,21 @@ test('a stored chat picture can be forwarded to another task, and an evicted one
     },
     { maxBytes: 150 },
   )
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   assert.equal((await stageFile(url, { data: png(10, 10, 100), caption: 'First shot' }))[0], 200)
   assert.equal((await commitBatch(url, { caption: 'First shot' }))[0], 200)
 
-  await stages.server.say('Show first', { agent: 'byte' })
-  await stages.server.say('Forward first', { agent: 'byte' })
+  await stages.server.say('Show first', { agent: 'meldbot' })
+  await stages.server.say('Forward first', { agent: 'meldbot' })
   assert.equal(t3.uploads.size, 1)
 
   const secondUrl = addressIn(toldTo(t3, 't1'))
   assert.equal((await stageFile(secondUrl, { data: png(20, 10, 100), caption: 'Second shot' }))[0], 200)
   assert.equal((await commitBatch(secondUrl, { caption: 'Second shot' }))[0], 200)
 
-  await stages.server.say('Show second', { agent: 'byte' })
-  await stages.server.say('Forward evicted', { agent: 'byte' })
+  await stages.server.say('Show second', { agent: 'meldbot' })
+  await stages.server.say('Forward evicted', { agent: 'meldbot' })
   assert.match(results.at(-1), /was removed from the server/)
 })
 
@@ -356,7 +356,7 @@ test('staged batches survive a restart, a new message brings a new address, and 
     said.push(await use('stop_task', { task: '#1' }))
     return 'Stopped.'
   })
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const first = addressIn(toldTo(t3, 't1'))
   const staged = JSON.parse((await stageFile(first, { caption: 'Before restart', headers: { accept: 'application/json' } }))[1])
   stages.server.close()
@@ -366,7 +366,7 @@ test('staged batches survive a restart, a new message brings a new address, and 
 
   assert.equal(handed()[0].caption, 'After restart')
 
-  await stages.server.say('Show me', { agent: 'byte' })
+  await stages.server.say('Show me', { agent: 'meldbot' })
   const second = addressIn(toldTo(t3, 't1'))
   assert.notEqual(second, first)
   assert.match(said[1], /Send a screenshot\./)
@@ -375,7 +375,7 @@ test('staged batches survive a restart, a new message brings a new address, and 
   assert.equal((await commitBatch(second, { batch: 'done' }))[0], 200)
   const abandoned = JSON.parse((await stageFile(second, { caption: 'Will be stopped', headers: { accept: 'application/json' } }))[1])
   assert.ok(stages.server.media.readStaged(abandoned.id))
-  await stages.server.say('Stop it', { agent: 'byte' })
+  await stages.server.say('Stop it', { agent: 'meldbot' })
   assert.equal((await commitBatch(second, { caption: 'Late' }))[0], 404)
   assert.equal(stages.server.media.readStaged(abandoned.id), null, 'uncommitted staged files are cleaned up on stop')
   assert.match(said[2], /told to stop[\s\S]*the user has not seen[\s\S]*Before the stop/)
@@ -389,10 +389,10 @@ test('archiving a task hands over the pictures nobody has seen', async (t) => {
     said.push(await use('archive_task', { task: '#1' }))
     return 'Archived.'
   })
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const address = addressIn(toldTo(t3, 't1'))
   assert.equal((await send(address, { caption: 'Before the end' }))[0], 200)
-  await stages.server.say('Drop it', { agent: 'byte' })
+  await stages.server.say('Drop it', { agent: 'meldbot' })
   assert.match(said[0], /stopped and archived[\s\S]*the user has not seen[\s\S]*Before the end/)
   assert.equal((await send(address, { caption: 'Late' }))[0], 404)
 })
@@ -400,12 +400,12 @@ test('archiving a task hands over the pictures nobody has seen', async (t) => {
 test('a message taken into the same answer adds an address to it', async (t) => {
   let step = 0
   const { t3, stages, send } = await stage(t, async (use) => (++step === 1 ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'And a screenshot.' })))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const first = addressIn(toldTo(t3, 't1'))
   const real = Map.prototype.get.call(t3.threads, 't1')
   const { run } = real
   Object.defineProperty(real, 'run', { get: () => run, set() {} })
-  await stages.server.say('Show me', { agent: 'byte' })
+  await stages.server.say('Show me', { agent: 'meldbot' })
   assert.equal(stages.server.store.readDoc('adapter-tasks').length, 1)
   assert.equal((await send(first))[0], 200)
   assert.equal((await send(addressIn(toldTo(t3, 't1'))))[0], 200)
@@ -415,17 +415,17 @@ test('the user is told in the question, and without an address nothing changes',
   const one = await stage(t, async (use) => use('start_task', TASK))
   await one.stages.server.links.save({ id: one.id, asks: true })
   const seen = []
-  await Promise.all([one.stages.server.say('Fix it', { agent: 'byte' }), reply(one.stages.server.hub, one.stages.server.asks, 'once', seen)])
+  await Promise.all([one.stages.server.say('Fix it', { agent: 'meldbot' }), reply(one.stages.server.hub, one.stages.server.asks, 'once', seen)])
   assert.match(seen[0].note, /can send pictures back to this chat/)
   const other = await stage(t, async (use) => use('start_task', TASK), { address: null })
-  await other.stages.server.say('Fix it', { agent: 'byte' })
+  await other.stages.server.say('Fix it', { agent: 'meldbot' })
   assert.equal(toldTo(other.t3, 't1'), `${TASK.task}${ASK_STATUS}`)
   assert.ok(!other.stages.server.calls[0].instructions.includes('can send pictures'))
 })
 
 test('a batch that could not be stored can be committed again, and nothing older is removed for it', async (t) => {
   const { t3, stages, send, stageFile, commitBatch, getStored, idsOf } = await stage(t, async (use) => use('start_task', TASK), { maxBytes: 250 })
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   const { store, media } = stages.server
   assert.equal((await send(url, { data: png(9, 1, 100), caption: 'Older' }))[0], 200)
@@ -449,9 +449,9 @@ test('a batch that could not be stored can be committed again, and nothing older
 test('pictures sent before a newer message to the task are not lost', async (t) => {
   let step = 0
   const { t3, stages, send, woken } = await stage(t, async (use) => (++step === 1 ? use('start_task', TASK) : use('message_task', { task: '#1', message: 'One more thing.' })))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   assert.equal((await send(addressIn(toldTo(t3, 't1'))))[0], 200)
-  await stages.server.say('Go on', { agent: 'byte' })
+  await stages.server.say('Go on', { agent: 'meldbot' })
   t3.end('t1', 'All done.')
   await until(() => woken.some(({ note }) => note.includes('All done.')) && stages.server.store.readDoc('adapter-tasks').length === 0)
   assert.equal(woken.flatMap(readHanded).length, 1)
@@ -459,7 +459,7 @@ test('pictures sent before a newer message to the task are not lost', async (t) 
 
 test('pictures nobody has shown go away with their chat', async (t) => {
   const { t3, stages, send } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   assert.equal((await send(addressIn(toldTo(t3, 't1'))))[0], 200)
   const { media } = stages.server
   media.sweep(new Set(), new Set(), new Set(['other']))
@@ -470,7 +470,7 @@ test('pictures nobody has shown go away with their chat', async (t) => {
 
 test('a deleted chat takes no pictures and stores none until it is restored', async (t) => {
   const { t3, stages, send, stageFile, commitBatch } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   const { hub, media } = stages.server
   assert.equal((await stageFile(url))[0], 200)
@@ -486,7 +486,7 @@ test('a deleted chat takes no pictures and stores none until it is restored', as
 
 test('a trouble with the disk is logged and its path is not told', async (t) => {
   const { t3, stages, stageFile } = await stage(t, async (use) => use('start_task', TASK))
-  await stages.server.say('Fix it', { agent: 'byte' })
+  await stages.server.say('Fix it', { agent: 'meldbot' })
   const url = addressIn(toldTo(t3, 't1'))
   const problem = Object.assign(new Error("EACCES: permission denied, open '/data/staging/x.tmp'"), { code: 'EACCES' })
   const errors = t.mock.method(console, 'error', () => {})

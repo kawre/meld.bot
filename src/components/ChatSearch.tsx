@@ -10,6 +10,8 @@ import { Field } from '../ui/Field'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { Sheet } from '../ui/Sheet'
+import { nameOf } from '../lib/threads'
+import { ThreadIcon } from './ThreadIcon'
 import { LiveAvatar } from './LiveAvatar'
 
 type Props = {
@@ -104,15 +106,15 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
           ) : (
             <li key={chat.id} id={`found-${chat.id}`}>
               <Row
-                label={chat.unread ? t('{title}, new reply', { title: chat.title }) : chat.title}
+                label={chat.unread ? t('{title}, new reply', { title: nameOf(chat) }) : nameOf(chat)}
                 aria-current={chat.id === activeId ? 'page' : undefined}
                 selected={index === at || chat.id === activeId}
                 onPress={() => pick(one)}
-                lead={<LiveAvatar size={38} agent={chat.agent} busy={busy.includes(chat.id)} />}
+                lead={chat.main ? <LiveAvatar size={38} busy={busy.includes(chat.id)} /> : <ThreadIcon look={chat} size={38} />}
               >
                 <span>
                   <span className="line">
-                    <strong>{chat.title}</strong>
+                    <strong>{nameOf(chat)}</strong>
                     <time>{shortTime(chat.updatedAt)}</time>
                   </span>
                   <span className="line">
@@ -121,7 +123,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                   </span>
                 </span>
               </Row>
-              <Round
+              {!chat.main && <Round
                 className="remove"
                 kind="floating"
                 icon="remove"
@@ -131,7 +133,7 @@ export function ChatSearch({ chats, activeId, busy, onOpen, onRemove, onRestore,
                   onRemove(chat)
                   input.current?.focus()
                 }}
-              />
+              />}
             </li>
           )
         })}

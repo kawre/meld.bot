@@ -116,9 +116,9 @@ test('setting, replacing and removing a reaction', () => {
   assert.deepEqual(liked.reactions, { user: '👍' })
   assert.equal(withReaction(liked, 'user', '👍'), liked)
   assert.equal(withReaction(message, 'user', null), message)
-  const both = withReaction(liked, 'byte', '🎉')
-  assert.deepEqual(withReaction(both, 'user', '❤️').reactions, { byte: '🎉', user: '❤️' })
-  assert.deepEqual(withReaction(both, 'user', null).reactions, { byte: '🎉' })
+  const both = withReaction(liked, 'meldbot', '🎉')
+  assert.deepEqual(withReaction(both, 'user', '❤️').reactions, { meldbot: '🎉', user: '❤️' })
+  assert.deepEqual(withReaction(both, 'user', null).reactions, { meldbot: '🎉' })
   assert.ok(!('reactions' in withReaction(liked, 'user', null)))
   assert.deepEqual(keepReactions([], [liked]), [liked])
   assert.ok(!('reactions' in keepReactions([message], [liked])[0]))
@@ -128,7 +128,7 @@ test('the note names only new reactions, with the first words of the message', (
   const long = 'This is a rather long first answer that goes on and on'
   const chat = [
     { id: '1', role: 'user', text: '', files: [{ name: 'a.png' }], reactions: { user: '😮' } },
-    { id: '2', role: 'assistant', text: long, reactions: { user: '👍', byte: '🎉' } },
+    { id: '2', role: 'assistant', text: long, reactions: { user: '👍', meldbot: '🎉' } },
     { id: '3', role: 'assistant', text: '', reactions: { user: '🙏' } },
     { id: '4', role: 'user', text: 'Next' },
   ]
@@ -172,33 +172,33 @@ test('two devices see a reaction at once, without the chat moving or turning unr
   const before = saved()
 
   const sent = phone.react('c', reply, '👍')
-  assert.equal(phone.read().chats[0].messages.at(-1).reactions.user, '👍')
+  assert.equal(phone.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions.user, '👍')
   await sent
-  await until(() => pc.read().chats[0].messages.at(-1).reactions?.user === '👍')
+  await until(() => pc.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions?.user === '👍')
   assert.deepEqual([saved().updatedAt, saved().unread, saved().title], [before.updatedAt, undefined, before.title])
 
   // Another one replaces it, and a repeated request changes nothing.
   await pc.react('c', reply, '❤')
   await pc.react('c', reply, '❤️')
-  await until(() => phone.read().chats[0].messages.at(-1).reactions?.user === '❤️')
+  await until(() => phone.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions?.user === '❤️')
   await phone.react('c', reply, null)
-  await until(() => !pc.read().chats[0].messages.at(-1).reactions)
+  await until(() => !pc.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions)
 
   // Two at once on one device stay on the screen together.
   await Promise.all([pc.react('c', reply, '😂'), pc.react('c', 'Question', '🙏')])
-  await until(() => phone.read().chats[0].messages.every(({ reactions }) => reactions))
+  await until(() => phone.read().chats.find(({ id }) => id === 'c').messages.every(({ reactions }) => reactions))
 
   // Refused: not one emoji, or no such message.
   await assert.rejects(phone.react('c', reply, 'no'), /single emoji/)
-  assert.equal(phone.read().chats[0].messages.at(-1).reactions.user, '😂')
+  assert.equal(phone.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions.user, '😂')
   await assert.rejects(phone.react('c', 'gone', '👍'), /moved on/)
   await phone.react('missing', reply, '👍')
 
   net.down = true
   const lost = pc.react('c', reply, '😢')
-  assert.equal(pc.read().chats[0].messages.at(-1).reactions.user, '😢')
+  assert.equal(pc.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions.user, '😢')
   await assert.rejects(lost)
-  assert.equal(pc.read().chats[0].messages.at(-1).reactions.user, '😂')
+  assert.equal(pc.read().chats.find(({ id }) => id === 'c').messages.at(-1).reactions.user, '😂')
   assert.equal((await api(new Request('http://localhost/api/status'))).status, 200)
 })
 
@@ -291,7 +291,7 @@ test('editing and branching keep the reactions where the message stays', async (
   assert.match(messages[2].note, /👍/)
 })
 
-test("the agent reacts to the user's latest message while it replies, and only the agent talked to", async (t) => {
+test("the agent reacts to the user's latest message while it replies", async (t) => {
   const { hub, talks, saved, say, answer } = serve(t, { tools: true })
   say('I passed the exam')
   await until(() => talks.length === 1 && hub.snapshot().turns.c?.accepted)
@@ -311,24 +311,11 @@ test("the agent reacts to the user's latest message while it replies, and only t
   await until(() => hub.snapshot().turns.c.tail.at(-1).reactions?.meldbot === '👏')
   await answer(0, 'Congratulations')
   assert.deepEqual(saved().messages.filter(({ role }) => role === 'user').map(({ reactions }) => reactions.meldbot), ['🎉', '👏'])
-
-  hub.send({ chat: 'd', agent: 'byte', message: { id: 'q', text: 'Ask Luna' } })
-  await until(() => talks.length === 2)
-  const asking = rpc(talks[1].request.tools, 'tools/call', { name: 'message_agent', arguments: { agent: 'luna', message: 'Hi' } })
-  await until(() => talks.length === 3)
-  const helper = talks[2].request.tools
-  assert.ok(!(await rpc(helper, 'tools/list')).tools.some(({ name }) => name === 'react'))
-  assert.match(await reactWith(helper, '👍'), /^ERROR .*Only the agent/)
-  talks[2].say('Hello')
-  talks[2].end()
-  await asking
-  talks[1].say('Done')
-  talks[1].end()
 })
 
 test('chats handed over by a device keep their reactions, and only well-formed ones', (t) => {
   const { hub, saved } = serve(t)
-  hub.adopt({ chats: [{ id: 'old', title: 'Old', messages: [{ id: 'm', role: 'assistant', text: 'x', reactions: { user: '👍', byte: 'no', 'bad id': '👍' }, heard: '👍', note: 'n' }] }] })
+  hub.adopt({ chats: [{ id: 'old', title: 'Old', messages: [{ id: 'm', role: 'assistant', text: 'x', reactions: { user: '👍', meldbot: 'no', 'bad id': '👍' }, heard: '👍', note: 'n' }] }] })
   const [message] = saved('old').messages
   assert.deepEqual([message.reactions, message.heard, message.note], [{ user: '👍' }, '👍', 'n'])
 })

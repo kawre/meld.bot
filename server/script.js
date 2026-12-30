@@ -96,15 +96,15 @@ const runThere = (computer, fetch) => async (task, signal) => {
   const response = await fetch(new URL('/script', computer), {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(task), redirect: 'error', signal,
   }).catch(() => {
-    throw new ChatError('model', "The agents' computer is not responding. Try again in a moment.")
+    throw new ChatError('model', "Meld Bot's computer is not responding. Try again in a moment.")
   })
   if (!response.ok) {
     await response.body?.cancel()
     // It refuses addresses it does not know.
-    throw new ChatError('model', response.status === 403 ? "The agents' computer is older than Meldbot and cannot run scripts yet. Update the whole server." : 'The script could not be started.')
+    throw new ChatError('model', response.status === 403 ? "Meld Bot's computer is older than Meldbot and cannot run scripts yet. Update the whole server." : 'The script could not be started.')
   }
   const ended = await response.json().catch(() => {
-    throw new ChatError('model', "The agents' computer stopped responding during this script.")
+    throw new ChatError('model', "Meld Bot's computer stopped responding during this script.")
   })
   if (ended.failed) throw new ChatError('model', 'The script could not be started.')
   return ended

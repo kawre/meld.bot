@@ -29,13 +29,16 @@ export type Message = {
   text: string
   /** Time of sending; missing in chats from the first versions. */
   at?: number
+  /** Who wrote it instead of the user: the workflow editor, `news` or `thread`, an outcome brought from a side thread. */
   by?: import('./lib/agents').AgentId
+  /** The side thread the outcome came from. */
+  thread?: string
   files?: Attachment[]
   /** Delivery state of the user's message. Older chats have no receipts. */
   delivery?: 'received' | 'failed' | 'cancelled'
   /** A progress note that something else followed. */
   step?: boolean
-  /** Who worked on the lead's reply. Does not go to the model. */
+  /** Who worked on this reply back when there were several agents. Does not go to the model. */
   team?: Member[]
   deeds?: Deed[]
   context?: MessageContext
@@ -138,14 +141,19 @@ export type Deed = {
   input?: string
   result?: string
   cut?: boolean
+  /** The thread it has opened. */
+  thread?: string
 }
 
 /** Instructions for a particular task. `about` says when to use them. */
 export type Skill = { id: string; name: string; about: string; text: string }
-/** What applies to all agents. */
+/** The agent's instructions and skills. */
 export type Shared = { notes: string; skills: Skill[]; rev: number }
 
-/** A file an agent keeps. Only this agent and the user can read it. `by` is who saved it last. */
+/** What the agent remembers across all chats. `on` is false where nothing can be remembered. */
+export type Memory = { text: string; limit: number; on: boolean }
+
+/** A file the agent keeps. `by` is who saved it last. */
 export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
 /** A private token in the vault, without its text. `hosts` are the only places it can be sent to; `reveal` lets agents read it. */
 export type Token = { id: string; name: string; about: string; hosts: string[]; header: string; agents: string[]; reveal: boolean; at: number }
@@ -185,13 +193,10 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * With `once` it cannot be allowed until the reply ends.
  */
 export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
-export type Notice = { face?: import('./skin/contract').Appearance; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
+export type Notice = { face?: import('./skin/contract').Appearance | import('./skin/contract').Mark; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */
 export type Answer = 'once' | 'all' | false
-
-/** Data with a version number that grows with every change. */
-export type Versioned<T> = { rev: number; data: T }
 
 /**
  * A change on the shared server. The first after connecting has `store` and contains everything the device lacks;
@@ -205,7 +210,6 @@ export type HubEvent = {
   removed?: string[]
   /** `more` is text appended to the last message; null is the end of the reply. */
   turns?: Record<string, ({ accepted: boolean; actions?: Action[]; feelings?: Turn['feelings']; doing?: Turn['doing']; writing?: boolean } & ({ from: number; tail: Message[] } | { more: string })) | null>
-  layout?: Versioned<unknown>
   asks?: Ask[]
   notice?: Notice
   /** Workflows and runs that have changed, or all of them in the first event. Older servers do not send them. */
@@ -253,7 +257,21 @@ export type Chat = {
   agent?: import('./lib/agents').AgentId
   id: string
   title: string
-  /** The user gave the title, so agents leave it alone. */
+  /** The one chat that is always there; all others are side threads. */
+  main?: boolean
+  /** What this thread was opened from. `text` is all that went along. */
+  origin?: { chat: string; message?: string; text?: string }
+  archived?: boolean
+  /** The name of the agent it was with, back when there were several. */
+  former?: string
+  /** How the user recognizes a thread everywhere: an icon and a colour from `core/marks.js`. */
+  icon?: string
+  color?: string
+  /** What a thread is always for; the agent gets it with every message. */
+  goal?: string
+  /** Its place on the list, in the order the user chose. */
+  place?: number
+  /** The user gave the title, so the agent leaves it alone. */
   named?: boolean
   updatedAt: number
   /** The reply arrived while another chat was open. */
@@ -266,6 +284,9 @@ export type Chat = {
   access?: Access
   messages: Message[]
 }
+
+/** What the user decides about a thread: before it begins or at any time later. */
+export type ThreadLook = Partial<Pick<Chat, 'title' | 'icon' | 'color' | 'goal'>>
 
 export type StepKind = 'start' | 'agent' | 'script' | 'check' | 'ask' | 'end'
 export type FlowStep = {
@@ -285,7 +306,7 @@ export type FlowStep = {
 /** `when` only on links that leave a check. */
 export type FlowLink = { from: string; to: string; when?: 'yes' | 'no' }
 /** A pipeline of steps on a board. `rev` grows by one with every operation; `chat` is the chat beside the board. */
-export type Workflow = { id: string; name: string; steps: FlowStep[]; links: FlowLink[]; rev: number; updatedAt: number; chat: string; owner?: import('./lib/agents').AgentId; files: Record<string, string>; code: Record<string, StepCode>; error?: CodeError }
+export type Workflow = { id: string; name: string; steps: FlowStep[]; links: FlowLink[]; rev: number; updatedAt: number; chat: string; files: Record<string, string>; code: Record<string, StepCode>; error?: CodeError }
 export type StepCode = { line?: number; last?: number; takes?: string[]; retries?: number; minutes?: number; each?: string; returns?: unknown }
 export type CodeError = { path: string; text: string; line?: number }
 
@@ -298,7 +319,6 @@ export type FlowOp =
   | { op: 'link'; link: FlowLink }
   | { op: 'unlink'; from: string; to: string; when?: 'yes' | 'no' }
   | { op: 'rename'; name: string }
-  | { op: 'own'; agent: import('./lib/agents').AgentId }
   | { op: 'write'; path: string; text: string | null; code?: Record<string, StepCode>; error?: CodeError }
 /** One change on the board, in the order it happened. `rev` is the version it made, `by` is 'user' or the agent's id. */
 export type FlowEdit = { rev: number; by: string; op: FlowOp }
@@ -388,7 +408,9 @@ export type Status = {
   /** Accounts and models of the agents. */
   agents: Record<string, Assignment & { ready: boolean; assigned: boolean; rev: number }>
   editor?: Assignment & { ready: boolean; assigned: boolean; rev: number }
-  /** Instructions and skills of all agents. Older servers do not have them, nor editing of messages. */
+  /** Names of the agents from before there was one, by id. They are still in older chats and workflows. */
+  former?: Record<string, string>
+  /** The agent's instructions and skills. */
   shared?: Shared
   /** The default provider. */
   provider: string
@@ -417,8 +439,6 @@ export type Assignment = {
   skills?: Skill[]
   /** The version the user worked on. */
   rev?: number
-  /** Name and look of an agent created by the user. */
-  custom?: import('./lib/agents').Look
 }
 
 /** Description of a model provider, from which the settings form is built. */

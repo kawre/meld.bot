@@ -27,12 +27,12 @@ async function play(t, create, code, request = {}, options = {}) {
   const collect = createActions((next) => (actions = next), () => 1)
   const onAction = (one) => {
     reports.push(one)
-    collect({ ...one, agent: 'byte' })
+    collect({ ...one, agent: 'meldbot' })
     const now = actions.find(({ id }) => id === one.id)
     if (now) seen.push(`${now.id} ${now.kind} ${now.state}`)
   }
   let out = ''
-  const full = { chat: '', place: { chat: 'c', agent: 'byte' }, messages: [{ role: 'user', text: 'go', files: [] }], think: false, instructions: 'x', tools: { url: TOOLS }, onAction, ...request }
+  const full = { chat: '', place: { chat: 'c', agent: 'meldbot' }, messages: [{ role: 'user', text: 'go', files: [] }], think: false, instructions: 'x', tools: { url: TOOLS }, onAction, ...request }
   for await (const part of await provider.reply(full, { model: 'm' }, new AbortController().signal)) if (typeof part === 'string') out += part
   assert.ok(!JSON.stringify(reports).includes(SECRET), 'typed text must not be reported')
   return { out, seen, actions: actions.map(({ id, kind, detail, state }) => [id, kind, detail, state]) }
@@ -51,7 +51,7 @@ require('node:readline').createInterface({ input: process.stdin }).once('line', 
   done('2', true)
   use('3', 'mcp__meldbot_computer__browser_type', ${JSON.stringify(typed)})
   done('3')
-  use('4', 'mcp__meldbot_team__message_agent', { agent: 'luna', message: 'hi' })
+  use('4', 'mcp__meldbot_team__message_agent', { agent: 'meldbot', message: 'hi' })
   done('4')
   use('5', 'mcp__meldbot_computer__shell', { command: 'ls' })
   send({ type: 'result', subtype: 'success', result: JSON.stringify([...process.argv.slice(1), '--address', process.env.TEAM_TOOLS]) })
@@ -146,7 +146,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     change('2', { status: 'failed' })
     call('3', { title: 'Typing', kind: 'other', rawInput: { ServerName: 'meldbot_computer', ToolName: 'browser_type', Arguments: ${JSON.stringify(typed)} } })
     change('3', { status: 'completed' })
-    call('4', { title: 'message_agent', kind: 'other', rawInput: { ServerName: team, ToolName: 'message_agent', Arguments: { agent: 'luna', message: 'hi' } } })
+    call('4', { title: 'message_agent', kind: 'other', rawInput: { ServerName: team, ToolName: 'message_agent', Arguments: { agent: 'meldbot', message: 'hi' } } })
     change('4', { status: 'completed' })
     call('5', { title: 'Read ' + team + '/message_agent.json', kind: 'read' })
     change('5', { status: 'completed' })

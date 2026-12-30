@@ -8,20 +8,18 @@ type Place = NonNullable<Status['vault']>
 /** Who can get to the tokens. */
 export const vaultText: Record<Place, Text> = {
   off: 'This server has no safe place for tokens. They work in the desktop app and on a server installed with the install command.',
-  apart: 'Agents use tokens without seeing them: the vault, which they cannot get into, adds a token to a request itself.',
-  here: 'Agents use tokens without seeing them. On this computer, though, they work as you, so a command you allow could get to the tokens.',
+  apart: 'Meld Bot uses tokens without seeing them: the vault, which it cannot get into, adds a token to a request itself.',
+  here: 'Meld Bot uses tokens without seeing them. On this computer, though, it works as you, so a command you allow could get to the tokens.',
 }
 
 /** A token as it stands in the form. `hosts` is a list in one text. */
 export type TokenDraft = Pick<Token, 'name' | 'about' | 'header' | 'reveal' | 'agents'> & { id?: string; hosts: string; value: string }
 
-/** @param known ids of agents that exist; the others drop out */
-export const sendToken = ({ value, hosts, agents, ...rest }: TokenDraft, rev: number, known: (id: string) => boolean, to?: Connection) =>
+export const sendToken = ({ value, hosts, ...rest }: TokenDraft, rev: number, to?: Connection) =>
   saveToken({
     ...rest,
     rev,
     hosts: hosts.split(/[\s,]+/).filter(Boolean),
-    agents: agents.filter(known),
     ...(value.trim() && { value: value.trim() }),
   }, to)
 

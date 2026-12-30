@@ -34,15 +34,6 @@ const header = isIOS && !hasGlass
   ? { headerTransparent: true, headerBlurEffect: scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight', headerLargeStyle: { backgroundColor: 'transparent' } } as const
   : {}
 
-/** A bottom sheet as tall as its content. */
-const sheet = {
-  presentation: 'formSheet',
-  headerShown: false,
-  sheetGrabberVisible: true,
-  sheetAllowedDetents: 'fitToContents',
-  contentStyle: { backgroundColor: hasGlass ? 'transparent' : colors.raised },
-} as const
-
 export default function Layout() {
   const opened = useSyncExternalStore(session.subscribe, session.read)
   const list = useSyncExternalStore(servers.subscribe, servers.all)
@@ -150,10 +141,8 @@ function Screens() {
         }}
       />
       <Stack.Screen name="computer" />
-      <Stack.Screen name="agents" options={still ? { ...sheet, animation: 'none' } : sheet} />
       {/* A longer form, so it is tall from the start; on iPhone dragging down closes it too. */}
-      <Stack.Screen name="agent" options={{ presentation: 'modal', animation: still ? 'none' : isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />
-      <Stack.Screen name="filter" options={still ? { ...sheet, animation: 'none' } : sheet} />
+      <Stack.Screen name="talk" options={{ presentation: 'modal', animation: still ? 'none' : isIOS ? 'default' : 'slide_from_bottom', headerShown: false }} />
     </Stack>
   )
 }

@@ -5,8 +5,8 @@ import Animated, {
   cancelAnimation, Easing, FadeIn, FadeOut, type SharedValue, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated'
 import Svg, { Rect } from 'react-native-svg'
-import { fade, radius, veil } from '../../../src/design/tokens'
-import { colors } from '../theme'
+import { fade, radius, veil } from '../../src/design/tokens'
+import { colors } from './theme'
 
 const Line = Animated.createAnimatedComponent(Rect)
 const STROKE = 1.8

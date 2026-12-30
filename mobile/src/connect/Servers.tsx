@@ -284,7 +284,7 @@ export function ServersFlow({ ref, top, renew, add, onClose, onLeave, onDevices 
                 ))}
               </Card>}
               {problem}
-              <Label kind="subheadline" muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and agents.')}</Label>
+              <Label kind="subheadline" muted style={styles.left}>{t('The phone connects to a Meldbot that is already running somewhere. Each server has its own chats and memory.')}</Label>
               {!onClose && <Card divided>
                 {onDevices && <Row icon="qr" title={t('Devices')} disabled={busy} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onDevices} />}
                 <Row icon="tool" title={t('Settings')} disabled={busy} trail={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={() => router.push('/settings')} />

@@ -6,18 +6,20 @@ import { Aside, AsideButton, AsideTabs, type PanelView } from './components/Asid
 import { applySidebarWidth, PanelResize } from './components/PanelResize'
 import { ChatSearch } from './components/ChatSearch'
 import { ChatTasks, TaskBar } from './components/ChatTasks'
-import { ChatTitle } from './components/ChatTitle'
+import { Actions, ChatTitle } from './components/ChatTitle'
+import type { MenuItem } from './components/ContextMenu'
+import { type BotPage, BotSettings } from './components/BotSettings'
 import { Connections } from './components/Connections'
 import { Consent } from './components/Consent'
 import { Composer } from './components/Composer'
 import { MarkFilter } from './components/Mark'
-import { Avatar } from './components/Agents'
 import { AgentFiles } from './components/AgentFiles'
 import { Browser } from './components/Browser'
 import { DesktopButton } from './components/Desktop'
-import { AgentEditor } from './components/AgentEditor'
 import { Island } from './components/Island'
+import { LiveAvatar } from './components/LiveAvatar'
 import { ModelInfo } from './components/ModelInfo'
+import { Origin } from './components/Origin'
 import { Pairing } from './components/Pairing'
 import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
@@ -26,21 +28,27 @@ import { Splash } from './components/Splash'
 import { ShowTechnical, Thread } from './components/Thread'
 import { ServerNotice } from './components/Update'
 import { Titlebar, type View } from './components/Titlebar'
-import { Starters, Welcome } from './components/Welcome'
+import { NewThread, Starters, Welcome } from './components/Welcome'
+import { ThreadEditor } from './components/ThreadEditor'
+import { ThreadIcon } from './components/ThreadIcon'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
 import { fromServer, t, useLanguage } from './i18n'
-import { type AgentId, agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
+import { statusOf } from './lib/activity'
+import { agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { type Focus, useChatTasks } from './lib/chatTasks'
 import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
-import { saveTeam, setPassword } from './lib/api'
+import { saveAgents, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { flowAsks, waitingElsewhere } from './lib/asks'
+import { isNotice } from './lib/background'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
-import { useChats, useLayout } from './lib/useChats'
+import { markOf } from './lib/marks'
+import { hasOutcome, nameOf, quoteOf } from './lib/threads'
+import { useChats } from './lib/useChats'
 import { usePresent } from './lib/usePresent'
 import { useNarrow } from './lib/useNarrow'
 import { useNotifications } from './lib/useNotifications'
@@ -50,7 +58,7 @@ import { useUnsaved } from './lib/unsaved'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
-import type { Chat, Theme } from './types'
+import type { Chat, Message, Theme } from './types'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 import { Round } from './ui/Round'
@@ -76,6 +84,7 @@ function Workflows(props: ComponentProps<typeof LazyWorkflows>) {
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 const SPLASH_LIMIT = 10_000
+const narrowNow = () => matchMedia('(max-width: 760px)').matches
 
 type Toast = { text: string; action?: string; run?(): void }
 
@@ -86,20 +95,22 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** The message found in the search, in the chat opened from it. */
   const [goal, setGoal] = useState<string>()
   const [focus, setFocus] = useState<Focus | null>(null)
-  const [tuning, setTuning] = useState<{ id?: AgentId } | null>(null)
+  /** The window with what concerns the agent. */
+  const [tuning, setTuning] = useState<BotPage | null>(null)
+  /** The thread whose name, look and purpose are being changed. */
+  const [shaping, setShaping] = useState<string | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
-  const [view, setView] = useState<View>('agents')
-  const { chats, active, blocked, line, turn, inFlight, replying, helping, asks, status, online, loaded, open, send, stop, retry, rename, remove, restore, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
-    useChats(mirror, { present: usePresent() && view === 'agents' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
+  const [view, setView] = useState<View>('chats')
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+    useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
   const notifications = useNotifications(mirror, status, online, onProblem)
-  const [layout, setLayout] = useLayout(mirror, onProblem)
-  const [sidebar, setSidebar] = useStored('meldbot.sidebar', false)
+  const [sidebar, setSidebar] = useStored('meldbot.threads', !narrowNow())
   const [sidebarAnim, setSidebarAnim] = useState(false)
   const [aside, setAside] = useStored('meldbot.aside', false)
   const [panel, setPanel] = useStored<PanelView>('meldbot.panel', 'browser')
@@ -129,19 +140,6 @@ export function App({ mirror }: { mirror: Mirror }) {
   const showAccounts = tuning || online !== false
   const { accounts, check } = useAccounts(showAccounts && !status?.locked ? status : null, undefined, !!tuning || (!!settings && settings !== 'user'))
   const agents = useAgents()
-  const [picked, choose] = useState<AgentId>(LEAD)
-  const selected = agents[picked] ? picked : LEAD
-  const owner = (chat: Chat) => (chat.agent && agents[chat.agent] ? chat.agent : LEAD)
-  const latest = useMemo(() => {
-    const map = new Map<AgentId, Chat>()
-    for (const chat of chats) {
-      const id = chat.agent && agents[chat.agent] ? chat.agent : LEAD
-      const previous = map.get(id)
-      if (!previous || chat.updatedAt > previous.updatedAt) map.set(id, chat)
-    }
-    return map
-  }, [chats, agents])
-  const agent = active ? owner(active) : selected
   if (focus && focus.chat !== active?.id) setFocus(null)
   const { list: chatTasks, focused, messages: focusedMessages } = useChatTasks({ workflows, runs, jobs, turns, tasks, references }, active, turn, focus?.id, aside && panelShown === 'tasks')
   if (focus && !focused) setFocus(null)
@@ -158,15 +156,18 @@ export function App({ mirror }: { mirror: Mirror }) {
     setGoal(from)
     setFocus(null)
   }
-  /** The start screen is for an agent the user has not talked to yet. */
-  const first = known && !active && !latest.has(agent)
+  /** Nothing has been said yet, in the main chat or in a new thread. */
+  const first = known && !turn && !active?.messages.length
+  const side = active && !active.main ? active : undefined
+  const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
+  const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
   // The app opens where the user left off.
   const [last, setLast] = useStored<string | null>('meldbot.openChat', null)
   const [begun, setBegun] = useState(false)
   if (!begun && loaded) {
     setBegun(true)
-    const resumed = chats.find(({ id }) => id === last) ?? chats.toSorted((a, b) => b.updatedAt - a.updatedAt)[0]
+    const resumed = chats.find(({ id }) => id === last) ?? main
     if (!active && resumed) open(resumed.id)
   }
   useEffect(() => {
@@ -230,14 +231,45 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (narrow) closePanels()
   }
 
-  /** No chat: a clean screen with the given agent, the lead by default. */
-  function go(id: string | null, who = LEAD) {
+  /** No chat: a new side thread, with the passage it is about. */
+  function go(id: string | null, from?: Chat['origin']) {
     setSidebarAnim(false)
-    setView('agents')
+    setView('chats')
     closeTask()
-    open(id)
-    choose(who)
+    open(id, from)
     if (narrow) setSidebar(false)
+  }
+
+  /** What can be done with a chat besides opening and renaming it. */
+  const actionsOf = (chat: Chat): MenuItem[] => chat.main ? [
+    ...(chat.messages.length > 0 ? [
+      { label: t('Share'), icon: 'share' as const, run: () => void share(chat) },
+      { label: t('Start afresh'), icon: 'newChat' as const, apart: true, sure: t('Move this talk to a thread?'), run: () => {
+        go(chat.id)
+        startFresh()
+      } },
+    ] : []),
+  ] : [
+    ...(hasOutcome(chat) && !inFlight.includes(chat.id) ? [{ label: t('Send the outcome to the main chat'), icon: 'toMain' as const, off: reporting.includes(chat.id), run: () => void sendOutcome(chat) }] : []),
+    { label: t('Share'), icon: 'share', run: () => void share(chat) },
+    { label: chat.archived ? t('Take out of the archive') : t('Archive'), icon: chat.archived ? 'unarchive' : 'archive', apart: true, run: () => {
+      archive(chat, !chat.archived)
+      if (!chat.archived) setToast({ text: t('Thread archived'), action: t('Undo'), run: () => archive(chat, false) })
+    } },
+    { label: t('Delete'), icon: 'remove', danger: true, run: () => {
+      remove(chat)
+      setToast({ text: t('Thread deleted'), action: t('Undo'), run: () => restore(chat) })
+    } },
+  ]
+
+  async function sendOutcome(chat: Chat) {
+    if (await report(chat)) setToast({ text: t('The outcome is in the main chat'), action: t('Open'), run: () => main && go(main.id) })
+  }
+
+  /** A clean thread about one message: only the message goes along. */
+  function openThread(message: Message) {
+    if (active) go(null, { chat: active.id, message: message.id, text: quoteOf(message) })
+    input.current?.focus()
   }
 
   function goToFlows(id = '') {
@@ -250,7 +282,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const wanted = notifications.chat ? everyChat.find(({ id }) => id === notifications.chat) : undefined
   const openWanted = useEffectEvent(() => {
     if (wanted?.workflow) goToFlows(wanted.workflow)
-    else if (wanted) go(wanted.id, owner(wanted))
+    else if (wanted) go(wanted.id)
     if (wanted) setSettings(null)
     notifications.opened()
   })
@@ -271,25 +303,13 @@ export function App({ mirror }: { mirror: Mirror }) {
     setAside(false)
   }
 
-  function visit(id: AgentId) {
-    go(latest.get(id)?.id ?? null, id)
-  }
-
-  async function dismiss(id: AgentId) {
-    try {
-      setStatus(await saveTeam({ [id]: null }))
-    } catch (error) {
-      setToast({ text: (error as Error).message })
-    }
-  }
-
   async function share(chat: Chat) {
     const text = chat.messages
-      .filter((message) => message.text && !message.step)
-      .map((message) => `${message.role === 'user' ? t('You') : agentOf(agents, chat.agent).name}: ${message.text}`)
+      .filter((message) => message.text && !message.step && !isNotice(message))
+      .map((message) => `${message.role === 'user' ? t('You') : agentOf(agents, LEAD).name}: ${message.text}`)
       .join('\n\n')
     try {
-      if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: chat.title, text })
+      if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ title: nameOf(chat), text })
       await navigator.clipboard.writeText(text)
       setToast({ text: t('Chat copied') })
     } catch (error) {
@@ -305,7 +325,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (key !== 'k' && key !== 'b') return
     event.preventDefault()
     if (key === 'k') go(null)
-    else if (view === 'agents') toggleSidebar(!sidebar)
+    else if (view === 'chats') toggleSidebar(!sidebar)
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey(event)
@@ -325,7 +345,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (!status) return
     try {
       const team = shareAccounts(status.agents, accounts)
-      if (Object.keys(team).length > 0) setStatus(await saveTeam(team))
+      if (Object.keys(team).length > 0) setStatus(await saveAgents(team))
       setWelcomed(true)
       if (connected) setSetup(false)
     } catch (error) {
@@ -382,7 +402,7 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   const narrowNav = narrow ? (
     <div className="pane-views" role="navigation" aria-label={t('Views')}>
-      <Round kind="floating" size="large" icon="agents" label={t('Agents')} pressed={view === 'agents'} onPress={() => openView('agents')} />
+      <Round kind="floating" size="large" icon="chats" label={t('Chats')} pressed={view === 'chats'} onPress={() => openView('chats')} />
       {hasWorkflows && <Round kind="floating" size="large" icon="workflow" label={t('Workflows')} pressed={view === 'workflows'} onPress={() => openView('workflows')} />}
       {hasConnections && <Round kind="floating" size="large" icon="connections" label={t('Connections')} pressed={view === 'connections'} onPress={() => openView('connections')} />}
     </div>
@@ -395,9 +415,9 @@ export function App({ mirror }: { mirror: Mirror }) {
       className="app"
       inert={covered}
       data-view={view}
-      data-sidebar={view === 'agents' && sidebar}
-      data-sidebar-anim={(view === 'agents' && sidebar && sidebarAnim) || undefined}
-      data-aside={view === 'agents' ? aside : Boolean(flow) && flowChat && !narrow}
+      data-sidebar={view === 'chats' && sidebar}
+      data-sidebar-anim={(view === 'chats' && sidebar && sidebarAnim) || undefined}
+      data-aside={view === 'chats' ? aside : Boolean(flow) && flowChat && !narrow}
       onTransitionEnd={(event) => {
         if (sidebarAnim && (event.propertyName === 'width' || event.propertyName === 'transform') && event.target instanceof HTMLElement && event.target.classList.contains('sidebar')) {
           setSidebarAnim(false)
@@ -417,20 +437,25 @@ export function App({ mirror }: { mirror: Mirror }) {
           sidebar={sidebar}
           onSidebar={toggleSidebar}
           onSearch={openSearch}
-          back={view === 'agents' ? back : view === 'workflows' && flow ? () => setFlowId('') : () => openView('agents')}
-          forward={view === 'agents' ? forward : undefined}
+          back={view === 'chats' ? back : view === 'workflows' && flow ? () => setFlowId('') : () => openView('chats')}
+          forward={view === 'chats' ? forward : undefined}
         >
-          {flow && <ChatTitle key={flow.id} workflow title={flow.name} onRename={(name) => void mirror.editWorkflow(flow.id, [{ op: 'rename', name }]).catch((error: Error) => onProblem(fromServer(error.message)))} onRemove={() => removeFlow(flow.id)} />}
-          {view === 'agents' && active && (
+          {flow && <ChatTitle
+            key={flow.id}
+            title={flow.name}
+            about={{ name: t('Name of the workflow'), actions: t('Workflow actions') }}
+            onRename={(name) => void mirror.editWorkflow(flow.id, [{ op: 'rename', name }]).catch((error: Error) => onProblem(fromServer(error.message)))}
+            // A workflow is removed for good, so it needs a second click.
+            items={[{ label: t('Remove the workflow'), icon: 'remove', danger: true, sure: t('Remove for good?'), run: () => removeFlow(flow.id) }]}
+          />}
+          {view === 'chats' && active && (
             <ChatTitle
               key={active.id}
-              title={active.title}
-              onRename={(title) => rename(active.id, title)}
-              onShare={() => void share(active)}
-              onRemove={() => {
-                remove(active)
-                setToast({ text: t('Chat deleted'), action: t('Undo'), run: () => restore(active) })
-              }}
+              title={nameOf(active)}
+              lead={side && <ThreadIcon look={side} size={22} />}
+              about={{ name: t('Name of the thread'), actions: t('Chat actions') }}
+              onRename={side && ((title) => rename(active.id, title))}
+              items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]}
             />
           )}
         </Titlebar>
@@ -438,27 +463,26 @@ export function App({ mirror }: { mirror: Mirror }) {
 
       <ServerNotice updates={updates} offline={online === false} onReconnect={mirror.wake} />
       <div className="body">
-        {view === 'agents' && (
+        {view === 'chats' && (
           <>
             <Sidebar
               open={sidebar}
+              narrow={narrow}
+              chats={chats}
+              main={main}
+              active={activeId ?? null}
+              busy={inFlight}
+              doing={main && turns[main.id] && statusOf(turns[main.id], LEAD, (id) => agentOf(agents, id).name)}
+              onToggle={toggleSidebar}
               onSearch={openSearch}
               onWorkflows={hasWorkflows ? () => openView('workflows') : undefined}
               onConnections={hasConnections ? () => openView('connections') : undefined}
-              narrow={narrow}
-              chats={chats}
-              latest={latest}
-              agent={agent}
-              layout={layout}
-              onLayout={setLayout}
-              busy={inFlight}
-              helping={helping}
-              onToggle={toggleSidebar}
-              onAgent={visit}
-              onNew={(id) => go(null, id)}
-              onCreate={status?.editable ? () => setTuning({}) : undefined}
-              onEdit={status?.editable ? (id) => setTuning({ id }) : undefined}
-              onDelete={status?.editable ? (id) => void dismiss(id) : undefined}
+              onOpen={(id) => go(id)}
+              onNew={() => go(null)}
+              onSettings={status ? () => setTuning('memory') : undefined}
+              actionsOf={actionsOf}
+              onEdit={(chat) => setShaping(chat.id)}
+              onArrange={arrange}
               foot={<ServerIsland name={server} servers={servers} online={online !== false} update={updates.offered} updating={Boolean(updates.progress)} onServer={() => openServerSettings()} onUser={() => setSettings('user')} />}
             />
             {sidebar && !narrow && <PanelResize side="left" />}
@@ -501,28 +525,40 @@ export function App({ mirror }: { mirror: Mirror }) {
                   kind="floating"
                   size="large"
                   icon="panel"
-                  label={t('Agents panel')}
+                  label={t('Chats panel')}
                   aria-expanded={sidebar}
                   aria-controls="history"
                   onPress={() => toggleSidebar(true)}
                 />
-                {active && <Round kind="floating" size="large" icon="newChat" label={t('New chat')} onPress={() => go(null, agent)} />}
+                {active && <Round kind="floating" size="large" icon="newChat" label={t('New thread')} onPress={() => go(null)} />}
               </>
             )}
-            <Island key={active?.id ?? agent} agent={agent} status={status} onSettings={() => setTuning({ id: agent })} />
+            <Island key={active?.id ?? 'new'} title={!active ? t('New thread') : titlebar ? undefined : side?.title} look={!active ? markOf(look, chats) : titlebar ? undefined : side} status={status} onSettings={() => setTuning('memory')} />
             {/* In a phone browser there is no top bar with the chat menu. */}
             <div className="topbar-end">
-              {active && !titlebar && <Round kind="floating" size="large" icon="share" label={t('Share')} onPress={() => void share(active)} />}
+              {side && !narrow && hasOutcome(side) && <Round kind="floating" size="large" icon="toMain" label={t('Send the outcome to the main chat')} busy={reporting.includes(side.id)} disabled={Boolean(turn)} onPress={() => void sendOutcome(side)} />}
+              {active && !titlebar && actionsOf(active).length > 0 && <Actions large label={t('Chat actions')} items={[...(side ? [{ label: t('Name, icon and purpose'), icon: 'edit' as const, run: () => setShaping(side.id) }] : []), ...actionsOf(active)]} />}
               <AsideButton open={aside} onPress={() => setAside(!aside)} />
             </div>
           </header>
 
           {first ? (
-            <Welcome agent={agent} />
+            active?.main ? <Welcome />
+              : side ? <div className="thread-begins column"><Origin chat={side} source={source && nameOf(source)} onSource={source && (() => go(source.id))} onEdit={() => setShaping(side.id)} /></div>
+                : <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} />
           ) : known || active ? (
             <TaskReferences value={mentionable}>
               {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
-              <Thread blocked={blocked} showBrowser={status?.browser} key={`${active?.id ?? `new-${agent}`} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', agent, title: '', updatedAt: 0, messages: [] }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
+              <Thread blocked={blocked} showBrowser={status?.browser} key={`${active?.id} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', title: '', updatedAt: 0, messages: [] }}
+                head={side && <Origin chat={side} source={source && nameOf(source)} onSource={source && (() => {
+                  go(source.id)
+                  setGoal(side.origin?.message)
+                })} onEdit={() => setShaping(side.id)} />}
+                onThread={online === false ? undefined : openThread}
+                threadOf={({ thread }) => {
+                  const chat = thread && chats.find(({ id }) => id === thread)
+                  return chat ? { chat, open: () => go(chat.id) } : undefined
+                }} turn={turn} line={line} goal={focused ? undefined : goal} onRetry={() => {
                 if (focus) closeTask()
                 retry(think)
               }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(() => focus && closeTask())} react={canReact ? react : undefined}
@@ -535,7 +571,7 @@ export function App({ mirror }: { mirror: Mirror }) {
             <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>
           )}
           <div className="column dock">
-            <Consent key={active?.id ?? agent} asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
+            <Consent key={active?.id ?? 'new'} asks={asks} safe={status?.safe ?? false} onAnswer={answer} />
             {waiting?.workflow ? (
               <Button
                 className="elsewhere"
@@ -551,8 +587,8 @@ export function App({ mirror }: { mirror: Mirror }) {
                 className="elsewhere"
                 kind="raised"
                 size="tiny"
-                lead={<Avatar size={20} agent={elsewhere.agent} busy={!elsewhere.unread} />}
-                label={elsewhere.title}
+                lead={elsewhere.main ? <LiveAvatar size={20} /> : <ThreadIcon look={elsewhere} size={20} />}
+                label={nameOf(elsewhere)}
                 trail={<small>{waiting ? t('Waits for you') : elsewhere.unread ? t('new reply') : t('writing…')}</small>}
                 onPress={() => go(elsewhere.id)}
               />
@@ -562,31 +598,30 @@ export function App({ mirror }: { mirror: Mirror }) {
               busy={Boolean(turn)}
               input={input}
               insertRef={draft}
-              agent={agent}
               suggestion={active?.next}
               dictation={status?.dictation}
-              skills={[...(status?.agents[agent]?.skills ?? []), ...(status?.shared?.skills ?? [])]}
-              onSkills={status?.editable && status.shared ? () => openServerSettings('instructions') : undefined}
+              skills={status?.shared?.skills}
+              onSkills={status?.editable && status.shared ? () => setTuning('skills') : undefined}
               think={think}
               onThink={setThink}
               onNotice={(text) => setToast({ text })}
               onSend={(text, files) => {
-                if (status && !(status.agents[agent] ?? status).ready) {
+                if (status && !(status.agents[LEAD] ?? status).ready) {
                   openServerSettings('accounts')
                   return false
                 }
                 if (focus) closeTask()
-                send(text, files, think, agent)
+                send(text, files, think, LEAD)
                 return true
               }}
               onStop={() => active && stop(active.id)}
             />
             <div className="dock-foot">
               {canSetAccess && <AccessMode key={active?.id ?? 'new'} mode={access} safe={status?.safe ?? false} onChange={setAccess} />}
-              <ModelInfo job={status?.agents[agent]} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={setStatus} />
+              <ModelInfo job={status?.agents[LEAD]} accounts={accounts} messages={active?.messages} status={status} think={think} onStatus={setStatus} />
             </div>
           </div>
-          {first && <Starters agent={agent} skills={status?.agents[agent]?.skills} insert={(text) => draft.current?.(text)} />}
+          {first && active?.main && <Starters skills={status?.shared?.skills} insert={(text) => draft.current?.(text)} />}
         </main>
         {aside && !narrow && <PanelResize side="right" />}
         <Aside open={aside} narrow={narrow} onClose={closePanels}>
@@ -601,7 +636,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               }}
             />
           ) : panelShown === 'files'
-            ? <AgentFiles key={agent} agent={agent} mirror={mirror} onProblem={onProblem} />
+            ? <AgentFiles mirror={mirror} onProblem={onProblem} />
             : <>
               {status?.desktop && <DesktopButton safe={status.safe} />}
               <Browser key={active?.id} chat={active?.id} open={aside} available={status?.browser ?? false} />
@@ -645,15 +680,9 @@ export function App({ mirror }: { mirror: Mirror }) {
           onClose={() => setSearching(false)}
         />
       )}
+      {shaped && <ThreadEditor key={shaped.id} chat={shaped} onSave={(look) => changeThread(shaped.id, look)} onClose={() => setShaping(null)} />}
       {tuning && status && (
-        <AgentEditor
-          accounts={accounts}
-          agent={tuning.id}
-          status={status}
-          onStatus={setStatus}
-          onCreated={(id) => go(null, id)}
-          onClose={() => setTuning(null)}
-        />
+        <BotSettings page={tuning} status={status} online={online !== false} accounts={accounts} onStatus={setStatus} onClose={() => setTuning(null)} />
       )}
     </div>
     </ShowTechnical>

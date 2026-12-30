@@ -1,4 +1,4 @@
-// Skills, instructions for everyone and messages between agents, through the real tool server.
+// Skills, instructions and the tools for talking to the user, through the real tool server.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
@@ -35,8 +35,8 @@ const use = async (tools, name, input) => {
   return isError ? `ERROR ${content[0].text}` : content[0].text
 }
 
-/** An account whose agents do what the test says: `act(request)` returns the reply. */
-function stage(t, act, settings = memory(), options) {
+/** An account whose agent does what the test says: `act(request)` returns the reply. */
+function stage(t, act, settings = memory(), options, ports) {
   const calls = []
   const provider = {
     id: 'a', label: 'A', fields: [],
@@ -49,20 +49,19 @@ function stage(t, act, settings = memory(), options) {
   }
   const tools = createTools(options)
   t.after(() => tools.close())
-  const chat = createChat({ providers: [provider], settings, tools })
-  async function run(text, agent = 'byte', signal = new AbortController().signal) {
+  const chat = createChat({ providers: [provider], settings, tools, ...ports })
+  async function run(text, signal = new AbortController().signal) {
     const actions = []
     const parts = []
     const feelings = []
     const titles = []
     const statuses = []
-    const reply = await chat.reply({ chat: 'c', messages: [{ role: 'user', text }], agent }, signal, { action: (one) => actions.push(one), feeling: (...one) => feelings.push(one), status: (...one) => statuses.push(one), title: (one) => titles.push(one) && one !== 'Refused' })
+    const reply = await chat.reply({ chat: 'c', messages: [{ role: 'user', text }] }, signal, { action: (one) => actions.push(one), feeling: (...one) => feelings.push(one), status: (...one) => statuses.push(one), title: (one) => titles.push(one) && one !== 'Refused' })
     for await (const part of reply) parts.push(part)
     return { parts, actions, feelings, titles, statuses, said: parts.filter((part) => typeof part === 'string').join('') }
   }
   return { chat, calls, run }
 }
-const who = ({ place }) => place.agent
 
 test('a skill has a name to type, and a SKILL.md file from elsewhere becomes one', () => {
   assert.equal(slugOf('  Weekly menu! '), 'weekly-menu')
@@ -83,22 +82,18 @@ test('an incomplete or repeated skill is not saved', () => {
   assert.throws(() => readSkills([skill('A b'), skill('a B', { id: 'other' })]), /already a skill named "a B"/)
 })
 
-test('everyone gets the shared instructions and skills, and private ones reach only their agent', async (t) => {
+test('instructions and skills hold in every chat, and the texts of skills wait until they are read', async (t) => {
   const { chat, calls, run } = stage(t, () => 'ok')
   chat.share({ notes: 'Be brief', skills: [skill('Menu'), skill('Letter')], rev: 0 })
-  chat.assign({ byte: { provider: 'a', model: '', notes: 'Use tabs', skills: [skill('Review'), skill('Menu', { about: 'My own menu' })] } })
-  await run('Hey', 'byte')
-  await run('Hey', 'luna')
-  const [byte, luna] = calls.map(({ instructions }) => instructions)
-  assert.match(byte, /all agents: Be brief[\s\S]*Use tabs[\s\S]*- Review: When Review\n- Menu: My own menu\n- Letter/)
-  assert.doesNotMatch(byte, /When Menu|Steps of/, 'the private one replaces the global one, and texts wait until they are read')
-  assert.match(luna, /- Menu: When Menu/)
-  assert.doesNotMatch(luna, /Review|Use tabs/)
-  // An older app that knows nothing about skills does not erase them.
-  chat.assign({ byte: { provider: 'a', model: '', notes: 'New' } })
-  assert.equal(chat.status().agents.byte.skills.length, 2)
+  await run('Hey')
+  const [{ instructions }] = calls
+  assert.match(instructions, /The user's instructions: Be brief[\s\S]*- Menu: When Menu\n- Letter: When Letter/)
+  assert.doesNotMatch(instructions, /Steps of/)
+  // An app that sends only one of them does not erase the other.
+  chat.share({ notes: 'Be kind' })
+  assert.deepEqual([chat.status().shared.skills.length, chat.status().shared.rev], [2, 2])
   assert.throws(() => chat.share({ notes: 'Late', rev: 0 }), { code: 'conflict' })
-  assert.equal(chat.status().shared.notes, 'Be brief')
+  assert.equal(chat.status().shared.notes, 'Be kind')
 })
 
 test('shared instructions survive a restart of the server', (t) => {
@@ -123,7 +118,7 @@ test('an agent reads a skill when it needs it, and one asked for with a slash co
   chat.share({ skills: [skill('Menu')] })
   const { said, actions } = await run('Plan meals')
   assert.equal(said, 'Steps of Menu')
-  assert.deepEqual(actions.map(({ agent, kind, detail, state }) => [agent, kind, detail, state]), [['byte', 'skill', 'Menu', 'done']])
+  assert.deepEqual(actions.map(({ agent, kind, detail, state }) => [agent, kind, detail, state]), [['meldbot', 'skill', 'Menu', 'done']])
   await run('/menu for two')
   assert.match(calls[1].messages.at(-1).text, /^\/menu for two[\s\S]*use the skill "Menu"\.[^\n]*:\nSteps of Menu$/)
 })
@@ -133,63 +128,9 @@ test('without tools, skills are written out in the instructions', async () => {
   const provider = { id: 'a', label: 'A', fields: [], reply: async ({ instructions }) => ((given = instructions), (async function* () { yield 'ok' })()) }
   const chat = createChat({ providers: [provider], settings: memory() })
   chat.share({ skills: [skill('Menu')] })
-  for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'byte' }, new AbortController().signal));
+  for await (const _ of await chat.reply({ messages: [{ role: 'user', text: 'x' }], agent: 'meldbot' }, new AbortController().signal));
   assert.match(given, /## Menu\nWhen: When Menu\nSteps of Menu/)
-  assert.doesNotMatch(given, /message_agent|read_skill/)
-})
-
-test('an agent messages another one, which remembers the exchange and may ask one more', async (t) => {
-  const { calls, run } = stage(t, async (request) => {
-    const { tools, messages } = request
-    if (who(request) === 'byte') return `${await use(tools, 'message_agent', { agent: 'Luna', message: 'Name it' })} / ${await use(tools, 'message_agent', { agent: 'luna', message: 'Shorter' })}`
-    if (who(request) === 'atlas') return `${await use(tools, 'message_agent', { agent: 'byte', message: 'x' })}`
-    return messages.at(-1).text.includes('Shorter') ? 'Bo' : `Bob, and Atlas: ${await use(tools, 'message_agent', { agent: 'atlas', message: 'Check' })}`
-  })
-  const { said, parts, actions } = await run('Name my dog')
-  assert.equal(said, 'Bob, and Atlas: ERROR You cannot message this agent now. / Bo', 'nobody can ask someone who is waiting for them')
-  const last = parts.findLast(({ team }) => team).team
-  assert.deepEqual(last.map(({ from, agent, task, state }) => [from, agent, task, state]), [
-    ['byte', 'luna', 'Name it', 'done'], ['luna', 'atlas', 'Check', 'done'], ['byte', 'luna', 'Shorter', 'done'],
-  ])
-  assert.deepEqual(actions.filter(({ target }) => target === 'atlas').map(({ agent, state }) => [agent, state]), [['luna', 'working'], ['luna', 'done']])
-  const second = calls.filter((request) => who(request) === 'luna')[1].messages.map(({ role, text }) => `${role}: ${text.slice(0, 200)}`)
-  assert.equal(second.length, 4)
-  assert.match(second[1], /Message from byte[\s\S]*Name it/)
-  assert.match(second[2], /assistant: Bob/)
-  assert.doesNotMatch(calls.find((request) => who(request) === 'atlas').instructions, /luna|byte: /i, 'the last one in the chain has nobody to ask')
-})
-
-test('messages in one reply have a limit, and a failure is told to the asking agent', async (t) => {
-  let sent = 0
-  const { run } = stage(t, async (request) => {
-    if (who(request) !== 'byte') {
-      if (++sent === 1) throw new Error('broken')
-      return 'ok'
-    }
-    const replies = []
-    for (let i = 0; i < 9; i++) replies.push(await use(request.tools, 'message_agent', { agent: 'luna', message: `m${i}` }))
-    return replies.join('|')
-  })
-  const { said, parts } = await run('Go')
-  assert.match(said, /^ERROR The connection was interrupted\.\|(ok\|){7}ERROR No more messages/)
-  assert.equal(parts.findLast(({ team }) => team).team[0].state, 'failed')
-})
-
-test('members of the lead\'s team can message one another, and the lead only hands out work', async (t) => {
-  const { run, calls } = stage(t, async (request) => {
-    if (request.profile === 'meldbot') return '{"message":"On it","tasks":[{"agent":"byte","task":"Code"}]}'
-    if (request.profile === 'meldbot-wynik') return 'Together'
-    if (who(request) === 'byte') return use(request.tools, 'message_agent', { agent: 'luna', message: 'Text?' })
-    return 'Text'
-  })
-  const { parts, actions, said } = await run('Page', 'meldbot')
-  assert.equal(said, 'On itTogether')
-  assert.deepEqual(parts.findLast(({ team }) => team).team.map(({ from, agent, state, text }) => [from, agent, state, text]),
-    [[undefined, 'byte', 'done', 'Text'], ['byte', 'luna', 'done', 'Text']])
-  assert.deepEqual(actions.map(({ agent, target, state }) => [agent, target, state]),
-    [['meldbot', 'byte', 'working'], ['byte', 'luna', 'working'], ['byte', 'luna', 'done'], ['meldbot', 'byte', 'done']])
-  assert.doesNotMatch(calls[0].instructions, /message_agent/)
-  assert.match(await use(calls[0].tools, 'message_agent', { agent: 'luna', message: 'x' }), /^ERROR The reply has ended/)
+  assert.doesNotMatch(given, /read_skill/)
 })
 
 test('only the tools used often are loaded up front, and the rest stay on the list', async (t) => {
@@ -237,45 +178,47 @@ test('between replies a program keeps its connection to the tools, but cannot us
 
 test('the tool server speaks the protocol, keeps the connection alive and lets no page in', async (t) => {
   const seen = {}
-  const { run } = stage(t, async (request) => {
-    const { tools } = request
-    if (who(request) === 'luna') return pause(60).then(() => 'slow')
+  const slow = { open: () => ({ tools: [{ name: 'slow' }], call: () => pause(60).then(() => 'took its time') }) }
+  const { run } = stage(t, async ({ tools }) => {
     seen.hello = await rpc(tools, 'initialize', { protocolVersion: '2025-06-18' })
     seen.list = await rpc(tools, 'tools/list')
     seen.page = await rpc(tools, 'tools/list', {}, { headers: { origin: 'https://example.com' } })
     seen.wrong = await rpc({ url: tools.url.slice(0, -1) }, 'tools/list')
     seen.get = (await fetch(tools.url)).status
-    const response = await fetch(tools.url, { method: 'POST', headers: { accept: 'text/event-stream' }, body: JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'message_agent', arguments: { agent: 'luna', message: 'x' } } }) })
+    const response = await fetch(tools.url, { method: 'POST', headers: { accept: 'text/event-stream' }, body: JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'slow', arguments: {} } }) })
     seen.stream = await response.text()
     seen.url = tools.url
     return 'ok'
-  }, memory(), { beat: 10 })
+  }, memory(), { beat: 10 }, { control: slow })
   await run('Go')
   assert.equal(seen.hello.protocolVersion, '2025-06-18')
-  assert.deepEqual(seen.list.tools.map(({ name }) => name), ['read_skill', 'show_status', 'express', 'rename_chat', 'message_agent'])
+  assert.deepEqual(seen.list.tools.map(({ name }) => name), ['read_skill', 'show_status', 'express', 'rename_chat', 'slow'])
   assert.deepEqual([seen.page.status, seen.wrong.status, seen.get], [403, 404, 405])
-  assert.match(seen.stream, /^:\n\n[\s\S]*event: message\ndata: .*slow/)
+  assert.match(seen.stream, /^:\n\n[\s\S]*event: message\ndata: .*took its time/)
   const first = seen.url
   await run('Again')
   assert.equal(seen.url, first, 'a program with a session remembers the address')
 })
 
-test('stopping a reply also stops the agent it was waiting for', async (t) => {
+test('stopping a reply also stops the tool it was waiting for', async (t) => {
   const stop = new AbortController()
   let ended = false
-  const { run } = stage(t, async (request, signal) => {
-    if (who(request) === 'byte') return use(request.tools, 'message_agent', { agent: 'luna', message: 'x' }).catch(() => 'cut')
-    setTimeout(() => stop.abort())
-    await new Promise((resolve) => signal.addEventListener('abort', resolve))
-    ended = true
-    return ''
-  })
-  await run('Go', 'byte', stop.signal)
+  const slow = {
+    open: () => ({
+      tools: [{ name: 'slow' }],
+      call: (_name, _input, signal) => new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve(ended = true))
+        setTimeout(() => stop.abort())
+      }),
+    }),
+  }
+  const { run } = stage(t, ({ tools }) => use(tools, 'slow', {}).catch(() => 'cut'), memory(), undefined, { control: slow })
+  await run('Go', stop.signal)
   await pause()
   assert.ok(ended)
 })
 
-/** A shared server with one agent that answers with a number. */
+/** A shared server whose agent answers with a number. */
 function serve(t, act, tools) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-hub-'))
   let ids = 0
@@ -320,20 +263,19 @@ test('the last question can be asked again with a new text, and an earlier one g
   hub.edit({ chat: 'c', message: 'q1', next: { id: 'q4', text: 'First' }, copy: 'd' })
   await settled()
   assert.deepEqual([texts('c').length, texts('d')], [4, ['First', 'R4']])
-  assert.deepEqual(hub.snapshot().chats.map(({ title }) => title), ['One', 'First'])
+  assert.deepEqual(['c', 'd'].map((id) => hub.look(id).title), ['One', 'First'])
 })
 
 test('a copy of the chat ends with the chosen reply', async (t) => {
   const { hub, settled, texts } = serve(t)
   for (const id of ['q1', 'q2']) {
-    hub.send({ chat: 'c', agent: 'luna', message: { id, text: id } })
+    hub.send({ chat: 'c', message: { id, text: id } })
     await settled()
   }
-  const reply = hub.snapshot().chats[0].messages[1].id
+  const reply = hub.look('c').messages[1].id
   hub.branch({ chat: 'c', after: reply, copy: 'd' })
   hub.branch({ chat: 'c', after: reply, copy: 'd' })
   assert.deepEqual([texts('d'), texts('c').length], [['q1', 'R1'], 4])
-  assert.equal(hub.snapshot().chats.find(({ id }) => id === 'd').agent, 'luna')
   assert.throws(() => hub.branch({ chat: 'c', after: 'q1', copy: 'e' }), { code: 'conflict' })
 })
 
@@ -346,7 +288,7 @@ test('devices see what an agent is doing, and a late report does not bring a fin
   })
   const events = []
   hub.subscribe((event) => event && events.push(event))
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'x' } })
+  hub.send({ chat: 'c', message: { id: 'q', text: 'x' } })
   await pause()
   report({ id: '1', kind: 'command', detail: 'ls', state: 'working' })
   await pause(100)
@@ -354,8 +296,8 @@ test('devices see what an agent is doing, and a late report does not bring a fin
   report({ id: '2', kind: 'later', detail: '', state: 'working' })
   await pause(100)
   assert.deepEqual(hub.snapshot().turns.c.actions.map(({ at, ...action }) => (assert.ok(at > 0), action)), [
-    { id: '1-1', agent: 'byte', kind: 'command', detail: 'ls', state: 'done' },
-    { id: '1-2', agent: 'byte', kind: 'later', detail: '', state: 'working' },
+    { id: '1-1', agent: 'meldbot', kind: 'command', detail: 'ls', state: 'done' },
+    { id: '1-2', agent: 'meldbot', kind: 'later', detail: '', state: 'working' },
   ])
   assert.ok(events.some(({ turns }) => turns?.c?.actions?.length === 1))
   finish('ok')
@@ -365,33 +307,27 @@ test('devices see what an agent is doing, and a late report does not bring a fin
   assert.deepEqual(hub.snapshot().turns, {})
 })
 
-test('an agent shows a feeling and names the chat, but only the one the user talks to and once', async (t) => {
-  const { run } = stage(t, async (request) => {
-    if (who(request) === 'luna') {
-      await use(request.tools, 'express', { feeling: 'worried' })
-      return use(request.tools, 'rename_chat', { title: 'Mine' })
-    }
+test('the agent shows a feeling and names the thread once', async (t) => {
+  const { run } = stage(t, async ({ tools }) => {
     const said = [
-      await use(request.tools, 'express', { feeling: 'happy' }),
-      await use(request.tools, 'express', { feeling: 'hungry' }),
-      await use(request.tools, 'rename_chat', { title: 'Planning a weekend trip to Oslo in May' }),
-      await use(request.tools, 'rename_chat', { title: '  Trip   to Oslo ' }),
-      await use(request.tools, 'rename_chat', { title: 'Again' }),
-      await use(request.tools, 'message_agent', { agent: 'luna', message: 'Hi' }),
+      await use(tools, 'express', { feeling: 'happy' }),
+      await use(tools, 'express', { feeling: 'hungry' }),
+      await use(tools, 'rename_chat', { title: 'Planning a weekend trip to Oslo in May' }),
+      await use(tools, 'rename_chat', { title: '  Trip   to Oslo ' }),
+      await use(tools, 'rename_chat', { title: 'Again' }),
     ]
     return said.map((one) => one.startsWith('ERROR')).join()
   })
   const { feelings, titles, actions, said } = await run('Plan')
-  assert.deepEqual(feelings, [['byte', 'happy'], ['luna', 'worried']])
+  assert.deepEqual(feelings, [['meldbot', 'happy']])
   assert.deepEqual(titles, ['Trip to Oslo'])
-  assert.deepEqual(actions.filter(({ kind }) => kind === 'title').map(({ agent, detail }) => [agent, detail]), [['byte', 'Trip to Oslo']])
-  // The last one is Luna's own refusal, passed on as her reply.
-  assert.equal(said, 'false,true,true,false,true,true')
+  assert.deepEqual(actions.filter(({ kind }) => kind === 'title').map(({ detail }) => detail), ['Trip to Oslo'])
+  assert.equal(said, 'false,true,true,false,true')
 })
 
-test('the lead can name the chat too, and a title the user gave stays', async (t) => {
+test('a title the user gave stays', async (t) => {
   const { run } = stage(t, ({ tools }) => use(tools, 'rename_chat', { title: 'Refused' }))
-  const { said, actions } = await run('Hi', 'meldbot')
+  const { said, actions } = await run('Hi')
   assert.match(said, /^ERROR The user named this chat/)
   assert.deepEqual(actions, [])
 })
@@ -405,9 +341,9 @@ test('a feeling reaches devices even when the reply ends immediately', async (t)
   }, tools)
   const events = []
   hub.subscribe((event) => event && events.push(event))
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Hello' } })
+  hub.send({ chat: 'c', message: { id: 'q', text: 'Hello' } })
   await settled()
-  assert.ok(events.some((event) => event.turns?.c?.feelings?.byte?.kind === 'surprised'))
+  assert.ok(events.some((event) => event.turns?.c?.feelings?.meldbot?.kind === 'surprised'))
 })
 
 test('devices see feelings and a new title, unless the user has named the chat', async (t) => {
@@ -421,14 +357,14 @@ test('devices see feelings and a new title, unless the user has named the chat',
   }, tools)
   const events = []
   hub.subscribe((event) => event && events.push(event))
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Hello there' } })
+  hub.send({ chat: 'c', message: { id: 'q', text: 'Hello there' } })
   await pause()
   await use(own, 'rename_chat', { title: 'Greetings' })
   await use(own, 'express', { feeling: 'happy' })
   await pause(100)
   const { chats, turns } = hub.snapshot()
-  assert.deepEqual([chats[0].title, turns.c.feelings.byte.kind], ['Greetings', 'happy'])
-  assert.ok(events.some((event) => event.turns?.c?.feelings?.byte))
+  assert.deepEqual([chats.find(({ id }) => id === 'c').title, turns.c.feelings.meldbot.kind], ['Greetings', 'happy'])
+  assert.ok(events.some((event) => event.turns?.c?.feelings?.meldbot))
   finish('ok')
   await settled()
   hub.rename({ chat: 'c', title: 'My title' })
@@ -437,17 +373,16 @@ test('devices see feelings and a new title, unless the user has named the chat',
   assert.match(await use(own, 'rename_chat', { title: 'Other' }), /^ERROR/)
   finish('ok')
   await settled()
-  assert.equal(hub.snapshot().chats[0].title, 'My title')
+  assert.equal(hub.look('c').title, 'My title')
 })
 
 test('an agent shows which step it is on, and what it says next replaces it', async (t) => {
   const { run } = stage(t, async (request) => {
-    if (who(request) === 'luna') return use(request.tools, 'show_status', { status: 'Reading  the draft' })
-    await use(request.tools, 'message_agent', { agent: 'luna', message: 'Hi' })
+    await use(request.tools, 'show_status', { status: 'Reading  the draft' })
     return use(request.tools, 'show_status', { status: ' ' })
   })
   const { statuses, said } = await run('Plan')
-  assert.deepEqual(statuses, [['luna', ''], ['luna', 'Reading the draft']])
+  assert.deepEqual(statuses, [['meldbot', 'Reading the draft']])
   assert.match(said, /^ERROR/)
 
   const tools = createTools()
@@ -458,14 +393,14 @@ test('an agent shows which step it is on, and what it says next replaces it', as
     own = request.tools
     return new Promise((resolve) => (finish = resolve))
   }, tools)
-  hub.send({ chat: 'c', agent: 'byte', message: { id: 'q', text: 'Hello' } })
+  hub.send({ chat: 'c', message: { id: 'q', text: 'Hello' } })
   await pause()
   await use(own, 'show_status', { status: 'x'.repeat(200) })
   await pause(100)
-  assert.deepEqual(hub.snapshot().turns.c.doing, { byte: 'x'.repeat(80) })
+  assert.deepEqual(hub.snapshot().turns.c.doing, { meldbot: 'x'.repeat(80) })
   await use(own, 'show_status', { status: 'Counting' })
   await pause(100)
-  assert.deepEqual(hub.snapshot().turns.c.doing, { byte: 'Counting' })
+  assert.deepEqual(hub.snapshot().turns.c.doing, { meldbot: 'Counting' })
   finish('Done')
   await settled()
   assert.equal(hub.snapshot().turns.c, undefined)
@@ -487,12 +422,11 @@ test('an agent also names a chat that still has the long title older versions ga
   assert.ok(!isUnnamed({ title: 'Empty chat', messages: [] }))
 
   const { hub, settled } = serve(t, () => 'Sure.\n<chat-title>Thank-you note</chat-title><chat-next></chat-next>')
-  for (const [chat, title] of [['old', old], ['own', 'Neighbours']]) {
-    hub.create({ chat, agent: 'byte', title })
-    hub.send({ chat, message: { id: `q-${chat}`, text } })
-  }
+  hub.adopt({ chats: [{ id: 'old', agent: 'meldbot', title: old, updatedAt: 1, messages: [] }] })
+  hub.create({ chat: 'own', title: 'Neighbours' })
+  for (const chat of ['old', 'own']) hub.send({ chat, message: { id: `q-${chat}`, text } })
   await settled()
-  const titles = Object.fromEntries(hub.snapshot().chats.map(({ id, title }) => [id, title]))
+  const titles = Object.fromEntries(hub.snapshot().chats.filter(({ main }) => !main).map(({ id, title }) => [id, title]))
   assert.deepEqual(titles, { old: 'Thank-you note', own: 'Neighbours' })
 })
 
@@ -501,9 +435,9 @@ test('a reply ends with a hidden title and next message', async (t) => {
   const { hub, settled } = serve(t, () => answer)
   const say = async (id, text, reply) => {
     answer = reply
-    hub.send({ chat: 'c', agent: 'byte', message: { id, text } })
+    hub.send({ chat: 'c', message: { id, text } })
     await settled()
-    const { title, next, messages } = hub.snapshot().chats[0]
+    const { title, next, messages } = hub.look('c')
     return [title, next, messages.at(-1).text]
   }
   assert.deepEqual(await say('a', 'Where to go in May?', 'Oslo.\n<chat-title>Trip to Oslo</chat-title><chat-next>Make it cheaper</chat-next>'), ['Trip to Oslo', 'Make it cheaper', 'Oslo.'])

@@ -131,7 +131,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
    * So we interrupt the work and send the follow-up in the same session, with the whole context.
    * A message being written is finished first, so that it is not cut off mid-sentence.
    */
-  function prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark) {
+  function prompt(link, session, messages, opening, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark) {
     const out = createChannel()
     const waiting = []
     const log = [...messages]
@@ -176,7 +176,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     }
 
     async function run() {
-      let next = toParts(messages, fresh)
+      let next = [...(opening ? [{ text: opening }] : []), ...toParts(messages, fresh)]
       let reminded = false
       for (;;) {
         const cut = new AbortController()
@@ -264,6 +264,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     login,
     install,
     note,
+    keeps: true,
     fields: [{ name: 'model', label: 'Model', type: 'select' }, { name: 'effort', label: 'Effort', type: 'select', default: 'low', options: ['low', 'medium', 'high'] }],
 
     async describe() {
@@ -275,7 +276,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
+    async reply({ chat, place, messages, opening = '', think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -313,7 +314,9 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         sessions.set(chat, session)
       }
       await configure(link, session, model, think ? 'high' : effort)
-      return prompt(link, session, messages, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
+      const news = fresh || session.opening !== opening ? opening : ''
+      session.opening = opening
+      return prompt(link, session, messages, news, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
 
     stop: () => connection.stop(),

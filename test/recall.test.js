@@ -105,7 +105,7 @@ test('between summaries the model sees the same beginning, so kept sessions and 
   assert.ok(same > changed * 2)
 })
 
-test('a short chat goes to the model as it is, without notes and without the search', async (t) => {
+test('a short chat goes to the model as it is, without notes', async (t) => {
   const seen = []
   const { asked, summed, say } = serve(temp(t), {
     async answer(request, call) {
@@ -117,7 +117,7 @@ test('a short chat goes to the model as it is, without notes and without the sea
   await say('And this')
   assert.deepEqual(asked.at(-1).messages.map(({ text }) => text), ['Hi', 'Fine.', 'And this'])
   assert.equal(summed.length, 0)
-  assert.equal(seen.includes('search_chat'), false)
+  assert.ok(seen.includes('search_chat'), 'other chats can be searched from the start')
 })
 
 test('when notes cannot be written the chat still fits, nothing is lost and the model is not asked again and again', async (t) => {
@@ -237,7 +237,7 @@ test('notes survive a restart and go away together with the chat', async (t) => 
   second.hub.close()
 
   const store = openStore(space.folder)
-  const [row] = store.readChats()
+  const row = store.readChats().find(({ id }) => id === 'c')
   store.writeChat({ ...row, removed: 1 })
   store.close()
   assert.equal(serve(space).store.readRecap('c'), undefined)

@@ -12,6 +12,9 @@ export type Appearance = {
   expression: string
 }
 
+/** The look of a side thread in a notification: an icon and a colour from `core/marks.js`. */
+export type Mark = { icon: string; color: string }
+
 /** An avatar of any size, or the character below the last reply. */
 export type Variant = 'flat' | 'companion'
 

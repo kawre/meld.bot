@@ -40,7 +40,7 @@ const nodeCmd = (code) => {
 test('flow validation supports script steps without an agent and flags empty commands', () => {
   const empty = newWorkflow({ id: 'w', name: 'News', now: 0 })
   const withScript = applyOps(empty, [
-    { op: 'add', step: { id: 'fetch', kind: 'script', title: 'Fetch', text: '', agent: 'byte', x: 280, y: 0 } },
+    { op: 'add', step: { id: 'fetch', kind: 'script', title: 'Fetch', text: '', agent: 'meldbot', x: 280, y: 0 } },
     { op: 'link', link: { from: 'start', to: 'fetch' } },
   ])
   assert.equal(withScript.steps[1].agent, undefined)
@@ -58,7 +58,7 @@ test('flow validation supports script steps without an agent and flags empty com
   assert.deepEqual(problems(ready, {}), [])
 
   const fromAgent = applyOps(empty, [
-    { op: 'add', step: { id: 's', kind: 'agent', title: 'Step', text: 'echo hi', agent: 'byte', x: 280, y: 0 } },
+    { op: 'add', step: { id: 's', kind: 'agent', title: 'Step', text: 'echo hi', agent: 'meldbot', x: 280, y: 0 } },
     { op: 'change', id: 's', change: { kind: 'script' } },
   ])
   assert.equal(fromAgent.steps[1].kind, 'script')

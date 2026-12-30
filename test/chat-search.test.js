@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import * as runtime from 'react/jsx-runtime'
 import { transformWithOxc } from 'vite'
 import { findChats } from '../src/lib/search.ts'
+import { nameOf } from '../src/lib/threads.ts'
 
 /** Runs the component without a page. Like React, it gives a deferred value one drawing late. */
 async function open(props) {
@@ -27,7 +28,7 @@ async function open(props) {
     },
   }
   const parts = new Proxy({}, { get: (_, name) => name })
-  const modules = { react: hooks, 'react/jsx-runtime': runtime, '../lib/search': { findChats }, '../i18n': { t: (text) => text, locale: () => 'en' }, '../lib/technical': { plainProblem: (text) => ({ text }) } }
+  const modules = { react: hooks, 'react/jsx-runtime': runtime, '../lib/search': { findChats }, '../lib/threads': { nameOf }, '../i18n': { t: (text) => text, locale: () => 'en' }, '../lib/technical': { plainProblem: (text) => ({ text }) } }
   const body = code
     .replace(/^import \{(.*?)\} from ["'](.*?)["'];?$/gm, (_, names, from) => `const {${names.replaceAll(' as ', ': ')}} = use(${JSON.stringify(from)})`)
     .replace('export function ChatSearch', 'return function ChatSearch')

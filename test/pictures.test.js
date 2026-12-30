@@ -215,7 +215,7 @@ test("pictures from the agents' computer", async (t) => {
   await new Promise((resolve) => server.once('listening', resolve))
   t.after(() => server.closeAllConnections())
   const shelf = createComputerShelf(`http://127.0.0.1:${server.address().port}/mcp`)
-  const open = (name) => shelf.open('byte', name, new AbortController().signal)
+  const open = (name) => shelf.open('meldbot', name, new AbortController().signal)
   assert.deepEqual(await open(chart), png())
   assert.equal(await open('chart.png'), null, 'a name without a path belongs to someone else')
   assert.equal(await open('/none.png'), null)
@@ -238,7 +238,7 @@ function album({ free = true, shelves = [], web = {} } = {}) {
   }
   const { show, ...rest } = createAlbum({ free, shelves, load }, (part) => parts.push(part))
   const { signal } = new AbortController()
-  return { ...rest, parts, show: (name, more) => show('byte', { address: `https://example.com/${name}`, caption: name, ...more }, signal) }
+  return { ...rest, parts, show: (name, more) => show('meldbot', { address: `https://example.com/${name}`, caption: name, ...more }, signal) }
 }
 
 test('with a computer of their own agents show pictures at once, and a failed one gives way to the next', async () => {
@@ -291,7 +291,7 @@ test('an agent shows its own file when it has somewhere to keep it', async (t) =
   assert.deepEqual(tool.inputSchema.required, ['caption'])
   assert.equal(await show('A', { file: '/a.png' }), 'Shown.')
   assert.equal(await show('B', { file: 'b.png' }), 'Shown.')
-  assert.deepEqual(asked, [['one', 'byte', '/a.png'], ['one', 'byte', 'b.png'], ['two', 'byte', 'b.png']])
+  assert.deepEqual(asked, [['one', 'meldbot', '/a.png'], ['one', 'meldbot', 'b.png'], ['two', 'meldbot', 'b.png']])
   await assert.rejects(show('C', { file: 'c.txt' }), /not a PNG/)
   await assert.rejects(show('D', { file: 'd.png' }), /no such picture/)
   assert.deepEqual(parts.map(({ picture: { width } }) => width), [3, 8])
@@ -371,7 +371,7 @@ function serve(t, act, { free = false, load = async () => png(), tokens } = {}) 
   const chat = (id = 'c') => hub.snapshot().chats.find((one) => one.id === id)
   const idle = () => until(() => Object.keys(hub.snapshot().turns).length === 0)
   async function say(text) {
-    hub.send({ chat: 'c', agent: 'byte', message: { id: `q${++ids}`, text } })
+    hub.send({ chat: 'c', agent: 'meldbot', message: { id: `q${++ids}`, text } })
     await idle()
   }
   return { hub, events, requests, chat, idle, say, turn: () => hub.snapshot().turns.c }
@@ -597,13 +597,13 @@ test('a token an agent was given does not leave in the address of a picture', as
 })
 
 test('an agent shows a picture from its own files, and never from those of another', async (t) => {
-  const said = {}
+  const said = []
   const provider = {
     id: 'a', label: 'A', fields: [],
-    reply: async ({ place, tools }) => (async function* () {
-      for (const file of ['map.png', 'notes.md', '/etc/map.png']) {
+    reply: async ({ tools }) => (async function* () {
+      for (const file of ['map.png', 'notes.md', '/etc/map.png', 'plan.png']) {
         const response = await fetch(tools.url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'show_image', arguments: { file, caption: 'A map' } } }) })
-        ;(said[place.agent] ??= []).push((await response.json()).result.content[0].text)
+        said.push((await response.json()).result.content[0].text)
       }
       yield 'Done'
     })(),
@@ -613,17 +613,16 @@ test('an agent shows a picture from its own files, and never from those of anoth
   const folder = temp(t, () => backend.close())
   backend = createBackend({ folder, accounts: () => [provider], vault })
   const post = (name, body) => backend.api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }))
-  await post('file-add', { agent: 'byte', name: 'map.png', data: png().toString('base64') })
-  await post('file-add', { agent: 'byte', name: 'notes.md', data: Buffer.from('x').toString('base64') })
-  for (const agent of ['byte', 'luna']) assert.equal((await post('send', { chat: agent, agent, message: { id: 'q', text: 'Show it' } })).status, 200)
-  await until(() => backend.hub.snapshot().chats.length === 2 && Object.keys(backend.hub.snapshot().turns).length === 0)
-  const pictures = (id) => backend.hub.snapshot().chats.find((one) => one.id === id).messages.flatMap(({ files }) => files ?? [])
-  assert.equal(said.byte[0], 'Shown.')
-  assert.match(said.byte[1], /no such picture/)
-  assert.match(said.byte[2], /not allowed/)
-  assert.deepEqual(pictures('byte').map(({ name, width }) => [name, width]), [['A map', 3]])
-  assert.match(said.luna[0], /no such file/)
-  assert.deepEqual(pictures('luna'), [])
+  await post('file-add', { agent: 'meldbot', name: 'map.png', data: png().toString('base64') })
+  await post('file-add', { agent: 'meldbot', name: 'notes.md', data: Buffer.from('x').toString('base64') })
+  assert.equal((await post('send', { chat: 'c', message: { id: 'q', text: 'Show it' } })).status, 200)
+  await until(() => said.length === 4 && Object.keys(backend.hub.snapshot().turns).length === 0)
+  const pictures = backend.hub.look('c').messages.flatMap(({ files }) => files ?? [])
+  assert.equal(said[0], 'Shown.')
+  assert.match(said[1], /no such picture/)
+  assert.match(said[2], /not allowed/)
+  assert.match(said[3], /no such file/)
+  assert.deepEqual(pictures.map(({ name, width }) => [name, width]), [['A map', 3]])
 })
 
 test('show_image supports staging into an ordered batch and committing together with a caption', async () => {
@@ -648,8 +647,8 @@ function slowAlbum() {
   const { signal } = new AbortController()
   const give = (name, width) => going.get(name).resolve(png(width, 10))
   const fail = (name) => going.get(name).reject(new Error('no'))
-  const stage = (name, more) => show('byte', { address: `https://example.com/${name}`, caption: name, stage: true, ...more }, signal)
-  const commit = (more) => show('byte', { caption: 'All', commit: true, ...more }, signal)
+  const stage = (name, more) => show('meldbot', { address: `https://example.com/${name}`, caption: name, stage: true, ...more }, signal)
+  const commit = (more) => show('meldbot', { caption: 'All', commit: true, ...more }, signal)
   return { parts, tool, give, fail, stage, commit }
 }
 

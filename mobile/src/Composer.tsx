@@ -8,7 +8,7 @@ import { useAgent } from '../../src/lib/agents'
 import { isLocked, isUnread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { attend, LASTS } from '../../src/lib/gaze'
-import { inheritedSkills, offeredSkills, callOf } from '../../src/lib/skills'
+import { offeredSkills, callOf } from '../../src/lib/skills'
 import { useConversations } from './chats'
 import { attach } from './attach'
 import { ABOVE, BELOW, BUTTON, EDGE, useCard } from './card'
@@ -88,8 +88,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const job = agent === EDITOR ? status?.editor : status?.agents[agent ?? '']
-  const own = status?.agents[agent ?? '']?.skills ?? []
-  const choices = offeredSkills([...own, ...inheritedSkills(own, status?.shared?.skills ?? [])], text)
+  const choices = offeredSkills(agent === EDITOR ? [] : status?.shared?.skills ?? [], text)
   const dictation = useDictation(onSpeech)
   const { message, elapsed } = useDictationStatus(dictation)
   const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding

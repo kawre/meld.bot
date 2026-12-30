@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LIMITS } from '../../core/files.js'
 import { t } from '../i18n'
 import { describeFile, newestFirst } from '../lib/agentFiles'
-import { type AgentId, useAgent } from '../lib/agents'
+import { LEAD } from '../lib/agents'
 import { fetchFile } from '../lib/api'
 import { readAttachment } from '../lib/files'
 import type { Mirror } from '../lib/mirror'
@@ -16,13 +16,12 @@ import { Spinner } from '../ui/Spinner'
 /** Longer texts would freeze the window; the whole file can be downloaded. */
 const MAX_SHOWN = 200_000
 
-type Props = { agent: AgentId; mirror: Mirror; onProblem(message: string): void }
+type Props = { mirror: Mirror; onProblem(message: string): void }
 
-/** The files an agent keeps between chats. The list follows what the agent does. */
-export function AgentFiles({ agent, mirror, onProblem }: Props) {
+/** The files the agent keeps between chats. The list follows what it does. */
+export function AgentFiles({ mirror, onProblem }: Props) {
   const { files: all, status } = useSyncExternalStore(mirror.subscribe, mirror.read, mirror.read)
-  const { name } = useAgent(agent)
-  const files = all?.[agent]
+  const files = all?.[LEAD]
   const [openId, setOpenId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
@@ -40,17 +39,17 @@ export function AgentFiles({ agent, mirror, onProblem }: Props) {
     }
   }
   const add = (chosen: File[]) => run(async () => {
-    for (const file of chosen) await mirror.command('file-add', { agent, ...(await encode(file)) })
+    for (const file of chosen) await mirror.command('file-add', { agent: LEAD, ...(await encode(file)) })
   })
 
-  if (status?.files === 'off') return <Empty icon="file" text={t('Agents cannot keep files here, because nothing on this server would protect them from other agents.')} />
-  if (status?.files === 'sealed') return <Empty icon="file" text={t("Agents' files are locked with a key that cannot be opened now. They open in the Meldbot window on the computer and account where they were saved.")} />
+  if (status?.files === 'off') return <Empty icon="file" text={t('Meld Bot cannot keep files here, because nothing on this server would protect them.')} />
+  if (status?.files === 'sealed') return <Empty icon="file" text={t("Meld Bot's files are locked with a key that cannot be opened now. They open in the Meldbot window on the computer and account where they were saved.")} />
   if (files === null) return <Empty icon="warning" text={t('These files are damaged and cannot be opened.')} />
   if (!files) return <Empty icon="file" text={t('The files will show once connected.')} />
 
   return (
     <section className="agent-files" aria-label={t('Files')}>
-      {files.length === 0 ? <Empty icon="file" text={t('{name} has no files yet', { name })} /> : (
+      {files.length === 0 ? <Empty icon="file" text={t('No files yet')} /> : (
         <ul>
           {newestFirst(files).map((file) => (
             <li key={file.id}>
@@ -59,7 +58,7 @@ export function AgentFiles({ agent, mirror, onProblem }: Props) {
           ))}
         </ul>
       )}
-      <p>{t('Only you and {name} can read these files. Other agents cannot.', { name })}</p>
+      <p>{t('Meld Bot keeps these files between chats. Only you and it can read them.')}</p>
       <div className="agent-files-actions">
         <Button kind="soft" size="tiny" icon="add" label={t('Add a file')} busy={busy} onPress={() => input.current?.click()} />
         {files.length > 1 && (
@@ -73,7 +72,7 @@ export function AgentFiles({ agent, mirror, onProblem }: Props) {
             onPress={() => {
               if (!sure) return setSure(true)
               setSure(false)
-              void run(() => mirror.command('file-clear', { agent }))
+              void run(() => mirror.command('file-clear', { agent: LEAD }))
             }}
           />
         )}
@@ -91,10 +90,9 @@ export function AgentFiles({ agent, mirror, onProblem }: Props) {
       {opened && (
         <FileView
           key={opened.id}
-          agent={agent}
           file={opened}
           onProblem={onProblem}
-          onRemove={() => run(() => mirror.command('file-remove', { agent, id: opened.id }))}
+          onRemove={() => run(() => mirror.command('file-remove', { agent: LEAD, id: opened.id }))}
           onClose={() => setOpenId(null)}
         />
       )}
@@ -102,9 +100,9 @@ export function AgentFiles({ agent, mirror, onProblem }: Props) {
   )
 }
 
-type ViewProps = { agent: AgentId; file: AgentFile; onProblem(message: string): void; onRemove(): void; onClose(): void }
+type ViewProps = { file: AgentFile; onProblem(message: string): void; onRemove(): void; onClose(): void }
 
-function FileView({ agent, file, onProblem, onRemove, onClose }: ViewProps) {
+function FileView({ file, onProblem, onRemove, onClose }: ViewProps) {
   const [content, setContent] = useState<{ text?: string; image?: string; error?: string }>({})
   const [sure, setSure] = useState(false)
 
@@ -113,7 +111,7 @@ function FileView({ agent, file, onProblem, onRemove, onClose }: ViewProps) {
     let left = false
     let address = ''
     async function load() {
-      const response = await fetchFile(agent, file.id)
+      const response = await fetchFile(LEAD, file.id)
       const next = file.kind === 'text' ? { text: await response.text() } : { image: (address = URL.createObjectURL(await response.blob())) }
       if (left) URL.revokeObjectURL(address)
       else setContent(next)
@@ -123,12 +121,12 @@ function FileView({ agent, file, onProblem, onRemove, onClose }: ViewProps) {
       left = true
       if (address) URL.revokeObjectURL(address)
     }
-  }, [agent, file.id, file.kind, file.at])
+  }, [file.id, file.kind, file.at])
 
   async function download() {
     try {
       // The type is hidden on purpose: the browser must save the file, never open it as a page of the app.
-      const data = new Blob([await (await fetchFile(agent, file.id)).arrayBuffer()], { type: 'application/octet-stream' })
+      const data = new Blob([await (await fetchFile(LEAD, file.id)).arrayBuffer()], { type: 'application/octet-stream' })
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(data), download: file.name })
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000)

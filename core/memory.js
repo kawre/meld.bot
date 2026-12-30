@@ -1,8 +1,9 @@
-// Automatic, compact per-agent memory stored in the agent's private Files store as `.memory.md`.
-// Updated quietly in the background after regular chats settle, so both chats and workflow steps
-// share durable facts without busting kept CLI sessions or cluttering the main chat.
+// Automatic, compact memory stored among the agent's files as `.memory.md`. Every chat and thread writes to it and starts with it.
+// Updated quietly in the background after chats settle, one at a time, without busting kept CLI sessions or cluttering the main chat.
 import { randomBytes } from 'node:crypto'
 import { MEMORY_FILE } from './files.js'
+import { LEAD } from './former.js'
+import { ChatError } from './ports.js'
 
 export const MEMORY_LIMITS = {
   maxChars: 4_000,
@@ -112,7 +113,7 @@ export function createMemory({ store, chat, files, limits: extra }) {
   const latest = new Map()
   const revision = new Map()
   const active = new Map()
-  const chains = new Map()
+  let last = Promise.resolve()
   let closed = false
 
   function saveCursors() {
@@ -123,13 +124,13 @@ export function createMemory({ store, chat, files, limits: extra }) {
     store.writeDoc('memory', Object.fromEntries(cursors))
   }
 
-  function readExisting(agent) {
-    const list = files?.all(agent)
+  function readExisting() {
+    const list = files?.all(LEAD)
     if (!list) return null
     const entry = list.find((one) => one.name.toLowerCase() === MEMORY_FILE)
     if (!entry) return ''
     if (entry.kind !== 'text') return null
-    return new TextDecoder().decode(files.open(agent, entry.id).data)
+    return new TextDecoder().decode(files.open(LEAD, entry.id).data)
   }
 
   function cancel(chatId) {
@@ -155,17 +156,14 @@ export function createMemory({ store, chat, files, limits: extra }) {
     timers.delete(chatId)
     const snapshot = latest.get(chatId)
     if (closed || !snapshot || revision.get(chatId) !== rev) return
-    const agent = snapshot.agent || 'meldbot'
-    const previous = chains.get(agent) ?? Promise.resolve()
-    const run = previous
+    last = last
       .then(async () => {
         let controller = null
         try {
           if (closed || revision.get(chatId) !== rev || !files || files.state() !== 'on') return
-          if (!chat().agents().includes(agent)) return
           const turn = freshTurns(snapshot.messages, cursors.get(chatId))
           if (!turn) return
-          const existing = readExisting(agent)
+          const existing = readExisting()
           if (existing === null) return
           const prompt = buildPrompt({
             title: snapshot.title,
@@ -180,7 +178,7 @@ export function createMemory({ store, chat, files, limits: extra }) {
           let raw
           try {
             raw = await chat().complete(
-              { agent, profile: `${agent}-memory`, instructions: INSTRUCTIONS, text: prompt },
+              { profile: 'meldbot-memory', instructions: INSTRUCTIONS, text: prompt },
               signal,
             )
           } finally {
@@ -188,11 +186,11 @@ export function createMemory({ store, chat, files, limits: extra }) {
           }
           if (closed || revision.get(chatId) !== rev || raw === null) return
           const next = normalizeMemory(chat().hide(raw), limits.maxChars)
-          if (files.state() !== 'on' || !chat().agents().includes(agent)) return
+          if (files.state() !== 'on') return
           // The agent or the user may have changed the file in the meantime. Then their version stays, and these turns wait for the next time.
-          if (readExisting(agent) !== existing) return
+          if (readExisting() !== existing) return
           if (next && next !== existing.trim()) {
-            files.call(agent, 'write_file', { name: MEMORY_FILE, text: next })
+            files.call(LEAD, 'write_file', { name: MEMORY_FILE, text: next })
           }
           cursors.delete(chatId)
           cursors.set(chatId, turn.lastId)
@@ -201,10 +199,27 @@ export function createMemory({ store, chat, files, limits: extra }) {
           if (!closed && !controller?.signal.aborted) console.error(error)
         }
       })
-      .finally(() => {
-        if (chains.get(agent) === run) chains.delete(agent)
-      })
-    chains.set(agent, run)
+  }
+
+  /** Takes in notes kept elsewhere, word for word when there is room. False when it has to be tried again later. */
+  function learn(text) {
+    const work = last.then(async () => {
+      const existing = readExisting()
+      if (closed || existing === null) return false
+      if (existing.includes(text)) return true
+      const joined = [existing.trim(), text].filter(Boolean).join('\n\n')
+      let next = joined
+      if (joined.length > limits.maxChars) {
+        const prompt = buildPrompt({ title: '', existing, excerpt: `Assistant: These are my notes about the user, kept apart until now.\n${text}`, tag: randomBytes(6).toString('hex'), maxChars: limits.maxChars })
+        const raw = await chat().complete({ profile: 'meldbot-memory', instructions: INSTRUCTIONS, text: prompt }, AbortSignal.timeout(limits.timeout))
+        if (closed || raw === null || readExisting() !== existing) return false
+        next = normalizeMemory(chat().hide(raw), limits.maxChars) ?? existing
+      }
+      if (next && next !== existing) files.call(LEAD, 'write_file', { name: MEMORY_FILE, text: next })
+      return true
+    })
+    last = work.then(() => {}, () => {})
+    return work
   }
 
   function note(snapshot) {
@@ -232,10 +247,34 @@ export function createMemory({ store, chat, files, limits: extra }) {
 
   return {
     note,
+    learn,
     cancel,
     forget,
     close,
     /** Waits for any queued memory updates (used in tests). */
-    idle: () => Promise.all([...chains.values()]),
+    idle: () => last,
+    /** What a chat has already told, its copy has told too. */
+    copy(from, to) {
+      if (!cursors.has(from)) return
+      cursors.set(to, cursors.get(from))
+      saveCursors()
+    },
+    /** For the user, who can read and correct it. */
+    show() {
+      const text = files?.state() === 'on' ? readExisting() : null
+      return { text: text ?? '', limit: limits.maxChars, on: text !== null }
+    },
+    /** `before` is the text the user started from: the agent may have learned something in the meantime. */
+    save({ text, before }) {
+      const now = this.show()
+      const next = typeof text === 'string' ? text.trim() : undefined
+      if (next === undefined || !now.on) throw new ChatError('invalid', 'Invalid data.')
+      if (next.length > limits.maxChars) throw new ChatError('invalid', 'The memory can have at most 4000 characters.')
+      if (before !== undefined && before !== now.text) throw new ChatError('conflict', 'The memory has just changed. Copy your text and open it again.')
+      const known = files.all(LEAD).find((one) => one.name.toLowerCase() === MEMORY_FILE)
+      if (next) files.call(LEAD, 'write_file', { name: MEMORY_FILE, text: next })
+      else if (known) files.remove(LEAD, known.id)
+      return this.show()
+    },
   }
 }
