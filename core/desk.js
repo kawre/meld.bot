@@ -3,9 +3,11 @@
 import { createChannel } from './channel.js'
 import { readChoice, SHOW_CHOICE } from './choice.js'
 import { readEmoji } from './emoji.js'
+import { isMemory } from './files.js'
 import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
+import { NAMING } from './title.js'
 import { describeOwn, isRoutine, showGiven, titleOf } from './trail.js'
 import { readTokenRequest, REQUEST_TOKEN, REVEAL_TOKEN, showTokenRequest, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
@@ -51,7 +53,7 @@ const RENAME_CHAT = {
     'Gives this thread a short title. A new one gets one by itself, so use it only when the thread has moved on to another topic or the user asks, not for a passing question. It works once in a reply, and not when the user has named the thread.',
   inputSchema: {
     type: 'object',
-    properties: { title: { type: 'string', description: `Only the topic, in one to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Travel", "Login bug". Avoid personal and former agent names.` } },
+    properties: { title: { type: 'string', description: `Only ${NAMING}.` } },
     required: ['title'],
   },
 }
@@ -80,7 +82,7 @@ const refuse = (text) => new Error(text)
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing where the title stays
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
+export function createDesk({ tools, thread, chat, local, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   const links = []
   let reads = 0
   let named = false
@@ -100,7 +102,8 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
   }
 
   function useFiles(tool, input) {
-    const { file, text, image } = files.call(agent, tool, input)
+    if (local && tool !== 'read_file' && isMemory(input?.name)) throw refuse('The user keeps this thread to itself, so nothing said here goes to your memory. They can change it in the settings of the thread, with the switch "Keep only in this thread".')
+    const { file, text, image } = files.call(agent, tool, input, chat)
     if (file) onAction({ id: `file-${++saves}`, agent, kind: 'files', detail: file.name, state: 'done' })
     return image ? { image } : text
   }
@@ -182,9 +185,9 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
   function renameChat({ title }) {
     const next = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
     if (!next) throw refuse('The title is empty.')
-    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the topic, in one to four words.`)
+    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the area or topic, in one to three words.`)
     if (named) throw refuse('You have already renamed the chat in this reply.')
-    if (!onTitle(next)) throw refuse('The user named this chat, so the title stays.')
+    if (!onTitle(next)) throw refuse('The user named this chat, or this is the name of a former agent, so the title stays.')
     named = true
     onAction({ id: 'title', agent, kind: 'title', detail: next, state: 'done' })
     return 'Renamed. The user sees it, so do not mention it.'

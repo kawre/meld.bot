@@ -355,6 +355,19 @@ ul { list-style: none; }
 @media (max-width: 339px) { .bot-picker .look-icons { grid-template-columns: repeat(5, 1fr); } }
 .thread-editor-head { display: flex; align-items: center; gap: 14px; }
 .thread-editor-head > .ui-input { flex: 1; }
+.facts { display: grid; gap: 18px; }
+.facts:empty { display: none; }
+.facts h4 { margin: 0 0 2px; color: var(--muted); font-size: var(--text-footnote); font-weight: 600; }
+.facts ul { margin: 0; padding: 0; list-style: none; }
+.facts li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.facts li:last-child { border-bottom: 0; }
+.facts li > div { flex: 1; min-width: 0; }
+.ui-sheet .facts li p { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.facts :is(small, .fact-source) { color: var(--muted); font-size: var(--text-footnote); text-align: left; }
+@media (hover: hover) { .fact-source:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+.facts-forgotten { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; padding: 8px 0; font-size: var(--text-subheadline); }
+.thread-facts { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.thread-facts h3 { margin: 0; font-size: var(--text-subheadline); font-weight: 600; }
 .memory-size { margin-top: -8px; color: var(--muted); font-size: var(--text-footnote); text-align: right; font-variant-numeric: tabular-nums; }
 /* Something on its way, in the middle of the place it will take. */
 .loading { flex: 1; display: grid; place-items: center; padding: 24px; }
@@ -681,6 +694,20 @@ ul { list-style: none; }
 .context-menu[role='dialog'] { padding: 12px; background: var(--paper); box-shadow: var(--shadow-high); }
 .context-menu form { display: flex; align-items: center; gap: 6px; }
 .context-menu .ui-input { width: min(210px, 60vw); background: var(--soft); }
+.renamed { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 6px 8px 6px 14px; border: 1px solid var(--edge); border-radius: 16px; background: var(--raised); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
+.renamed > :not(p) { flex: none; }
+.renamed > svg { color: var(--muted); }
+.renamed p { flex: 1; min-width: 0; margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.renamed strong { font-weight: 600; }
+.renamed p span { display: block; color: var(--muted); font-size: var(--text-footnote); }
+.pending-choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-medium); margin-bottom: 8px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--edge)); border-radius: 16px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); font-size: var(--text-subheadline); text-align: left; animation: background-in 0.24s var(--ease); }
+.pending-choice > svg { flex: none; color: var(--muted); }
+.pending-choice > svg:first-child { color: var(--accent); }
+.pending-choice-text { flex: 1; display: flex; align-items: baseline; gap: 2px 8px; min-width: 0; line-height: 1.35; }
+.pending-choice-text > strong { flex: none; font-weight: 600; }
+.pending-choice-text > span { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .pending-choice:hover { background: color-mix(in srgb, var(--accent) 16%, var(--raised)); } }
+@media (max-width: 520px) { .pending-choice-text { flex-direction: column; align-items: stretch; } }
 /* What runs in the background: a card tucked behind the message field */
 .background { margin: 0 14px; padding: 4px 4px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--paper); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
 @keyframes background-in { from { opacity: 0; translate: 0 8px; } }
@@ -752,7 +779,7 @@ ul { list-style: none; }
 
 /* Chat */
 /* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
-:is(.main, .flow-talk):has(.dock :is(.consent, .background)) { --thread-overlap: 0px; }
+:is(.main, .flow-talk):has(.dock :is(.consent, .background, .pending-choice, .renamed)) { --thread-overlap: 0px; }
 .thread {
   /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;
@@ -950,7 +977,7 @@ ul { list-style: none; }
   .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
   @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
 }
-.row[data-found] > :is(.from-user, .reply, .failed) { border-radius: 19px; animation: found 2.4s ease-out; }
+.row[data-found] > :is(.from-user, .reply, .failed), .row[data-found] .choice-card { border-radius: 19px; animation: found 2.4s ease-out; }
 @keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
 .rewrite { align-self: flex-end; width: min(100%, 560px); padding: 10px 10px 8px 14px; border: 1px solid var(--edge); border-radius: 19px; background: var(--raised); }
 .rewrite .ui-input { display: block; width: 100%; max-height: 40vh; field-sizing: content; }

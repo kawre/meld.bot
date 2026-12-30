@@ -1,4 +1,14 @@
 const MAX = 40
+const LONGEST_TOPIC = 32
+
+export const NAMING =
+  'the area or topic in one to three words, at most 32 characters, in the language of the user, e.g. "Stock market" or "Travel"; something narrower, e.g. "Kitchen renovation", only for one separate matter. Never just the name of a person or an agent'
+
+export function topicOf(goal) {
+  const topic = (goal ?? '').split(/[,.;:()\n\u2013\u2014]/)[0].replace(/\s+/g, ' ').trim()
+  if (!topic || topic.length > LONGEST_TOPIC || topic.split(' ').length > 3) return undefined
+  return topic[0].toUpperCase() + topic.slice(1)
+}
 
 /**
  * The title of a new chat until an agent or the user gives a better one: the beginning of the question, in whole words.

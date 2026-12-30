@@ -1,17 +1,15 @@
-import { useEffect, useState } from 'react'
-import { View } from 'react-native'
-import { remainingQuota, untilReset } from '../../src/lib/quota'
-import { useMinute } from '../../src/lib/useMinute'
-import { colors } from './theme'
+import { useState } from 'react'
 import { fromServer, t } from '../../src/i18n'
-import { getLimits, saveSettings } from '../../src/lib/api'
+import { saveSettings } from '../../src/lib/api'
 import { isEncrypted } from '../../src/lib/server'
 import { type Account, problemOf, useAccounts } from '../../src/lib/useAccounts'
+import { useLimits } from '../../src/lib/useLimits'
 import { useDownload, useSignIn } from '../../src/lib/useSignIn'
-import type { Provider, Quota, QuotaWindow, Status } from '../../src/types'
+import type { Provider, Status } from '../../src/types'
 import { useConversations } from './chats'
 import { Action, Group, Problem, Website } from './Panel'
 import { EffortPicker } from './EffortPicker'
+import { appSight, Limits } from './Subscriptions'
 import { Button } from './ui/Button'
 import { Field } from './ui/Field'
 import { Label } from './ui/Label'
@@ -30,43 +28,21 @@ function Subscription({ provider, details, error, check, saved }: Account & { ch
   const { connection, online } = useConversations()
   const { id, label, via, install, login } = provider
   const download = useDownload(id, check, connection)
-  const [quota, setQuota] = useState<Quota | null>()
-  useEffect(() => {
-    if (!details) return
-    const controller = new AbortController()
-    void getLimits(id, controller.signal, connection).then(q => {
-      if (!controller.signal.aborted) setQuota(q)
-    }, () => { if (!controller.signal.aborted) setQuota(null) })
-    return () => controller.abort()
-  }, [details, id, connection])
+  const { limits, refresh } = useLimits(details ? [id] : [], connection, appSight)
   return <Group title={label}>
     <Label muted>{details ? [t('Connected'), fromServer(details.plan ?? '')].filter(Boolean).join(' · ') : error ? problemOf(error, provider) : t('Checking…')}</Label>
-    {details && <Label>{quota === null ? t('Could not fetch the limits') : !quota ? t('Checking limits…') :
-      quota.rejected || quota.fiveHour?.used === 100 || quota.weekly?.used === 100 ? t('Limit used up') :
-      quota.fiveHour || quota.weekly ? t('Quota remaining') : t('No data from the provider')}</Label>}
-    {details && quota?.fiveHour && <QuotaBar hours={5} value={quota.fiveHour} />}
-    {details && quota?.weekly && <QuotaBar hours={168} value={quota.weekly} />}
+    {details && <Limits quota={limits[id]?.quota} />}
     {details && <EffortPicker provider={provider} saved={saved} />}
     {error?.code === 'missing' && (provider.downloads ?
       <Button kind="raised" busy={download.busy} disabled={!online} label={t('Download {name}', { name: via ?? label })} onPress={download.start} />
       : install && <Website url={install} label={t('Install')} />)}
     <Problem message={download.problem} />
     {error?.code === 'setup' && (provider.signsIn ? <SignIn id={id} check={check} /> : <Label selectable>{t('Run in a terminal:')} {login}</Label>)}
-    {(details || error) && <Button kind="quiet" icon="retry" disabled={!online} label={t('Check again')} onPress={check} />}
+    {(details || error) && <Button kind="quiet" icon="retry" disabled={!online} label={t('Check again')} onPress={() => {
+      check()
+      if (details) void refresh(id)
+    }} />}
   </Group>
-}
-
-function QuotaBar({ hours, value }: { hours: 5 | 168; value: QuotaWindow }) {
-  const { remaining, timeLeft, minutesLeft } = remainingQuota(value, hours, useMinute())
-  if (remaining === undefined) return null
-  return <View style={{ gap: 7 }}>
-    <Label>{hours === 5 ? t('5 h') : t('Week')} · {remaining}%</Label>
-    <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.edge }}>
-      <View style={{ height: 6, borderRadius: 3, width: `${remaining}%`, backgroundColor: colors.meter }} />
-      {timeLeft !== undefined && <View style={{ position: 'absolute', top: -3, left: `${timeLeft}%`, marginLeft: -1, height: 12, width: 2, backgroundColor: colors.ink }} />}
-    </View>
-    {minutesLeft !== undefined && <Label muted kind="footnote">{t('Resets in {time}', { time: untilReset(minutesLeft) })}</Label>}
-  </View>
 }
 
 function SignIn({ id, check }: { id: string; check(): void }) {

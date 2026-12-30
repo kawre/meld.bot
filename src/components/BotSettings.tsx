@@ -1,18 +1,20 @@
-import { type CSSProperties, useEffect, useEffectEvent, useState } from 'react'
+import { type CSSProperties, useState } from 'react'
 import { MAX_NOTES } from '../../core/skills.js'
 import { fromServer, t } from '../i18n'
 import { accents, LEAD } from '../lib/agents'
-import { getMemory, saveAgents, saveMemory, saveShared } from '../lib/api'
+import { saveAgents, saveShared } from '../lib/api'
 import type { Account } from '../lib/useAccounts'
 import { useBotLook } from '../lib/useBotLook'
+import { useMemory } from '../lib/useMemory'
 import { skin } from '../skin'
-import type { BotLook, Memory, Shared, Status } from '../types'
+import type { BotLook, Chat, Shared, Status } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Press } from '../ui/Press'
 import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
 import { Face } from './Agents'
+import { Facts, Forgotten, type OnSource } from './Facts'
 import { ModelPicker } from './ModelPicker'
 import { type Page, Pages } from './Pages'
 import { SaveForm } from './SaveForm'
@@ -20,15 +22,15 @@ import { Skills } from './Skills'
 
 export type BotPage = 'memory' | 'appearance' | 'instructions' | 'skills' | 'model'
 
-type Props = { page: BotPage; status: Status; online: boolean; accounts: Account[]; onStatus(status: Status): void; onClose(): void }
+type Props = { page: BotPage; status: Status; online: boolean; accounts: Account[]; chats: Chat[]; onSource: OnSource; onStatus(status: Status): void; onClose(): void }
 
 /** Everything about the agent in one place. It holds for the main chat, all threads and workflows alike. */
-export function BotSettings({ page, status, online, accounts, onStatus, onClose }: Props) {
+export function BotSettings({ page, status, online, accounts, chats, onSource, onStatus, onClose }: Props) {
   const { appearance } = status
   const draft = useShared(status.shared, onStatus)
   const offline = !online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>
   const pages: Page<BotPage>[] = [
-    { id: 'memory', label: t('Memory'), icon: 'memory', content: (shown) => <MemoryPage online={online} shown={shown} /> },
+    { id: 'memory', label: t('Memory'), icon: 'memory', content: (shown) => <MemoryPage online={online} shown={shown} chats={chats} onSource={onSource} /> },
     ...(status.editable && appearance ? [{ id: 'appearance' as const, label: t('Appearance'), icon: 'agent' as const, content: () => (
       <AppearancePage saved={appearance} online={online} onStatus={onStatus} />
     ) }] : []),
@@ -84,46 +86,59 @@ function useShared(shared: Shared | undefined, onStatus: (status: Status) => voi
   }
 }
 
-function MemoryPage({ online, shown }: { online: boolean; shown: boolean }) {
-  const [memory, setMemory] = useState<Memory | null>(null)
-  const [text, setText] = useState('')
-  const [error, setError] = useState('')
-  const show = (next: Memory) => {
-    setMemory(next)
-    setText(next.text)
-    setError('')
-  }
-  const untouched = !memory || text === memory.text
-  const load = useEffectEvent(() => {
-    if (untouched) getMemory().then(show, (reason: Error) => setError(reason.message))
-  })
-  useEffect(() => {
-    if (online && shown) load()
-  }, [online, shown])
+function MemoryPage({ online, shown, chats, onSource }: { online: boolean; shown: boolean; chats: Chat[]; onSource: OnSource }) {
+  const [draft, setDraft] = useState<string>()
+  const { memory, error, busy, forgotten, forget, bringBack, save } = useMemory(online && shown && draft === undefined)
+  const offline = !online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>
 
   if (!memory || !memory.on) {
     return (
       <div className="ui-sheet-content">
         {error ? <p className="error" role="alert">{error}</p>
           : memory ? <p>{t('This server has no safe place for memory, so Meld Bot only knows what is said in a chat and in the instructions.')}</p>
-            : online ? <div className="loading"><Spinner label={t('Loading…')} /></div> : <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
+            : online ? <div className="loading"><Spinner label={t('Loading…')} /></div> : offline}
       </div>
     )
   }
+  const about = <p>{t('What Meld Bot remembers about you from the main chat and all threads. It keeps this up to date by itself, and you can correct or delete anything.')}</p>
+  if (draft === undefined && memory.facts && memory.facts.length > 0) {
+    return (
+      <div className="ui-sheet-form">
+        <div className="ui-sheet-content">
+          {offline}
+          {about}
+          <Facts facts={memory.facts} chats={chats} busy={busy || !online} onForget={(facts) => void forget(facts)} onSource={onSource} />
+        </div>
+        <Forgotten count={forgotten} busy={busy} onUndo={() => void bringBack()} />
+        {error && <p className="ui-sheet-message error" role="alert">{error}</p>}
+        <div className="ui-sheet-actions"><Button kind="soft" icon="edit" label={t('Edit as text')} disabled={!online} onPress={() => setDraft(memory.text)} /></div>
+      </div>
+    )
+  }
+  const text = draft ?? memory.text
   return (
-    <SaveForm action={t('Save')} disabled={!online} onSave={async () => show(await saveMemory(text, memory.text))}>
-      {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
-      <p>{t('What Meld Bot remembers about you from the main chat and all threads. It keeps this up to date by itself, and you can correct or delete anything.')}</p>
+    <SaveForm
+      action={t('Save')}
+      disabled={!online}
+      extra={memory.facts && draft !== undefined && <Button kind="quiet" label={t('Cancel')} onPress={() => setDraft(undefined)} />}
+      onSave={async () => {
+        await save(text)
+        setDraft(undefined)
+      }}
+    >
+      {offline}
+      {about}
       <Field
         multiline
         label={t('Memory')}
         rows={10}
         maxLength={memory.limit}
         value={text}
-        onChange={({ target }) => setText(target.value)}
+        onChange={({ target }) => setDraft(target.value)}
         placeholder={t('Nothing yet. It fills up as you talk.')}
       />
       <small className="memory-size">{t('{used} of {limit} characters', { used: text.length, limit: memory.limit })}</small>
+      {forgotten !== undefined && <Forgotten count={forgotten} busy={busy} onUndo={() => void bringBack()} />}
     </SaveForm>
   )
 }

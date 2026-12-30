@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { LIMITS } from '../../core/choice.js'
 import { control, radius } from '../../src/design/tokens'
 import { fromServer, t } from '../../src/i18n'
@@ -15,7 +16,7 @@ const heads = {
   waiting: 'Question for you', sending: 'Sending', failed: 'Question for you', answered: 'Answered', closed: 'No longer open',
 } as const
 
-export function Choice({ choice, onChoose }: { choice: Asked; onChoose?: Choose }) {
+export function Choice({ choice, found, onChoose }: { choice: Asked; found?: boolean; onChoose?: Choose }) {
   const { question, kind, options } = choice
   const { state, usable, other, setOther, problem, isPicked, said, filled, pick, confirm, retry } = useChoice(choice, onChoose)
   const many = kind === 'many'
@@ -58,12 +59,14 @@ export function Choice({ choice, onChoose }: { choice: Asked; onChoose?: Choose 
         </>
       )}
       {state === 'closed' && <Label kind="footnote" muted>{t('The chat went on without an answer here.')}</Label>}
+      {found && <Animated.View pointerEvents="none" entering={FadeIn.duration(160)} exiting={FadeOut.duration(600)} style={styles.found} />}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   card: { alignSelf: 'stretch', gap: 8, padding: 14, borderRadius: 21, borderCurve: 'continuous', backgroundColor: colors.raised },
+  found: { ...StyleSheet.absoluteFill, borderWidth: 3, borderColor: colors.accent, borderRadius: 21, borderCurve: 'continuous' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: control.medium, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.medium, borderCurve: 'continuous', backgroundColor: colors.paper },
   picked: { borderColor: colors.ink },
   mark: { alignItems: 'center', justifyContent: 'center', width: 20, height: 20 },
