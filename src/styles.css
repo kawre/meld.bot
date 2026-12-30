@@ -334,6 +334,9 @@ ul { list-style: none; }
 .new-thread-text .new-thread-goal { field-sizing: content; min-height: 2lh; max-height: 7lh; font-size: var(--text-subheadline); line-height: 1.5; }
 .new-thread-text ::placeholder { color: var(--muted); opacity: 1; }
 .new-thread-text .new-thread-name::placeholder { color: color-mix(in srgb, var(--ink) 50%, transparent); }
+.new-thread-under { display: flex; align-items: center; gap: 7px; min-width: 0; margin: 0; color: var(--muted); font-size: var(--text-footnote); }
+.new-thread-under > svg { flex: none; }
+.new-thread-under > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-thread-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; }
 .new-thread-foot small { color: var(--muted); font-size: var(--text-footnote); }
 .new-thread-foot .thread-icon { margin-left: -4px; }
@@ -1209,6 +1212,11 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .tiles { width: 100%; }
 .tiles ul { display: grid; gap: 4px; }
 .tile { position: relative; display: grid; place-items: center; flex: none; width: 100%; height: 50px; }
+.tiles [data-nested] > .thread-line > .tile { height: 40px; }
+/* There is no room to move icons in, so one line beside them joins everything under a thread. */
+.sidebar .tiles li[data-nested]::before, .sidebar .tiles li[data-nested]:not(:last-child)::after { content: none; }
+.tiles .threads > ul > li > ul { position: relative; }
+.tiles .threads > ul > li > ul::before { content: ''; position: absolute; left: 6px; top: 10px; bottom: 8px; width: 1px; background: var(--stem); }
 .sidebar:not([data-rail]) :is(.sidebar-head, .sidebar-foot) { padding-inline: 6px; }
 .sidebar-head { display: flex; gap: 8px; }
 .sidebar-head > :first-child { margin-right: auto; }
@@ -1222,34 +1230,61 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .home-text strong { padding-right: 32px; font-size: var(--text-body); font-weight: 600; letter-spacing: -0.015em; }
 .home-text small { min-height: 1lh; color: var(--muted); font-size: var(--text-footnote); }
 .home-settings { position: absolute; top: 24px; right: 7px; translate: 0 -50%; }
-.threads-head { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-top: 4px; padding: 0 6px 0 72px; }
+.threads-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-top: 4px; padding: 0 6px 0 12px; }
 .threads-head h2 { color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
-.threads-head:not([data-linked]) { padding-left: 12px; }
-.threads-head[data-linked]::before, .threads:not([data-archived]) li::before { content: ''; position: absolute; left: 35px; width: 2px; pointer-events: none; }
-.threads-head[data-linked]::before { inset-block: -14px -10px; background: var(--line); }
-.threads li { position: relative; }
-.threads:not([data-archived]) li::before { --above: 11px; --below: 11px; inset-block: -1px; background: linear-gradient(var(--line) var(--above), transparent 0 calc(100% - var(--below)), var(--line) 0); }
-.tiles .threads:not([data-archived]) li::before { --above: 8px; --below: 8px; }
-.tiles .threads:not([data-archived]) li:first-child::before { --above: 0px; }
-.sidebar .threads:not([data-archived]) li:last-child::before { --below: 0px; }
-.threads li[data-held]::before { opacity: 0; }
+/*
+ * The tree: each level is moved in by a step, and a thin line leads from the thread above to those under it.
+ * The names start in the same place on each level, and from the deepest one on they are not moved in any more.
+ */
+.threads { --step: 16px; --stem: color-mix(in srgb, var(--ink) 15%, var(--rail)); }
+.threads li { --in: calc(var(--deep, 0) * var(--step)); position: relative; }
 .threads + .threads { margin-top: 12px; }
 .threads ul { display: grid; gap: 2px; }
+.threads ul ul { padding-top: 2px; }
+.threads li[data-nested]::before, .threads li[data-nested]:not(:last-child)::after { content: ''; position: absolute; z-index: 1; left: calc(4px + var(--in)); pointer-events: none; }
+.threads li[data-nested]::before { top: -9px; width: 8px; height: 33px; border: solid var(--stem); border-width: 0 0 1px 1px; border-bottom-left-radius: 8px; }
+.threads li[data-nested]:not(:last-child)::after { top: -2px; bottom: 0; width: 1px; background: var(--stem); }
+.threads li[data-deepest]::before { top: -36px; height: 60px; }
+.threads li[data-held]::before, .threads li[data-held]::after { opacity: 0; }
+.thread-line { position: relative; }
+.thread-fold, .sidebar .thread-add { position: absolute; right: 8px; }
+.thread-fold { bottom: 6px; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px; color: var(--muted); }
+.threads [data-nested] > .thread-line > .thread-fold { bottom: 3px; height: 20px; }
+.thread-fold::after { content: ''; position: absolute; inset: -4px -8px -6px -10px; }
+.thread-fold small { padding-left: 3px; font-size: var(--text-caption2); font-variant-numeric: tabular-nums; }
+.thread-fold > svg { transition: transform 0.2s var(--ease); }
+.thread-fold[aria-expanded='true'] > svg { opacity: 0.7; }
+.thread-fold[aria-expanded='false'] { background: var(--soft); }
+.thread-fold[aria-expanded='false'] > svg { transform: rotate(-90deg); }
+.thread-fold .ui-dot { position: absolute; top: -4px; right: -4px; }
+.thread-line[data-parent] small:last-child { padding-right: 26px; }
+.thread-line[data-parent]:has(.thread-fold[aria-expanded='false']) .thread-text > small { padding-right: 46px; }
+.sidebar .thread-add { top: 5px; opacity: 0; pointer-events: none; }
+.thread-add:focus-visible { opacity: 1; }
+@media (hover: hover) {
+  .thread-fold:hover { color: var(--ink); background: var(--soft); }
+  .threads:not([data-dragging]) .thread-line:hover .thread-add { opacity: 1; pointer-events: auto; }
+  .threads:not([data-dragging]) .thread-line:hover:has(.thread-add) time { visibility: hidden; }
+}
+.thread-line:has(.thread-add:focus-visible) time { visibility: hidden; }
 .threads li[data-held] { z-index: 2; cursor: grabbing; }
-.threads li[data-held] .mark { --mark: var(--soft); box-shadow: var(--shadow-low); }
+.threads li[data-held] > .thread-line .mark { --mark: var(--soft); box-shadow: var(--shadow-low); }
 .threads[data-dragging] { user-select: none; }
-@media (prefers-reduced-motion: no-preference) { .threads[data-dragging] li:not([data-held]) { transition: transform 0.18s var(--ease); } }
+@media (prefers-reduced-motion: no-preference) { .threads[data-dragging] li:not([data-held], [data-held] li) { transition: transform 0.18s var(--ease); } }
 .threads-empty { padding: 4px 12px; color: var(--muted); font-size: var(--text-footnote); text-wrap: pretty; }
-.threads-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 12px 0 29px; border-radius: 12px; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
-.threads-fold > span { margin-left: 21px; }
+.threads-fold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 0 12px; border-radius: 12px; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; }
 .threads-fold small { font-size: var(--text-caption1); font-variant-numeric: tabular-nums; }
 .threads-fold > :last-child { margin-left: auto; transition: transform 0.2s var(--ease); }
 .threads-fold[aria-expanded='false'] > :last-child { transform: rotate(-90deg); }
-.sidebar .thread-row { min-height: 56px; gap: 18px; padding: 8px 12px 8px 18px; }
+.sidebar .thread-row { min-height: 56px; gap: 12px; padding: 8px 12px; }
+.sidebar [data-nested] > .thread-line > .thread-row { min-height: 48px; gap: 10px; padding-block: 5px; padding-left: calc(14px + var(--in)); }
+.sidebar [data-nested] > .thread-line > .thread-row > .mark { left: calc(8px + var(--in)); }
 [data-archived] .thread-icon { opacity: 0.6; }
 .thread-seat { position: relative; display: grid; flex: none; }
 .thread-seat .ui-dot { position: absolute; top: -3px; right: -3px; }
-.thread-text { display: grid; flex: 1; gap: 1px; min-width: 0; text-align: left; }
+.thread-text { container-type: inline-size; display: grid; flex: 1; gap: 1px; min-width: 0; text-align: left; }
+/* In little space the name matters more than the hour. */
+@container (max-width: 118px) { .thread-top time { display: none; } }
 .thread-text :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .thread-top strong { flex: 1; min-width: 0; font-size: var(--text-subheadline); font-weight: 500; }
@@ -1258,6 +1293,9 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 .thread-text[data-unread] strong { font-weight: 650; }
 .thread-text[data-unread] small { color: color-mix(in srgb, var(--ink) 80%, transparent); }
 .sidebar [data-chat][data-menu]:not([aria-current]) { --mark: var(--soft); }
+.sidebar [data-chat][data-holds] { --mark-edge: color-mix(in srgb, var(--ink) 13%, transparent); }
+.thread-places { gap: 2px; padding-inline: calc(var(--gutter) - 10px); }
+.thread-places .ui-row { padding-left: calc(10px + var(--deep, 0) * 16px); }
 .rail-line { flex: none; width: 28px; border-bottom: 1px solid var(--edge); }
 .agent-tag {
   max-width: 54%;

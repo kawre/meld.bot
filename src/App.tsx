@@ -36,6 +36,7 @@ import { NewThread, Starters, Welcome } from './components/Welcome'
 import { ThreadEditor } from './components/ThreadEditor'
 import { ThreadIcon } from './components/ThreadIcon'
 import { LeftFacts, ThreadNotes } from './components/ThreadNotes'
+import { ThreadPlace } from './components/ThreadPlace'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
@@ -110,6 +111,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   /** The thread whose name, look and purpose are being changed. */
   const [shaping, setShaping] = useState<string | null>(null)
   const [noting, setNoting] = useState<string | null>(null)
+  /** The thread that is being moved in the tree. */
+  const [placing, setPlacing] = useState<string | null>(null)
   const [leaving, setLeaving] = useState<{ chat: string; title: string } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [setup, setSetup] = useState(false)
@@ -121,7 +124,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   }), [onProblem])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
-  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess, job: picked, setJob, canSetJob } =
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, canNest, nest, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess, job: picked, setJob, canSetJob } =
     useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
@@ -178,6 +181,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   const side = active && !active.main ? active : undefined
   const backToMain = side && main ? () => go(main.id) : undefined
   const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
+  const placed = placing === null ? undefined : chats.find(({ id }) => id === placing)
+  const opener = origin && chats.find(({ id, main }) => id === origin.chat && !main)
   const noted = noting === null ? undefined : chats.find(({ id }) => id === noting)
   const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
@@ -259,6 +264,12 @@ export function App({ mirror }: { mirror: Mirror }) {
     if (narrow) setSidebar(false)
   }
 
+  /** An empty thread that hangs under another one. Nothing said there goes along. */
+  function goUnder(chat: Chat) {
+    go(null, { chat: chat.id })
+    input.current?.focus()
+  }
+
   /** What can be done with a chat besides opening and renaming it. */
   const actionsOf = (chat: Chat): MenuItem[] => chat.main ? [
     ...(chat.messages.length > 0 ? [
@@ -269,6 +280,10 @@ export function App({ mirror }: { mirror: Mirror }) {
       } },
     ] : []),
   ] : [
+    ...(canNest ? [
+      ...(chat.archived ? [] : [{ label: t('New thread under this one'), icon: 'add' as const, run: () => goUnder(chat) }]),
+      { label: t('Move under another thread'), icon: 'fromMain' as const, run: () => setPlacing(chat.id) },
+    ] : []),
     ...(hasOutcome(chat) && !inFlight.includes(chat.id) ? [{ label: t('Send the outcome to the main chat'), icon: 'toMain' as const, off: reporting.includes(chat.id), run: () => void sendOutcome(chat) }] : []),
     ...(status?.notes ? [{ label: t('Notes'), icon: 'memory' as const, run: () => setNoting(chat.id) }] : []),
     { label: t('Share'), icon: 'share', run: () => void share(chat) },
@@ -505,6 +520,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               onConnections={hasConnections ? () => openView('connections') : undefined}
               onOpen={(id) => go(id)}
               onNew={() => go(null)}
+              onNewUnder={canNest ? goUnder : undefined}
               onSettings={status ? () => setTuning('memory') : undefined}
               actionsOf={actionsOf}
               onEdit={(chat) => setShaping(chat.id)}
@@ -579,7 +595,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           {first ? (
             active?.main ? <Welcome />
               : side ? <div className="thread-begins column"><Origin chat={side} source={source && nameOf(source)} onSource={source && (() => go(source.id))} onEdit={() => setShaping(side.id)} /></div>
-                : <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} />
+                : <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} under={canNest ? opener : undefined} onTop={() => open(null)} quote={origin?.text} onDrop={() => open(null, opener && canNest ? { chat: opener.id } : undefined)} />
           ) : known || active ? (
             <TaskReferences value={mentionable}>
               {focused && <TaskBar task={focused} onWorkflow={goToFlows} onClose={() => closeTask(focus?.from)} />}
@@ -719,6 +735,7 @@ export function App({ mirror }: { mirror: Mirror }) {
         />
       )}
       {shaped && <ThreadEditor key={shaped.id} chat={shaped} canKeep={Boolean(status?.notes)} onSave={(look) => changeThread(shaped.id, look)} onClose={() => setShaping(null)} />}
+      {placed && <ThreadPlace key={placed.id} chat={placed} chats={chats} onPick={(under) => nest(placed.id, under)} onClose={() => setPlacing(null)} />}
       {noted && <ThreadNotes key={noted.id} chat={noted} chats={chats} online={online !== false} onClose={() => setNoting(null)} />}
       {leaving && <LeftFacts {...leaving} chats={chats} online={online !== false} onClose={() => setLeaving(null)} />}
       {tuning && status && (

@@ -17,10 +17,12 @@ import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
 import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteForPassed, noteForTask, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
 import { isUnnamed, titleOf, topicOf } from './title.js'
+import { above } from './tree.js'
 import { readDeeds } from './trail.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
 const COMING = 'coming'
+const NESTED = 'nested'
 const ID = /^[\w-]{1,64}$/
 const invalid = () => new ChatError('invalid', 'Invalid data.')
 const moved = () => new ChatError('conflict', 'This chat has already moved on, on another device.')
@@ -76,6 +78,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   settleFormer(write)
   nameByTopic(write)
   keepMain(write)
+  nestOpened(write)
   for (const { chat, removed } of [...rows.values()].sort((a, b) => (b.chat?.updatedAt ?? 0) - (a.chat?.updatedAt ?? 0))) if (chat && dress(chat) !== chat) write(dress(chat), removed)
   for (const [id, { chat }] of rows) sent.set(id, chat)
   purge()
@@ -134,6 +137,21 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const [last, ...older] = all.filter(({ former, archived, origin }) => !former && !archived && !origin).sort((a, b) => b.updatedAt - a.updatedAt)
     for (const chat of older) if (!chat.named) put({ ...chat, archived: true })
     put(last ? { ...last, main: true } : blank(newId()))
+  }
+  /** Threads opened from other threads before there was a tree take their place in it, once: later the user may have moved them. */
+  function nestOpened(put) {
+    if (store.readDoc(NESTED)) return
+    for (const { chat, removed } of [...rows.values()]) {
+      if (!chat?.origin || !isThread(chat) || !openedInThread(chat)) continue
+      const parent = parentFor(chat.id, chat.origin.chat)
+      if (parent) put({ ...chat, parent }, removed)
+    }
+    store.writeDoc(NESTED, true)
+  }
+  /** The thread a new one hangs under; none under the main chat, beside a board or when it would close a circle. */
+  function parentFor(id, wanted) {
+    const parent = wanted && find(wanted)
+    return parent && isThread(parent) && wanted !== id && !above(wanted, find).includes(id) ? wanted : undefined
   }
   function blank(id) {
     return { id, agent: LEAD, main: true, title: MAIN_TITLE, updatedAt: 0, messages: [] }
@@ -243,11 +261,17 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     media?.sweep(new Set(imagesIn([...kept, ...coming])), droppedImages, droppedChats)
   }
 
-  const find = (id) => {
+  function find(id) {
     const row = rows.get(id)
     return row && !row.removed ? row.chat : null
   }
   memory?.resume([...rows.values()].flatMap(({ chat, removed }) => (chat && !removed ? [chat] : [])), (id, title) => void nameByAgent(id, title, true))
+  /** Also deleted ones, which may still come back. */
+  const hangingUnder = (parent) => [...rows.values()].filter(({ chat }) => chat?.parent === parent).map(({ id }) => id)
+  function hang(id, to) {
+    const { chat: { parent: _, ...chat }, removed } = rows.get(id)
+    save({ ...chat, ...under(to) }, removed)
+  }
   function get(id) {
     const chat = find(id)
     if (!chat) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
@@ -297,7 +321,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return run.steer(told.at(-1))
     }
     if (rows.has(id)) get(id)
-    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(job && { job }), ...(access && access !== 'normal' && { access }) }
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin, ...under(parentFor(id, origin.chat)) }), ...(job && { job }), ...(access && access !== 'normal' && { access }) }
     const text = chat.messages.length === 0 && chat.origin?.text
     const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
     notices.read(id)
@@ -440,7 +464,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
       id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }), ...(chat.job && { job: chat.job }), ...(waiting.has(id) && { waiting: waiting.get(id).length }),
-      ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place, local: Boolean(chat.local) }),
+      ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place, parent: chat.parent, local: Boolean(chat.local) }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
@@ -453,14 +477,14 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return (runs.size > 0 || Boolean(flows?.working)) && asks.list.length === 0
     },
 
-    /** An empty thread that waits for the user's first message. */
-    create({ chat: id, origin: given, job: raw, ...look }) {
+    /** An empty thread that waits for the user's first message. It hangs under the thread it was opened from, unless `parent` says otherwise. */
+    create({ chat: id, origin: given, job: raw, parent, ...look }) {
       const thread = readThread(look)
       const job = raw && chat.readJob(raw)
       const origin = readOrigin(given)
       if (!ID.test(id) || !thread.title) throw invalid()
       if (rows.has(id)) return
-      save({ id, agent: LEAD, ...thread, ...(origin && { origin }), ...(job && { job }), updatedAt: now(), messages: [] })
+      save({ id, agent: LEAD, ...thread, ...(origin && { origin }), ...under(parentFor(id, parent === undefined ? origin?.chat : parent)), ...(job && { job }), updatedAt: now(), messages: [] })
     },
     /** A thread the agent opens and names when the user wants it. With a `task` it starts the work there itself, never more freely than in the chat it comes from. */
     begin({ task, ...thread }) {
@@ -706,12 +730,14 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     keepName({ chat: id }) {
       save(noticed(get(id)))
     },
-    /** The name, icon, colour and purpose of a thread. An omitted part stays unchanged. */
-    change({ chat: id, ...look }) {
+    /** The name, icon, colour and purpose of a thread, and the one it hangs under; null is right under the main chat. An omitted part stays unchanged. */
+    change({ chat: id, parent, ...look }) {
       const chat = get(id)
       const next = readThread(look)
       if (!isThread(chat)) throw invalid()
-      save({ ...(next.title ? noticed(chat) : chat), ...next })
+      if (parent && parentFor(id, parent) !== parent) throw new ChatError('conflict', 'A thread can only go under another thread, and not under one of its own.')
+      const { parent: before, ...rest } = next.title ? noticed(chat) : chat
+      save({ ...rest, ...next, ...under(parent === undefined ? before : parent) })
       if (next.local !== undefined && Boolean(chat.local) !== next.local) memory?.keep(get(id))
     },
     /** The user's own order of threads. Those not named keep theirs after the named ones. */
@@ -748,14 +774,22 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         const { [id]: _, ...others } = coming
         keepComing(others)
       }
-      if (find(id)) save(find(id), now())
+      const chat = find(id)
+      if (chat) {
+        const heirs = hangingUnder(id)
+        for (const heir of heirs) hang(heir, chat.parent)
+        save({ ...chat, ...(heirs.length > 0 && { heirs }) }, now())
+      }
       purge()
     },
+    /** The threads that hung under it come back too, unless the user has moved them since. */
     restore({ chat: id }) {
       const row = rows.get(id)
       if (!row?.chat || (row.removed && row.chat.workflow)) throw new ChatError('not-found', 'This chat can no longer be restored.')
-      const { main: _, ...chat } = row.chat
-      if (row.removed) save(chat)
+      const { main: _, heirs = [], ...chat } = row.chat
+      if (!row.removed) return
+      save(chat)
+      for (const heir of heirs) if (rows.get(heir)?.chat && rows.get(heir).chat.parent === chat.parent) hang(heir, id)
     },
     /** A workflow and the chat beside it come and go together. */
     addWorkflow({ id, name }) {
@@ -845,6 +879,9 @@ const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title
 /** A thread whose icon says nothing yet gets one with its new name. */
 const titled = (chat, title) => ({ ...chat, title, ...(chat.icon === 'chat' && { icon: iconFor(title) }) })
 const isThread = ({ main, workflow }) => !main && !workflow
+const under = (parent) => (parent ? { parent } : {})
+/** Its first message says what it was opened from. A copy of a chat is no part of it. */
+const openedInThread = ({ origin, messages }) => !(origin.message && !origin.text) && /^\[From Meldbot: (?:the user|you) opened this thread (?:yourself )?from the chat /.test(messages[0]?.note ?? '')
 /** A copy is always a thread, also of the main chat or of one from beside a board. */
 const copyOf = ({ workflow: _, main: __, color: ___, place: ____, renamed: _____, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
 /** Anything new brings an archived thread back. */

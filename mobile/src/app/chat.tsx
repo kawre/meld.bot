@@ -62,11 +62,11 @@ function BoardChat({ own }: { own: string }) {
 }
 
 function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own?: string }) {
-  const { id, fresh } = useLocalSearchParams<{ id?: string; /** Begins a new thread. */ fresh?: string }>()
+  const { id, fresh, under } = useLocalSearchParams<{ id?: string; /** Begins a new thread. */ fresh?: string; /** The thread it hangs under. */ under?: string }>()
   const main = useConversations()
   const { server } = main
   const shared = useSyncExternalStore(main.mirror.subscribe, main.mirror.read)
-  const { chats, active, origin, look, setLook, create, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer } = board ?? main
+  const { chats, active, origin, look, setLook, create, line, turn, status, open, send, stop, retry, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, canSetAccess, asks, answer, canNest } = board ?? main
   const { workflows, runs, jobs, turns, tasks, references } = shared
   const [think, setThink] = useState(false)
   const isPreview = useIsPreview()
@@ -82,9 +82,9 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
 
   useFocusEffect(useCallback(() => {
     if (board || isPreview || !(id || fresh)) return
-    open(id ?? null)
-    router.setParams({ id: undefined, fresh: undefined })
-  }, [id, fresh, isPreview]))
+    open(id ?? null, !id && under ? { chat: under } : undefined)
+    router.setParams({ id: undefined, fresh: undefined, under: undefined })
+  }, [id, fresh, under, isPreview]))
 
   const draftId = own ?? chat?.id ?? 'new'
   const slot = `${server.id}/${draftId}`
@@ -189,6 +189,8 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     return from ? { source: nameOf(from), onSource: () => open(from.id) } : undefined
   }
 
+  const opener = canNest && origin ? chats.find((one) => one.id === origin.chat && !one.main) : undefined
+
   if (isPreview) return <View style={styles.root}>{chat && !(chat.main && chat.messages.length === 0) ? <Thread chat={chat} /> : <Welcome agent={agent} covered={0} onPick={() => {}} />}</View>
   return (
     <>
@@ -206,7 +208,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
             }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={side && <Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} />} react={canReact && chat === active ? react : undefined} />
           </HeaderHeightContext>
         ) : !board && !chat ? (
-          <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} quote={origin?.text} onDrop={() => open(null)} covered={full} onTouch={rise.touch} />
+          <NewThread look={look} others={chats} onChange={setLook} onCreate={() => void create()} under={opener} onTop={() => open(null)} quote={origin?.text} onDrop={() => open(null, opener && { chat: opener.id })} covered={full} onTouch={rise.touch} />
         ) : side ? (
           <ThreadStart covered={full} onTouch={rise.touch}><Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} /></ThreadStart>
         ) : (

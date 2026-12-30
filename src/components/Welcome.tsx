@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
 import { Press } from '../ui/Press'
+import { Round } from '../ui/Round'
 import { Companion } from './Companion'
 import { LookPicker } from './LookPicker'
 import { Quote } from './Origin'
@@ -26,13 +27,17 @@ type NewThreadProps = {
   others: Chat[]
   onChange(look: ThreadLook): void
   onCreate(): void
+  /** The thread it is going to hang under. */
+  under?: Chat
+  /** Puts it on the first level instead. */
+  onTop?(): void
   /** What goes along from another chat. */
   quote?: string
   onDrop?(): void
 }
 
 /** A thread before it begins: what it is for and how to recognize it. The first message is enough too. */
-export function NewThread({ look, others, onChange, onCreate, quote, onDrop }: NewThreadProps) {
+export function NewThread({ look, others, onChange, onCreate, under, onTop, quote, onDrop }: NewThreadProps) {
   const [picking, pick] = useState(false)
   const mark = markOf(look, others)
   const change = (part: ThreadLook) => onChange({ ...look, ...part })
@@ -54,6 +59,13 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop }: N
           <Field bare multiline className="new-thread-goal" label={t('Purpose')} placeholder={t('What is it for? Meld Bot will keep to it here (optional)')} rows={2} maxLength={MAX_GOAL} value={look.goal ?? ''} onChange={({ target }) => change({ goal: target.value })} />
         </div>
       </div>
+      {under && (
+        <p className="new-thread-under">
+          <Icon name="fromMain" size={14} />
+          <span>{t('Under: {title}', { title: under.title })}</span>
+          {!quote && onTop && <Round size="tiny" icon="close" label={t('Put it on the first level')} onPress={onTop} />}
+        </p>
+      )}
       {quote && <Quote text={quote} onDrop={onDrop} />}
       {picking && <LookPicker {...mark} onChange={change} />}
       <div className="new-thread-foot">
@@ -62,7 +74,7 @@ export function NewThread({ look, others, onChange, onCreate, quote, onDrop }: N
             <Button submit size="small" kind="soft" icon="add" label={t('Add to the list')} disabled={!look.title?.trim()} />
             <small>{t('or write the first message below')}</small>
           </>
-        ) : !quote && !picking && templates.map(({ name, icon, color, goal }) => (
+        ) : !quote && !under && !picking && templates.map(({ name, icon, color, goal }) => (
           <Button key={name} kind="soft" size="small" lead={<ThreadIcon look={{ icon, color }} size={20} />} label={t(name)} onPress={() => onChange({ title: t(name), icon, color, goal: t(goal) })} />
         ))}
       </div>
