@@ -7,13 +7,12 @@ import { KeyboardGestureArea } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle, ZoomIn, ZoomOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EDITOR } from '../../../core/flow'
-import { fade, round } from '../../../src/design/tokens'
+import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { nameOfMode } from '../../../src/lib/access'
 import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
-import { hexOf, markOf } from '../../../src/lib/marks'
 import { nameOf, quoteOf } from '../../../src/lib/threads'
 import type { Ask, Chat, Message, ThreadLook } from '../../../src/types'
 import { Background } from '../Background'
@@ -162,10 +161,13 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     settling.current = settle
   })
   const side = !board && chat && !chat.main ? chat : undefined
-  const tone = side && hexOf(markOf(side).color)
   const faced = agent === LEAD && Boolean(board || chat?.main)
-  const { icon, color } = !board && chat ? chat : {}
-  const title = useMemo(() => () => <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />, [name, faced, icon, color])
+  const { icon, color } = side ?? {}
+  const homeId = side && home?.id
+  const title = useMemo(() => () => homeId
+    ? <Button kind="quiet" size="small" icon="back" label={t('Main chat')} onPress={() => open(homeId)} />
+    : <Title name={name} faced={faced} look={icon && color ? { icon, color } : undefined} onPress={() => settling.current()} />,
+    [name, faced, icon, color, homeId, open])
   /** A clean thread about one message: only the message goes along. */
   const openThread = (message: Message) => {
     if (chat) open(null, { chat: chat.id, message: message.id, text: quoteOf(message) })
@@ -187,17 +189,14 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         an invisible strip that made the field jump by itself, so there the gesture starts at the keyboard.
       */}
       <KeyboardGestureArea style={styles.root} interpolator="ios" offset={isIOS ? undefined : full - rise.lift} textInputNativeID={isIOS ? undefined : INPUT}>
-        {side && tone && (
-          <View style={[styles.threadBar, { marginTop: isIOS ? top : 0, backgroundColor: fade(tone, 0.14) }]}>
-            <Press style={styles.summary} onPress={() => shape(side.id)}>
-              <View style={[styles.dot, { backgroundColor: tone }]} />
-              <View style={styles.details}>
-                <Label kind="subheadline" style={styles.name}>{t('Side thread')}</Label>
-                <Label kind="footnote" muted numberOfLines={2}>{side.goal || side.title}</Label>
-              </View>
-            </Press>
-            {home && <Button kind="raised" size="small" icon="back" label={t('Main chat')} style={styles.home} onPress={() => open(home.id)} />}
-          </View>
+        {side && (
+          <Press style={[styles.threadBar, { marginTop: isIOS ? top : 0 }]} label={t('{name}, chat settings', { name })} onPress={settle}>
+            <ThreadIcon look={side} size={38} />
+            <View style={styles.details}>
+              <Label kind="title3" numberOfLines={1}>{name}</Label>
+              {side.goal && <Label kind="footnote" muted numberOfLines={2}>{side.goal}</Label>}
+            </View>
+          </Press>
         )}
         {chat && (chat.messages.length > 0 || current) ? (
           <HeaderHeightContext value={focused || side ? 0 : top}>
@@ -302,11 +301,8 @@ function Title({ name, faced, look, onPress }: { name: string; faced: boolean; l
 }
 
 const styles = StyleSheet.create({
-  threadBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  details: { flex: 1 },
-  home: { flexShrink: 0 },
+  threadBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 6, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  details: { flex: 1, gap: 2 },
   computer: { alignSelf: 'flex-start', marginBottom: 12 },
   root: { flex: 1, backgroundColor: colors.paper },
   jump: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },

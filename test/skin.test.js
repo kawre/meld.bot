@@ -569,14 +569,19 @@ test('a report has separate scrollable blocks but one message and one set of act
   assert.deepEqual(parts(draw(Prose, { text })), [])
 })
 
-test('the thread bar shows the purpose or title and keeps the source passage in the conversation', async () => {
+test('a thread has a way back, its own name and optional purpose, and keeps the source passage', async () => {
   const { from } = await load()
   const { ThreadBar, Origin } = await from('components/Origin.tsx')
   const chat = talk('trip', { icon: 'travel', color: 'green', goal: 'Visit Rome.', messages: [{ text: 'Hi' }] })
   const props = { chat, onEdit() {}, onMain() {} }
-  assert.match(draw(ThreadBar, props), /--tone:#55B96A.*Side thread.*Visit Rome\..*Main chat/)
-  assert.match(draw(ThreadBar, { chat: talk('work') }), /Side thread.*About work/)
+  const header = draw(ThreadBar, props)
+  assert.match(header, /Main chat.*<h1.*About trip.*Visit Rome\./)
+  assert.doesNotMatch(header, /Side thread/)
+  const withoutGoal = draw(ThreadBar, { chat: talk('work') })
+  assert.match(withoutGoal, /<strong>About work<\/strong>/)
+  assert.doesNotMatch(withoutGoal, /thread-purpose|Main chat/)
   assert.equal(draw(Origin, props), '')
+  assert.equal(draw(Origin, { chat: { ...chat, messages: [] } }), '')
   assert.match(draw(Origin, { chat: { ...chat, origin: { text: 'By train' } } }), /By train/)
   assert.match(draw(Origin, { chat: talk('work') }), /Say what this thread is for/)
 })

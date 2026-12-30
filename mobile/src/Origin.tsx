@@ -3,7 +3,6 @@ import { t } from '../../src/i18n'
 import { inLine } from '../../src/lib/threads'
 import type { Chat } from '../../src/types'
 import { colors } from './theme'
-import { ThreadIcon } from './ThreadIcon'
 import { Icon } from './ui/Icon'
 import { Label } from './ui/Label'
 import { Press } from './ui/Press'
@@ -24,19 +23,17 @@ type Props = { chat: Chat; source?: string; onSource?(): void; onEdit(): void }
 /** The top of a side thread: what it is, what it is for and what went along. */
 export function Origin({ chat, source, onSource, onEdit }: Props) {
   const { title, origin, former, goal } = chat
-  const empty = chat.messages.length === 0
-  if (!empty && !source && !origin?.text && (!former || former === title)) return null
+  const askGoal = !chat.messages.length && !goal
   const line = source ? t('Thread from: {title}', { title: source }) : former && former !== title ? t('Once a chat with {name}', { name: former }) : undefined
+  if (!askGoal && !line && !origin?.text) return null
   const about = <>
     <Icon name="fromMain" size={13} color={colors.muted} />
     <Label kind="footnote" muted numberOfLines={1} style={styles.text}>{line}</Label>
   </>
   return (
     <View style={styles.root}>
-      {empty && <Press label={`${title}, ${t('Name, icon and purpose')}`} style={styles.head} onPress={onEdit}>
-        <ThreadIcon look={chat} size={64} />
-        <Label kind="title3" style={styles.center}>{title}</Label>
-        <Label kind="subheadline" muted style={styles.center}>{goal || t('Say what this thread is for')}</Label>
+      {askGoal && <Press style={styles.head} onPress={onEdit}>
+        <Label kind="subheadline" muted style={styles.center}>{t('Say what this thread is for')}</Label>
       </Press>}
       {line && (source && onSource ? <Press label={line} hitSlop={10} style={styles.line} onPress={onSource}>{about}</Press> : <View style={styles.line}>{about}</View>)}
       {origin?.text && <Quote text={origin.text} />}

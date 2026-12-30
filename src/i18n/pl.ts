@@ -1244,7 +1244,6 @@ export const ui = {
   'Restore default': 'Przywróć domyślny',
   'Shape {number}': 'Kształt {number}',
   'Color {number}': 'Kolor {number}',
-  'Side thread': 'Wątek poboczny',
   'Main chat': 'Główny czat',
   'Move this talk to a thread?': 'Odłożyć to jako osobną rozmowę?',
   'Name of the thread': 'Nazwa rozmowy',

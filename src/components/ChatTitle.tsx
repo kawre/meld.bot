@@ -74,6 +74,7 @@ export function Actions({ label, items, large }: { label: string; items: MenuIte
               key={item.label}
               size="small"
               danger={item.danger}
+              disabled={item.off}
               icon={item.icon}
               title={asked === item.label ? item.sure : item.label}
               onPress={() => {
