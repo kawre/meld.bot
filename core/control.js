@@ -3,7 +3,7 @@
 import { ACCESS } from './access.js'
 import { describeSettings, isFilled } from './catalog.js'
 import { LEAD } from './former.js'
-import { COLORS, ICONS, MAX_GOAL } from './marks.js'
+import { colorFor, COLORS, ICONS, MAX_GOAL } from './marks.js'
 import { ChatError } from './ports.js'
 import { findSkill, LIMITS, MAX_NOTES, readSkills } from './skills.js'
 import { NAMING } from './title.js'
@@ -45,7 +45,7 @@ const FIELDS = {
   title: text(`The name of the thread: ${NAMING}, unless the user asks for exactly that name.`),
   back: { type: 'integer', description: 'How many of the latest replies to leave out. Default 0.' },
   icon: { type: 'string', enum: ICONS, description: 'What the user recognizes the thread by. Left out, one is picked by the title.' },
-  color: { type: 'string', enum: Object.keys(COLORS) },
+  color: { type: 'string', enum: Object.keys(COLORS), description: 'Mind the colors other threads have, shown by read_app about chats. Left out, a new thread gets the least used one, and it never repeats a color while another is used less. When the user asks for exactly this color, use set_thread after opening.' },
   goal: text(`What the thread is always for and what to keep to in it, in the language of the user, at most ${MAX_GOAL} characters. You get it with every message there. It replaces the old one; an empty text removes it.`),
   handoff: text(`What was agreed so far, in a few sentences in the language of the user, at most ${MAX.about} characters. The thread sees nothing else of this chat.`),
   task: text(`What to do in the thread, whole and clear on its own, in the language of the user, at most ${MAX.task} characters. You start on it there at once, beside this reply. The thread sees nothing else of this chat, and the user sees this text there. With open_thread, leave it out when the user wants to write first.`),
@@ -278,11 +278,12 @@ export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
       if (task && here.starts >= MAX_STARTS) throw refuse('No more threads can be set to work in this reply.')
       const id = newId()
       const goal = readGoal(input.goal)
+      const color = colorFor(app().chats().filter(({ removed }) => !removed), input.color)
       return {
-        command: 'thread-create', target: title, body: { chat: id, title, ...lookOf(input), ...(goal && { goal }), ...(task && { task }), origin: { chat: here.chat, ...(about && { text: about }) } },
+        command: 'thread-create', target: title, body: { chat: id, title, ...lookOf({ ...input, color }), ...(goal && { goal }), ...(task && { task }), origin: { chat: here.chat, ...(about && { text: about }) } },
         ask: Boolean(goal), ...(goal && { title: 'wants to open a thread with a purpose' }), changes: [{ label: 'Name', value: title }, ...(goal ? [{ label: 'Purpose', value: goal }] : []), ...(task ? [{ label: 'First task', value: task }] : [])],
         thread: id,
-        said: `Opened. Its id is ${id}. The user sees it in the list of threads, and here as a link. ${task ? 'You are already working on the task there, so do not do it here as well.' : 'The user writes the first message there.'}`,
+        said: `Opened. Its id is ${id}. The user sees it in the list of threads, and here as a link. ${task ? 'You are already working on the task there, so do not do it here as well.' : 'The user writes the first message there.'}${input.color && input.color !== color ? ` Its color is ${color}, because more threads have ${input.color}.` : ''}`,
       }
     },
     message_thread(input, here) {

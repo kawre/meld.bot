@@ -25,3 +25,4 @@ export function toWav(samples: Float32Array, rate: number) {
 export const RATE = 16_000
 
 export const addSpoken = (text: string, heard: string) => (text && !/\s$/.test(text) ? `${text} ` : text) + heard
+export const dropSpoken = (text: string, heard: string) => (heard && text.endsWith(heard) ? text.slice(0, -heard.length).replace(/ $/, '') : text)

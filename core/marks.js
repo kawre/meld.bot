@@ -77,10 +77,10 @@ export function iconFor(...texts) {
   return 'chat'
 }
 
-/** The colour the fewest of the other threads have. */
-export function colorFor(others) {
-  const uses = (tone) => others.filter(({ color }) => color === tone).length
-  return TONES.toSorted((a, b) => uses(a) - uses(b))[0]
+/** The colour the fewest of the other threads on the list have. The wanted one wins only among equals. */
+export function colorFor(others, wanted) {
+  const uses = (tone) => others.filter(({ color, archived }) => color === tone && !archived).length
+  return TONES.toSorted((a, b) => uses(a) - uses(b) || Number(b === wanted) - Number(a === wanted))[0]
 }
 
 /** A thread always has an icon, a colour and a place on the list, which only the user changes. */

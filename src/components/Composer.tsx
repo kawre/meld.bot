@@ -5,10 +5,11 @@ import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
 import { encode, readAttachment } from '../lib/files'
 import { addAttachments, isPdf, isUnread } from '../lib/pdf'
+import { drawWaveform } from '../lib/dictation.ts'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import { useUnsaved } from '../lib/unsaved'
-import { addSpoken } from '../lib/wav'
+import { addSpoken, dropSpoken } from '../lib/wav'
 import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -68,11 +69,23 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
 
 function Waveform({ level, message }: { level: React.RefObject<number | null>; message: string }) {
   const bars = useWaveform(level, 88)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const element = canvas.current
+    const context = element?.getContext('2d')
+    if (!element || !context || !bars) return
+    const { clientWidth, clientHeight } = element
+    const width = Math.round(clientWidth * devicePixelRatio)
+    const height = Math.round(clientHeight * devicePixelRatio)
+    if (element.width !== width) element.width = width
+    if (element.height !== height) element.height = height
+    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+    context.fillStyle = getComputedStyle(element).color
+    drawWaveform(context, bars, clientWidth, clientHeight)
+  }, [bars])
   return <>
     <span role="status" className={bars ? 'sr-only' : undefined}>{message}</span>
-    {bars && <div className="dictation-wave" aria-hidden="true">
-      {bars.map((value, i) => <i key={i} style={{ height: 3 + value * 23, opacity: 0.4 + value * 0.6 }} />)}
-    </div>}
+    {bars && <canvas ref={canvas} className="dictation-wave" aria-hidden="true" />}
   </>
 }
 
@@ -106,7 +119,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice, slot, submit)
+  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), (heard) => setText((now) => dropSpoken(now, heard)), onNotice, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))

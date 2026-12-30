@@ -1,11 +1,11 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { LIMITS } from '../../core/dictation.js'
 import { t } from '../i18n/index.ts'
 import { transcribe } from './api.ts'
 import { voiceLevel } from './dictation.ts'
 import { useDictationSession } from './useDictationStatus.ts'
 import { encode } from './files.ts'
-import { RATE, toWav } from './wav.ts'
+import { addSpoken, RATE, toWav } from './wav.ts'
 
 type Recognition = {
   lang: string
@@ -66,25 +66,33 @@ function monitor(stream: MediaStream, level: RefObject<number | null>) {
   return close
 }
 
-export function useDictation(service: boolean, onText: Listener, onError: Listener, slot: string | undefined, onSend: () => void) {
+export function useDictation(service: boolean, onText: Listener, onDiscard: Listener, onError: Listener, slot: string | undefined, onSend: () => void) {
   const session = useDictationSession(slot, onSend)
   const level = useRef<number | null>(null)
-  const recognition = useRef<Recognition | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
-  const present = useRef(true)
-  useEffect(() => {
-    present.current = true
-    return () => {
-      present.current = false
-      recognition.current?.abort()
-      if (recorder.current?.state === 'recording') recorder.current.stop()
-    }
-  }, [])
+  const current = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => {
+    if (!current.current) return
+    current.current.abort()
+    current.current = null
+    session.complete(false)
+  }, [slot])
 
-  async function record() {
+  function begin() {
+    current.current = new AbortController()
+    session.start()
+    return current.current.signal
+  }
+
+  function finish(recognized: boolean) {
+    current.current = null
+    session.complete(recognized)
+  }
+
+  async function record(signal: AbortSignal) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
     const release = () => stream.getTracks().forEach((track) => track.stop())
-    if (!present.current) {
+    if (signal.aborted) {
       release()
       return null
     }
@@ -94,80 +102,88 @@ export function useDictation(service: boolean, onText: Listener, onError: Listen
       const done = new Promise<Blob>((resolve, reject) => {
         engine.ondataavailable = ({ data }) => void pieces.push(data)
         engine.onstop = () => {
-          if (present.current) session.stop()
+          if (!signal.aborted) session.stop()
           resolve(new Blob(pieces, { type: engine.mimeType }))
         }
         engine.onerror = () => reject(new Error())
       })
       engine.start()
       recorder.current = engine
+      signal.addEventListener('abort', () => {
+        if (engine.state === 'recording') engine.stop()
+        release()
+      })
       session.listen(() => {
         if (engine.state === 'recording') engine.stop()
       })
       const limit = setTimeout(() => session.stop(), LIMITS.seconds * 1000)
       return await done.finally(() => clearTimeout(limit))
     } finally {
-      recorder.current = null
+      if (recorder.current?.stream === stream) recorder.current = null
       release()
     }
   }
 
   async function start() {
     if (!navigator.mediaDevices) return onError(t('The microphone works only over HTTPS. Open Meldbot at an address that starts with https://.'))
-    session.start()
+    const signal = begin()
     let recognized = false
     try {
-      const wav = await record().then((recording) => (recording?.size && present.current ? convert(recording) : null)).catch((error) => {
+      const wav = await record(signal).then((recording) => (recording?.size && !signal.aborted ? convert(recording) : null)).catch((error) => {
         throw new Error(reasonOf(error))
       })
+      if (signal.aborted) return
       const text = wav ? (await transcribe(await encode(wav))).trim() : ''
-      if (!present.current) return
+      if (signal.aborted) return
       recognized = Boolean(text)
       if (text) onText(text)
       else onError(t('No speech was recognized'))
     } catch (error) {
-      if (present.current) onError((error as Error).message)
+      if (!signal.aborted) onError((error as Error).message)
     } finally {
-      if (present.current) session.complete(recognized)
+      if (!signal.aborted) finish(recognized)
     }
   }
 
   function recognize() {
     if (!Engine) return
     const engine = new Engine()
-    let recognized = false
+    let heard = ''
     let failed = false
+    let signal: AbortSignal | undefined
     engine.lang = navigator.language
     engine.continuous = true
     engine.onresult = ({ resultIndex, results }) => {
-      if (!present.current || failed) return
+      if (signal?.aborted || failed) return
       for (let i = resultIndex; i < results.length; i++) {
         const text = results[i][0].transcript.trim()
         if (!results[i].isFinal || !text) continue
-        recognized = true
+        heard = addSpoken(heard, text)
         onText(text)
       }
     }
     engine.onerror = ({ error }) => {
       failed = true
-      if (!present.current) return
+      if (signal?.aborted) return
       if (error === 'not-allowed') onError(t('Allow microphone access in the browser settings'))
       else if (error === 'no-speech') onError(t('No speech was recognized'))
       else if (error !== 'aborted') onError(t('Dictation is unavailable right now'))
     }
     engine.onend = () => {
-      recognition.current = null
-      if (!present.current) return
-      if (!recognized && !failed) onError(t('No speech was recognized'))
-      session.complete(recognized && !failed)
+      if (signal?.aborted) return
+      if (!heard && !failed) onError(t('No speech was recognized'))
+      finish(Boolean(heard) && !failed)
     }
     try {
       engine.start()
     } catch (error) {
       return onError(reasonOf(error))
     }
-    recognition.current = engine
-    session.start()
+    signal = begin()
+    signal.addEventListener('abort', () => {
+      engine.abort()
+      onDiscard(heard)
+    })
     session.listen(() => engine.stop())
   }
 
