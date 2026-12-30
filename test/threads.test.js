@@ -5,6 +5,7 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
 import { createHub } from '../core/hub.js'
+import { topicOf } from '../core/title.js'
 import { createApi } from '../server/api.js'
 import { openMirror } from '../src/lib/mirror.ts'
 import { hasOutcome, lastLine, mainOf, moved, nameOf, threadsOf } from '../src/lib/threads.ts'
@@ -151,7 +152,7 @@ test('chats from the time of several agents all stay: the latest of each on the 
     assert.deepEqual(new Set(list(one)), new Set(['byte', 'spark', 'lead-named']))
     assert.deepEqual(new Set(list(one, true)), new Set(['lead-old', 'byte-old', 'spark-old']))
     const { title, goal, agent, former } = one.look('spark')
-    assert.deepEqual([title, goal, agent, former], ['Spark', 'Learning Spanish', 'meldbot', 'Spark'])
+    assert.deepEqual([title, goal, agent, former], ['Learning Spanish', 'Learning Spanish', 'meldbot', 'Spark'])
     assert.deepEqual([one.look('byte').title, one.look('byte').goal], ['About byte', undefined])
     for (const { id, messages } of one.snapshot().chats) assert.deepEqual(messages.map(({ text }) => text), [`Ask ${id}`, `Say ${id}`])
   }
@@ -205,4 +206,41 @@ test('threads are listed by their place, and one that has none yet comes last', 
   assert.deepEqual(chats.slice(0, 3).map(nameOf), ['About b', 'About new', 'Meld Bot'])
   assert.deepEqual([hasOutcome(chats[0]), hasOutcome(chats[2]), hasOutcome({ ...chats[0], messages: [] })], [true, false, false])
   assert.equal(lastLine({ messages: [{ text: '**Bold** [link](https://a.b)\nmore' }, { text: 'step', step: 1 }] }), 'Bold link more')
+})
+
+test('a thread still called by its former agent is renamed by its topic, once, and the name stays only when the user wants it', async (t) => {
+  let title = 'Stefan'
+  const agents = { 'agent-stefan': { provider: 'a', model: '', custom: { name: 'Stefan', role: 'x' } }, 'agent-ola': { provider: 'a', model: '', custom: { name: 'Ola', role: 'x' } } }
+  const old = (id, former, goal, more) => talk(id, { former, goal, title: former, named: true, icon: 'chat', color: 'blue', place: 0, ...more })
+  const saved = [
+    talk('lead', { main: true }), old('stocks', 'Stefan', 'giełda, spółki i dywidendy'), old('vague', 'Ola', 'Pomaga mi we wszystkich sprawach po kolei'),
+    old('own', 'Stefan', 'Travel', { title: 'Stefan i ja' }),
+  ]
+  const { hub, start, settled, say, asked } = serve(t, { saved, agents, act: () => `Sure.\n<chat-title>${title}</chat-title><chat-next></chat-next>` })
+  const look = (id, one = hub) => [one.look(id).title, one.look(id).named, one.look(id).former]
+  assert.deepEqual([look('stocks'), hub.look('stocks').icon], [['Giełda', undefined, 'Stefan'], 'chart'])
+  assert.deepEqual(look('vague'), ['Ola', undefined, 'Ola'])
+  assert.deepEqual(look('own'), ['Stefan i ja', true, 'Stefan'])
+
+  say('vague', 'Plan my week')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Ola', 'the name of an agent is not a topic')
+  title = 'Plan tygodnia'
+  say('vague', 'And the next one')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Plan tygodnia')
+  title = 'Else'
+  say('vague', 'Thanks')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Plan tygodnia')
+  assert.match(asked[0].instructions, /one to three words[\s\S]*Never just the name of a person or an agent/)
+
+  hub.rename({ chat: 'stocks', title: 'Stefan' })
+  hub.close()
+  const { hub: again } = start()
+  assert.deepEqual([look('stocks', again).slice(0, 2), look('vague', again)[0]], [['Stefan', true], 'Plan tygodnia'])
+})
+
+test('a purpose gives a name only when it begins with one', () => {
+  assert.deepEqual(['giełda, spółki', 'Health and training', 'Zdrowie: dieta', 'Follow the companies I ask about.', '', undefined, 'x'.repeat(40)].map(topicOf), ['Giełda', 'Health and training', 'Zdrowie', undefined, undefined, undefined, undefined])
 })
