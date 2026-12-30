@@ -4,6 +4,7 @@ import type { Skin } from '../src/skin/contract'
 const shapes = ['a', 'b', 'c']
 
 export const skin: Skin = {
+  styles: [],
   shapes,
   newShape: 'b',
   glances: ['!', '?'],

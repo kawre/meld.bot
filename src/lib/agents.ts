@@ -31,7 +31,7 @@ try {
 } catch {
   // The names will come after connecting.
 }
-let appearance = faces.meldbot
+let appearance: Appearance = faces.meldbot
 let editor = editorLook()
 let current = everyone()
 
@@ -46,7 +46,7 @@ function everyone(): Agents {
     prompts: prompts.map(([title, text]) => [t(title), t(text)]),
   }
   return {
-    ...Object.fromEntries(Object.entries(former).map(([id, name]) => [id, { ...lead, name, role: '', color: FORMER_COLOR, prompts: [] }])),
+    ...Object.fromEntries(Object.entries(former).map(([id, name]) => [id, { ...lead, name, role: '', style: 'jelly', color: FORMER_COLOR, prompts: [] }])),
     [LEAD]: { ...lead, ...appearance },
   }
 }
@@ -59,7 +59,7 @@ onLanguage(update)
 
 /** Takes the names of former agents from the app's state. */
 export function syncAgents({ former: next, appearance: saved }: Status) {
-  const look = saved ?? faces.meldbot
+  const { style, shape, color } = { ...faces.meldbot, ...saved }
   if (next && JSON.stringify(next) !== JSON.stringify(former)) {
     former = next
     try {
@@ -67,8 +67,8 @@ export function syncAgents({ former: next, appearance: saved }: Status) {
     } catch {
       // Storage is blocked: the names will load from the state.
     }
-  } else if (appearance.shape === look.shape && appearance.color === look.color) return
-  appearance = { ...faces.meldbot, shape: look.shape, color: look.color }
+  } else if (appearance.style === style && appearance.shape === shape && appearance.color === color) return
+  appearance = { ...faces.meldbot, style, shape, color }
   update()
 }
 

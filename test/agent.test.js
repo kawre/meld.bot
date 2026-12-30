@@ -135,9 +135,9 @@ test('changing the main avatar leaves model assignment, shared instructions and 
   const chat = start()
   const before = chat.status()
   const change = (appearance) => chat.assign({ meldbot: { appearance } })
-  assert.deepEqual(before.appearance, { shape: 'ghost', color: '#B49AFF', rev: 0 })
-  const look = { shape: 'cloud', color: '#58DFBD', rev: 0 }
-  for (const bad of [{ shape: 'a b' }, { color: 'blue' }, { color: ['#ffffff'] }]) {
+  assert.deepEqual(before.appearance, { style: 'plush', shape: 'ghost', color: '#B49AFF', rev: 0 })
+  const look = { style: 'jelly', shape: 'cloud', color: '#58DFBD', rev: 0 }
+  for (const bad of [{ style: 'a b' }, { style: null }, { shape: 'a b' }, { color: 'blue' }, { color: ['#ffffff'] }]) {
     assert.throws(() => change({ ...look, ...bad }), { code: 'invalid' })
   }
   change(look)
@@ -146,6 +146,8 @@ test('changing the main avatar leaves model assignment, shared instructions and 
   chat.assign({ meldbot: { provider: 'a', model: 'new', think: true, rev: 0 } })
   assert.deepEqual(chat.appearance(), { ...look, rev: 1 })
   change({ ...before.appearance, rev: 1 })
+  change({ shape: 'circle', color: '#73B7FF', rev: 2 })
+  assert.deepEqual(chat.appearance(), { style: 'plush', shape: 'circle', color: '#73B7FF', rev: 3 })
   assert.equal(chat.status().agents.meldbot.model, 'new')
   assert.equal(chat.status().agents.meldbot.think, true)
   assert.deepEqual(settings.load().agents.byte, { model: 'old' })

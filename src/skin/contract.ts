@@ -1,9 +1,12 @@
 import type { Feeling } from '../types'
 import type { ComponentType } from 'react'
+import type { Text } from '../i18n/index.ts'
 
 // The port for the agents' look. Types only, no DOM, so the phone uses it too.
 
 export type Appearance = {
+  /** One of the skin's `styles`, e.g. `plush`. May come from another skin. */
+  style?: string
   /** One of the skin's `shapes`, saved with the agent (a-z, up to 20 characters). May come from another skin. */
   shape: string
   /** Any #rrggbb color. */
@@ -26,7 +29,6 @@ export type Direction = { x: number; y: number }
 
 export type FigureProps = {
   look: Appearance
-  lead?: boolean
   failed?: boolean
   reducedMotion?: boolean
   variant: Variant
@@ -40,6 +42,8 @@ export type FigureProps = {
 }
 
 export type Skin = {
+  /** Materials to choose from, independent of the shape and the color. */
+  styles: readonly { id: string; name: Text }[]
   /** Shapes to choose from in the agent window. */
   shapes: readonly string[]
   /** The shape a new agent starts with. */

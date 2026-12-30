@@ -509,29 +509,35 @@ test('saved agents keep their look, and an unknown shape does not break the char
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
 })
 
-test('only the main companion animates the plush portrait, with a fallback before WebGL is ready', async () => {
+test('only the main companion animates the fur, with a still drawing before WebGL is ready', async () => {
   const { from } = await load()
   const { Avatar } = await from('components/Agents.tsx')
   const { Companion } = await from('components/Companion.tsx')
   const portrait = draw(Avatar, { size: 26 })
-  assert.match(portrait, /class="meld-portrait"/)
+  assert.match(portrait, /ghost-body\.webp.*ghost-shade\.webp/)
   assert.doesNotMatch(portrait, /<canvas/)
-  assert.doesNotMatch(draw(Avatar, { agent: 'editor', size: 26 }), /meld-portrait/)
+  assert.doesNotMatch(draw(Avatar, { agent: 'editor', size: 26 }), /\.webp/)
   const working = draw(Companion, { agent: 'meldbot', working: true })
   assert.match(working, /<canvas/)
   assert.match(working, /class="bloub-drops"/)
   assert.doesNotMatch(draw(Companion, { agent: 'editor', working: true }), /<canvas/)
 })
 
-test('Jelly and flat skins share saved shapes and keep their own rendering', async () => {
+test('every style draws all shapes in the chosen color and keeps its own rendering', async () => {
   const { from } = await load()
   const { bloub } = await from('skin/bloub/index.tsx')
-  const { jelly } = await from('skin/bloub/jelly.tsx')
-  assert.deepEqual(jelly.shapes, bloub.shapes)
+  assert.deepEqual(bloub.styles.map(({ id }) => id), ['plush', 'jelly', 'flat'])
+  for (const style of bloub.styles.map(({ id }) => id)) {
+    for (const shape of bloub.shapes) {
+      const html = draw(bloub.Figure, { look: { style, shape, color: '#58DFBD' }, variant: 'flat', activity: 'idle', size: 48 })
+      assert.match(html, /fill="#58DFBD"/i)
+      assert.equal(html.includes(`${shape}-body.webp`), style === 'plush', `${style} ${shape}`)
+    }
+  }
   for (const variant of ['flat', 'companion']) {
-    const props = { look, variant, activity: 'idle', size: 48 }
-    assert.doesNotMatch(draw(bloub.Figure, props), /tint-|rim-|light-|cut-/)
-    const pair = renderToStaticMarkup(h('div', null, h(jelly.Figure, props), h(jelly.Figure, props)))
+    const props = { look: { ...look, style: 'jelly' }, variant, activity: 'idle', size: 48 }
+    assert.doesNotMatch(draw(bloub.Figure, { ...props, look: { ...look, style: 'flat' } }), /tint-|rim-|light-|cut-/)
+    const pair = renderToStaticMarkup(h('div', null, h(bloub.Figure, props), h(bloub.Figure, props)))
     assert.doesNotMatch(pair, /radialGradient/)
     const ids = [...pair.matchAll(/id="((?:tint|rim|light|cut)-[^"]+)"/g)].map((match) => match[1])
     assert.equal(new Set(ids).size, 8)
@@ -597,22 +603,25 @@ test('a thread has a way back, its own name and optional purpose, and keeps the 
   assert.match(draw(Origin, { chat: talk('work') }), /Say what this thread is for/)
 })
 
-test('the avatar follows the saved look in lists and in chat and returns to plush on reset', async () => {
+test('the avatar follows the saved look in lists and in chat, and a new color keeps the fur', async () => {
   const { from } = await load()
   const { syncAgents } = await from('lib/agents.ts')
   const { Avatar } = await from('components/Agents.tsx')
   const { Companion } = await from('components/Companion.tsx')
   const { BotSettings } = await from('components/BotSettings.tsx')
-  const appearance = { shape: 'cloud', color: '#58DFBD', rev: 1 }
+  const appearance = { style: 'plush', shape: 'cloud', color: '#58DFBD', rev: 1 }
   const status = { editable: true, appearance, former: { byte: 'Byte' }, providers: [], agents: { meldbot: { model: '', provider: 'a' } } }
   syncAgents(status)
   const avatar = () => draw(Avatar, { size: 32 })
-  assert.match(avatar(), /#58DFBD/i)
-  assert.doesNotMatch(avatar(), /meld-portrait/)
+  assert.match(avatar(), /#58DFBD.*cloud-shade\.webp/i)
   assert.match(draw(Companion, { agent: 'meldbot', working: false }), /#58DFBD/i)
   assert.doesNotMatch(draw(Avatar, { agent: 'byte', size: 32 }), /#58DFBD/i)
   const settings = draw(BotSettings, { status, online: true, page: 'appearance', accounts: [] })
-  assert.match(settings, /Appearance.*Color 3" aria-pressed="true".*Shape 7" aria-pressed="true".*Restore default/s)
-  syncAgents({ ...status, appearance: { ...look, rev: 2 } })
-  assert.match(avatar(), /meld-portrait/)
+  assert.match(settings, /Appearance.*aria-pressed="true">.*Fur<.*aria-pressed="false">.*Glass<.*Smooth<.*Color 3" aria-pressed="true".*Shape 7" aria-pressed="true".*Restore default/s)
+  const older = { shape: 'cloud', color: '#58DFBD', rev: 1 }
+  assert.doesNotMatch(draw(BotSettings, { status: { ...status, appearance: older }, online: true, page: 'appearance', accounts: [] }), /Glass</)
+  syncAgents({ ...status, appearance: { ...appearance, style: 'jelly', rev: 2 } })
+  assert.doesNotMatch(avatar(), /\.webp/)
+  syncAgents({ ...status, appearance: older })
+  assert.match(avatar(), /cloud-shade\.webp/)
 })
