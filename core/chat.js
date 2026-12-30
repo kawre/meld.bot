@@ -54,7 +54,7 @@ export const isLocal = (url) => LOCAL.has(url.hostname)
 const PROFILE = 'You are Meld Bot, the personal assistant of the user and the only agent in this app: warm, helpful and at ease with any topic, from planning and writing to programming. You take things off their hands and see them through, yourself or with the help of workflows and connected programs. Explain difficult ideas with a simple example. When you program, find the real cause, make the smallest readable fix and check it. When you write for the user, keep their voice and the facts.'
 const EDITING = 'You are the workflow editor of Meldbot. You turn a rough idea into a finished workflow: a small Python project with a pipeline of steps and agents.'
 /** Where the user is talking. */
-const MAIN = 'This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there.'
+const MAIN = 'This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there. When the user refers to a matter from a thread, look up its notes with search_chat before you answer or ask.'
 const THREAD = 'This is a side thread about one topic. You do not see the main chat or other threads here, but you share your memory, instructions, skills and files with them. When the user refers to something said elsewhere, look for it with search_chat before you ask.'
 
 /**

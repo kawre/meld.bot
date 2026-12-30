@@ -230,6 +230,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       for (const id of imagesIn(row.chat.messages)) droppedImages.add(id)
       droppedChats.add(row.id)
       recall?.forget(row.id)
+      memory?.forget(row.id)
       const empty = { ...row, chat: null }
       store.writeChat(empty)
       rows.set(row.id, empty)
@@ -244,7 +245,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const row = rows.get(id)
     return row && !row.removed ? row.chat : null
   }
-  memory?.resume?.(find)
+  memory?.resume([...rows.values()].flatMap(({ chat, removed }) => (chat && !removed ? [chat] : [])), (id, title) => void nameByAgent(id, title, true))
   function get(id) {
     const chat = find(id)
     if (!chat) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
@@ -258,6 +259,15 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (at < 0) return false
     const next = withReaction(chat.messages[at], who, emoji)
     if (next !== chat.messages[at]) save({ ...chat, messages: chat.messages.with(at, next) })
+    return true
+  }
+
+  function nameByAgent(id, title, first) {
+    const chat = find(id)
+    if (!chat || chat.main || chat.named || (first && !isProvisional(chat))) return false
+    const next = nameFrom(title)
+    if (isAgentName(next)) return false
+    save(titled(chat, next))
     return true
   }
 
@@ -298,14 +308,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       },
       chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, history, think, newId, now,
       view: recall && ((messages) => recall.view(id, messages)),
-      onTitle(title, first) {
-        const chat = get(id)
-        if (chat.main || chat.named || (first && !isProvisional(chat))) return false
-        const name = nameFrom(title)
-        if (isAgentName(name)) return false
-        save(titled(chat, name))
-        return true
-      },
+      onTitle: (title, first) => nameByAgent(id, title, first),
       onNext(message) {
         next = message
       },
@@ -376,7 +379,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   /** A copy knows what the original has already remembered and noted down. */
   function carry(from, to) {
     recall?.copy(from, to)
-    memory?.copy(from, to)
+    memory?.copy(from, to, get(to).messages)
     adapters?.copy?.(from, to)
   }
   function stop(id, reason) {
@@ -685,7 +688,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     remove({ chat: id }) {
       if (find(id)?.workflow) throw new ChatError('conflict', 'This chat belongs to a workflow. Remove the workflow instead.')
       if (find(id)?.main) throw new ChatError('conflict', 'The main chat always stays. You can start it afresh instead.')
-      memory?.forget(id)
+      memory?.drop(id)
       stop(id)
       if (find(id)) save(find(id), now())
       purge()
