@@ -6,6 +6,7 @@ import { LEAD } from './former.js'
 import { COLORS, ICONS, MAX_GOAL } from './marks.js'
 import { ChatError } from './ports.js'
 import { findSkill, LIMITS, MAX_NOTES, readSkills } from './skills.js'
+import { NAMING } from './title.js'
 
 /** Enough for real work, too few for an agent in a loop to make a mess. */
 const MAX_CHANGES = 20
@@ -40,7 +41,7 @@ const FIELDS = {
   about: text('For a skill: when to use it, in one sentence. You see only this until you read the skill.'),
   text: text('What to do: the whole text of the skill. It replaces the old one.'),
   chat: text('Id or exact title of a chat, "this" or "main".'),
-  title: text('The topic in one to four words in the language of the user, e.g. "Travel" or "Stock market". Avoid personal and former agent names.'),
+  title: text(`The name of the thread: ${NAMING}, unless the user asks for exactly that name.`),
   back: { type: 'integer', description: 'How many of the latest replies to leave out. Default 0.' },
   icon: { type: 'string', enum: ICONS, description: 'What the user recognizes the thread by. Left out, one is picked by the title.' },
   color: { type: 'string', enum: Object.keys(COLORS) },

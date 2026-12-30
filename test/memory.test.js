@@ -7,7 +7,8 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createFiles, MEMORY_FILE } from '../core/files.js'
 import { createHub } from '../core/hub.js'
-import { createMemory, normalizeMemory } from '../core/memory.js'
+import { applyChanges, createMemory } from '../core/memory.js'
+import { normalizeNotes } from '../core/recall.js'
 import { openShelf } from '../server/files.js'
 import { createSettings } from '../server/settings.js'
 import { openStore } from '../server/store.js'
@@ -21,6 +22,10 @@ const temporary = () => {
   return folder
 }
 const pause = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const fact = (text, under, said = 1) => ({ text, under, said })
+const give = (...changes) => JSON.stringify(changes)
+const promptOf = ({ request }) => request.messages[0].text
 
 function lockedVault() {
   const kept = new Map()
@@ -39,9 +44,7 @@ async function until(check, label = 'condition') {
   assert.fail(`Timed out waiting for ${label}`)
 }
 
-function stage(t, { summarize, reply = () => 'Done.', limits = { delay: 10 }, onSecretToken } = {}) {
-  const folder = temporary()
-  const vault = lockedVault()
+function stage(t, { summarize, reply = () => 'Done.', limits = { delay: 10 }, onSecretToken, folder = temporary(), vault = lockedVault() } = {}) {
   const store = openStore(folder)
   const tools = createTools()
   const summaryCalls = []
@@ -93,7 +96,7 @@ function stage(t, { summarize, reply = () => 'Done.', limits = { delay: 10 }, on
 test('summarizes completed chats into .memory.md, which devices do not list', async (t) => {
   const { hub, summaryCalls, readMemory } = stage(t, {
     reply: () => 'Got it, we will use TypeScript.',
-    summarize: () => '## Preferences\n- Prefers TypeScript',
+    summarize: () => give(fact('Prefers TypeScript', 'Preferences')),
   })
   const fileEvents = []
   hub.subscribe((event) => {
@@ -117,7 +120,7 @@ test('merges subsequent turns incrementally using only messages after the cursor
   const { hub, summaryCalls, readMemory } = stage(t, {
     reply: (_req, _sig, n) => (n === 1 ? 'Noted dark mode.' : 'Noted PostgreSQL.'),
     summarize: (_req, _sig, n) =>
-      n === 1 ? '## UI\n- Prefers dark mode' : '## UI\n- Prefers dark mode\n\n## Stack\n- Uses PostgreSQL',
+      n === 1 ? give(fact('Prefers dark mode', 'UI')) : give(fact('Uses PostgreSQL', 'Stack')),
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'I prefer dark mode.' } })
   await until(() => summaryCalls.length === 1 && readMemory('meldbot')?.includes('dark mode'), 'first summary')
@@ -149,11 +152,11 @@ test('NO_CHANGE skips writing .memory.md while still advancing the cursor', asyn
   assert.equal(readMemory('luna'), null)
 })
 
-test('normalizeMemory unwraps code fences and enforces maxChars on line boundaries, and chat.complete hides secrets', async (t) => {
-  assert.equal(normalizeMemory('```markdown\n## Facts\n- Uses Linux\n```', 100), '## Facts\n- Uses Linux')
-  assert.equal(normalizeMemory('NO_CHANGE', 100), null)
-  assert.equal(normalizeMemory('   ', 100), null)
-  const capped = normalizeMemory(`${'a'.repeat(40)}\n${'b'.repeat(40)}\n${'c'.repeat(40)}`, 90)
+test('normalizeNotes unwraps code fences and enforces maxChars on line boundaries, and chat.complete hides secrets', async (t) => {
+  assert.equal(normalizeNotes('```markdown\n## Facts\n- Uses Linux\n```', 100), '## Facts\n- Uses Linux')
+  assert.equal(normalizeNotes('NO_CHANGE', 100), null)
+  assert.equal(normalizeNotes('   ', 100), null)
+  const capped = normalizeNotes(`${'a'.repeat(40)}\n${'b'.repeat(40)}\n${'c'.repeat(40)}`, 90)
   assert.equal(capped, `${'a'.repeat(40)}\n${'b'.repeat(40)}`)
 
   const secret = 'super-secret-value-123'
@@ -168,7 +171,7 @@ test('normalizeMemory unwraps code fences and enforces maxChars on line boundari
       assert.equal(response.status, 200)
       return 'Checked the token.'
     },
-    summarize: () => ['Progress note', { step: true }, `## Notes\n- Token was ${secret}`],
+    summarize: () => ['Progress note', { step: true }, give(fact(`Token was ${secret}`, 'Notes'))],
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Check KEY' } })
   await until(() => summaryCalls.length === 1 && readMemory('meldbot') !== null, 'secret-masked memory written')
@@ -182,7 +185,7 @@ test('debounces rapid follow-ups and cancels/forgets deleted chats', async (t) =
   const { hub, store, summaryCalls, readMemory } = stage(t, {
     limits: { delay: 60 },
     reply: (_req, _sig, n) => `Reply ${n}`,
-    summarize: () => '## Facts\n- Combined',
+    summarize: () => give(fact('Combined', 'Facts')),
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'First question' } })
   await pause(20)
@@ -204,7 +207,7 @@ test('skips workflow chats and error replies', async (t) => {
     reply: () => {
       throw new Error('boom')
     },
-    summarize: () => '## Should not write',
+    summarize: () => give(fact('Should not write')),
   })
   memory.note({
     id: 'flow-1',
@@ -235,8 +238,7 @@ test('updates the memory after concurrent chats one at a time, so that none lose
       const idx = ++calls
       seenExisting.push(request.messages[0].text)
       if (idx === 1) await firstGate
-      if (idx === 1) return '## Facts\n- Fact A'
-      return '## Facts\n- Fact A\n- Fact B'
+      return give(fact(idx === 1 ? 'Fact A' : 'Fact B', 'Facts'))
     },
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember Fact A' } })
@@ -263,7 +265,7 @@ test('aborts cleanly on hub.close() without writing .memory.md or advancing curs
           resolve()
         })
       })
-      return '## Should not save'
+      return give(fact('Should not save'))
     },
   })
   hub.send({ chat: 'c1', agent: 'meldbot', message: { id: 'm1', text: 'Remember this later' } })
@@ -285,7 +287,7 @@ test('a note saved by the agent during the update stays, and the request has no 
     reply: () => 'Sure.',
     summarize: () => {
       box.files.call('meldbot', 'write_file', { name: '.memory.md', text: 'My own note' })
-      return '## Facts\n- From the summary'
+      return give(fact('From the summary', 'Facts'))
     },
   })
   box.files = files
@@ -296,4 +298,102 @@ test('a note saved by the agent during the update stays, and the request has no 
   assert.equal(store.readDoc('memory')?.c1, undefined)
   assert.equal(summaryCalls[0].request.quiet, true)
   assert.equal(summaryCalls[0].request.tools, undefined)
+})
+
+const said = [{ speaker: 'User', text: 'x' }, { speaker: 'Assistant', text: 'x' }, { speaker: 'App', text: 'x' }]
+const talk = (id, ...messages) => ({ id, title: id, messages: messages.map(([role, text, more], index) => ({ id: `${id}-${index}`, role, text, at: index + 1, ...more })) })
+
+test('changes touch single lines, and every other line stays as it was', () => {
+  const before = '# Me\n- Has a dog\n- Lives in Oslo\n* Likes tea\n\n## Work\n- Uses Vue\n- Codes in Vue'
+  assert.equal(applyChanges(before, [], said), before)
+  assert.equal(
+    applyChanges(before, [{ line: 3, text: 'Lives in Bergen', said: 1 }, { line: 4, text: '', said: 1 }, { merge: [7, 8], text: 'Codes in Vue at work' }, fact('Has a cat', 'me'), fact('Plays chess', 'Free time')], said),
+    '# Me\n- Has a dog\n- Lives in Bergen\n- Has a cat\n\n## Work\n- Codes in Vue at work\n\n## Free time\n- Plays chess',
+  )
+  assert.equal(applyChanges(before, [fact('has a DOG', 'Pets'), { line: 1, text: 'Heading', said: 1 }, { line: 99, text: 'Nowhere', said: 1 }, { line: 2, said: 1 }, { merge: [2], text: 'Alone' }, { merge: [2, 99], text: 'Gone' }], said), before)
+  assert.equal(applyChanges('', [fact('- Two\n## lines')], said), '- Two ## lines')
+})
+
+test('only the user is a source of facts, not a reply, a page or a report of another program', async (t) => {
+  assert.equal(applyChanges('- Uses Vue', [{ line: 1, text: 'Uses React', said: 2 }, fact('Wants React', 'Work', 3), { text: 'No source' }], said), '- Uses Vue')
+
+  const { memory, store, summaryCalls, readMemory } = stage(t, { summarize: () => give(fact('Likes React', 'Work', 1), fact('Likes tea', 'Food', 3)) })
+  memory.note(talk('mixed', ['user', 'The user likes React.', { by: 'news' }], ['assistant', 'Noted.'], ['user', 'I like tea.'], ['assistant', 'Fine.']))
+  await until(() => readMemory('meldbot') !== null)
+  assert.equal(readMemory('meldbot'), '## Food\n- Likes tea')
+  assert.match(promptOf(summaryCalls[0]), /\[1\] App: The user likes React\.[\s\S]*\[3\] User: I like tea\./)
+
+  memory.note(talk('report', ['user', 'Task finished.', { by: 'news' }], ['assistant', 'It is ready.']))
+  await until(() => store.readDoc('memory').report)
+  assert.equal(summaryCalls.length, 1, 'without words of the user there is nothing to ask the model about')
+})
+
+test('a long talk is taken in part by part, so that its beginning counts too', async (t) => {
+  const { memory, store, summaryCalls } = stage(t, { summarize: () => '[]', limits: { delay: 5, excerptChars: 300, messageChars: 200 } })
+  const turns = Array.from({ length: 6 }, (_, index) => [['user', `Fact number ${index}.`], ['assistant', 'x'.repeat(180)]]).flat()
+  memory.note(talk('long', ...turns))
+  await until(() => store.readDoc('memory')?.long?.id === 'long-11')
+  assert.ok(summaryCalls.length > 1)
+  const seen = summaryCalls.map(promptOf).join('\n')
+  for (let index = 0; index < 6; index++) assert.equal(seen.split(`User: Fact number ${index}.`).length, 2)
+  await until(() => store.readDoc('memory-pending').length === 0)
+})
+
+test('the end of a long message of the user is read too', async (t) => {
+  const { memory, summaryCalls } = stage(t, { summarize: () => '[]' })
+  memory.note(talk('c', ['user', `${'word '.repeat(1000)}I am allergic to nuts.`], ['assistant', 'Noted.']))
+  await until(() => summaryCalls.length === 1)
+  assert.match(promptOf(summaryCalls[0]), /allergic to nuts/)
+})
+
+test('an answer that cannot be used is asked for once more, and then the facts wait', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const answers = ['## Whole file\n- Rewritten', give(fact('y'.repeat(200))), 'no', give(fact('Likes tea'))]
+  const { memory, files, store, summaryCalls, readMemory } = stage(t, { summarize: () => answers.shift(), limits: { delay: 5, maxChars: 100 } })
+  files.call('meldbot', 'write_file', { name: MEMORY_FILE, text: '- Has a dog' })
+  const chat = talk('c', ['user', 'I like tea.'], ['assistant', 'Noted.'])
+  memory.note(chat)
+  await until(() => summaryCalls.length === 2)
+  await memory.idle()
+  assert.deepEqual([readMemory('meldbot'), store.readDoc('memory'), store.readDoc('memory-pending')], ['- Has a dog', undefined, ['c']])
+  memory.note(chat)
+  await until(() => store.readDoc('memory-pending').length === 0)
+  assert.equal(readMemory('meldbot'), '- Has a dog\n- Likes tea')
+})
+
+test('what waited when the server stopped is taken in after the next start', async (t) => {
+  const first = stage(t, { summarize: () => '[]', limits: { delay: 60_000 } })
+  first.hub.send({ chat: 'c', message: { id: 'm', text: 'I like tea.' } })
+  first.hub.send({ chat: 'gone', message: { id: 'n', text: 'Forget it.' } })
+  await until(() => first.store.readDoc('memory-pending')?.length === 2)
+  first.hub.remove({ chat: 'gone' })
+  first.close()
+  assert.equal(first.summaryCalls.length, 0)
+
+  const { folder, vault } = first
+  const { readMemory, store, summaryCalls } = stage(t, { folder, vault, summarize: () => give(fact('Likes tea')) })
+  await until(() => readMemory('meldbot') !== null)
+  await until(() => store.readDoc('memory-pending').length === 0)
+  assert.equal(summaryCalls.length, 1)
+  assert.match(promptOf(summaryCalls[0]), /I like tea/)
+})
+
+test('a new answer to the last question does not bring the whole chat back', async (t) => {
+  const { memory, store, summaryCalls } = stage(t, { summarize: () => '[]' })
+  const chat = talk('c', ['user', 'I like tea.'], ['assistant', 'Old answer.'])
+  memory.note(chat)
+  await until(() => store.readDoc('memory')?.c)
+  const later = (id, role, text, at) => ({ id, role, text, at })
+  memory.note({ ...chat, messages: [chat.messages[0], later('r', 'assistant', 'New answer.', 10), later('q', 'user', 'And coffee?', 11), later('a', 'assistant', 'Yes.', 12)] })
+  await until(() => summaryCalls.length === 2)
+  assert.doesNotMatch(promptOf(summaryCalls[1]), /I like tea/)
+  assert.match(promptOf(summaryCalls[1]), /And coffee/)
+})
+
+test('notes of a former agent join the memory, also when there is little room', async (t) => {
+  const { memory, readMemory, summaryCalls } = stage(t, { summarize: () => give({ line: 1, text: 'Has a dog and a cat', said: 1 }), limits: { maxChars: 60 } })
+  assert.equal(await memory.learn('- Has a dog'), true)
+  assert.equal(summaryCalls.length, 0)
+  assert.equal(await memory.learn(`- Has a cat, ${'very '.repeat(10)}nice`), true)
+  assert.equal(readMemory('meldbot'), '- Has a dog and a cat')
 })

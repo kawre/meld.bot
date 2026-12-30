@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto'
 import { forModel } from './choice.js'
-import { normalizeMemory } from './memory.js'
 
 export const RECALL_LIMITS = {
   keep: 16_000,
@@ -16,6 +15,7 @@ export const RECALL_LIMITS = {
 const PICTURE = 4_000
 const PAGE = 2_000
 const FOUND = 8
+const THREADS = 3
 const AROUND = 160
 const READ = 8_000
 const MAX_LOOKUPS = 20
@@ -42,7 +42,7 @@ const FIELDS = {
 export const SEARCH_CHATS = {
   name: 'search_chat',
   description:
-    `Looks into what was said in this chat, also the older part you no longer see word for word, and in all other chats with the user. \`words\` returns up to ${FOUND} messages, each with its chat, number, day and a short piece; \`message\` returns the full text from that message on. Use it whenever the user refers to something you do not know or your notes are not exact enough, before you say that you do not remember.`,
+    `Looks into what was said in this chat, also the older part you no longer see word for word, and in all other chats with the user. \`words\` returns up to ${FOUND} messages, each with its chat, number, day and a short piece, and with chat "all" also threads whose name or purpose fits; \`message\` returns the full text from that message on. Use it whenever the user refers to something you do not know or your notes are not exact enough, before you say that you do not remember.`,
   inputSchema: {
     type: 'object',
     properties: {
@@ -74,6 +74,23 @@ function weigh({ role, text, note, files = [] }) {
   return text.length + (note?.length ?? 0) + attached
 }
 const total = (messages) => messages.reduce((sum, message) => sum + weigh(message), 0)
+
+/** Normalizes summarizer output, unwrapping a single outer code fence and enforcing `maxChars`. */
+export function normalizeNotes(raw, maxChars) {
+  if (typeof raw !== 'string') return null
+  let text = raw.replace(/\r\n?/g, '\n').trim()
+  const fenced = /^```[^\n]*\n([\s\S]*?)\n```$/.exec(text)
+  if (fenced) text = fenced[1].trim()
+  text = text.replace(/\n{3,}/g, '\n\n').trim()
+  if (!text || /^NO_CHANGE\.?$/i.test(text)) return null
+  if (text.length > maxChars) {
+    let end = text.slice(0, maxChars)
+    const newline = end.lastIndexOf('\n')
+    if (newline >= Math.floor(maxChars * 0.6)) end = end.slice(0, newline)
+    text = end.replace(/[\ud800-\udbff]$/, '').trim()
+  }
+  return text || null
+}
 
 export function shorten(text, max) {
   if (text.length <= max) return text
@@ -172,7 +189,7 @@ export function createRecall({ store, chat, read, chats = () => [], papers, limi
             `<messages-${tag}>\n${excerpt}\n</messages-${tag}>`,
           ].join('\n\n'),
         }, AbortSignal.any([job.signal, AbortSignal.timeout(limits.timeout)]))
-        const next = normalizeMemory(raw, limits.notes)
+        const next = normalizeNotes(raw, limits.notes)
         if (!next || next.length < text.length * 0.4) throw new Error('notes on the older part of a chat came back empty or too short')
         text = next
       }
@@ -211,6 +228,22 @@ export function createRecall({ store, chat, read, chats = () => [], papers, limi
   const headOf = ({ number, at, role, by }) => `#${number} (${[dayOf(at), role === 'assistant' ? 'you' : by ? 'the app' : 'the user'].filter(Boolean).join(', ')})`
 
   const nameOf = (id) => chats().find((one) => one.id === id)?.title ?? ''
+  function threadsFor(ids, patterns) {
+    const matches = (text) => patterns.filter((pattern) => pattern.test(plain(text ?? ''))).length
+    return chats().filter(({ id, main }) => !main && ids.includes(id))
+      .map((one) => ({ ...one, score: 2 * Math.max(matches(one.title), matches(one.former)) + matches(one.goal) }))
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score || b.updatedAt - a.updatedAt)
+      .slice(0, THREADS)
+      .map(({ id, title, former, goal, archived }) => {
+        const latest = messagesOf(id).findLast(({ role }) => role === 'user')
+        return [
+          `Thread ${id} ${JSON.stringify(title)}${archived ? ', archived' : ''}${matches(former) > 0 ? `, once called ${JSON.stringify(former)}` : ''}`,
+          goal && `for: ${shorten(goal.replace(/\s+/g, ' '), 2 * AROUND)}`,
+          latest && `its latest question is message ${latest.number}`,
+        ].filter(Boolean).join('; ')
+      })
+  }
   function search(ids, words) {
     const stems = [...new Set(plain(words).match(/[\p{L}\p{N}]+/gu) ?? [])].filter((word) => word.length > 1 || /\d/.test(word)).slice(0, 12)
       .map((word) => (word.length > 4 && !/\d/.test(word) ? word.slice(0, Math.max(4, word.length - 2)) : word))
@@ -225,6 +258,8 @@ export function createRecall({ store, chat, read, chats = () => [], papers, limi
     const found = all.map((one) => ({ ...one, score: one.places.reduce((sum, place, index) => sum + (place >= 0 ? worth[index] : 0), 0) }))
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score || (b.message.at ?? 0) - (a.message.at ?? 0) || b.message.number - a.message.number)
+    const threads = ids.length > 1 ? threadsFor(ids, patterns) : []
+    if (found.length === 0 && threads.length > 0) return ['No message matches, but a thread does. Read there with `message` and its id in `chat`.', ...threads].join('\n\n')
     if (found.length === 0) return ids.length > 1 ? 'Nothing in any chat matches. Try other words, e.g. a synonym or a name.' : 'Nothing in this chat matches. Try other words, e.g. a synonym or a name.'
     const shown = found.slice(0, FOUND).map(({ id, message, body, places }) => {
       const best = places.reduce((best, place, index) => (place >= 0 && (best < 0 || worth[index] > worth[best]) ? index : best), -1)
@@ -232,7 +267,7 @@ export function createRecall({ store, chat, read, chats = () => [], papers, limi
       const to = places[best] + AROUND
       return `${ids.length > 1 ? `Chat ${id} ${JSON.stringify(nameOf(id))}, ` : ''}${headOf(message)}: ${from > 0 ? '…' : ''}${cut(body, from, to).trim()}${to < body.length ? '…' : ''}`
     })
-    return [`Messages found: ${found.length}${found.length > FOUND ? `, the best ${FOUND} of them` : ''}. Read one whole with its number in \`message\`${ids.length > 1 ? ' and its id in \`chat\`' : ''}.`, ...shown].join('\n\n')
+    return [`Messages found: ${found.length}${found.length > FOUND ? `, the best ${FOUND} of them` : ''}. Read one whole with its number in \`message\`${ids.length > 1 ? ' and its id in \`chat\`' : ''}.`, ...threads, ...shown].join('\n\n')
   }
 
   function readFrom(id, number, from, picture) {

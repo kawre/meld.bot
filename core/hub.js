@@ -16,7 +16,7 @@ import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
 import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteForTask, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
-import { isUnnamed, titleOf } from './title.js'
+import { isUnnamed, titleOf, topicOf } from './title.js'
 import { readDeeds } from './trail.js'
 
 const KEEP_REMOVED = 60 * 60 * 1000
@@ -73,6 +73,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   for (const workflow of flows?.list ?? []) if (!rows.has(workflow.chat)) write(besideChat(workflow, now()))
   for (const { chat, removed } of [...rows.values()]) if (chat?.workflow && !removed && chat.agent !== EDITOR) write({ ...chat, agent: EDITOR })
   settleFormer(write)
+  nameByTopic(write)
   keepMain(write)
   for (const { chat, removed } of [...rows.values()].sort((a, b) => (b.chat?.updatedAt ?? 0) - (a.chat?.updatedAt ?? 0))) if (chat && dress(chat) !== chat) write(dress(chat), removed)
   for (const [id, { chat }] of rows) sent.set(id, chat)
@@ -88,7 +89,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     return chat.status().former?.[agent]
   }
   /**
-   * The latest talk with each former agent takes its place on the side, and an agent the user made gives it its name and purpose.
+   * The latest talk with each former agent takes its place on the side, and an agent the user made gives it its purpose.
    * Older ones go to the archive, unless the user named them. The latest is written last, so that an interrupted start can be repeated.
    */
   function settleFormer(put) {
@@ -98,12 +99,25 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const custom = latest && chat.made?.(old.agent)
       put({
         ...ours(old),
-        ...(custom && !old.named && { title: nameFrom(custom.name), named: true }),
+        ...(custom && !old.named && { title: topicOf(custom.role) ?? old.title }),
         ...(custom?.role && { goal: custom.role }),
         ...(!latest && !old.named && { archived: true }),
       }, removed)
     }
   }
+  function nameByTopic(put) {
+    for (const { chat, removed } of [...rows.values()]) {
+      if (!chat?.former || !isThread(chat) || chat.title !== chat.former) continue
+      const { named, ...rest } = chat
+      const topic = topicOf(chat.goal)
+      if (topic && !isAgentName(topic)) put(titled(rest, topic), removed)
+      else if (named) put(rest, removed)
+    }
+  }
+  function isAgentName(title) {
+    return Object.values(chat.status().former ?? {}).some((name) => name.toLowerCase() === title.toLowerCase())
+  }
+  const isProvisional = (chat) => isUnnamed(chat) || (chat.former !== undefined && [chat.former, topicOf(chat.goal)].includes(chat.title))
   function threads() {
     return [...rows.values()].flatMap(({ chat, removed }) => (chat && !removed && isThread(chat) ? [chat] : []))
   }
@@ -230,6 +244,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const row = rows.get(id)
     return row && !row.removed ? row.chat : null
   }
+  memory?.resume?.(find)
   function get(id) {
     const chat = find(id)
     if (!chat) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
@@ -285,8 +300,9 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       view: recall && ((messages) => recall.view(id, messages)),
       onTitle(title, first) {
         const chat = get(id)
-        if (chat.main || chat.named || (first && !isUnnamed(chat))) return false
+        if (chat.main || chat.named || (first && !isProvisional(chat))) return false
         const name = nameFrom(title)
+        if (isAgentName(name)) return false
         save(titled(chat, name))
         return true
       },
@@ -396,7 +412,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
-      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id),
+      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }),
       ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
@@ -637,7 +653,8 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     rename({ chat: id, title }) {
       const name = nameFrom(title)
       if (!name || get(id).main) throw invalid()
-      save({ ...titled(get(id), name), named: true })
+      const { former, ...chat } = get(id)
+      save({ ...titled(chat, name), ...(former && former !== name && { former }), named: true })
     },
     /** The name, icon, colour and purpose of a thread. An omitted part stays unchanged. */
     change({ chat: id, ...look }) {

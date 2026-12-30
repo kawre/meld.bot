@@ -12,9 +12,9 @@ The **main chat** is always there, at the top of the sidebar. Talk about anythin
 
 A **thread** is a chat for one matter you come back to, e.g. your investments, a trip or your training. It stays in the sidebar under the main chat until you archive it. Threads are not sorted by date: they keep the order you give them, by dragging, with Alt and the arrow keys, or with "Move up" and "Move down" in the menu.
 
-- **Name, icon and colour**: so that you recognize a thread at a glance, also in search, in notifications and above the chat. Meldbot picks an icon from the name; you can choose another of over fifty, and one of ten colours.
+- **Name, icon and colour**: so that you recognize a thread at a glance, also in search, in notifications and above the chat. Meld Bot names a thread by its area or topic, e.g. "Travel", not by a person, and a name you give stays. Meldbot picks an icon from the name; you can choose another of over fifty, and one of ten colours.
 - **Purpose**: what the thread is always for and what to keep to in it. Meld Bot gets it with every message there, so you say it once. Other chats do not see it.
-- **A light start**: a thread shares the memory, the instructions and the skills, but not what was said in other chats. "Open a thread about this" under a message takes only that message along, up to 1500 characters. Meld Bot looks into other chats with a search when it needs to.
+- **A light start**: a thread shares the memory, the instructions and the skills, but not what was said in other chats. "Open a thread about this" under a message takes only that message along, up to 1500 characters. Meld Bot looks into other chats with a search when it needs to; it finds a thread by its name and purpose too.
 - **The way back**: "Send the outcome to the main chat" sums the thread up there in a few sentences, so that the main chat knows it from now on.
 - **Archive**: hides a thread without deleting anything. It is under the list, search finds it, and a new message brings it back.
 
@@ -39,7 +39,7 @@ A long chat opens with its latest messages. The older ones load as you scroll up
 
 ## Skills and instructions
 
-Memory, instructions and skills are in the Meld Bot settings (the button beside the main chat), and hold in every chat and thread. The **memory** is what Meld Bot has learned about you: it writes it itself after each chat, and you can read and correct it. The **instructions** are yours, and it never changes them without your yes.
+Memory, instructions and skills are in the Meld Bot settings (the button beside the main chat), and hold in every chat and thread. The **memory** is what Meld Bot has learned about you: it writes it itself after each chat, line by line and only from what you said yourself, and you can read and correct it. The **instructions** are yours, and it never changes them without your yes.
 
 A skill is a name, when to use it and what to do. Meld Bot reads one by itself when it fits, or you start a message with its name, e.g. `/weekly-menu for two`. Type "/" to list available skills. "From a file" imports a `SKILL.md` from another agent program, or any text file.
 
@@ -418,7 +418,7 @@ The window sets up the SSH tunnel itself and restores it after the network drops
 
 Versions before this one had several agents. The first start moves everything to Meld Bot, once, and leaves the originals in place:
 
-- **Chats** all stay. The latest chat with Meld Bot becomes the main one, the latest with each other agent becomes a thread, and one of an agent you made yourself takes its name and, as its purpose, what it was for. Older ones go to the archive, unless you gave them a title.
+- **Chats** all stay. The latest chat with Meld Bot becomes the main one, the latest with each other agent becomes a thread, and one of an agent you made yourself takes, as its purpose, what it was for. It is named by its topic, and Meld Bot still finds it when you mention the old agent. Older ones go to the archive, unless you gave them a title.
 - **Memory** of every agent is joined into one. **Files** move over; one whose name is taken gets the name of its agent added.
 - **Instructions** of each agent become a skill for its matters, next to the skills it had. Those of Meld Bot join the shared ones.
 - **Workflows and schedules** stay as they were. A step that names a former agent keeps its model and instructions.

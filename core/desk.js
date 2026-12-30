@@ -6,6 +6,7 @@ import { readEmoji } from './emoji.js'
 import { createAlbum } from './pictures.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
+import { NAMING } from './title.js'
 import { describeOwn, isRoutine, showGiven, titleOf } from './trail.js'
 import { readTokenRequest, REQUEST_TOKEN, REVEAL_TOKEN, showTokenRequest, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
@@ -51,7 +52,7 @@ const RENAME_CHAT = {
     'Gives this thread a short title. A new one gets one by itself, so use it only when the thread has moved on to another topic or the user asks, not for a passing question. It works once in a reply, and not when the user has named the thread.',
   inputSchema: {
     type: 'object',
-    properties: { title: { type: 'string', description: `Only the topic, in one to four words and at most ${MAX_TITLE} characters, in the language of the user. E.g. "Travel", "Login bug". Avoid personal and former agent names.` } },
+    properties: { title: { type: 'string', description: `Only ${NAMING}.` } },
     required: ['title'],
   },
 }
@@ -182,9 +183,9 @@ export function createDesk({ tools, thread, once, agent, skills, signal, onActio
   function renameChat({ title }) {
     const next = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : ''
     if (!next) throw refuse('The title is empty.')
-    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the topic, in one to four words.`)
+    if (next.length > MAX_TITLE) throw refuse(`Too long: ${next.length} characters, at most ${MAX_TITLE}. Name only the area or topic, in one to three words.`)
     if (named) throw refuse('You have already renamed the chat in this reply.')
-    if (!onTitle(next)) throw refuse('The user named this chat, so the title stays.')
+    if (!onTitle(next)) throw refuse('The user named this chat, or this is the name of a former agent, so the title stays.')
     named = true
     onAction({ id: 'title', agent, kind: 'title', detail: next, state: 'done' })
     return 'Renamed. The user sees it, so do not mention it.'

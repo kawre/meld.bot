@@ -304,3 +304,21 @@ test('a database from before keeps all its chats', (t) => {
   store.close()
   assert.deepEqual(use(openStore(folder)).readChats(), expected, 'the change happens once')
 })
+
+test('a thread is found by its name, its purpose and the name of its former agent, unless it was removed', () => {
+  const said = (text) => ({ messages: [{ id: 'q', role: 'user', text, at: 1 }, { id: 'a', role: 'assistant', text: 'Fine.', at: 2 }] })
+  const all = { main: said('Hello'), trips: said('We fly to Oslo.'), stocks: said('What about dividends?'), gone: said('Nothing') }
+  const chats = () => [
+    { id: 'main', title: 'Meld Bot', main: true }, { id: 'trips', title: 'Podróże', goal: 'Plan trips to Norway', updatedAt: 1 },
+    { id: 'stocks', title: 'Giełda', former: 'Stefan', archived: true, updatedAt: 2 }, { id: 'gone', title: 'Podróże', removed: true },
+  ]
+  const recall = createRecall({ store: {}, chat: () => ({}), read: (id) => all[id], chats })
+  const search = (words, chat = 'all') => recall.open('main').call({ chat, words })
+  assert.match(search('podróż'), /^No message matches, but a thread does\.[\s\S]*Thread trips "Podróże"; for: Plan trips to Norway; its latest question is message 1$/)
+  assert.doesNotMatch(search('podróż'), /gone/)
+  assert.match(search('Norway'), /Thread trips/)
+  assert.match(search('Stefan dividends'), /^Messages found: 1\.[\s\S]*Thread stocks "Giełda", archived, once called "Stefan"[\s\S]*What about dividends\?/)
+  assert.doesNotMatch(search('dividends'), /Stefan/)
+  assert.match(search('Meld Bot'), /^Nothing in any chat matches/)
+  assert.match(search('podróż', 'this'), /^Nothing in this chat matches/)
+})
