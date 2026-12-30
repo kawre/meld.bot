@@ -146,7 +146,7 @@ test('the main chat sends the chosen face with its notifications', async (t) => 
   const { id } = hub.snapshot().chats.find(({ main }) => main)
   hub.send({ chat: id, message: { id: 'm1', text: 'Hi' } })
   await until(() => notices.length > 0)
-  assert.deepEqual(notices[0].face, { shape: 'cloud', color: '#58DFBD', expression: 'curious' })
+  assert.deepEqual(notices[0].face, { style: 'plush', shape: 'cloud', color: '#58DFBD', expression: 'curious' })
 })
 
 test('a reply nobody has seen is announced once, with its text without marks', async (t) => {

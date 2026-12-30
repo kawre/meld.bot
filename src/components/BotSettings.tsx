@@ -173,11 +173,22 @@ function AppearancePage({ saved, online, onStatus }: { saved: BotLook; online: b
       extra={<Button kind="quiet" label={t('Restore default')} onPress={reset} />}>
       {!online && <p>{t('No connection to the server. Changes cannot be saved now.')}</p>}
       <div className="bot-preview">
-        <Face lead look={look} size={96} />
+        <Face look={look} size={96} />
         <strong>Meld Bot</strong>
         <span>{t('The same in the main chat and in all threads.')}</span>
       </div>
       <div className="bot-picker" style={{ '--tone': look.color } as CSSProperties}>
+        {saved.style && skin.styles.length > 1 && <>
+          <strong>{t('Style')}</strong>
+          <div className="look-styles" role="group" aria-label={t('Style')}>
+            {skin.styles.map(({ id, name }) => (
+              <Press key={id} pressed={look.style === id} onPress={() => change({ style: id })}>
+                <Face look={{ ...look, style: id }} size={52} />
+                {t(name)}
+              </Press>
+            ))}
+          </div>
+        </>}
         <strong>{t('Color')}</strong>
         <div className="look-tones" role="group" aria-label={t('Color')}>
           {accents.map((color, i) => (
@@ -189,7 +200,7 @@ function AppearancePage({ saved, online, onStatus }: { saved: BotLook; online: b
         <div className="look-icons" role="group" aria-label={t('Shape')}>
           {skin.shapes.map((shape, i) => (
             <Press key={shape} label={t('Shape {number}', { number: i + 1 })} pressed={look.shape === shape} onPress={() => change({ shape })}>
-              <Face lead look={{ ...look, shape }} size={34} />
+              <Face look={{ ...look, shape }} size={34} />
             </Press>
           ))}
         </div>

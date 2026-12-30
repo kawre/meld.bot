@@ -444,7 +444,8 @@ export type Update = {
   version?: string
 }
 
-export type BotLook = { shape: string; color: string; rev: number }
+/** Older servers do not send `style`. */
+export type BotLook = { style?: string; shape: string; color: string; rev: number }
 
 export type Assignment = {
   provider: string

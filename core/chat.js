@@ -92,7 +92,10 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
     const config = configOf(provider)
     return provider.fields.every(({ name, required }) => !required || config[name])
   }
-  const appearance = () => settings.load().agents?.[LEAD]?.appearance ?? { shape: faces.meldbot.shape, color: faces.meldbot.color, rev: 0 }
+  const appearance = () => {
+    const { style, shape, color } = faces.meldbot
+    return { style, shape, color, rev: 0, ...settings.load().agents?.[LEAD]?.appearance }
+  }
   const former = () => formerOf(settings.load().agents)
   /** The name and role the user gave to an agent of their own, back when there were several. */
   const made = (id) => settings.load().agents?.[id]?.custom
@@ -264,12 +267,12 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         if (![LEAD, EDITOR].includes(agent)) throw new ChatError('not-found', 'This agent no longer exists.')
         const saved = settings.load().agents?.[agent]
         if (agent === LEAD && job?.appearance) {
-          const { shape, color, rev } = job.appearance
+          const { style = appearance().style, shape, color, rev } = job.appearance
           if (rev !== appearance().rev) throw changed('These settings were')
-          if (typeof shape !== 'string' || !/^[a-z]{1,20}$/.test(shape) || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
+          if ([style, shape].some((name) => typeof name !== 'string' || !/^[a-z]{1,20}$/.test(name)) || typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) {
             throw new ChatError('invalid', 'Invalid avatar.')
           }
-          return [agent, { ...saved, appearance: { shape, color: color.toUpperCase(), rev: rev + 1 } }]
+          return [agent, { ...saved, appearance: { style, shape, color: color.toUpperCase(), rev: rev + 1 } }]
         }
         const { think, rev } = jobOf(agent)
         if (job?.rev !== undefined && job.rev !== rev) throw changed('These settings were')

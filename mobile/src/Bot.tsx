@@ -9,7 +9,7 @@ import { saveAgents, saveShared } from '../../src/lib/api'
 import { useAccounts } from '../../src/lib/useAccounts'
 import { useBotLook } from '../../src/lib/useBotLook'
 import { useMemory } from '../../src/lib/useMemory'
-import { shapes } from '../../src/skin/bloub/values'
+import { shapes, styles as looks } from '../../src/skin/bloub/values'
 import type { BotLook, Shared, Status } from '../../src/types'
 import { Face } from './Face'
 import { Facts, Forgotten } from './Facts'
@@ -124,6 +124,18 @@ function AppearancePage({ saved }: { saved: BotLook }) {
       <Label kind="headline">Meld Bot</Label>
       <Label muted kind="footnote">{t('The same in the main chat and in all threads.')}</Label>
     </View>
+    {saved.style && <>
+      <Label kind="headline">{t('Style')}</Label>
+      <View style={styles.looks}>
+        {looks.map(({ id, name }) => (
+          <Press key={id} label={t(name)} selected={id === look.style} onPress={() => change({ style: id })}
+            style={[styles.look, id === look.style && { backgroundColor: fade(look.color, 0.2), borderColor: look.color }]}>
+            <Face look={{ ...look, style: id }} size={52} variant="flat" />
+            <Label kind="footnote" muted={id !== look.style}>{t(name)}</Label>
+          </Press>
+        ))}
+      </View>
+    </>}
     <Label kind="headline">{t('Color')}</Label>
     <View style={styles.choices}>
       {accents.map((color, i) => (
@@ -152,6 +164,8 @@ function AppearancePage({ saved }: { saved: BotLook }) {
 
 const styles = StyleSheet.create({
   preview: { alignItems: 'center', gap: 6 },
+  looks: { flexDirection: 'row', gap: 6 },
+  look: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 14, borderWidth: 1.5, borderColor: 'transparent' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   ring: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 2 },
   tone: { width: 26, height: 26, borderRadius: 13 },

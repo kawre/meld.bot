@@ -477,7 +477,7 @@ A new icon is a name in `src/design/icons.ts` and its drawing in the `Icon.tsx` 
 
 ### Another look of agents
 
-The Jelly and flat renderers share the same saved shapes, expressions and motion. Set `style` in `src/skin/style.ts` to `jelly` or `flat` for both desktop and mobile.
+The user picks a style, a color and a shape separately, and all styles share the same shapes, expressions and motion. Styles are listed in `src/skin/bloub/values.ts`; a new one needs a layer in `src/skin/bloub/index.tsx` and its drawing in `mobile/src/Face.tsx`. Fur outside the animated companion is two images per shape from `src/skin/bloub/plush/`: `body` takes the color, `shade` lies on top.
 
 Write a skin that fits the `Skin` type from `src/skin/contract.ts` and point to it in `src/skin/index.ts`; the rest of the app does not change. The smallest example is `test/letters.tsx`, which `test/skin.test.js` uses to check that the swap works.
 
