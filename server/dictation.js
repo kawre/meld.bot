@@ -11,26 +11,26 @@ for (const [address, bits] of [['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0'
 near.addAddress('::1', 'ipv6')
 near.addSubnet('fc00::', 7, 'ipv6')
 
-function isNear(hostname) {
+export function isNear(hostname) {
   const host = hostname.replace(/^\[|\]$/g, '')
   const family = isIP(host)
   if (family) return near.check(host, family === 4 ? 'ipv4' : 'ipv6')
   return !host.includes('.') || /\.(?:local|lan|internal|home\.arpa|ts\.net)$/.test(host)
 }
 
-export function readEndpoint(raw) {
+export function readEndpoint(raw, endpoint = ENDPOINT) {
   const text = typeof raw === 'string' ? raw.trim() : ''
   const url = text.length <= LIMITS.url && /^https?:\/\//i.test(text) ? URL.parse(text) : null
   if (!url || url.username || url.password) throw new ChatError('invalid', 'Enter the whole address of the service, e.g. https://api.example.com/v1.')
   if (url.protocol === 'http:' && !isNear(url.hostname)) throw new ChatError('invalid', 'Without HTTPS the service has to be in a private network. Enter an address starting with https://.')
   url.hash = ''
   const path = url.pathname.replace(/\/+$/, '')
-  if (!path) url.pathname = `/v1${ENDPOINT}`
-  else if (/\/v\d+$/.test(path)) url.pathname = path + ENDPOINT
+  if (!path) url.pathname = `/v1${endpoint}`
+  else if (/\/v\d+$/.test(path)) url.pathname = path + endpoint
   return url.href
 }
 
-function readText(raw, limit) {
+export function readText(raw, limit) {
   const text = typeof raw === 'string' ? raw.trim() : ''
   if (text.length > limit || /[\x00-\x1f\x7f]/.test(text)) throw new ChatError('invalid', 'Invalid data.')
   return text
@@ -42,7 +42,7 @@ function readSettings({ url, model, language }) {
   return settings
 }
 
-function readKey(raw) {
+export function readKey(raw) {
   const key = readText(raw, LIMITS.key)
   if (/[^\x21-\x7e]/.test(key)) throw new ChatError('invalid', 'This does not look like an API key.')
   return key
@@ -109,6 +109,7 @@ export function openDictation({ store, vault, env = {}, request = fetch, patienc
 
   return {
     ready: () => Boolean(saved),
+    service: () => saved && { url: saved.url, key: () => keyOf(saved) },
     show,
     save({ url, key, model, language }) {
       const next = readSettings({ url, model, language })

@@ -1,13 +1,14 @@
-import { defaultLook } from '../../../core/appearance.js'
 import { BloubBot, type BotLayerContext } from '@meowsora/bloub'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { Direction, FigureProps, Skin } from '../contract'
 import './bloub.css'
-import { MeldBot } from './MeldBot'
 import { Drops } from './Drops'
-import { ahead, dress, fits, glances, PAPER, shapes, toward, up } from './values'
+import { jellyLayer } from './jelly'
+import { MeldBot } from './MeldBot'
+import { plushLayers } from './plush'
+import { ahead, dress, fits, glances, PAPER, shapes, styleOf, styles, toward, up } from './values'
 
-const styles = new Map([...fits].map(([shape, { x, y, scale }]) => [
+const seats = new Map([...fits].map(([shape, { x, y, scale }]) => [
   shape,
   { '--avatar-fit': `translate(${100 * x}%, ${100 * y}%) scale(${scale})` } as CSSProperties,
 ]))
@@ -55,34 +56,27 @@ function useHead(gaze?: Direction) {
 
 export type Layer = (context: BotLayerContext) => React.ReactElement
 
-function Figure({ look, variant, activity, feeling, gaze, size, layer }: FigureProps & { layer: Layer }) {
+function Figure(props: FigureProps) {
+  const { look, variant, activity, feeling, gaze, size } = props
   const head = useHead(gaze)
   const working = activity === 'working'
   const face = { ...dress(look), size, initialPhase: 1, paused: true }
+  const style = styleOf(look)
+  const layer = style === 'plush' ? plushLayers.get(face.shape) : style === 'jelly' ? jellyLayer : flatLayer
   if (variant === 'flat') {
     if (working) return <Drops color={look.color} feeling={feeling} inFace />
-    return <BloubBot {...face} className="bloub-flat" style={styles.get(face.shape)} fps={30} layer={layer} gaze={lookAhead} />
+    return <BloubBot {...face} className="bloub-flat" style={seats.get(face.shape)} fps={30} layer={layer} gaze={lookAhead} />
   }
   // The character and drops are together here, because they flow into each other.
-  return (
+  const figure = (
     <div className="bloub-companion" data-working={working} style={{ '--agent': look.color } as CSSProperties}>
-      <div className="bloub-body" style={styles.get(face.shape)}>
+      <div className="bloub-body" style={seats.get(face.shape)}>
         <BloubBot {...face} layer={layer} {...head} />
       </div>
       <Drops color={look.color} working={working} feeling={feeling} />
     </div>
   )
+  return style === 'plush' ? <MeldBot {...props} fallback={figure} /> : figure
 }
 
-export const characterSkin = (layer: Layer): Skin => ({
-  shapes,
-  newShape: 'droplet',
-  glances,
-  Figure: (props) => {
-    const figure = <Figure {...props} layer={layer} />
-    return props.lead && defaultLook(props.look) ? <MeldBot {...props} fallback={figure} /> : figure
-  },
-  Working: Drops,
-})
-
-export const bloub = characterSkin(flatLayer)
+export const bloub: Skin = { styles, shapes, newShape: 'droplet', glances, Figure, Working: Drops }

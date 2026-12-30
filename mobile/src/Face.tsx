@@ -3,15 +3,13 @@ import { type ComponentRef, memo, useEffect, useId, useMemo, useRef, useState } 
 import { Dimensions, Image, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
-import { defaultLook } from '../../core/appearance.js'
-import { type AgentId, LEAD, useAgent } from '../../src/lib/agents'
+import { type AgentId, useAgent } from '../../src/lib/agents'
 import { attended, directionTo, onAttend } from '../../src/lib/gaze'
-import { style } from '../../src/skin/style'
 import type { Appearance } from '../../src/skin/contract'
-import { ahead, dress, fits, glances, PAPER, toward, up } from '../../src/skin/bloub/values'
+import { ahead, dress, fits, FUR_SIDE, glances, PAPER, styleOf, toward, up } from '../../src/skin/bloub/values'
 import { eyeInk, gradients, shade, silhouette } from '../../src/skin/bloub/material'
+import { fur } from './fur'
 
-const jelly = style === 'jelly'
 const BOX = HALF_VIEWBOX * 2
 const find = (id: string) => EXPRESSIONS.find((one) => one.id === id) ?? null
 /** How long a touched character keeps a different look in its eyes, in milliseconds. */
@@ -27,16 +25,14 @@ type Props = { agent?: AgentId; /** A look nobody has saved yet. */ look?: Appea
  */
 export const Face = memo(function Face({ agent, look, size, variant }: Props) {
   const own = useAgent(agent)
-  const face = look ?? own
-  if (variant === 'flat' && (agent ?? LEAD) === LEAD && defaultLook(face)) {
-    return <Image source={require('../../src/skin/bloub/meldbot.png')} style={{ width: size, height: size }} />
-  }
-  return <Character look={face} size={size} variant={variant} />
+  return <Character look={look ?? own} size={size} variant={variant} />
 })
 
 function Character({ look, size, variant }: Props & { look: Appearance }) {
   const id = useId()
   const { shape, color, expression } = dress(look)
+  const style = styleOf(look)
+  const jelly = style === 'jelly'
   const fit = variant && fits.get(shape)
   const span = BOX / (fit?.scale ?? 1)
   const viewBox = `${-span * (0.5 + (fit?.x ?? 0))} ${-span * (0.5 + (fit?.y ?? 0))} ${span} ${span}`
@@ -100,9 +96,15 @@ function Character({ look, size, variant }: Props & { look: Appearance }) {
   const release = variant === 'companion' && !reduced ? () => turn(expression) : undefined
   const { bodyPath, eyes } = engine.sample(time)
   const d = jelly ? silhouette(bodyPath) : bodyPath
+  const side = FUR_SIDE * size / span
+  const coat = { position: 'absolute', width: side, height: side, left: size * (0.5 + (fit?.x ?? 0)) - side / 2, top: size * (0.5 + (fit?.y ?? 0)) - side / 2 } as const
   return (
     // It watches touches by itself, so the button beneath and scrolling work as usual.
     <View ref={seat} onTouchStart={glance} onTouchEnd={release} onTouchCancel={release}>
+      {style === 'plush' && <>
+        <Image source={fur[shape].body} tintColor={color} fadeDuration={0} style={coat} />
+        <Image source={fur[shape].shade} fadeDuration={0} style={coat} />
+      </>}
       <Svg width={size} height={size} viewBox={viewBox}>
         {jelly ? (
           <G strokeLinejoin="round">
@@ -124,10 +126,10 @@ function Character({ look, size, variant }: Props & { look: Appearance }) {
               <Path d={d} fill="none" transform="translate(2 2) scale(.97)" stroke={`url(#rim-${id})`} strokeWidth={2} opacity={0.72} />
             </G>
           </G>
-        ) : <Path d={bodyPath} fill={color} />}
+        ) : style === 'flat' && <Path d={bodyPath} fill={color} />}
         {eyes.map(({ side, matrix, alpha, d }) => (
           <G key={side} transform={matrix} opacity={alpha}>
-            <Path d={d} fill={jelly ? eyeInk : PAPER} />
+            <Path d={d} fill={style === 'flat' ? PAPER : eyeInk} />
           </G>
         ))}
       </Svg>

@@ -1,7 +1,7 @@
-import { characterSkin, type Layer } from './index'
+import type { Layer } from './index'
 import { eyeInk, gradients, shade, silhouette } from './material'
 
-const jellyLayer: Layer = ({ frame, ink, uid }) => {
+export const jellyLayer: Layer = ({ frame, ink, uid }) => {
   const { bodyPath, bodyAlpha, eyes } = frame()
   const d = silhouette(bodyPath)
   return (
@@ -29,5 +29,3 @@ const jellyLayer: Layer = ({ frame, ink, uid }) => {
     </g>
   )
 }
-
-export const jelly = characterSkin(jellyLayer)

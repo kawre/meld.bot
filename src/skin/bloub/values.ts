@@ -1,18 +1,30 @@
 import { BODY_RADIUS, HALF_VIEWBOX, type BotShape, DEFAULT_EXPRESSION, DEFAULT_SHAPE, EXPRESSIONS, SHAPES } from '@meowsora/bloub'
-import type { Appearance, Direction } from '../contract'
+import { faces } from '../../../core/appearance.js'
+import type { Appearance, Direction, Skin } from '../contract'
 
 // Translates from the app's language to the library's. No DOM, so it works for the phone too.
 
 /** Eye color. */
 export const PAPER = '#191621'
+export const styles = [
+  { id: 'plush', name: 'Fur' },
+  { id: 'jelly', name: 'Glass' },
+  { id: 'flat', name: 'Smooth' },
+] as const satisfies Skin['styles']
+export type Style = (typeof styles)[number]['id']
 export const shapes = SHAPES.map(({ id }) => id)
 export const glances = EXPRESSIONS.map(({ id }) => id)
 
-export const dress = ({ shape, color, expression }: Appearance) => ({
+export const styleOf = ({ style }: Pick<Appearance, 'style'>): Style => styles.find(({ id }) => id === style)?.id ?? 'plush'
+
+export const dress = ({ style, shape, color, expression }: Appearance) => ({
   shape: shapes.find((id) => id === shape) ?? DEFAULT_SHAPE,
   color,
-  expression: glances.find((id) => id === expression) ?? DEFAULT_EXPRESSION,
+  expression: styleOf({ style }) === 'plush' && expression === faces.meldbot.expression ? 'neutral' : glances.find((id) => id === expression) ?? DEFAULT_EXPRESSION,
 })
+
+/** Side of a fur texture, in the units of the character's drawing. */
+export const FUR_SIDE = 305
 
 const LARGEST_OPTICAL_SIDE = 0.7
 

@@ -1,5 +1,5 @@
 import { memo, useRef } from 'react'
-import { type AgentId, LEAD, useAgent } from '../lib/agents'
+import { type AgentId, useAgent } from '../lib/agents'
 import { useAttention } from '../lib/attention'
 import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
@@ -19,7 +19,6 @@ export const Companion = memo(function Companion({ agent, working, failed, size 
     <div ref={seat} className="companion" aria-hidden="true">
       <skin.Figure
         {...figure}
-        lead={agent === LEAD}
         failed={failed}
         reducedMotion={reducedMotion}
         feeling={feeling}

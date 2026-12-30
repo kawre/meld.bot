@@ -23,6 +23,7 @@ const glyphs = {
   stop: both('stop.fill', 'stop'),
   file: both('doc.text', 'description'),
   mic: both('mic', 'mic'),
+  speaker: both('speaker.wave.2', 'volume_up'),
   branch: both('arrow.triangle.branch', 'fork_right'),
   react: both('face.smiling', 'add_reaction'),
   tasks: both('checklist', 'checklist'),
