@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.0](https://github.com/kawre/meld.bot/compare/v1.40.0...v1.41.0) (2026-12-30)
+
+
+### Features
+
+* nest threads under threads and show them as a tree ([#225](https://github.com/kawre/meld.bot/issues/225)) ([d49d521](https://github.com/kawre/meld.bot/commit/d49d52182ee2e4620f3d0f81d400868d9f693f2b))
+
 ## [1.40.0](https://github.com/kawre/meld.bot/compare/v1.39.0...v1.40.0) (2026-12-30)
 
 
