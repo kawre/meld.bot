@@ -3,6 +3,7 @@ import { t } from '../../i18n'
 import { EDITOR } from '../../../core/flow.js'
 import { useAgent } from '../../lib/agents'
 import type { Account } from '../../lib/useAccounts'
+import type { Goal } from '../../lib/pending'
 import type { useChats } from '../../lib/useChats'
 import type { Assignment, Status } from '../../types'
 import { Spinner } from '../../ui/Spinner'
@@ -10,6 +11,7 @@ import { AccessMode } from '../AccessMode'
 import { Composer } from '../Composer'
 import { ModelInfo } from '../ModelInfo'
 import { ModelPicker } from '../ModelPicker'
+import { PendingChoice } from '../PendingChoice'
 import { Thread } from '../Thread'
 
 type Props = {
@@ -28,6 +30,7 @@ type Props = {
 export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, onNotice, onAccounts }: Props) {
   const { active, line, turn, status, loaded, online } = chat
   const [think, setThink] = useState(false)
+  const [goal, setGoal] = useState<Goal>()
   const input = useRef<HTMLTextAreaElement>(null)
   const { color } = useAgent(EDITOR)
   const editor = status?.editor
@@ -44,6 +47,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
             blocked={chat.blocked}
             turn={turn}
             line={line}
+            goal={goal}
             onRetry={() => chat.retry(think)}
             onPicture={chat.loadPicture}
             onChoose={(message, answer, reply) => chat.answerChoice(message, answer, reply, think)}
@@ -51,6 +55,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
           />
         ) : <div className="loading"><Spinner size="large" label={t('Loading chats…')} /></div>}
         <div className="column dock">
+          <PendingChoice messages={active?.messages} turn={turn} onShow={(id) => setGoal({ id })} />
           <Composer
             busy={Boolean(turn)}
             input={input}

@@ -21,6 +21,8 @@ import { LiveAvatar } from './components/LiveAvatar'
 import { ModelInfo } from './components/ModelInfo'
 import { Origin } from './components/Origin'
 import { Pairing } from './components/Pairing'
+import { PendingChoice } from './components/PendingChoice'
+import { Renamed } from './components/Renamed'
 import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
@@ -31,6 +33,7 @@ import { Titlebar, type View } from './components/Titlebar'
 import { NewThread, Starters, Welcome } from './components/Welcome'
 import { ThreadEditor } from './components/ThreadEditor'
 import { ThreadIcon } from './components/ThreadIcon'
+import { LeftFacts, ThreadNotes } from './components/ThreadNotes'
 import { Unlock } from './components/Unlock'
 import { UserSettings } from './components/UserSettings'
 import { palette } from './design/tokens'
@@ -40,10 +43,11 @@ import { agentOf, LEAD, syncAgents, useAgents } from './lib/agents'
 import { type Focus, useChatTasks } from './lib/chatTasks'
 import { TaskReferences } from './lib/taskReferences'
 import { useAccounts } from './lib/useAccounts'
-import { saveAgents, setPassword } from './lib/api'
+import { getMemory, saveAgents, setPassword } from './lib/api'
 import type { Mirror } from './lib/mirror'
 import { flowAsks, waitingElsewhere } from './lib/asks'
 import { isNotice } from './lib/background'
+import { factsOnlyFrom } from './lib/facts'
 import { elsewhereOf } from './lib/server'
 import { isNewServer, shareAccounts } from './lib/setup'
 import { markOf } from './lib/marks'
@@ -58,6 +62,7 @@ import { useUnsaved } from './lib/unsaved'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
+import type { Goal } from './lib/pending'
 import type { Chat, Message, Theme } from './types'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
@@ -86,26 +91,29 @@ const systemDark = matchMedia('(prefers-color-scheme: dark)')
 const SPLASH_LIMIT = 10_000
 const narrowNow = () => matchMedia('(max-width: 760px)').matches
 
-type Toast = { text: string; action?: string; run?(): void }
+type Toast = { text: string; action?: string; run?(): void; also?: { action: string; run(): void } }
 
 export function App({ mirror }: { mirror: Mirror }) {
   useLanguage()
   const [settings, setSettings] = useState<SettingsPage | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
   /** The message found in the search, in the chat opened from it. */
-  const [goal, setGoal] = useState<string>()
+  const [goal, setGoal] = useState<Goal>()
+  const aim = (id?: string) => setGoal(id ? { id } : undefined)
   const [focus, setFocus] = useState<Focus | null>(null)
   /** The window with what concerns the agent. */
   const [tuning, setTuning] = useState<BotPage | null>(null)
   /** The thread whose name, look and purpose are being changed. */
   const [shaping, setShaping] = useState<string | null>(null)
+  const [noting, setNoting] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<{ chat: string; title: string } | null>(null)
   const [welcomed, setWelcomed] = useStored('meldbot.welcomed', false)
   const [setup, setSetup] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
   const onProblem = useCallback((text: string) => setToast({ text }), [])
   /** Active top-level pane, and the open workflow id when inside Workflows ('' shows the list). */
   const [view, setView] = useState<View>('chats')
-  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
+  const { chats, main, active, origin, look, setLook, create, blocked, line, turn, inFlight, replying, reporting, asks, status, online, loaded, open, send, stop, retry, rename, keepName, changeThread, arrange, remove, restore, archive, startFresh, report, answer, edit, branch, continuesInCopy, loadPicture, answerChoice, canEdit, react, canReact, access, setAccess, canSetAccess } =
     useChats(mirror, { present: usePresent() && view === 'chats' && !focus, onProblem, onRefused: () => openServerSettings('accounts') })
   const { setStatus } = mirror
   const { servers, name: server, label: serverLabel } = useServers(status?.name)
@@ -153,7 +161,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     setSearching(true)
   }
   function closeTask(from?: string) {
-    setGoal(from)
+    aim(from)
     setFocus(null)
   }
   /** Nothing has been said yet, in the main chat or in a new thread. */
@@ -161,6 +169,7 @@ export function App({ mirror }: { mirror: Mirror }) {
   const side = active && !active.main ? active : undefined
   const backToMain = side && main ? () => go(main.id) : undefined
   const shaped = shaping === null ? undefined : chats.find(({ id }) => id === shaping)
+  const noted = noting === null ? undefined : chats.find(({ id }) => id === noting)
   const source = side?.origin && chats.find(({ id }) => id === side.origin!.chat)
 
   // The app opens where the user left off.
@@ -215,7 +224,7 @@ export function App({ mirror }: { mirror: Mirror }) {
 
   useEffect(() => {
     if (!toast) return
-    const timer = setTimeout(() => setToast(null), 6000)
+    const timer = setTimeout(() => setToast(null), toast.also ? 12_000 : 6000)
     return () => clearTimeout(timer)
   }, [toast])
 
@@ -252,6 +261,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     ] : []),
   ] : [
     ...(hasOutcome(chat) && !inFlight.includes(chat.id) ? [{ label: t('Send the outcome to the main chat'), icon: 'toMain' as const, off: reporting.includes(chat.id), run: () => void sendOutcome(chat) }] : []),
+    ...(status?.notes ? [{ label: t('Notes'), icon: 'memory' as const, run: () => setNoting(chat.id) }] : []),
     { label: t('Share'), icon: 'share', run: () => void share(chat) },
     { label: chat.archived ? t('Take out of the archive') : t('Archive'), icon: chat.archived ? 'unarchive' : 'archive', apart: true, run: () => {
       archive(chat, !chat.archived)
@@ -259,9 +269,16 @@ export function App({ mirror }: { mirror: Mirror }) {
     } },
     { label: t('Delete'), icon: 'remove', danger: true, run: () => {
       remove(chat)
-      setToast({ text: t('Thread deleted'), action: t('Undo'), run: () => restore(chat) })
+      const undo = { action: t('Undo'), run: () => restore(chat) }
+      setToast({ text: t('Thread deleted'), ...undo })
+      if (status?.notes) void tellLeft(chat, undo)
     } },
   ]
+
+  async function tellLeft(chat: Chat, undo: { action: string; run(): void }) {
+    const count = factsOnlyFrom(await getMemory().catch(() => undefined), chat.id).length
+    if (count > 0) setToast({ text: t('Thread deleted. Facts Meld Bot still remembers from it: {count}', { count }), ...undo, also: { action: t('Show'), run: () => setLeaving({ chat: chat.id, title: chat.title }) } })
+  }
 
   async function sendOutcome(chat: Chat) {
     if (await report(chat)) setToast({ text: t('The outcome is in the main chat'), action: t('Open'), run: () => main && go(main.id) })
@@ -559,7 +576,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               <Thread blocked={blocked} showBrowser={status?.browser} key={`${active?.id} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', title: '', updatedAt: 0, messages: [] }}
                 head={side && <Origin chat={side} source={source && nameOf(source)} onSource={source && (() => {
                   go(source.id)
-                  setGoal(side.origin?.message)
+                  aim(side.origin?.message)
                 })} onEdit={() => setShaping(side.id)} />}
                 onThread={online === false ? undefined : openThread}
                 threadOf={({ thread }) => {
@@ -600,6 +617,8 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
+            {side && <Renamed chat={side} onUndo={() => rename(side.id, side.renamed!.from)} onKeep={() => keepName(side.id)} />}
+            <PendingChoice messages={active?.messages} turn={turn} onShow={closeTask} />
             <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} onTask={openTask} />
             <Composer
               busy={Boolean(turn)}
@@ -658,16 +677,17 @@ export function App({ mirror }: { mirror: Mirror }) {
         {shown && (
           <div className="toast">
             {shown.text}
-            {shown.action && (
+            {[shown.also, shown.action && { action: shown.action, run: () => shown.run?.() }].map((one) => one && (
               <Button
+                key={one.action}
                 kind="link"
-                label={shown.action}
+                label={one.action}
                 onPress={() => {
                   setToast(null)
-                  shown.run?.()
+                  one.run()
                 }}
               />
-            )}
+            ))}
           </div>
         )}
       </div>
@@ -681,16 +701,22 @@ export function App({ mirror }: { mirror: Mirror }) {
           busy={replying}
           onOpen={(id, message) => {
             go(id)
-            setGoal(message)
+            aim(message)
           }}
           onRemove={remove}
           onRestore={restore}
           onClose={() => setSearching(false)}
         />
       )}
-      {shaped && <ThreadEditor key={shaped.id} chat={shaped} onSave={(look) => changeThread(shaped.id, look)} onClose={() => setShaping(null)} />}
+      {shaped && <ThreadEditor key={shaped.id} chat={shaped} canKeep={Boolean(status?.notes)} onSave={(look) => changeThread(shaped.id, look)} onClose={() => setShaping(null)} />}
+      {noted && <ThreadNotes key={noted.id} chat={noted} chats={chats} online={online !== false} onClose={() => setNoting(null)} />}
+      {leaving && <LeftFacts {...leaving} chats={chats} online={online !== false} onClose={() => setLeaving(null)} />}
       {tuning && status && (
-        <BotSettings page={tuning} status={status} online={online !== false} accounts={accounts} onStatus={setStatus} onClose={() => setTuning(null)} />
+        <BotSettings page={tuning} status={status} online={online !== false} accounts={accounts} chats={chats} onSource={(chat, message) => {
+          setTuning(null)
+          go(chat)
+          aim(message)
+        }} onStatus={setStatus} onClose={() => setTuning(null)} />
       )}
     </div>
     </ShowTechnical>

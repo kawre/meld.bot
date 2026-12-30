@@ -20,6 +20,7 @@ import { Dictation } from '../Dictation'
 import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
+import { Subscriptions } from '../Subscriptions'
 import { colors } from '../theme'
 import { Card } from '../ui/Card'
 import { Icon } from '../ui/Icon'
@@ -56,6 +57,7 @@ export default function Settings() {
         </Card>}
       </Group>
     </> : <>
+      {status.editable && <Subscriptions status={status} />}
       <Group title="Meld Bot">
         <BotRows status={status} onOpen={(page) => router.push({ pathname: '/settings', params: { page } })} />
         <Label kind="footnote" muted>{t('The same in the main chat and in all threads.')}</Label>

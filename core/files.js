@@ -76,6 +76,7 @@ function fitName(raw) {
 }
 /** Names that differ only in case are one file, as on most computers. */
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+export const isMemory = (name) => typeof name === 'string' && same(name.normalize('NFC'), MEMORY_FILE)
 const isShown = ({ name }) => !name.startsWith('.')
 
 const starts = (data, ...bytes) => bytes.every((byte, at) => byte === null || data[at] === byte)
@@ -107,6 +108,7 @@ function kindOf(data) {
  */
 export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), now = Date.now }) {
   let onChange = () => {}
+  let onMemory = () => {}
 
   /** A removed agent may still be finishing a reply; it must leave nothing behind. */
   function own(agent) {
@@ -202,6 +204,9 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
     set onChange(listener) {
       onChange = listener
     },
+    set onMemory(listener) {
+      onMemory = listener
+    },
     /** Lists for the user's devices: of the given agents, or of everyone. Null when a list is damaged. */
     lists(only) {
       if (shelf.state() !== 'on') return {}
@@ -240,8 +245,12 @@ export function createFiles({ shelf, agents, newId = () => crypto.randomUUID(), 
     // For the agent.
     tools: TOOLS,
     /** @returns {{text?: string, image?: {type: string, data: Uint8Array}, file?: FileEntry}} */
-    call(agent, tool, input) {
-      return calls[tool](agent, Object(input))
+    call(agent, tool, input, chat) {
+      const learns = chat && tool === 'write_file' && isMemory(input?.name)
+      const before = learns ? this.text(agent, MEMORY_FILE) : undefined
+      const done = calls[tool](agent, Object(input))
+      if (learns) onMemory({ chat, before })
+      return done
     },
   }
 }

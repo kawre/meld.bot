@@ -1,5 +1,8 @@
 import { t } from '../i18n/index.ts'
-import type { QuotaWindow } from '../types.ts'
+import type { Quota, QuotaWindow } from '../types.ts'
+
+export const exhausted = (quota: Quota | null | undefined) =>
+  Boolean(quota?.rejected || [quota?.fiveHour, quota?.weekly].some((window) => window && window.used >= 100))
 
 export function remainingQuota(value: QuotaWindow | undefined, hours: 5 | 168, now = Date.now()) {
   if (!value || !Number.isFinite(value.used)) return {}

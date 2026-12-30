@@ -75,7 +75,7 @@ function start(t, { ask = () => assert.fail(), extra = [], computer, command = (
   const signal = new AbortController().signal
   const ask1 = async (messages, options = {}) => {
     let text = ''
-    const request = { chat: 'c', messages, think: options.think ?? false, tools: options.tools, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
+    const request = { chat: 'c', messages, think: options.think ?? false, tools: options.tools, opening: options.opening, profile: options.profile, instructions: options.profile ?? 'Be nice.' }
     for await (const part of await provider.reply(request, { model: 'b', effort: options.effort }, options.signal ?? signal)) text += typeof part === 'string' ? part : '|'
     return text
   }
@@ -96,6 +96,23 @@ test('ACP: continues the session, and after the history changes starts a new one
 
   const edited = JSON.parse(await reply([user('one', [image]), bot('another reply'), user('two')]))
   assert.deepEqual([edited.session, edited.blocks], ['s2', ['text', 'image', 'text']])
+})
+
+test('ACP: a kept session hears the memory and the list of threads again only when they change, each on its own', async (t) => {
+  const { reply } = start(t)
+  const said = []
+  const ask = async (opening) => {
+    said.push(user(`question ${said.length}`))
+    const text = await reply(said, { opening })
+    said.push(bot(text))
+    const { session, blocks } = JSON.parse(text)
+    return [session, blocks.length]
+  }
+  assert.deepEqual(await ask(['memory', 'threads']), ['s1', 3])
+  assert.deepEqual(await ask(['memory', 'threads']), ['s1', 1])
+  assert.deepEqual(await ask(['memory', 'other threads']), ['s1', 2])
+  assert.deepEqual(await ask(['new memory', 'other threads']), ['s1', 2])
+  assert.deepEqual(await ask([]), ['s1', 1])
 })
 
 test('ACP: pictures the agent has shown, with or without a caption, do not start a new session', async (t) => {

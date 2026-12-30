@@ -36,6 +36,7 @@ export function Island({ title, look, status, onMain, onSettings }: Props) {
       extra={!title && <span className="agent-tag" title={role}>{role}</span>}
     >
       {look?.goal && <p className="island-goal">{look.goal}</p>}
+      {look?.local && <p className="island-goal">{t('Kept only in this thread')}</p>}
       {onMain && <Button kind="soft" size="small" icon="back" label={t('Main chat')} onPress={onMain} />}
       <dl>
         <dt>{t('Account')}</dt>

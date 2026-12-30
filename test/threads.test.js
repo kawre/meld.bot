@@ -5,7 +5,9 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
 import { createHub } from '../core/hub.js'
+import { topicOf } from '../core/title.js'
 import { createApi } from '../server/api.js'
+import { createTools } from '../server/tools.js'
 import { openMirror } from '../src/lib/mirror.ts'
 import { hasOutcome, lastLine, mainOf, moved, nameOf, threadsOf } from '../src/lib/threads.ts'
 
@@ -13,7 +15,7 @@ const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, updatedAt: 1, messages: [{ id: `q-${id}`, role: 'user', text: `Ask ${id}` }, { id: `r-${id}`, role: 'assistant', text: `Say ${id}` }], ...more })
 
 /** `saved` are chats already in the database, as rows or as chats. */
-function serve(t, { saved = [], agents, act = () => 'Done.' } = {}) {
+function serve(t, { saved = [], agents, act = () => 'Done.', tools } = {}) {
   const rows = new Map(saved.map((one, at) => (one.chat ? one : { id: one.id, rev: at + 1, chat: one })).map((row) => [row.id, structuredClone(row)]))
   const store = { id: 'base', readChats: () => structuredClone([...rows.values()]), writeChat: (row) => void rows.set(row.id, structuredClone(row)), readDoc() {}, writeDoc() {}, close() {} }
   const asked = []
@@ -27,7 +29,7 @@ function serve(t, { saved = [], agents, act = () => 'Done.' } = {}) {
   let now = 1000
   const start = () => {
     let ids = 0
-    const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {}, agents }) } })
+    const chat = createChat({ providers: [provider], tools, settings: { load: () => ({ values: {}, agents }) } })
     const hub = createHub({ chat, store, asks: createAsks(), newId: () => `s${rows.size}-${++ids}`, now: () => ++now })
     t.after(() => hub.close())
     return { hub, chat }
@@ -151,7 +153,7 @@ test('chats from the time of several agents all stay: the latest of each on the 
     assert.deepEqual(new Set(list(one)), new Set(['byte', 'spark', 'lead-named']))
     assert.deepEqual(new Set(list(one, true)), new Set(['lead-old', 'byte-old', 'spark-old']))
     const { title, goal, agent, former } = one.look('spark')
-    assert.deepEqual([title, goal, agent, former], ['Spark', 'Learning Spanish', 'meldbot', 'Spark'])
+    assert.deepEqual([title, goal, agent, former], ['Learning Spanish', 'Learning Spanish', 'meldbot', 'Spark'])
     assert.deepEqual([one.look('byte').title, one.look('byte').goal], ['About byte', undefined])
     for (const { id, messages } of one.snapshot().chats) assert.deepEqual(messages.map(({ text }) => text), [`Ask ${id}`, `Say ${id}`])
   }
@@ -205,4 +207,71 @@ test('threads are listed by their place, and one that has none yet comes last', 
   assert.deepEqual(chats.slice(0, 3).map(nameOf), ['About b', 'About new', 'Meld Bot'])
   assert.deepEqual([hasOutcome(chats[0]), hasOutcome(chats[2]), hasOutcome({ ...chats[0], messages: [] })], [true, false, false])
   assert.equal(lastLine({ messages: [{ text: '**Bold** [link](https://a.b)\nmore' }, { text: 'step', step: 1 }] }), 'Bold link more')
+})
+
+test('a thread still called by its former agent is renamed by its topic, once, and the name stays only when the user wants it', async (t) => {
+  let title = 'Stefan'
+  const agents = { 'agent-stefan': { provider: 'a', model: '', custom: { name: 'Stefan', role: 'x' } }, 'agent-ola': { provider: 'a', model: '', custom: { name: 'Ola', role: 'x' } } }
+  const old = (id, former, goal, more) => talk(id, { former, goal, title: former, named: true, icon: 'chat', color: 'blue', place: 0, ...more })
+  const saved = [
+    talk('lead', { main: true }), old('stocks', 'Stefan', 'giełda, spółki i dywidendy'), old('vague', 'Ola', 'Pomaga mi we wszystkich sprawach po kolei'),
+    old('own', 'Stefan', 'Travel', { title: 'Stefan i ja' }),
+  ]
+  const { hub, start, settled, say, asked } = serve(t, { saved, agents, act: () => `Sure.\n<chat-title>${title}</chat-title><chat-next></chat-next>` })
+  const look = (id, one = hub) => [one.look(id).title, one.look(id).named, one.look(id).former]
+  assert.deepEqual([look('stocks'), hub.look('stocks').icon], [['Giełda', undefined, 'Stefan'], 'chart'])
+  assert.deepEqual(look('vague'), ['Ola', undefined, 'Ola'])
+  assert.deepEqual(look('own'), ['Stefan i ja', true, 'Stefan'])
+  assert.deepEqual(['stocks', 'vague', 'own'].map((id) => hub.look(id).renamed?.from), ['Stefan', undefined, undefined])
+
+  say('vague', 'Plan my week')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Ola', 'the name of an agent is not a topic')
+  title = 'Plan tygodnia'
+  say('vague', 'And the next one')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Plan tygodnia')
+  title = 'Else'
+  say('vague', 'Thanks')
+  await settled()
+  assert.equal(hub.look('vague').title, 'Plan tygodnia')
+  assert.match(asked[0].instructions, /one to three words[\s\S]*Never just the name of a person or an agent/)
+
+  hub.rename({ chat: 'stocks', title: 'Stefan' })
+  hub.close()
+  const { hub: again } = start()
+  assert.deepEqual([look('stocks', again).slice(0, 2), look('vague', again)[0]], [['Stefan', true], 'Plan tygodnia'])
+})
+
+test('a purpose gives a name only when it begins with one', () => {
+  assert.deepEqual(['giełda, spółki', 'Health and training', 'Zdrowie: dieta', 'Follow the companies I ask about.', '', undefined, 'x'.repeat(40)].map(topicOf), ['Giełda', 'Health and training', 'Zdrowie', undefined, undefined, undefined, undefined])
+})
+
+test('a name changed by the agent can be taken back, and the notice is gone once the user has moved on', async (t) => {
+  const tools = createTools()
+  t.after(() => tools.close())
+  const { hub, say, settled } = serve(t, {
+    tools, saved: [talk('main', { main: true }), talk('trip', { title: 'Oslo', icon: 'travel', color: 'blue', place: 0 }), talk('first', { title: 'Ask first', icon: 'chat', color: 'red', place: 1 })],
+    act: async ({ tools, messages }) => {
+      const title = /^Call it (.+)$/.exec(messages.at(-1).text)?.[1]
+      if (title) await fetch(tools.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'rename_chat', arguments: { title } } }) })
+      return 'Done.'
+    },
+  })
+  const names = (id) => [hub.look(id).title, hub.look(id).renamed?.from]
+  const ask = async (id, text) => {
+    say(id, text)
+    await settled()
+    return names(id)
+  }
+  assert.deepEqual(await ask('trip', 'Call it Travel'), ['Travel', 'Oslo'])
+  assert.deepEqual(await ask('trip', 'Thanks'), ['Travel', undefined])
+  await ask('trip', 'Call it Norway')
+  hub.keepName({ chat: 'trip' })
+  assert.deepEqual(names('trip'), ['Norway', undefined])
+  await ask('trip', 'Call it Trips')
+  hub.rename({ chat: 'trip', title: 'Norway' })
+  assert.deepEqual(names('trip'), ['Norway', undefined])
+  assert.deepEqual(await ask('trip', 'Call it Other'), ['Norway', undefined], 'a name the user brought back stays')
+  assert.deepEqual(await ask('first', 'Call it Garden'), ['Garden', undefined], 'the first real name replaces only a piece of the question')
 })

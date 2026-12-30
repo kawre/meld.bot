@@ -26,6 +26,7 @@ export function openStore(folder) {
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, removed INTEGER, data TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS messages (chat TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (chat, at)) STRICT;
       CREATE TABLE IF NOT EXISTS recaps (chat TEXT PRIMARY KEY, upto TEXT NOT NULL, text TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS briefs (chat TEXT PRIMARY KEY, upto TEXT NOT NULL, gist TEXT NOT NULL, text TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS docs (name TEXT PRIMARY KEY, data TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS papers (id TEXT PRIMARY KEY, at INTEGER NOT NULL, card TEXT NOT NULL, reading TEXT NOT NULL, data BLOB NOT NULL) STRICT;
       ${version === 1 ? SPLIT : ''}
@@ -46,6 +47,9 @@ export function openStore(folder) {
   const getRecap = db.prepare('SELECT upto, text FROM recaps WHERE chat = ?')
   const putRecap = db.prepare('INSERT OR REPLACE INTO recaps (chat, upto, text) VALUES (?, ?, ?)')
   const dropRecap = db.prepare('DELETE FROM recaps WHERE chat = ?')
+  const getBrief = db.prepare('SELECT upto, gist, text FROM briefs WHERE chat = ?')
+  const putBrief = db.prepare('INSERT OR REPLACE INTO briefs (chat, upto, gist, text) VALUES (?, ?, ?, ?)')
+  const dropBrief = db.prepare('DELETE FROM briefs WHERE chat = ?')
   const get = db.prepare('SELECT data FROM docs WHERE name = ?')
   const set = db.prepare('INSERT OR REPLACE INTO docs (name, data) VALUES (?, ?)')
   const dropDoc = db.prepare('DELETE FROM docs WHERE name = ?')
@@ -92,6 +96,8 @@ export function openStore(folder) {
     writeChat,
     readRecap: (chat) => getRecap.get(chat),
     writeRecap: (chat, recap) => void (recap ? putRecap.run(chat, recap.upto, recap.text) : dropRecap.run(chat)),
+    readBrief: (chat) => getBrief.get(chat),
+    writeBrief: (chat, brief) => void (brief ? putBrief.run(chat, brief.upto, brief.gist, brief.text) : dropBrief.run(chat)),
     readDoc(name) {
       const row = get.get(name)
       return row && JSON.parse(row.data)
