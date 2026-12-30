@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts'
 import type { Chat, Message } from '../types.ts'
 
 /** A message in the main chat that a side thread has sent. */
@@ -34,3 +35,6 @@ export const hasOutcome = (chat: Chat) => !chat.main && !chat.workflow && chat.m
 
 /** The main chat goes by the name of the agent, whatever it was called before it became the main one. */
 export const nameOf = ({ main, title }: Pick<Chat, 'main' | 'title'>) => (main ? 'Meld Bot' : title)
+
+export const passedFrom = (chat?: Pick<Chat, 'main' | 'title'>) =>
+  chat?.main ? t('Passed on from the main chat') : chat ? t('Passed on from: {title}', { title: chat.title }) : t('Passed on from another chat')

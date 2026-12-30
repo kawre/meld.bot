@@ -9,7 +9,7 @@ import { topicOf } from '../core/title.js'
 import { createApi } from '../server/api.js'
 import { createTools } from '../server/tools.js'
 import { openMirror } from '../src/lib/mirror.ts'
-import { hasOutcome, lastLine, mainOf, moved, nameOf, threadsOf } from '../src/lib/threads.ts'
+import { hasOutcome, lastLine, mainOf, moved, nameOf, passedFrom, threadsOf } from '../src/lib/threads.ts'
 
 const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, updatedAt: 1, messages: [{ id: `q-${id}`, role: 'user', text: `Ask ${id}` }, { id: `r-${id}`, role: 'assistant', text: `Say ${id}` }], ...more })
@@ -17,7 +17,8 @@ const talk = (id, more = {}) => ({ id, agent: 'meldbot', title: `About ${id}`, u
 /** `saved` are chats already in the database, as rows or as chats. */
 function serve(t, { saved = [], agents, act = () => 'Done.', tools } = {}) {
   const rows = new Map(saved.map((one, at) => (one.chat ? one : { id: one.id, rev: at + 1, chat: one })).map((row) => [row.id, structuredClone(row)]))
-  const store = { id: 'base', readChats: () => structuredClone([...rows.values()]), writeChat: (row) => void rows.set(row.id, structuredClone(row)), readDoc() {}, writeDoc() {}, close() {} }
+  const docs = new Map()
+  const store = { id: 'base', readChats: () => structuredClone([...rows.values()]), writeChat: (row) => void rows.set(row.id, structuredClone(row)), readDoc: (name) => structuredClone(docs.get(name)), writeDoc: (name, value) => void docs.set(name, structuredClone(value)), close() {} }
   const asked = []
   const provider = {
     id: 'a', label: 'A', fields: [],
@@ -197,6 +198,34 @@ test('a device makes, changes and orders threads at once, and takes back what th
   api = null
   await assert.rejects(mirror.arrange(['b', 'a', 'c']))
   assert.deepEqual(ids(), ['c', 'a', 'b'])
+})
+
+test('work waiting for a busy thread survives a restart as something to try again, and goes away with the thread', async (t) => {
+  const { hub, main, say, start, settled } = serve(t, { act: ({ messages }) => (messages.at(-1).text === 'Hold' ? new Promise(() => {}) : 'Done.') })
+  for (const chat of ['slow', 'gone']) {
+    hub.create({ chat, title: chat })
+    say(chat, 'Hold', { message: { id: `hold-${chat}`, text: 'Hold' } })
+  }
+  await pause(20)
+  for (const chat of ['slow', 'gone']) for (const task of ['One', 'Two']) hub.pass({ chat, from: main().id, task })
+  hub.remove({ chat: 'gone' })
+  hub.restore({ chat: 'gone' })
+  for (const wrong of [{ chat: main().id, from: 'slow', task: 'x' }, { chat: 'slow', from: 'slow', task: 'x' }, { chat: 'slow', from: 'gone', task: '' }]) assert.throws(() => hub.pass(wrong), { code: 'invalid' })
+  await pause(20)
+  assert.equal(hub.look('gone').messages.some(({ by }) => by), false)
+  hub.close()
+
+  const { hub: again } = start()
+  const left = again.look('slow').messages
+  assert.deepEqual(left.filter(({ by }) => by).map(({ text, thread, delivery }) => [text, thread, delivery]), [['One', main(again).id, 'failed'], ['Two', main(again).id, 'failed']])
+  again.retry({ chat: 'slow', after: left.at(-1).id })
+  await settled(again)
+  assert.equal(again.look('slow').messages.at(-1).text, 'Done.')
+  assert.equal(again.look('gone').messages.some(({ by }) => by), false)
+})
+
+test('work passed on to a thread says where it came from', () => {
+  assert.deepEqual([passedFrom({ main: true, title: 'x' }), passedFrom(talk('a')), passedFrom()], ['Passed on from the main chat', 'Passed on from: About a', 'Passed on from another chat'])
 })
 
 test('threads are listed by their place, and one that has none yet comes last', () => {

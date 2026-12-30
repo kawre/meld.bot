@@ -51,6 +51,7 @@ const texts: Record<string, Text> = {
   save_skill: 'Saving a skill',
   remove_skill: 'Removing a skill',
   open_thread: 'Creating a thread',
+  message_thread: 'Passing work to a thread',
   tell_main_chat: 'Writing to the main chat',
   archive_chat: 'Archiving a thread',
   new_chat: 'Opening a new chat',

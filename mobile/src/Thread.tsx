@@ -21,6 +21,7 @@ import { ThreadIcon } from './ThreadIcon'
 import type { Goal } from '../../src/lib/pending'
 import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
+import { passedFrom } from '../../src/lib/threads'
 import type { Chat, ChoiceAnswer, Member, Message, TaskReference, Turn } from '../../src/types'
 import { ask } from './ask'
 import { Choice } from './Choice'
@@ -338,6 +339,7 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
     return (
       <Bubble
         message={item}
+        from={mine && item.thread ? threadOf?.(item) : undefined}
         found={item.id === found}
         onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
         pending={delivered === 'pending'}
@@ -480,9 +482,9 @@ const Reply = memo(function Reply({ text, top, bottom }: { text: string; top: nu
   ))
 })
 
-type BubbleProps = { message: Message; found: boolean; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; from?: { chat: Chat; open(): void }; found: boolean; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, found, pending, doing, animate, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, found, pending, doing, animate, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact, from }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -520,7 +522,12 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, a
           }]}
         />
       ) : pending ? <View style={[styles.paper, corners, styles.sending]} /> : null}
-      {message.by && (
+      {message.thread ? (
+        <Press style={styles.asker} label={passedFrom(from?.chat)} disabled={!from} hitSlop={10} onPress={from?.open}>
+          <Icon name="fromMain" size={13} color={colors.muted} />
+          <Label kind="footnote" muted style={styles.askerName}>{passedFrom(from?.chat)}</Label>
+        </Press>
+      ) : message.by && (
         <View style={styles.asker}>
           <Label kind="footnote" muted style={styles.askerName}>{t('asked by {name}', { name: asker })}</Label>
           <Face agent={message.by} size={18} variant="flat" />

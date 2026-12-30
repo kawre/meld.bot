@@ -1,19 +1,17 @@
 import { router } from 'expo-router'
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { SectionList, StyleSheet } from 'react-native'
-import { side } from '../../../../src/design/tokens'
 import { t } from '../../../../src/i18n'
 import { asksOf } from '../../../../src/lib/asks'
 import { nameOf, threadsOf } from '../../../../src/lib/threads'
 import type { Chat } from '../../../../src/types'
 import { newThread, useConversations } from '../../chats'
 import { waiting as needsAnswer } from '../../flow'
-import { ChatDivider, MainCard, ThreadRow } from '../../Rows'
+import { ChatDivider, MainCard, ThreadRow, ThreadsHead } from '../../Rows'
 import { searchPreview } from '../../summary'
 import { Bar } from '../../ui/Bar'
 import { Button } from '../../ui/Button'
 import { Empty } from '../../ui/Empty'
-import { Label } from '../../ui/Label'
 import { Page, usePageList } from '../../ui/Page'
 import { Round } from '../../ui/Round'
 import { SearchField } from '../../ui/SearchField'
@@ -32,10 +30,10 @@ export default function Home() {
   const wanted = query.trim().toLocaleLowerCase()
   const threads = useMemo(() => threadsOf(chats), [chats])
   const archived = useMemo(() => threadsOf(chats, true), [chats])
-  const sections = useMemo<{ title?: string; data: Found[] }[]>(() => {
+  const sections = useMemo<{ title?: string; linked?: boolean; data: Found[] }[]>(() => {
     if (!wanted) {
       return [
-        ...(threads.length > 0 ? [{ title: t('Threads'), data: threads.map((chat) => ({ chat })) }] : []),
+        ...(threads.length > 0 ? [{ title: t('Threads'), linked: Boolean(main), data: threads.map((chat) => ({ chat })) }] : []),
         ...(unfolded && archived.length > 0 ? [{ title: t('Archived'), data: archived.map((chat) => ({ chat })) }] : []),
       ]
     }
@@ -45,7 +43,7 @@ export default function Home() {
       return match === undefined ? [] : [{ chat, match }]
     }).sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
     return data.length > 0 ? [{ data }] : []
-  }, [chats, threads, archived, unfolded, wanted])
+  }, [chats, main, threads, archived, unfolded, wanted])
   const asking = (chat: Chat) => asksOf(asks, jobs, chat.id).some((ask) => ask.chat)
   return (
     <Page
@@ -67,9 +65,9 @@ export default function Home() {
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
-        ItemSeparatorComponent={ChatDivider}
+        ItemSeparatorComponent={wanted ? ChatDivider : undefined}
         ListHeaderComponent={main && !wanted ? <MainCard chat={main} asking={asking(main)} working={inFlight.includes(main.id)} actions={actionsOf(main)} /> : undefined}
-        renderSectionHeader={({ section: { title } }) => (title ? <Label kind="footnote" muted accessibilityRole="header" style={styles.head}>{title}</Label> : null)}
+        renderSectionHeader={({ section: { title, linked } }) => (title ? <ThreadsHead title={title} linked={Boolean(linked)} /> : null)}
         ListFooterComponent={!wanted && archived.length > 0 ? (
           <Button kind="quiet" size="medium" icon="archive" label={`${t('Archived')} · ${archived.length}`} expanded={unfolded} style={styles.fold} onPress={() => unfold(!unfolded)} />
         ) : undefined}
@@ -78,13 +76,12 @@ export default function Home() {
           : wanted ? <Empty icon="search" text={t('No results')} />
           : <Empty icon="chats" text={t('Threads are for matters you come back to, like the stock market or a trip. Each has its own purpose and stays here.')} />
         }
-        renderItem={({ item: { chat, match } }) => <ThreadRow chat={chat} match={match} query={wanted} asking={asking(chat)} working={inFlight.includes(chat.id)} onRemove={askRemove} actionsOf={actionsOf} />}
+        renderItem={({ item: { chat, match }, index, section }) => <ThreadRow chat={chat} match={match} line={section.linked ? (index < section.data.length - 1 ? 'through' : 'end') : undefined} query={wanted} asking={asking(chat)} working={inFlight.includes(chat.id)} onRemove={askRemove} actionsOf={actionsOf} />}
       />
     </Page>
   )
 }
 
 const styles = StyleSheet.create({
-  head: { paddingHorizontal: side, paddingTop: 18, paddingBottom: 4, fontWeight: '600' },
   fold: { alignSelf: 'center', marginTop: 12 },
 })

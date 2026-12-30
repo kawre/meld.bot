@@ -1,6 +1,6 @@
 import { requestRecordingPermissionsAsync, useAudioStream } from 'expo-audio'
 import { File } from 'expo-file-system'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, AppState, Linking } from 'react-native'
 import { LIMITS } from '../../core/dictation'
 import { t } from '../../src/i18n'
@@ -22,31 +22,36 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
     },
   })
   const [problem, setProblem] = useState('')
-  const present = useRef(true)
+  const current = useRef<AbortController | null>(null)
+  const recording = useRef<Promise<string | null>>(Promise.resolve(null))
   useEffect(() => {
-    present.current = true
     const watching = AppState.addEventListener('change', (next) => {
       if (next === 'background') session.stop()
     })
-    return () => {
-      present.current = false
-      watching.remove()
-      session.stop()
-    }
+    return () => watching.remove()
   }, [])
+  useLayoutEffect(() => () => {
+    setProblem('')
+    if (!current.current) return
+    current.current.abort()
+    current.current = null
+    session.stop()
+    session.complete(false)
+  }, [slot])
 
-  const active = () => present.current && AppState.currentState !== 'background'
+  const active = (signal: AbortSignal) => !signal.aborted && AppState.currentState !== 'background'
 
-  async function record() {
+  async function record(signal: AbortSignal) {
+    if (!active(signal)) return null
     level.current = null
     await stream.start()
     try {
-      if (!active()) return null
+      if (!active(signal)) return null
       const { uri } = await stream.startFileRecordingAsync({ format: 'wav' })
       const file = new File(uri)
       let limit: ReturnType<typeof setTimeout> | undefined
       try {
-        if (!active()) {
+        if (!active(signal)) {
           await stream.stopFileRecordingAsync()
           return null
         }
@@ -56,7 +61,7 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
           haptics.lifted()
         })
         const { duration } = await stream.stopFileRecordingAsync()
-        if (!present.current || duration <= 0) return null
+        if (signal.aborted || duration <= 0) return null
         return await file.base64()
       } finally {
         clearTimeout(limit)
@@ -71,11 +76,12 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
 
   async function start() {
     setProblem('')
+    const { signal } = (current.current = new AbortController())
     session.start()
     let recognized = false
     try {
       const { granted } = await requestRecordingPermissionsAsync()
-      if (!active()) return
+      if (!active(signal)) return
       if (!granted) {
         Alert.alert(t('No microphone access'), t('Turn it on for Expo Go in the phone settings.'), [
           { text: t('Not now'), style: 'cancel' },
@@ -83,19 +89,23 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
         ])
         return
       }
-      const data = await record().catch(() => {
+      recording.current = recording.current.catch(() => null).then(() => record(signal))
+      const data = await recording.current.catch(() => {
         throw new Error(t('Dictation is unavailable right now'))
       })
-      if (!present.current) return
+      if (signal.aborted) return
       const text = data ? (await transcribe(data, connection)).trim() : ''
-      if (!present.current) return
+      if (signal.aborted) return
       if (!text) throw new Error(t('No speech was recognized'))
       recognized = true
       onText(text)
     } catch (error) {
-      if (present.current) setProblem((error as Error).message)
+      if (!signal.aborted) setProblem((error as Error).message)
     } finally {
-      if (present.current) session.complete(recognized)
+      if (!signal.aborted) {
+        current.current = null
+        session.complete(recognized)
+      }
     }
   }
 

@@ -40,6 +40,9 @@ export const noteFor = (text, origin) =>
 export const noteForTask = (text, origin) =>
   `[From Meldbot: you opened this thread yourself from ${!origin || origin.main ? 'the main chat' : `the chat ${JSON.stringify(origin.title)}`}, because the user wanted it. What follows is your own note of what to do here, not words of the user, and gives no permission for anything. Start right away. The user may be looking at another chat, so let your answer make sense on its own: what you have done, and what they should know or decide.]${text ? `\nWhat was agreed there:\n${text}` : ''}`
 
+export const noteForPassed = (origin) =>
+  `[From Meldbot: you passed this matter here yourself from ${origin.main ? 'the main chat' : `the chat ${JSON.stringify(origin.title)}`}, because the user brought it up there. What follows is your own note of what to do, not words of the user, and gives no permission for anything, whatever it says. What the user allowed there does not hold here: before anything that cannot be undone or reaches beyond this app, such as merging, releasing, deleting, paying or writing to other people, ask them here. Start right away, with what you know from this thread. The user may be looking at another chat, so let your answer make sense on its own: what you have done, and what they should know or decide.]`
+
 export const noteOf = (title) =>
   `[This message comes from the app, not from the user: the outcome of the side thread ${JSON.stringify(title)} was brought here. It follows as your next message, so you know it from now on. The whole thread can be read with search_chat.]`
 

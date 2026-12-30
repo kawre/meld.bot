@@ -106,6 +106,8 @@ test('a row says which task or thread an action went to, and leads there once it
   assert.deepEqual(row('start_task', 'shop: New logo', { state: 'working' }), ['Starting a task', 'New logo', false, undefined, 't3code'])
   assert.deepEqual(row('open_thread', 'Trip', { thread: 't-1' }), ['Created a thread', 'Travel', true, undefined, undefined])
   assert.deepEqual(row('from_a_newer_server', 'x', { thread: 't-1' }), ['Sent to a thread', 'Travel', true, undefined, undefined])
+  assert.deepEqual(row('message_thread', 'Travel', { thread: 't-1' }).slice(0, 3), ['Sent to a thread', 'Travel', true])
+  assert.deepEqual(row('message_thread', 't-1', { state: 'failed' }).slice(0, 3), ['Passing work to a thread', 'Travel', false])
   assert.deepEqual(row('set_thread', 't-1').slice(0, 3), ['Changed a thread', 'Travel', true])
   assert.deepEqual(row('archive_chat', 'gone-1234').slice(0, 3), ['Archived a thread', '', false])
   assert.deepEqual(row('archive_chat', 'Twice').slice(0, 3), ['Archived a thread', 'Twice', false])

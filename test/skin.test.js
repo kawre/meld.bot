@@ -93,7 +93,25 @@ test('the main chat stands above the threads, which keep the order of the user a
   const wide = side(Sidebar, { chats, main })
   assert.match(wide, /Follow my companies\./)
   assert.match(wide, /aria-expanded="false"[^>]*>.*Archived.*<small>1</)
-  assert.match(side(Sidebar, { chats: [main], main }), /Threads are for matters you come back to/)
+  assert.match(wide, /data-linked="true"/)
+  assert.equal(wide.match(/<time>/g).length, 3)
+  const alone = side(Sidebar, { chats: [main], main })
+  assert.match(alone, /Threads are for matters you come back to/)
+  assert.doesNotMatch(alone, /data-linked/)
+})
+
+test('lists show the hour, the day or the date of the last message', async () => {
+  const { from } = await load()
+  const { when } = await from('lib/when.ts')
+  const now = new Date(2026, 5, 17, 12).getTime()
+  const at = (...day) => new Date(...day, 9, 5).getTime()
+  const short = (...day) => when(at(...day), { now, short: true })
+  assert.match(short(2026, 5, 17), /9:05/)
+  assert.equal(short(2026, 5, 16), 'yesterday')
+  assert.equal(short(2026, 5, 15), 'Mon')
+  assert.equal(when(at(2026, 5, 15), { now }), 'Monday')
+  assert.match(short(2026, 4, 3), /^(May 3|3 May)$/)
+  assert.equal(short(2025, 4, 3), 'May 2025')
 })
 
 test('background work folds into a summary, and the device remembers it', async (t) => {

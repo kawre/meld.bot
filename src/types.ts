@@ -31,8 +31,9 @@ export type Message = {
   at?: number
   /** Who wrote it instead of the user: the workflow editor, `news` or `thread`, an outcome brought from a side thread. */
   by?: import('./lib/agents').AgentId
-  /** The side thread the outcome came from. */
+  /** The side thread the outcome came from, or the chat the agent passed this matter from. */
   thread?: string
+  strict?: boolean
   files?: Attachment[]
   /** Delivery state of the user's message. Older chats have no receipts. */
   delivery?: 'received' | 'failed' | 'cancelled'

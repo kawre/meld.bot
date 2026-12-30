@@ -15,7 +15,7 @@ import { ChatError } from './ports.js'
 import { papersIn } from './papers.js'
 import { keepReactions, tell, USER, withReaction } from './reactions.js'
 import { startRun } from './run.js'
-import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteForTask, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
+import { MAIN_TITLE, MAX_OUTCOME, noteFor, noteForPassed, noteForTask, noteOf, readOrigin, sumUp, THREAD } from './threads.js'
 import { isUnnamed, titleOf, topicOf } from './title.js'
 import { readDeeds } from './trail.js'
 
@@ -45,6 +45,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   const runs = new Map()
   const requests = new Map()
   const queued = new Map()
+  const waiting = new Map()
   /** Replies in progress, in the form devices already have (`shown`) and the newest one (`turns`). */
   const turns = new Map()
   const shown = new Map()
@@ -310,10 +311,12 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     let next
     const before = goingOn(id)
     const { id: asked, by } = history.at(-1)
-    const lent = by !== undefined && by !== EDITOR && by !== NEWS
+    const source = history.findLast((one) => one.role === 'user' && ![EDITOR, NEWS, THREAD].includes(one.by))
+    const passed = source?.by === LEAD && source.thread !== undefined
+    const lent = passed || (by !== undefined && by !== EDITOR && by !== NEWS)
     const run = startRun({
       access() {
-        const mode = modeOf(find(id))
+        const mode = passed && source.strict ? 'ask' : modeOf(find(id))
         return lent && mode === 'full' ? 'normal' : mode
       },
       chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, local: Boolean(get(id).local), job: get(id).job, history, think, newId, now,
@@ -355,7 +358,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       save(chat)
       if (coming[id]) {
         const { [id]: _, ...others } = coming
-        keepComing(others)
+        keepComing({ ...others, ...(waiting.has(id) && { [id]: waiting.get(id) }) })
       }
     } catch (error) {
       // E.g. the disk is full: the reply stays in memory and is saved with the next change.
@@ -388,6 +391,13 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     save({ ...here(heard(chat)), messages, updatedAt: now() })
     answer(id, messages, false, weight)
     return messages.at(-1).id
+  }
+  function takeWaiting(id, message) {
+    const list = waiting.get(id) ?? []
+    const rest = list.filter((one) => one !== message)
+    if (rest.length > 0) waiting.set(id, rest)
+    else waiting.delete(id)
+    return rest.length < list.length
   }
   /** A copy knows what the original has already remembered and noted down. */
   function carry(from, to) {
@@ -429,7 +439,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
-      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }), ...(chat.job && { job: chat.job }),
+      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }), ...(chat.job && { job: chat.job }), ...(waiting.has(id) && { waiting: waiting.get(id).length }),
       ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place, local: Boolean(chat.local) }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
@@ -463,6 +473,25 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (!task) return
       const from = find(origin?.chat)
       post(id, { by: LEAD, text: task, note: noteForTask(origin?.text, from) })
+    },
+    pass({ chat: id, from, task }) {
+      const thread = get(id)
+      const source = get(from)
+      if (!isThread(thread) || id === from || typeof task !== 'string' || !task) throw invalid()
+      const opening = thread.messages.length === 0 && thread.origin?.text
+      const note = [opening && noteFor(opening, find(thread.origin.chat)), noteForPassed(source)].filter(Boolean).join('\n\n')
+      const message = { id: newId(), role: 'user', by: LEAD, thread: from, text: task, note, ...(modeOf(source) === 'ask' && { strict: true }) }
+      const kept = { ...message, at: now() }
+      waiting.set(id, [...(waiting.get(id) ?? []), kept])
+      expect(id, kept)
+      inTurn(id, () => {
+        try {
+          if (takeWaiting(id, kept) && find(id)) return void post(id, message)
+        } catch (error) {
+          console.error(error)
+        }
+        queueMicrotask(() => proceed(id))
+      })
     },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
     send({ chat: id, agent, message, think, access, origin, thread, job, safe = true }) {
@@ -567,7 +596,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     wakesInRow(id) {
       const { messages } = get(id)
-      const last = messages.findLastIndex(({ role, by }) => role === 'user' && !by)
+      const last = messages.findLastIndex(({ role, by, thread }) => role === 'user' && (!by || (by === LEAD && thread)))
       return messages.slice(last + 1).filter(({ role, by }) => role === 'user' && [NEWS, EDITOR].includes(by)).length
     },
     /** `after` is the last message the user sees: two devices will not retry at once. */
@@ -715,6 +744,10 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (find(id)?.main) throw new ChatError('conflict', 'The main chat always stays. You can start it afresh instead.')
       memory?.drop(id)
       stop(id)
+      if (waiting.delete(id)) {
+        const { [id]: _, ...others } = coming
+        keepComing(others)
+      }
       if (find(id)) save(find(id), now())
       purge()
     },
