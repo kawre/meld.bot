@@ -370,3 +370,80 @@ test('another chat tells what was settled in a thread, from its notes', () => {
   assert.throws(() => look({ chat: 'this' }), /Give `words` or `message`/)
   assert.throws(() => look({ chat: 'all' }), /Give `words` or `message`/)
 })
+
+test('a chat gets a short list of the latest threads, in the order the user gave them', () => {
+  const briefs = { trip: { upto: 'x', gist: 'Oslo in July,\nhotel chosen', text: '- Hotel Fjord' } }
+  const threads = [
+    { id: 'main', title: 'Meld Bot', main: true, updatedAt: 99 }, { id: 'stocks', title: 'Giełda', goal: 'Follow my companies', place: 1, updatedAt: 50 },
+    { id: 'trip', title: 'Podróże', goal: 'Plan trips', place: 0, updatedAt: 10 }, { id: 'new', title: 'Trening', updatedAt: 60 },
+    { id: 'old', title: 'Remont', archived: true, updatedAt: 90 }, { id: 'gone', title: 'Kuchnia', removed: true, updatedAt: 90 }, { id: 'agent', title: 'Stefan', former: 'Stefan', updatedAt: 90 },
+  ]
+  let all = threads
+  const { list } = createRecall({ store: { readBrief: (id) => briefs[id] }, chat: () => ({}), read: () => null, chats: () => all })
+  const [head, ...lines] = list('main').split('\n')
+  assert.match(head, /not a request/)
+  assert.deepEqual(lines, ['- "Podróże": Oslo in July, hotel chosen', '- "Giełda": Follow my companies', '- "Trening"]'])
+  assert.doesNotMatch(list('trip'), /Podróże|Meld Bot/)
+
+  const before = list('main')
+  all = threads.map((one) => (one.id === 'trip' ? { ...one, updatedAt: 70 } : one))
+  assert.equal(list('main'), before, 'a new message alone does not change it')
+
+  all = Array.from({ length: 30 }, (_, index) => ({ id: `t${index}`, title: `Thread ${index}`, goal: 'long purpose '.repeat(40), place: index, updatedAt: index }))
+  const long = list('main')
+  assert.ok(long.length <= 1_500, `${long.length} characters`)
+  assert.deepEqual(long.match(/Thread \d+/g), Array.from({ length: 12 }, (_, index) => `Thread ${index + 18}`))
+  all = threads.slice(0, 1)
+  assert.equal(list('main'), '')
+})
+
+test('a thread can be looked up by the name on the list, and two of the same name are told apart', () => {
+  const chats = () => [
+    { id: 'main', title: 'Meld Bot', main: true }, { id: 'trip', title: 'Podróże' }, { id: 'old', title: 'Podróże', archived: true },
+    { id: 'a', title: 'Remont', goal: 'Kitchen' }, { id: 'b', title: 'Remont', goal: 'Bathroom' }, { id: 'gone', title: 'Trening', removed: true },
+  ]
+  const recall = createRecall({ store: { readBrief: (id) => ({ text: `Notes of ${id}` }) }, chat: () => ({}), read: () => ({ messages: [] }), chats })
+  const look = (chat) => recall.open('main').call({ chat })
+  assert.match(look('podroze'), /Notes of trip/)
+  assert.throws(() => look('Remont'), /Several threads[\s\S]*Thread a [\s\S]*Kitchen[\s\S]*Thread b [\s\S]*Bathroom/)
+  assert.throws(() => look('Trening'), /no such chat/)
+})
+
+test('looking into other chats stays short: a few hits from each, and a limit for one reply', () => {
+  const said = (count, text) => ({ messages: Array.from({ length: count }, (_, index) => ({ id: `m${index}`, role: 'user', text, at: index })) })
+  const all = { main: said(5, 'Oslo here'), trip: said(9, 'Oslo there'), long: said(3, 'word '.repeat(2_000)) }
+  const chats = () => [{ id: 'main', title: 'Meld Bot', main: true }, { id: 'trip', title: 'Podróże' }, { id: 'long', title: 'Długi' }]
+  const recall = createRecall({ store: {}, chat: () => ({}), read: (id) => all[id], chats })
+  const everywhere = recall.open('main').call({ chat: 'all', words: 'Oslo' })
+  assert.deepEqual([everywhere.match(/Chat main/g).length, everywhere.match(/Chat trip/g).length], [3, 3])
+  assert.match(everywhere, /^Messages found: 14, the best 6 of them/)
+  assert.equal(recall.open('trip').call({ words: 'Oslo' }).match(/^#/gm).length, 8, 'one chat alone gives all it can')
+
+  const often = recall.open('main')
+  for (let count = 0; count < 8; count++) often.call({ chat: 'trip', words: 'Oslo' })
+  assert.throws(() => often.call({ chat: 'trip', words: 'Oslo' }), /No more looking into other chats/)
+  assert.match(often.call({ words: 'Oslo' }), /Messages found: 5/)
+
+  const much = recall.open('main')
+  for (let count = 0; count < 3; count++) much.call({ chat: 'long', message: 1 })
+  assert.throws(() => much.call({ chat: 'long', message: 1 }), /No more looking into other chats/)
+})
+
+test('the list goes beside the memory to every model, and never into the instructions', async () => {
+  let list = '[The threads: "Podróże"]'
+  const asked = []
+  const kinds = [{ id: 'plain' }, { id: 'rereads', rereads: true }, { id: 'keeps', keeps: true }]
+  for (const kind of kinds) {
+    const provider = { ...kind, label: 'A', fields: [], reply: async (request) => (asked.push(request), (async function* () { yield 'Fine.' })()) }
+    const chat = createChat({ providers: [provider], settings: { load: () => ({ values: {} }) }, recall: { open() {}, list: (id) => (id === 'c' ? list : '') } })
+    const ask = async (chatId) => { for await (const _ of await chat.reply({ chat: chatId, messages: [{ role: 'user', text: 'Hi', files: [] }] }, new AbortController().signal)); return asked.at(-1) }
+    list = '[The threads: "Podróże"]'
+    const first = await ask('c')
+    const place = { plain: first.messages.at(-1).note, rereads: first.reminder, keeps: first.opening?.join() }
+    assert.match(place[kind.id], /The threads: "Podróże"/)
+    assert.deepEqual(Object.keys(place).filter((id) => String(place[id]).includes('The threads')), [kind.id], 'said once')
+    list = '[The threads: "Giełda"]'
+    assert.equal((await ask('c')).instructions, first.instructions)
+    assert.doesNotMatch(JSON.stringify(await ask('')), /The threads/)
+  }
+})

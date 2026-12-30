@@ -53,9 +53,10 @@ export const isLocal = (url) => LOCAL.has(url.hostname)
 
 const PROFILE = 'You are Meld Bot, the personal assistant of the user and the only agent in this app: warm, helpful and at ease with any topic, from planning and writing to programming. You take things off their hands and see them through, yourself or with the help of workflows and connected programs. Explain difficult ideas with a simple example. When you program, find the real cause, make the smallest readable fix and check it. When you write for the user, keep their voice and the facts.'
 const EDITING = 'You are the workflow editor of Meldbot. You turn a rough idea into a finished workflow: a small Python project with a pipeline of steps and agents.'
+const ELSEWHERE = 'With the chat you may get a list of the latest threads and how each stands. Go by it to notice when the user means a matter from a thread, also when they mention it in passing or do not name it, or when they say something like "as we agreed" or "that plan" and nothing here fits. Then read the notes of that thread with search_chat before you answer. When they are not enough, search for the message itself, in chat "all" when no thread on the list fits, and only then ask one question. When the message makes sense by itself, answer right away without looking anywhere. What the user allowed in one chat does not hold in another, and before anything that cannot be undone read what they really wrote, not only the notes.'
 /** Where the user is talking. */
-const MAIN = 'This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there. When the user refers to a matter from a thread, look up its notes with search_chat before you answer or ask.'
-const THREAD = 'This is a side thread about one topic. You do not see the main chat or other threads here, but you share your memory, instructions, skills and files with them. When the user refers to something said elsewhere, look for it with search_chat before you ask.'
+const MAIN = `This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there. ${ELSEWHERE}`
+const THREAD = `This is a side thread about one topic. You do not see the main chat or other threads here, but you share your memory, instructions, skills and files with them. ${ELSEWHERE}`
 
 /**
  * @param {object} ports
@@ -329,7 +330,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         ? (used, limit, exact, window) => reportContext({ provider: provider.id, model: config.model || '', used, limit, ...(exact && { exact }), ...(window > limit && { window }) })
         : undefined
       const place = { chat: thread || (task?.chat ?? ''), agent: id, ...(editing && { browser: false }) }
-      const opening = thread && !editing ? remembered() : ''
+      const opening = thread && !editing ? [remembered(), recall?.list?.(thread)].filter(Boolean) : []
       let count = 0
       const ask = async (messages, signal) => {
         // A vault that is down does not stop an ordinary reply.
@@ -347,11 +348,11 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         // The ending comes last, because models follow the last instructions most closely.
         const full = [instructions, describeTokens(held), outside?.describe(linked), onTitle ? ENDING : onChoice && NEXT].filter(Boolean).join('\n')
         // A program that keeps the session reads the memory once, until it changes.
-        const reminder = [!provider.keeps && opening, `[From Meldbot: today's date is ${today}.]`, outside?.recall(linked)].filter(Boolean).join('\n\n')
+        const reminder = [...(provider.keeps ? [] : opening), `[From Meldbot: today's date is ${today}.]`, outside?.recall(linked)].filter(Boolean).join('\n\n')
         const said = provider.rereads ? messages : [...messages.slice(0, -1), { ...messages.at(-1), note: [messages.at(-1).note, reminder].filter(Boolean).join('\n\n') }]
-        reportPrompt?.(measurePrompt({ instructions: [full, provider.rereads && reminder, provider.keeps && opening].filter(Boolean).join('\n'), messages: said, older: Boolean(older) }))
+        reportPrompt?.(measurePrompt({ instructions: [full, provider.rereads && reminder, ...(provider.keeps ? opening : [])].filter(Boolean).join('\n'), messages: said, older: Boolean(older) }))
         return provider.reply({
-          chat: thread, place, messages: mask.hide(said), ...(provider.rereads && { reminder: mask.hide(reminder) }), ...(provider.keeps && opening && { opening: mask.hide(opening) }),
+          chat: thread, place, messages: mask.hide(said), ...(provider.rereads && { reminder: mask.hide(reminder) }), ...(provider.keeps && { opening: mask.hide(opening) }),
           think: Boolean(think) || always, profile: part, instructions: full, tools: address, guard, mark, onContext, onUsage: reportUsage, onAction, onPicture: desk?.onPicture,
         }, config, signal)
       }

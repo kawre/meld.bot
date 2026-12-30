@@ -182,7 +182,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
     }
 
     async function run() {
-      let next = [...(opening ? [{ text: opening }] : []), ...toParts(messages, fresh)]
+      let next = [...opening.map((text) => ({ text })), ...toParts(messages, fresh)]
       let reminded = false
       for (;;) {
         const cut = new AbortController()
@@ -282,7 +282,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
       return { plan: planOf?.(session), fields: { model: { value: model?.currentValue ?? '', options } } }
     },
 
-    async reply({ chat, place, messages, opening = '', think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
+    async reply({ chat, place, messages, opening = [], think, instructions, tools, guard, mark, onContext, onAction, onPicture, profile = 'meldbot', quiet }, { model, effort = 'low' }, signal) {
       const link = await connection.get()
       let session = sessions.get(chat)
       const busy = session && turns.has(session.id)
@@ -320,7 +320,7 @@ export function createAcpProvider({ id, label, via, login, install, note, comman
         sessions.set(chat, session)
       }
       await configure(link, session, model, think ? 'high' : effort)
-      const news = fresh || session.opening !== opening ? opening : ''
+      const news = fresh ? opening : opening.filter((text) => !session.opening.includes(text))
       session.opening = opening
       return prompt(link, session, messages, news, fresh, signal, onContext, onAction, onPicture, quiet, guard, mark)
     },
