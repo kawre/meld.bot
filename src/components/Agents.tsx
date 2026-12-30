@@ -1,6 +1,6 @@
 import type { Feeling } from '../types'
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { type AgentId, useAgent } from '../lib/agents'
+import { type AgentId, LEAD, useAgent } from '../lib/agents'
 import { useFeeling } from '../lib/feelings'
 import { skin } from '../skin'
 import type { Activity, Appearance } from '../skin/contract'
@@ -53,21 +53,22 @@ export function useGlance(seat: RefObject<HTMLElement | null>, look: Appearance,
 type FaceProps = {
   look: Appearance
   size: number
+  lead?: boolean
   busy?: boolean
   feeling?: Feeling
   glance?: 'button' | 'avatar' | 'off'
 }
 
-export function Face({ look, size, busy, feeling, glance }: FaceProps) {
+export function Face({ look, size, lead, busy, feeling, glance }: FaceProps) {
   const seat = useRef<HTMLSpanElement>(null)
   const figure = useGlance(seat, look, busy, glance)
   return (
     <span className="agent-face" ref={seat} aria-hidden="true" style={{ width: size, height: size }}>
-      <skin.Figure {...figure} feeling={feeling} size={size} variant="flat" />
+      <skin.Figure {...figure} lead={lead} feeling={feeling} size={size} variant="flat" />
     </span>
   )
 }
 
-export const Avatar = memo(function Avatar({ agent, ...props }: Omit<FaceProps, 'look' | 'feeling'> & { agent?: AgentId }) {
-  return <Face look={useAgent(agent)} feeling={useFeeling(agent)} {...props} />
+export const Avatar = memo(function Avatar({ agent = LEAD, ...props }: Omit<FaceProps, 'look' | 'feeling' | 'lead'> & { agent?: AgentId }) {
+  return <Face lead={agent === LEAD} look={useAgent(agent)} feeling={useFeeling(agent)} {...props} />
 })

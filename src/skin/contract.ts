@@ -26,6 +26,9 @@ export type Direction = { x: number; y: number }
 
 export type FigureProps = {
   look: Appearance
+  lead?: boolean
+  failed?: boolean
+  reducedMotion?: boolean
   variant: Variant
   activity: Activity
   /** A feeling to show while working, e.g. `happy`. May be one this skin does not know. */

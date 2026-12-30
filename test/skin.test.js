@@ -499,6 +499,20 @@ test('saved agents keep their look, and an unknown shape does not break the char
   assert.match(draw(Face, { look: { shape: 'x', color: 'x', expression: 'x' }, size: 20 }), /<svg/)
 })
 
+test('only the main companion animates the plush portrait, with a fallback before WebGL is ready', async () => {
+  const { from } = await load()
+  const { Avatar } = await from('components/Agents.tsx')
+  const { Companion } = await from('components/Companion.tsx')
+  const portrait = draw(Avatar, { size: 26 })
+  assert.match(portrait, /class="meld-portrait"/)
+  assert.doesNotMatch(portrait, /<canvas/)
+  assert.doesNotMatch(draw(Avatar, { agent: 'editor', size: 26 }), /meld-portrait/)
+  const working = draw(Companion, { agent: 'meldbot', working: true })
+  assert.match(working, /<canvas/)
+  assert.match(working, /class="bloub-drops"/)
+  assert.doesNotMatch(draw(Companion, { agent: 'editor', working: true }), /<canvas/)
+})
+
 test('Jelly and flat skins share saved shapes and keep their own rendering', async () => {
   const { from } = await load()
   const { bloub } = await from('skin/bloub/index.tsx')
