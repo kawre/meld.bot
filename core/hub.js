@@ -110,7 +110,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (!chat?.former || !isThread(chat) || chat.title !== chat.former) continue
       const { named, ...rest } = chat
       const topic = topicOf(chat.goal)
-      if (topic && !isAgentName(topic)) put(titled(rest, topic), removed)
+      if (topic && !isAgentName(topic)) put(renamedTo(rest, topic), removed)
       else if (named) put(rest, removed)
     }
   }
@@ -268,8 +268,14 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     if (!chat || chat.main || chat.named || (first && !isProvisional(chat))) return false
     const next = nameFrom(title)
     if (isAgentName(next)) return false
-    save(titled(chat, next))
+    if (next !== chat.title) save(renamedTo(chat, next))
     return true
+  }
+
+  function renamedTo({ renamed, ...chat }, title) {
+    const from = renamed?.from ?? chat.title
+    const noticed = title !== from && (renamed || (chat.messages.length > 0 && !isUnnamed(chat)))
+    return { ...titled(chat, title), ...(noticed && { renamed: { from, at: now() } }) }
   }
 
   function alter(id, next) {
@@ -293,7 +299,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(access && access !== 'normal' && { access }) }
     const text = chat.messages.length === 0 && chat.origin?.text
     const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
-    save({ ...here(heard(read(chat))), messages, updatedAt: now() })
+    save({ ...here(heard(read(noticed(chat)))), messages, updatedAt: now() })
     answer(id, messages, Boolean(think))
   }
 
@@ -307,7 +313,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         const mode = modeOf(find(id))
         return lent && mode === 'full' ? 'normal' : mode
       },
-      chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, history, think, newId, now,
+      chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, local: Boolean(get(id).local), history, think, newId, now,
       view: recall && ((messages) => recall.view(id, messages)),
       onTitle: (title, first) => nameByAgent(id, title, first),
       onNext(message) {
@@ -418,7 +424,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
       id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }),
-      ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place }),
+      ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place, local: Boolean(chat.local) }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
     /** Files in a chat, oldest first, with those of the reply in progress. Pictures that are not here yet are left out. */
@@ -658,15 +664,19 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     rename({ chat: id, title }) {
       const name = nameFrom(title)
       if (!name || get(id).main) throw invalid()
-      const { former, ...chat } = get(id)
+      const { former, ...chat } = noticed(get(id))
       save({ ...titled(chat, name), ...(former && former !== name && { former }), named: true })
+    },
+    keepName({ chat: id }) {
+      save(noticed(get(id)))
     },
     /** The name, icon, colour and purpose of a thread. An omitted part stays unchanged. */
     change({ chat: id, ...look }) {
       const chat = get(id)
       const next = readThread(look)
       if (!isThread(chat)) throw invalid()
-      save({ ...chat, ...next })
+      save({ ...(next.title ? noticed(chat) : chat), ...next })
+      if (next.local !== undefined && Boolean(chat.local) !== next.local) memory?.keep(get(id))
     },
     /** The user's own order of threads. Those not named keep theirs after the named ones. */
     arrange({ order }) {
@@ -790,14 +800,15 @@ const besideChat = ({ id, chat, name }, at) => ({ id: chat, agent: EDITOR, title
 const titled = (chat, title) => ({ ...chat, title, ...(chat.icon === 'chat' && { icon: iconFor(title) }) })
 const isThread = ({ main, workflow }) => !main && !workflow
 /** A copy is always a thread, also of the main chat or of one from beside a board. */
-const copyOf = ({ workflow: _, main: __, color: ___, place: ____, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
+const copyOf = ({ workflow: _, main: __, color: ___, place: ____, renamed: _____, ...chat }, message) => ({ ...chat, agent: LEAD, origin: { chat: chat.id, message } })
 /** Anything new brings an archived thread back. */
 const here = ({ archived: _, ...chat }) => chat
 const lessFree = ({ access, ...chat }) => ({ ...chat, ...(access === 'ask' && { access }) })
-function readThread({ title, ...look } = {}) {
+function readThread({ title, local, ...look } = {}) {
   const name = title === undefined ? undefined : nameFrom(title)
   if (name === '' || name === false) throw invalid()
-  return { ...(name && { title: name, named: true }), ...readLook(look) }
+  if (local !== undefined && typeof local !== 'boolean') throw invalid()
+  return { ...(name && { title: name, named: true }), ...(local !== undefined && { local }), ...readLook(look) }
 }
 function checkMode(mode, before, safe) {
   if (!MODES.includes(mode)) throw invalid()
@@ -805,6 +816,7 @@ function checkMode(mode, before, safe) {
 }
 /** A suggestion holds only until the user says something. */
 const heard = ({ next: _, ...chat }) => chat
+const noticed = ({ renamed: _, ...chat }) => chat
 const read = ({ unread: _, unreadFrom: __, ...chat }) => chat
 function unreadSince(before, messages, asked) {
   const placeOf = (id) => messages.findIndex((message) => message.id === id)

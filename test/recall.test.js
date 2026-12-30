@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createHub } from '../core/hub.js'
-import { createRecall } from '../core/recall.js'
+import { createRecall, RECALL_LIMITS } from '../core/recall.js'
 import { createSettings, plainVault } from '../server/settings.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
@@ -88,6 +88,23 @@ test('a long chat costs about the same with every message, and its old facts sta
   assert.equal(summed[0].tools, undefined)
   assert.match(summed[0].messages[0].text, /User: My dog is called Fig\./)
   assert.match(summed[1].messages[0].text, /<notes-\w+>\n- The dog is called Fig/, 'the next notes build on the last ones')
+})
+
+test('an ordinary chat stays whole for dozens of exchanges, and one summary then makes room for as many more', async (t) => {
+  const { asked, summed, say } = serve(temp(t), { answer: () => 'a'.repeat(2_700), limits: RECALL_LIMITS })
+  const after = []
+  for (let index = 1; index <= 110; index++) {
+    const before = summed.length
+    await say(`Question ${index} ${'q'.repeat(480)}`)
+    if (summed.length > before) after.push(index)
+  }
+  assert.equal(after.length, 2)
+  assert.ok(after[0] >= 50, `the first summary came after ${after[0]} exchanges`)
+  assert.ok(after[1] - after[0] >= 35, `the next one came ${after[1] - after[0]} exchanges later`)
+  assert.equal(summed.length, 2, 'one summary takes in everything that waits')
+  assert.match(asked[after[0] - 1].messages[0].text, /^Question 1 /)
+  assert.match(summed[0].instructions, /strictly under 16,000/)
+  assert.equal(RECALL_LIMITS.notes, 16_000)
 })
 
 test('between summaries the model sees the same beginning, so kept sessions and caches still fit', async (t) => {
@@ -446,4 +463,16 @@ test('the list goes beside the memory to every model, and never into the instruc
     assert.equal((await ask('c')).instructions, first.instructions)
     assert.doesNotMatch(JSON.stringify(await ask('')), /The threads/)
   }
+})
+
+test('a thread kept to itself is not seen from other chats, and sees them itself', () => {
+  const said = (text) => ({ messages: [{ id: 'q', role: 'user', text, at: 1 }] })
+  const all = { main: said('Oslo is nice'), own: said('Oslo hurts'), trip: said('Oslo trip') }
+  const chats = () => [{ id: 'main', title: 'Meld Bot', main: true, updatedAt: 1 }, { id: 'own', title: 'Zdrowie', goal: 'Oslo', local: true, updatedAt: 2 }, { id: 'trip', title: 'Podróże', updatedAt: 3 }]
+  const recall = createRecall({ store: { readBrief: (id) => ({ gist: `Gist of ${id}`, text: `Notes of ${id}` }) }, chat: () => ({}), read: (id) => all[id], chats })
+  assert.doesNotMatch(recall.list('main'), /Zdrowie/)
+  assert.doesNotMatch(recall.open('main').call({ chat: 'all', words: 'Oslo' }), /hurts|Zdrowie/)
+  for (const chat of ['own', 'Zdrowie']) assert.throws(() => recall.open('trip').call({ chat }), /no such chat/)
+  assert.match(recall.open('own').call({ chat: 'all', words: 'Oslo' }), /hurts[\s\S]*trip|trip[\s\S]*hurts/)
+  assert.match(recall.open('own').call({ chat: 'trip' }), /Notes of trip/)
 })

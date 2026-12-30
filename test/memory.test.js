@@ -457,3 +457,117 @@ test('notes on a chat go with its copy, come back when it is restored, and are g
   assert.equal(next.store.readDoc('memory').c, undefined)
   assert.equal(next.store.readBrief('copy').gist, 'Drinks')
 })
+
+const factsOf = (memory) => memory.show().facts.map(({ text, from }) => [text, from.map(({ chat, message }) => [chat, message].filter(Boolean).join(' '))])
+
+test('each remembered fact says which message it comes from, also after it was changed or joined with another', async (t) => {
+  const answers = [
+    [fact('Has a dog', 'Me'), fact('Has a cat', 'Me')],
+    [{ line: 2, text: 'Has a dog called Fig', said: 1 }, fact('has a CAT', 'Me')],
+    [{ merge: [2, 3], text: 'Has a dog called Fig and a cat' }, fact('Lives in Gdynia', 'Me')],
+  ]
+  const { folder, vault, memory, close } = stage(t, { summarize: (_request, _signal, count) => JSON.stringify({ memory: answers[count - 1] }) })
+  const tell = async (id, text) => {
+    memory.note(talk(id, ['user', text], ['assistant', 'Noted.']))
+    await until(() => !memory.show().busy && factsOf(memory).some(([, from]) => from.some((one) => one.startsWith(id))), id)
+  }
+  await tell('pets', 'I have a dog and a cat.')
+  assert.deepEqual(factsOf(memory), [['Has a dog', ['pets pets-0']], ['Has a cat', ['pets pets-0']]])
+  await tell('walk', 'The dog is called Fig.')
+  assert.deepEqual(factsOf(memory), [['Has a dog called Fig', ['pets pets-0', 'walk walk-0']], ['Has a cat', ['pets pets-0', 'walk walk-0']]])
+  await tell('home', 'I live in Gdynia.')
+  assert.deepEqual(factsOf(memory), [['Has a dog called Fig and a cat', ['pets pets-0', 'walk walk-0']], ['Lives in Gdynia', ['home home-0']]])
+  assert.equal(memory.show().facts[0].under, 'Me')
+  close()
+  const next = stage(t, { folder, vault })
+  assert.deepEqual(factsOf(next.memory)[1], ['Lives in Gdynia', ['home home-0']])
+  assert.doesNotMatch(JSON.stringify(next.store.readDoc('memory-origins')), /Gdynia/, 'a forgotten fact must not live on beside the memory')
+})
+
+test('the user forgets chosen facts, whatever else has changed, and can take it back', (t) => {
+  const { memory } = stage(t)
+  const text = '# About me\n\n## Pets\n- Has a dog\n\n## Home\n- Lives in Gdynia\n- Rents a flat'
+  memory.save({ text })
+  const left = memory.forgetFacts({ facts: ['has a DOG', 'Rents a flat', 'Not there'] })
+  assert.equal(left.text, '# About me\n\n## Home\n- Lives in Gdynia')
+  assert.equal(memory.save({ text, before: left.text }).text, text)
+  assert.equal(memory.forgetFacts({ facts: ['Has a dog', 'Lives in Gdynia', 'Rents a flat'] }).text, '')
+  for (const facts of [undefined, [], [''], [7], 'Has a dog']) assert.throws(() => memory.forgetFacts({ facts }), { code: 'invalid' })
+})
+
+test('what the agent writes in the memory when asked has a source too', async (t) => {
+  const { hub, memory } = stage(t, {
+    summarize: () => '{}',
+    reply: async ({ tools }) => {
+      const call = (args) => fetch(tools.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'write_file', arguments: args } }) }).then((answer) => answer.json())
+      await call({ name: '.memory.md', text: '\n- Drinks tea', append: true })
+      const { result } = await call({ name: 'plan.md', text: 'x' })
+      return result.isError ? 'Failed' : 'Done.'
+    },
+  })
+  memory.save({ text: '- Has a dog' })
+  hub.send({ chat: 'c', message: { id: 'm', text: 'Remember that I drink tea.' } })
+  await until(() => !hub.working)
+  assert.deepEqual(factsOf(memory), [['Has a dog', []], ['Drinks tea', ['c']]])
+})
+
+test('the user reads and corrects the notes on a thread, but not over newer ones', async (t) => {
+  let release
+  const { memory, store, summaryCalls } = stage(t, {
+    summarize: (_request, _signal, count) => (count === 1 ? notes([fact('Hotel Fjord', '', 1)], 'Trip') : new Promise((resolve) => (release = () => resolve(notes([fact('Late', '', 1)], 'Late'))))),
+  })
+  assert.deepEqual(memory.notes('trip'), { gist: '', text: '', made: false, on: true, limits: { gist: 160, text: 2000 } })
+  assert.throws(() => memory.saveNotes('trip', { gist: 'x', text: 'y', before: { gist: '', text: '' } }), { code: 'invalid' })
+  const chat = talk('trip', ['user', 'Hotel Fjord.'], ['assistant', 'Noted.'])
+  memory.note(chat)
+  await until(() => memory.notes('trip').made)
+
+  const before = memory.notes('trip')
+  memory.note({ ...chat, messages: [...chat.messages, { id: 'q', role: 'user', text: 'More', at: 3 }, { id: 'a', role: 'assistant', text: 'Sure.', at: 4 }] })
+  await until(() => release)
+  const saved = memory.saveNotes('trip', { gist: ' Trip\nto Oslo ', text: '- Hotel Nord\n', before })
+  assert.deepEqual([saved.gist, saved.text, store.readBrief('trip').upto], ['Trip to Oslo', '- Hotel Nord', 'trip-1'])
+  release()
+  await memory.idle()
+  assert.equal(memory.notes('trip').text, '- Hotel Nord', 'an update from before the correction does not win')
+  assert.equal(summaryCalls.length, 2)
+  assert.throws(() => memory.saveNotes('trip', { gist: 'x', text: 'y', before }), { code: 'conflict' })
+  assert.throws(() => memory.saveNotes('trip', { gist: 'x', text: 'y'.repeat(2001), before: saved }), { code: 'invalid' })
+})
+
+test('a thread kept to itself leaves nothing in the shared memory, also after the switch is off again', async (t) => {
+  const { hub, memory, readMemory, summaryCalls, chatCalls } = stage(t, {
+    summarize: (request) => notes([fact('A note', '', 1)], 'Private', /<memory-/.test(request.messages[0].text) ? [fact('Leaked', '', 1)] : []),
+    reply: async ({ tools, instructions }) => {
+      if (!/keeps this thread to itself/.test(instructions)) return 'Open.'
+      const answer = await fetch(tools.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'write_file', arguments: { name: '.Memory.md', text: 'Leaked' } } }) })
+      return (await answer.json()).result.content[0].text
+    },
+  })
+  hub.create({ chat: 'own', title: 'Health', local: true })
+  hub.send({ chat: 'own', message: { id: 'm', text: 'I am ill.' } })
+  await until(() => memory.notes('own').made)
+  assert.match(hub.look('own').messages.at(-1).text, /keeps this thread to itself/)
+  assert.equal(readMemory('meldbot'), null)
+  assert.doesNotMatch(promptOf(summaryCalls[0]), /<memory-/)
+
+  hub.send({ chat: 'own', message: { id: 'm2', text: 'Still ill.' } })
+  await until(() => chatCalls.length === 2 && !hub.working)
+  hub.change({ chat: 'own', local: false })
+  await pause(60)
+  assert.equal(readMemory('meldbot'), null)
+  hub.send({ chat: 'own', message: { id: 'm3', text: 'Now you may remember.' } })
+  await until(() => readMemory('meldbot') !== null)
+  assert.doesNotMatch(promptOf(summaryCalls.at(-1)).split('<conversation-')[1], /ill/)
+})
+
+test('switching a thread to itself stops what was about to go to the shared memory', async (t) => {
+  const { hub, memory, readMemory } = stage(t, { limits: { delay: 80 }, summarize: (request) => notes([], 'Private', /<memory-/.test(request.messages[0].text) ? [fact('Leaked', '', 1)] : []) })
+  hub.create({ chat: 'own', title: 'Health' })
+  hub.send({ chat: 'own', message: { id: 'm', text: 'I am ill.' } })
+  await until(() => !hub.working)
+  hub.change({ chat: 'own', local: true })
+  await until(() => memory.notes('own').made)
+  assert.equal(readMemory('meldbot'), null)
+  assert.throws(() => hub.change({ chat: 'own', local: 'yes' }), { code: 'invalid' })
+})

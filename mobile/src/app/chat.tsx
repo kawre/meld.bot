@@ -40,6 +40,7 @@ import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Origin } from '../Origin'
 import { PendingChoice } from '../PendingChoice'
+import { Renamed } from '../Renamed'
 import { NewThread, ThreadStart, Welcome } from '../Welcome'
 
 /** Ties the keyboard-dismiss gesture to the message field. */
@@ -228,6 +229,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           background={
             <>
               {token && <TokenRequest key={token.id} ask={token} onCancel={() => answer(token.id, false)} />}
+              {side && chat === active && <Renamed chat={side} onUndo={() => main.rename(side.id, side.renamed!.from)} onKeep={() => main.keepName(side.id)} />}
               <PendingChoice messages={chat?.messages} turn={current} onShow={showChoice} />
               {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={openFlow} onTask={openTask} />}
               {canSetAccess && access !== 'normal' && (

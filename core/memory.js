@@ -1,6 +1,6 @@
 // Automatic, compact memory stored among the agent's files as `.memory.md`. Every chat and thread writes to it and starts with it.
 // Updated quietly in the background after chats settle, one at a time, without busting kept CLI sessions or cluttering the main chat.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { MEMORY_FILE } from './files.js'
 import { LEAD } from './former.js'
 import { ChatError } from './ports.js'
@@ -20,9 +20,11 @@ export const MEMORY_LIMITS = {
   soon: 15_000,
   timeout: 45_000,
   maxCursors: 500,
+  origins: 5,
 }
 
 const PENDING = 'memory-pending'
+const ORIGINS = 'memory-origins'
 const NOTES = 'Notes'
 
 const INSTRUCTIONS = [
@@ -130,8 +132,29 @@ const inLine = (text) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').t
 const isHeading = (line) => /^\s*#/.test(line)
 
 const OWN = ['User', NOTES]
+const keyOf = (fact) => createHash('sha256').update(inLine(fact).toLowerCase()).digest('hex').slice(0, 24)
 
-export function applyChanges(existing, changes, said, sources = OWN) {
+function factsOf(text) {
+  let under = ''
+  return text.split('\n').flatMap((line) => {
+    if (isHeading(line)) under = inLine(line)
+    return isHeading(line) || !inLine(line) ? [] : [{ text: inLine(line), under }]
+  })
+}
+
+function withoutFacts(text, facts) {
+  const gone = new Set(facts.map(keyOf))
+  const lines = text.split('\n').filter((line) => isHeading(line) || !line.trim() || !gone.has(keyOf(line)))
+  const depth = (line) => /^\s*(#+)/.exec(line)?.[1].length ?? Infinity
+  return lines.filter((line, index) => {
+    if (!isHeading(line)) return true
+    const below = lines.slice(index + 1)
+    const end = below.findIndex((one) => depth(one) <= depth(line))
+    return below.slice(0, end < 0 ? undefined : end).some((one) => one.trim() && !isHeading(one))
+  }).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+export function applyChanges(existing, changes, said, sources = OWN, onFact = () => {}) {
   const lines = existing ? existing.split('\n') : []
   const isFact = (number) => Number.isInteger(number) && Boolean(lines[number - 1]?.trim()) && !isHeading(lines[number - 1])
   const put = (number, text) => {
@@ -143,16 +166,20 @@ export function applyChanges(existing, changes, said, sources = OWN) {
     if (Array.isArray(merge)) {
       const [first, ...others] = new Set(merge)
       if (!fact || others.length === 0 || ![first, ...others].every(isFact)) continue
+      onFact(fact, [first, ...others].map((number) => lines[number - 1]))
       put(first, fact)
       for (const other of others) put(other, null)
     } else if (!sources.includes(said[source - 1]?.speaker)) continue
     else if (line !== undefined) {
-      if (typeof text === 'string' && isFact(line)) put(line, fact || null)
-    } else if (fact) added.push({ fact, heading: inLine(under) })
+      if (typeof text !== 'string' || !isFact(line)) continue
+      if (fact) onFact(fact, [lines[line - 1]], said[source - 1].from)
+      put(line, fact || null)
+    } else if (fact) added.push({ fact, heading: inLine(under), from: said[source - 1].from })
   }
   const next = lines.filter((line) => line !== null)
   const same = (a, b) => inLine(a).toLowerCase() === inLine(b).toLowerCase()
-  for (const { fact, heading } of added) {
+  for (const { fact, heading, from } of added) {
+    onFact(fact, [fact], from)
     if (next.some((line) => same(line, fact))) continue
     let at = next.findLastIndex((line) => line.trim())
     if (heading) {
@@ -181,6 +208,7 @@ export function createMemory({ store, chat, files, limits: extra }) {
   const latest = new Map()
   const revision = new Map()
   const active = new Map()
+  let origins = store.readDoc(ORIGINS) ?? {}
   let last = Promise.resolve()
   let closed = false
   let nameChat = () => {}
@@ -213,6 +241,17 @@ export function createMemory({ store, chat, files, limits: extra }) {
     const known = files.all(LEAD).find((one) => one.name.toLowerCase() === MEMORY_FILE)
     if (text) files.call(LEAD, 'write_file', { name: MEMORY_FILE, text })
     else if (known) files.remove(LEAD, known.id)
+  }
+
+  function keepOrigins(learned) {
+    const all = { ...origins }
+    for (const { fact, before, from } of learned) {
+      const known = [...before.flatMap((one) => all[keyOf(one)] ?? []), ...(from ? [from] : [])]
+      all[keyOf(fact)] = known.filter(({ chat }, index) => !known.slice(index + 1).some((other) => other.chat === chat)).slice(-limits.origins)
+    }
+    const kept = factsOf(readExisting() ?? '').map(({ text }) => keyOf(text))
+    origins = Object.fromEntries(kept.flatMap((key) => (all[key]?.length > 0 ? [[key, all[key]]] : [])))
+    store.writeDoc(ORIGINS, origins)
   }
 
   function cancel(chatId) {
@@ -251,9 +290,11 @@ export function createMemory({ store, chat, files, limits: extra }) {
       )
       if (raw === null) return null
       const changes = readChanges(raw)
-      const next = changes && Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, applyChanges(text, changes[name], said, sources[name])]))
+      const learned = []
+      const onFact = (fact, before, from) => learned.push({ fact, before, from })
+      const next = changes && Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, applyChanges(text, changes[name], said, sources[name], name === 'memory' ? onFact : undefined)]))
       if (next && Object.entries(next).every(([name, text]) => text.length <= Math.max(room[name], texts[name].length))) {
-        return { ...next, gist: shorten(inLine(changes.gist), limits.gistChars) || gist, title: inLine(changes.title) }
+        return { ...next, learned, gist: shorten(inLine(changes.gist), limits.gistChars) || gist, title: inLine(changes.title) }
       }
       signal?.throwIfAborted()
     }
@@ -272,28 +313,36 @@ export function createMemory({ store, chat, files, limits: extra }) {
       wait(chatId, false)
       return false
     }
-    const existing = behind ? undefined : readExisting()
+    const shares = !behind && !snapshot.local
+    const existing = shares ? readExisting() : undefined
     if (existing === null) return false
     const recap = behind && store.readRecap(chatId)?.text
     const next = await revise({
       title: snapshot.title, named: !snapshot.former || snapshot.title !== snapshot.former, gist: brief?.gist, signal,
-      texts: { ...(!behind && { memory: existing }), chat: brief?.text ?? '' },
-      said: [...(recap ? [{ speaker: NOTES, text: recap }] : []), ...part.map((message) => ({ speaker: speakerOf(message), text: wordsOf(message, limits), at: message.at }))],
+      texts: { ...(shares && { memory: existing }), chat: brief?.text ?? '' },
+      said: [...(recap ? [{ speaker: NOTES, text: recap }] : []), ...part.map((message) => ({ speaker: speakerOf(message), text: wordsOf(message, limits), at: message.at, from: { chat: chatId, message: message.id, ...(message.at !== undefined && { at: message.at }) } }))],
     })
     if (stopped() || next === null || files.state() !== 'on') return false
+    const now = store.readBrief(chatId)
+    if (now?.text !== brief?.text || now?.gist !== brief?.gist) return false
     const { id, at } = part.at(-1)
-    if (!behind) {
+    if (shares) {
       // The agent or the user may have changed the file in the meantime. Then their version stays, and these turns wait for the next time.
       if (readExisting() !== existing) return false
       if (next.memory !== existing.trim()) write(next.memory)
+      if (next.learned.length > 0) keepOrigins(next.learned)
     }
     store.writeBrief(chatId, { gist: next.gist ?? '', text: next.chat, upto: id })
     if (next.title) nameChat(chatId, next.title)
     if (behind) return true
+    pass(chatId, { id, at })
+    return true
+  }
+
+  function pass(chatId, { id, at }) {
     cursors.delete(chatId)
     cursors.set(chatId, { id, ...(at !== undefined && { at }) })
     saveCursors()
-    return true
   }
 
   function enqueue(chatId, rev) {
@@ -327,8 +376,9 @@ export function createMemory({ store, chat, files, limits: extra }) {
         const revised = await revise({ texts: { memory: existing }, said: [{ speaker: NOTES, text }] })
         if (closed || revised === null || readExisting() !== existing) return false
         next = revised.memory
-      }
-      if (next !== existing) write(next)
+        if (next !== existing) write(next)
+        keepOrigins(revised.learned)
+      } else if (next !== existing) write(next)
       return true
     })
     last = work.then(() => {}, () => {})
@@ -377,6 +427,14 @@ export function createMemory({ store, chat, files, limits: extra }) {
     revision.clear()
   }
 
+  if (files) {
+    files.onMemory = ({ chat: from, before }) => {
+      const known = new Set(factsOf(before ?? '').map(({ text }) => keyOf(text)))
+      const fresh = factsOf(readExisting() ?? '').filter(({ text }) => !known.has(keyOf(text)))
+      if (fresh.length > 0) keepOrigins(fresh.map(({ text }) => ({ fact: text, before: [], from: { chat: from, at: Date.now() } })))
+    }
+  }
+
   return {
     note,
     resume,
@@ -387,6 +445,26 @@ export function createMemory({ store, chat, files, limits: extra }) {
     close,
     /** Waits for any queued memory updates (used in tests). */
     idle: () => last,
+    keep(snapshot) {
+      cancel(snapshot.id)
+      if (snapshot.local) return note(snapshot)
+      const latest = cleanMessages(snapshot.messages).at(-1)
+      if (latest) pass(snapshot.id, latest)
+      wait(snapshot.id, false)
+    },
+    notes(chatId) {
+      const brief = store.readBrief(chatId)
+      return { gist: brief?.gist ?? '', text: brief?.text ?? '', made: Boolean(brief), limits: { gist: limits.gistChars, text: limits.briefChars }, on: files?.state() === 'on' }
+    },
+    saveNotes(chatId, { gist, text, before }) {
+      const brief = store.readBrief(chatId)
+      if (!brief || typeof gist !== 'string' || typeof text !== 'string') throw new ChatError('invalid', 'Invalid data.')
+      const next = { upto: brief.upto, gist: gist.replace(/\s+/g, ' ').trim(), text: text.trim() }
+      if (next.gist.length > limits.gistChars || next.text.length > limits.briefChars) throw new ChatError('invalid', 'These notes are too long.')
+      if (brief.gist !== before?.gist || brief.text !== before?.text) throw new ChatError('conflict', 'The notes have just changed. Copy your text and open them again.')
+      store.writeBrief(chatId, next)
+      return this.notes(chatId)
+    },
     /** What a chat has already told, its copy has told too. */
     copy(from, to, messages) {
       if (!cursors.has(from)) return
@@ -398,7 +476,17 @@ export function createMemory({ store, chat, files, limits: extra }) {
     /** For the user, who can read and correct it. */
     show() {
       const text = files?.state() === 'on' ? readExisting() : null
-      return { text: text ?? '', limit: limits.maxChars, on: text !== null }
+      return {
+        text: text ?? '', limit: limits.maxChars, on: text !== null,
+        facts: factsOf(text ?? '').map((fact) => ({ ...fact, from: origins[keyOf(fact.text)] ?? [] })),
+      }
+    },
+    forgetFacts({ facts }) {
+      const now = this.show()
+      if (!now.on || !Array.isArray(facts) || facts.length === 0 || !facts.every((fact) => typeof fact === 'string' && inLine(fact))) throw new ChatError('invalid', 'Invalid data.')
+      const next = withoutFacts(now.text, facts)
+      if (next !== now.text) write(next)
+      return this.show()
     },
     /** `before` is the text the user started from: the agent may have learned something in the meantime. */
     save({ text, before }) {

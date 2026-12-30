@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -155,6 +155,10 @@ export async function saveShared(shared: Shared, to?: Connection): Promise<Statu
 export const getMemory = async (to?: Connection): Promise<Memory> => (await call('/api/memory', undefined, undefined, to)).json()
 /** `before` is the text the user worked on; when the agent has remembered something since, the save is rejected. */
 export const saveMemory = (text: string, before: string, to?: Connection) => command<Memory>('memory', { text, before }, to)
+export const forgetFacts = (facts: string[], to?: Connection) => command<Memory>('memory-forget', { facts }, to)
+export const getThreadNotes = async (chat: string, to?: Connection): Promise<ThreadNotes> => (await call(`/api/thread-notes/${chat}`, undefined, undefined, to)).json()
+export const saveThreadNotes = (chat: string, { gist, text }: Pick<ThreadNotes, 'gist' | 'text'>, before: Pick<ThreadNotes, 'gist' | 'text'>, to?: Connection) =>
+  command<ThreadNotes>('thread-notes', { chat, gist, text, before: { gist: before.gist, text: before.text } }, to)
 
 export const getTokens = async (to?: Connection): Promise<Tokens> => (await call('/api/tokens', undefined, undefined, to)).json()
 /** Adds a token or changes the one with this id. Without `value` its text stays as it was. */

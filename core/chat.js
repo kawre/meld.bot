@@ -56,6 +56,7 @@ const EDITING = 'You are the workflow editor of Meldbot. You turn a rough idea i
 const ELSEWHERE = 'With the chat you may get a list of the latest threads and how each stands. Go by it to notice when the user means a matter from a thread, also when they mention it in passing or do not name it, or when they say something like "as we agreed" or "that plan" and nothing here fits. Then read the notes of that thread with search_chat before you answer. When they are not enough, search for the message itself, in chat "all" when no thread on the list fits, and only then ask one question. When the message makes sense by itself, answer right away without looking anywhere. What the user allowed in one chat does not hold in another, and before anything that cannot be undone read what they really wrote, not only the notes.'
 /** Where the user is talking. */
 const MAIN = `This is the main chat, which goes on for a long time and holds many matters. Beside it the user can open side threads, each about one topic. They start without what was said here, but share your memory, instructions, skills and files. You can open one too, and start the work there. ${ELSEWHERE}`
+const KEPT = 'The user keeps this thread to itself: nothing said here goes to your memory or to other chats. Save something from it in your files, or tell the main chat about it, only when the user asks for that.'
 const THREAD = `This is a side thread about one topic. You do not see the main chat or other threads here, but you share your memory, instructions, skills and files with them. ${ELSEWHERE}`
 
 /**
@@ -282,7 +283,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
      * questions, and `chat` is where the user can watch the agent's browser. Such a question always has the usual permissions.
      * `access` says how freely the agent works in the chat right now; whoever calls this must take it from the user's choice alone.
      */
-    async reply({ chat, messages, older, think, agent, by, main, goal, task, access }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
+    async reply({ chat, messages, older, think, agent, by, main, goal, local, task, access }, signal, { context: reportContext, prompt: reportPrompt, usage: reportUsage, action: reportAction = () => {}, record, feeling: onFeeling = () => {}, status: onStatus = () => {}, title: onTitle, react: onReact, choice: onChoice } = {}) {
       const thread = typeof chat === 'string' ? chat : ''
       const editing = agent === EDITOR && Boolean(flows) && thread !== ''
       const id = editing ? EDITOR : LEAD
@@ -303,7 +304,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const gallery = pictures && { ...pictures, get free() { return pictures.free || guard.full } }
       const permit = guard.through(askUser ?? (async () => false))
       const desk = tools && createDesk({
-        tools, agent: id, thread: task?.id ?? thread, once: !thread, skills, signal, guard, outside, pictures: gallery, files: cabinet,
+        tools, agent: id, thread: task?.id ?? thread, chat: thread, local, once: !thread, skills, signal, guard, outside, pictures: gallery, files: cabinet,
         recall: thread ? recall?.open(thread, { alone: editing, older: Boolean(older) }) : undefined,
         app: together(app, board),
         permit: (request, signal) => permit({ ...request, title: `${editing ? 'The workflow editor' : 'Meld Bot'} ${request.title}` }, signal),
@@ -314,6 +315,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         `${profileOf(part)}\n${task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,
         thread && !editing && (main ? MAIN : THREAD),
         goal && !main && !editing && `The user made this thread for one purpose, which holds for every message in it: ${goal}`,
+        local && !main && !editing && KEPT,
         common && `The user's instructions: ${common}`,
         notes && `The user's instructions${common ? ' for this work, more important than the ones above' : ''}: ${notes}`,
         desk && EXPRESSION,

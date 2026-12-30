@@ -152,7 +152,9 @@ export type Skill = { id: string; name: string; about: string; text: string }
 export type Shared = { notes: string; skills: Skill[]; rev: number }
 
 /** What the agent remembers across all chats. `on` is false where nothing can be remembered. */
-export type Memory = { text: string; limit: number; on: boolean }
+export type Memory = { text: string; limit: number; on: boolean; /** Older servers do not send them. */ facts?: Fact[] }
+export type Fact = { text: string; under: string; from: { chat: string; message?: string; at?: number }[] }
+export type ThreadNotes = { gist: string; text: string; made: boolean; on: boolean; limits: { gist: number; text: number } }
 
 /** A file the agent keeps. `by` is who saved it last. */
 export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
@@ -274,6 +276,8 @@ export type Chat = {
   place?: number
   /** The user gave the title, so the agent leaves it alone. */
   named?: boolean
+  renamed?: { from: string; at: number }
+  local?: boolean
   updatedAt: number
   /** The reply arrived while another chat was open. */
   unread?: boolean
@@ -288,7 +292,7 @@ export type Chat = {
 }
 
 /** What the user decides about a thread: before it begins or at any time later. */
-export type ThreadLook = Partial<Pick<Chat, 'title' | 'icon' | 'color' | 'goal'>>
+export type ThreadLook = Partial<Pick<Chat, 'title' | 'icon' | 'color' | 'goal' | 'local'>>
 
 export type StepKind = 'start' | 'agent' | 'script' | 'check' | 'ask' | 'end'
 export type FlowStep = {
@@ -388,6 +392,7 @@ export type Status = {
   schedules?: boolean
   /** Messages can get emoji reactions. Older servers do not send this. */
   reactions?: boolean
+  notes?: boolean
   modes?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean

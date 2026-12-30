@@ -45,8 +45,14 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, memory, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
+    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, notes: Boolean(memory), modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
+
+  const threadOf = (id) => {
+    const chat = hub.look(id)
+    if (!chat || chat.workflow) throw new ChatError('not-found', 'This chat no longer exists. It may have been deleted on another device.')
+    return chat.id
+  }
 
   const tokens = vaulted?.tokens
   const apps = vaulted?.apps
@@ -178,7 +184,12 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
     archive: hub.archive,
     report: ({ chat }) => hub.report({ chat }),
     'start-fresh': hub.fresh,
-    ...(memory && { memory: (body) => memory.save(body) }),
+    'keep-name': hub.keepName,
+    ...(memory && {
+      memory: (body) => memory.save(body),
+      'memory-forget': (body) => memory.forgetFacts(body),
+      'thread-notes': ({ chat, ...notes }) => memory.saveNotes(threadOf(chat), notes),
+    }),
     download: ({ provider }) => chat.download(provider),
     'sign-in': ({ provider }) => chat.signIn(provider).start(),
     'sign-in-state': ({ provider }) => ({ state: chat.signIn(provider).state() }),
@@ -217,6 +228,7 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
         }
         if (name === 'update' && updates?.available()) return json(await update(updates.state()))
         if (name === 'memory' && memory) return json(memory.show())
+        if (name === 'thread-notes' && memory) return json(memory.notes(threadOf(id)))
         if (name === 'files' && files) return download(files.open(id, item))
         if (name === 'tokens' && tokens) return json(await tokens.show())
         if (name === 'apps' && apps) return json(await apps.show())
