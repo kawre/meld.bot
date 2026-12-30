@@ -29,7 +29,7 @@ Above the message field you see what Meld Bot is doing right now: searching, run
 
 You can edit a message you sent. The last question is asked again and its reply replaced; an earlier one continues in a copy of the chat, so nothing is lost. "Continue in a copy from here" under a reply makes such a copy too, to take the chat in another direction.
 
-When Meld Bot needs you to decide between a few clear options, it shows them in the chat as buttons: pick one, mark several and confirm, or write something else if that is allowed. It goes on from your answer. You can also ignore the buttons and just write a message; the question then closes. A pick is only an answer, never a permission: requests to run a command or change something still appear separately above the message field.
+When Meld Bot needs you to decide between a few clear options, it shows them in the chat as buttons: pick one, mark several and confirm, or write something else if that is allowed. It goes on from your answer. While a question waits, a bar above the message field says so, also when the question has scrolled away; press it to go back there. You can also ignore the buttons and just write a message; the question then closes. A pick is only an answer, never a permission: requests to run a command or change something still appear separately above the message field.
 
 You can react to any finished message with an emoji: with the smiley beside it, or with a long press on a phone. Meld Bot hears about your reactions with your next message, and may react to yours.
 

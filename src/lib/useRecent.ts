@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Goal } from './pending'
 
 export const PAGE = 40
 
@@ -19,19 +20,21 @@ export function useRecent(rows: Row[], ...wanted: (string | undefined)[]) {
   return { start, showOlder: () => setFirst(rows[Math.max(0, start - PAGE)]?.id) }
 }
 
-type WindowState = { first?: string; last?: string; goal?: string; fresh?: string }
+type WindowState = { first?: string; last?: string; goal?: Goal; fresh?: string }
 
-export function useThreadWindow(rows: Row[], goal?: string, fresh?: string) {
+export function useThreadWindow(rows: Row[], goal?: Goal, fresh?: string) {
   const [view, setView] = useState<WindowState>({})
   const index = (id?: string) => id ? rows.findIndex((row) => row.id === id) : -1
   const latest = Math.max(0, rows.length - PAGE)
-  const jump = goal !== view.goal ? index(goal) : -1
+  const jump = goal !== view.goal ? index(goal?.id) : -1
   const unread = fresh !== view.fresh && !view.last ? index(fresh) : -1
   const first = index(view.first)
   const last = index(view.last)
   let start = first < 0 ? latest : first
   let end = view.last ? Math.min(rows.length, start + PAGE * 2, last < start ? start + PAGE : last + 1) : rows.length
-  if (jump >= 0 || (unread >= 0 && unread < start)) {
+  if (jump >= start && jump < end) {
+    start = Math.max(0, Math.min(start, jump - PAGE / 2))
+  } else if (jump >= 0 || (unread >= 0 && unread < start)) {
     start = Math.max(0, Math.min(latest, (jump >= 0 ? jump : unread) - PAGE / 2))
     end = Math.min(rows.length, start + PAGE)
   }

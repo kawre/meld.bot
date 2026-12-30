@@ -15,6 +15,7 @@ import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
 import { captionOf } from '../../src/lib/pictures'
 import { ThreadIcon } from './ThreadIcon'
+import type { Goal } from '../../src/lib/pending'
 import { useRecent } from '../../src/lib/useRecent'
 import { useReplyView } from '../../src/lib/useReplyView'
 import type { Chat, ChoiceAnswer, Member, Message, TaskReference, Turn } from '../../src/types'
@@ -50,6 +51,7 @@ import type { Rise } from './useRise'
 const PAUSE = 3_600_000
 /** A message this fresh still gets its entrance, in milliseconds. */
 const JUST_NOW = 1000
+const SEEK = 600
 const KEEP_PLACE = { minIndexForVisible: 0 }
 
 export type ThreadHandle = { toEnd(): void }
@@ -60,6 +62,7 @@ type Props = {
   turn?: Turn
   line?: string
   only?: ReadonlySet<string>
+  goal?: Goal
   references?: TaskReference[]
   onTask?(id: string): void
   /** Movement of the field and keyboard; missing in the list preview. */
@@ -91,7 +94,7 @@ type Props = {
   react?(message: Message, emoji: string): void
 }
 
-export function Thread({ chat, showBrowser, turn, line, only, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, onThread, threadOf, head, react }: Props) {
+export function Thread({ chat, showBrowser, turn, line, only, goal, references = [], onTask, rise, ref, onAway, onRetry, onPicture, onChoose, changes, onThread, threadOf, head, react }: Props) {
   const browser = useChatBrowser(turn?.actions)
 
   const reacting = useRef(react)
@@ -128,6 +131,13 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   })
   const aside = useCallback((message: Message) => asiding.current?.(message), [])
   const scroller = useRef<ScrollHandle>(null)
+  const list = useRef<FlatList<Message>>(null)
+  const seeking = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stopSeeking = () => {
+    clearTimeout(seeking.current)
+    seeking.current = undefined
+  }
+  const [found, setFound] = useState<string>()
   // New content scrolls to the bottom unless the reader has gone back in the history.
   const pinned = useRef(true)
   /** The same for movement outside React. */
@@ -147,7 +157,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   const rows = only ? all.filter(({ id }) => only.has(id)) : all
   const ends = !only || Boolean(tail && only.has(tail.id))
   const canRetry = ends && retriable
-  const { start, showOlder } = useRecent(rows, fresh)
+  const { start, showOlder } = useRecent(rows, fresh, goal?.id)
   const known = useRef<Set<string>>(undefined)
   /** When each message came during a reply. The list may draw it a moment later, and draws it anew after scrolling back. */
   const arrivals = useRef(new Map<string, number>())
@@ -210,6 +220,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   }, [floor, onAway])
   useImperativeHandle(ref, () => ({
     toEnd() {
+      stopSeeking()
       holding.current = false
       pin(true)
       follow(!still)
@@ -246,10 +257,40 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   useEffect(() => {
     if (first.current === asked) return
     first.current = asked
+    stopSeeking()
     holding.current = false
     pin(true)
     follow(!still)
   }, [asked, follow, still])
+
+  const place = goal ? rows.findIndex(({ id }) => id === goal.id) - start : -1
+  const seek = useRef<(animated: boolean) => void>(undefined)
+  useEffect(() => {
+    seek.current = (animated) => {
+      if (place >= 0) list.current?.scrollToIndex({ index: place, viewPosition: 0.5, animated })
+    }
+  })
+  const seekIn = (delay: number) => {
+    stopSeeking()
+    seeking.current = setTimeout(() => {
+      seeking.current = undefined
+      seek.current?.(false)
+    }, delay)
+  }
+  useEffect(() => {
+    if (!goal || place < 0) return
+    holding.current = false
+    pin(false)
+    setFound(goal.id)
+    seekIn(SEEK)
+    seek.current?.(!still)
+    const timer = setTimeout(() => setFound(undefined), 2400)
+    return () => {
+      clearTimeout(timer)
+      stopSeeking()
+      setFound(undefined)
+    }
+  }, [goal])
 
   const renderScroll = useCallback((props: ScrollViewProps) => (
     <Scroller
@@ -293,6 +334,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
     return (
       <Bubble
         message={item}
+        found={item.id === found}
         onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
         pending={delivered === 'pending'}
         animate={!still && Date.now() - (arrivals.current.get(item.id) ?? 0) < JUST_NOW}
@@ -316,6 +358,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
   return (
     <Feelings value={turn?.feelings}>
       <FlatList
+        ref={list}
         data={rows.slice(start)}
         maintainVisibleContentPosition={KEEP_PLACE}
         CellRendererComponent={Cell}
@@ -328,8 +371,13 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={32}
+        onScrollToIndexFailed={({ highestMeasuredFrameIndex: last }) => {
+          if (last > 0) list.current?.scrollToIndex({ index: last, animated: false })
+          seekIn(50)
+        }}
         // Only a finger detaches it; a growing reply triggers scrolling too.
         onScrollBeginDrag={() => {
+          stopSeeking()
           holding.current = false
           pin(false)
           rise?.touch(true)
@@ -337,6 +385,7 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
         onScrollEndDrag={() => rise?.touch(false)}
         // Tapping the status bar scrolls to the top without dragging.
         onScrollToTop={() => {
+          stopSeeking()
           holding.current = false
           pin(left.current < 24)
           onAway?.(left.current > 160)
@@ -344,9 +393,9 @@ export function Thread({ chat, showBrowser, turn, line, only, references = [], o
         }}
         onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
           left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
-          if (left.current < 24) pin(true)
+          if (left.current < 24 && !seeking.current) pin(true)
           onAway?.(!pinned.current && left.current > 160)
-          if (!pinned.current && !holding.current && contentOffset.y < layoutMeasurement.height) loadOlder()
+          if (!pinned.current && !holding.current && !seeking.current && contentOffset.y < layoutMeasurement.height) loadOlder()
         }}
         onContentSizeChange={(_, height) => {
           size.current.content = height
@@ -425,9 +474,9 @@ const Reply = memo(function Reply({ text, top, bottom }: { text: string; top: nu
   ))
 })
 
-type BubbleProps = { message: Message; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; found: boolean; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, found, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -483,7 +532,7 @@ const Bubble = memo(function Bubble({ message, pending, doing, animate, time, ab
   )
   const row = message.choice ? (
     <View style={above ? styles.near : styles.far}>
-      <Choice choice={message.choice} onChoose={onChoose && ((answer, reply) => onChoose(message, answer, reply))} />
+      <Choice choice={message.choice} found={found} onChoose={onChoose && ((answer, reply) => onChoose(message, answer, reply))} />
     </View>
   ) : (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>

@@ -28,6 +28,7 @@ import { AdapterIcon } from './AdapterIcon'
 import { Avatar, useReducedMotion } from './Agents'
 import { Companion } from './Companion'
 import { captionOf } from '../lib/pictures'
+import type { Goal } from '../lib/pending'
 import { ThreadIcon } from './ThreadIcon'
 import { Pictures } from './Pictures'
 import { Picker, type Picking, Pills, useHold } from './Reactions'
@@ -85,7 +86,7 @@ type ThreadProps = {
   /** What stands at the very top instead of the greeting. */
   head?: ReactNode
   /** A message found in the search: it is shown first. */
-  goal?: string
+  goal?: Goal
   only?: ReadonlySet<string>
   /** Puts the user's reaction on a message or takes it back. Missing when the server has no reactions. */
   react?(message: Message, emoji: string): void
@@ -119,6 +120,8 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     return choosing.current(...answer)
   }, [])
   const seen = useRef(0)
+  const opened = useRef(false)
+  const gliding = useRef(false)
   const [away, setAway] = useState(false)
 
   function toEnd(panel: HTMLElement) {
@@ -204,15 +207,24 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
   }, [])
 
   useLayoutEffect(() => {
-    const row = goal && document.getElementById(`message-${goal}`)
+    const row = goal && document.getElementById(`message-${goal.id}`)
     if (!row) return
     pinned.current = false
     held.current = null
-    row.scrollIntoView({ block: 'center' })
+    gliding.current = opened.current && !still
+    row.scrollIntoView({ block: 'center', behavior: gliding.current ? 'smooth' : 'auto' })
     seen.current = scroller.current!.scrollTop
+    row.querySelector<HTMLElement>('.choice-card')?.focus({ preventScroll: true })
     row.setAttribute('data-found', 'true')
-    const timer = setTimeout(() => row.removeAttribute('data-found'), 2400)
-    return () => clearTimeout(timer)
+    const done = () => {
+      gliding.current = false
+      row.removeAttribute('data-found')
+    }
+    const timer = setTimeout(done, 2400)
+    return () => {
+      clearTimeout(timer)
+      done()
+    }
   }, [goal])
 
   const previous = useRef<{ id: string; height: number } | null>(null)
@@ -268,7 +280,6 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     if (pinned.current) toEnd(panel)
   }, [tail, turn, beat, still])
 
-  const opened = useRef(false)
   useLayoutEffect(() => {
     const opening = !opened.current
     opened.current = true
@@ -312,7 +323,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
           else if (el.scrollTop < seen.current) pinned.current = false
           seen.current = el.scrollTop
           setAway(!pinned.current || (Boolean(held.current) && far))
-          if (up && start > 0 && el.scrollTop < el.clientHeight) loadPage(true)
+          if (up && !gliding.current && start > 0 && el.scrollTop < el.clientHeight) loadPage(true)
         }}
       >
         <div className="column messages" ref={column} style={{ '--agent': color } as CSSProperties}>

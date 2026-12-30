@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ACCESS } from '../core/access.js'
 import { readAnswer, readChoice, readSaved, SHOW_CHOICE, textOf } from '../core/choice.js'
+import { setLanguage } from '../src/i18n/index.ts'
+import { pendingOf } from '../src/lib/pending.ts'
 import { reach } from '../core/control.js'
 import { createTimeline } from '../core/timeline.js'
 import { add, devices, link, pause, post, space, taskOf, until } from './flow-space.js'
@@ -294,4 +296,16 @@ test('a chat handed over by a device keeps only well-formed choices', (t) => {
   assert.deepEqual(chatOf(hub, 'old').messages.map((message) => message.choice), [{ ...choice, answer: { picked: [0], message: '2' } }, undefined, undefined, choice])
   assert.equal(readSaved({ ...choice, answer: { picked: [9], message: '2' } }).closed, true)
   assert.equal(readSaved({ ...choice, answer: { picked: [0] } }).closed, true)
+})
+
+test('the chat names the question that waits, until it is answered or closed', (t) => {
+  t.after(() => setLanguage('en'))
+  const card = (id, choice) => ({ id, role: 'assistant', text: '', choice: { ...readChoice(COLORS), ...choice } })
+  const words = { id: 'w', role: 'assistant', text: 'And later' }
+  assert.equal(pendingOf(undefined), undefined)
+  assert.equal(pendingOf([words, card('a', { answer: { picked: [0], message: 'r' } }), card('b', { closed: true })]), undefined)
+  assert.deepEqual(pendingOf([card('a'), words]), { id: 'a', label: 'Waiting for your answer', question: 'Which color?' })
+  assert.equal(pendingOf([words], { tail: [card('b', { kind: 'confirm' })] }).label, 'Waiting for your confirmation')
+  setLanguage('pl')
+  assert.deepEqual(pendingOf([card('a'), words], { tail: [card('b')] }), { id: 'a', label: 'Czekam na Twoje odpowiedzi: 2', question: 'Which color?' })
 })
