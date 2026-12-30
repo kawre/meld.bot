@@ -284,7 +284,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     const messages = chat.messages.map(next)
     if (messages.some((message, at) => message !== chat.messages[at])) save({ ...chat, messages })
   }
-  function say(id, next, think, settle, { agent, access, origin, thread } = {}) {
+  function say(id, next, think, settle, { agent, access, origin, thread, job } = {}) {
     const run = runs.get(id)
     if (run) {
       expect(id, next)
@@ -296,7 +296,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       return run.steer(told.at(-1))
     }
     if (rows.has(id)) get(id)
-    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(access && access !== 'normal' && { access }) }
+    const chat = find(id) ?? { id, agent, title: titleOf(next), messages: [], ...thread, ...(origin && { origin }), ...(job && { job }), ...(access && access !== 'normal' && { access }) }
     const text = chat.messages.length === 0 && chat.origin?.text
     const messages = tell([...chat.messages.map(settle), text ? { ...next, note: noteFor(text, find(chat.origin.chat)) } : next])
     save({ ...here(heard(read(noticed(chat)))), messages, updatedAt: now() })
@@ -313,7 +313,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
         const mode = modeOf(find(id))
         return lent && mode === 'full' ? 'normal' : mode
       },
-      chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, local: Boolean(get(id).local), history, think, newId, now,
+      chat, id, agent: get(id).agent, main: Boolean(get(id).main), goal: get(id).goal, local: Boolean(get(id).local), job: get(id).job, history, think, newId, now,
       view: recall && ((messages) => recall.view(id, messages)),
       onTitle: (title, first) => nameByAgent(id, title, first),
       onNext(message) {
@@ -423,7 +423,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
     /** Chats without what was said in them, for the agent. `replies` are the places a copy can end at. */
     titles: () => [...rows.values()].flatMap(({ id, removed, chat }) => (chat && !chat.workflow ? [{
-      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }),
+      id, title: chat.title, main: Boolean(chat.main), archived: Boolean(chat.archived), named: Boolean(chat.named), updatedAt: chat.updatedAt, removed: Boolean(removed), working: runs.has(id), ...(chat.former && { former: chat.former }), ...(chat.job && { job: chat.job }),
       ...(isThread(chat) && { icon: chat.icon, color: chat.color, goal: chat.goal, place: chat.place, local: Boolean(chat.local) }),
       replies: chat.messages.filter(({ role, text, step, team }) => role === 'assistant' && text && !step && !team).map((message) => message.id),
     }] : [])),
@@ -438,12 +438,13 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
     },
 
     /** An empty thread that waits for the user's first message. */
-    create({ chat: id, origin: given, ...look }) {
+    create({ chat: id, origin: given, job: raw, ...look }) {
       const thread = readThread(look)
+      const job = raw && chat.readJob(raw)
       const origin = readOrigin(given)
       if (!ID.test(id) || !thread.title) throw invalid()
       if (rows.has(id)) return
-      save({ id, agent: LEAD, ...thread, ...(origin && { origin }), updatedAt: now(), messages: [] })
+      save({ id, agent: LEAD, ...thread, ...(origin && { origin }), ...(job && { job }), updatedAt: now(), messages: [] })
     },
     /** A thread the agent opens and names when the user wants it. With a `task` it starts the work there itself, never more freely than in the chat it comes from. */
     begin({ task, ...thread }) {
@@ -458,7 +459,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       post(id, { by: LEAD, text: task, note: noteForTask(origin?.text, from) })
     },
     /** A new question or, during a reply, a follow-up. A repeated request changes nothing. */
-    send({ chat: id, agent, message, think, access, origin, thread, safe = true }) {
+    send({ chat: id, agent, message, think, access, origin, thread, job, safe = true }) {
       if (!ID.test(id) || !ID.test(message?.id)) throw invalid()
       const [{ text, files }] = readMessages([{ ...message, role: 'user' }])
       if (!text && files.length === 0) throw invalid()
@@ -467,7 +468,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       if (known?.messages.some(same) || turns.get(id)?.tail.some(same)) return
       const next = { id: message.id, role: 'user', text, at: now(), ...(files.length > 0 && { files: papers?.check(files) ?? files }) }
       if (!known && access !== undefined) checkMode(access, 'normal', safe)
-      say(id, next, think, shut, { agent: agent === EDITOR ? EDITOR : LEAD, access, ...(!known && { origin: readOrigin(origin), thread: readThread(thread) }) })
+      say(id, next, think, shut, { agent: agent === EDITOR ? EDITOR : LEAD, access, ...(!known && { origin: readOrigin(origin), thread: readThread(thread), job: job && agent !== EDITOR ? chat.readJob(job) : undefined }) })
     },
     choose({ chat: id, message, picked, other, reply, think }) {
       if (!ID.test(reply)) throw invalid()
@@ -619,7 +620,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const first = chat.messages.find(({ role, by }) => role === 'user' && !by)
       if (chat.messages.length === 0) return
       save({ ...chat, title: chat.title === MAIN_TITLE && first ? titleOf(first) : chat.title })
-      save(blank(next))
+      save({ ...blank(next), ...(chat.job && { job: chat.job }) })
     },
     archive({ chat: id, archived }) {
       const chat = get(id)
@@ -688,6 +689,11 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
       const { access: _, ...chat } = get(id)
       checkMode(mode, modeOf(get(id)), safe)
       if (mode !== modeOf(get(id))) save({ ...chat, ...(mode !== 'normal' && { access: mode }) })
+    },
+    pickModel({ chat: id, job }) {
+      const { job: _, ...rest } = get(id)
+      if (rest.workflow) throw invalid()
+      save({ ...rest, ...(job !== null && { job: chat.readJob(job) }) })
     },
     read({ chat: id }) {
       const chat = get(id)

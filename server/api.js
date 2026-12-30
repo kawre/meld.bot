@@ -46,7 +46,7 @@ const fail = (status, code, error) => json({ code, error }, status)
  */
 export function createApi({ hub, chat, memory, papers, media, view, updates, files, vaulted, flows, schedules, devices, adapters, dictation, speech, push, serverUrl, serverName = os.hostname(), build, modes = true, logos = createLogos() }) {
   const status = ({ safe = true, locked = false }) =>
-    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, notes: Boolean(memory), modes, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(speech && { speech: speech.ready() }), ...(push && { push: push.key }) })
+    ({ ...chat.status(), ...(serverUrl?.startsWith('https://') && { httpsOrigin: serverUrl }), name: serverName, editable: chat.editable, locked: false, protected: locked, safe, ...(devices && { devices: true }), browser: Boolean(view), desktop: Boolean(view), reactions: true, notes: Boolean(memory), modes, chatModels: chat.editable, workflows: Boolean(flows), schedules: Boolean(schedules), updates: Boolean(updates?.available()), build: build?.(), files: files?.state(), vault: vaulted?.place, apps: vaulted?.place, adapters: Boolean(adapters), ...(dictation && { dictation: dictation.ready() }), ...(speech && { speech: speech.ready() }), ...(push && { push: push.key }) })
   const update = async (state) => ({ current: app.version, latest: await updates.latest(), ...state })
 
   const threadOf = (id) => {
@@ -197,6 +197,7 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
     'thread-change': hub.change,
     'thread-order': hub.arrange,
     access: (body, { safe = true }) => hub.access(body, safe),
+    'chat-model': hub.pickModel,
     read: hub.read,
     seen: hub.seen,
     remove: hub.remove,

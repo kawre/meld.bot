@@ -16,6 +16,7 @@ type Props = {
   accounts: Account[]
   value: Assignment
   onChange(value: Assignment): void
+  chat?: { name: string; common?: Assignment; own: boolean; onReset(): void }
 }
 
 /** Distance of the list from its button and from the edge of the screen. */
@@ -23,21 +24,25 @@ const gap = 6
 const edge = 12
 /** The accounts above the models, with the padding around both. */
 const head = 58
+const chatHead = 138
+const chatWidth = 320
 
 type Place = { up: boolean; left: number; width: number; offset: number; height: number }
 
 /** The list opens where the longest one fits, so it stays on the same side for every account. */
-function placeAt(anchor: HTMLElement, longest: number): Place {
-  const { left, width, top, bottom } = anchor.getBoundingClientRect()
+function placeAt(anchor: HTMLElement, longest: number, inChat: boolean): Place {
+  const { left: start, width: own, top, bottom } = anchor.getBoundingClientRect()
+  const width = inChat ? Math.min(chatWidth, innerWidth - 2 * edge) : own
+  const left = inChat ? Math.max(edge, Math.min(start - 8, innerWidth - edge - width)) : start
   const below = innerHeight - bottom - gap - edge
   const above = top - gap - titlebar
-  const height = head + Math.min(7, Math.max(3, longest)) * row.desktop.small
+  const height = head + (inChat ? chatHead : 0) + Math.min(7, Math.max(3, longest)) * row.desktop.small
   const up = below < height && above > below
   return { up, left, width, offset: gap + (up ? innerHeight - top : bottom), height: Math.min(height, up ? above : below) }
 }
 
 /** The current model and a list to change it: accounts side by side, with the models of one of them. */
-export function ModelPicker({ status, accounts, value, onChange }: Props) {
+export function ModelPicker({ status, accounts, value, onChange, chat }: Props) {
   const { groups, model, name, provider } = modelsOf(status, accounts, value)
   const tabs = status.providers.flatMap((provider) => {
     const account = accounts.find((item) => item.provider.id === provider.id)
@@ -53,14 +58,14 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
   const id = useId()
   const open = place !== null
 
-  const measure = () => setPlace(placeAt(anchor.current!, Math.max(0, ...tabs.map(({ models }) => models?.length ?? 0))))
+  const measure = () => setPlace(placeAt(anchor.current!, Math.max(0, ...tabs.map(({ models }) => models?.length ?? 0)), Boolean(chat)))
   const onResize = useEffectEvent(measure)
   const close = () => layer.current?.hidePopover()
-  const options = () => [...layer.current!.querySelectorAll<HTMLElement>('[role="option"]')]
+  const options = () => [...layer.current!.querySelectorAll<HTMLElement>('[role="option"], .picker-common .ui-row')]
   const focusTab = () => layer.current!.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
   const focusModel = () => {
     const all = options()
-    const target = all.find((item) => item.ariaSelected === 'true') ?? all[0]
+    const target = all.find((item) => item.ariaSelected === 'true' || item.ariaPressed === 'true') ?? all[0]
     if (target) target.focus()
     else focusTab()
   }
@@ -108,11 +113,30 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
     if (relatedTarget && !currentTarget.contains(relatedTarget)) close()
   }
 
-  const chosen = shown?.models?.findIndex((item) => shown.provider.id === value.provider && item.value === model) ?? -1
+  const chosen = chat && !chat.own ? -1 : shown?.models?.findIndex((item) => shown.provider.id === value.provider && item.value === model) ?? -1
+
+  const common = chat?.common && modelsOf(status, accounts, chat.common)
+  const toggle = () => {
+    if (open) return close()
+    show(value.provider, true)
+    measure()
+  }
 
   return (
-    <div className="picker" ref={anchor}>
-      <Row
+    <div className={chat ? 'chat-model' : 'picker'} ref={anchor}>
+      {chat ? <Press
+        ref={trigger}
+        data-own={chat.own || undefined}
+        label={t('Model in this chat: {name}', { name: chat.name })}
+        title={chat.own ? t('Set only for this chat') : t('Model in this chat')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onPress={toggle}
+      >
+        <ModelIcon provider={value.provider} model={model} size={13} />
+        <span>{chat.name}</span>
+        <Icon name={open ? 'chevronDown' : 'chevronUp'} size={12} />
+      </Press> : <Row
         ref={trigger}
         className="picker-current"
         label={`Model: ${name}`}
@@ -122,12 +146,8 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
         title={name}
         note={provider}
         trail={<Icon name="chevronDown" />}
-        onPress={() => {
-          if (open) return close()
-          show(value.provider, true)
-          measure()
-        }}
-      />
+        onPress={toggle}
+      />}
       {place && (
         // Covers the whole screen, so a click outside closes only the list and not the window under it.
         <div
@@ -200,6 +220,24 @@ export function ModelPicker({ status, accounts, value, onChange }: Props) {
               </>
             ) : (
               <p className="picker-problem">{t('Connect an account in the server settings first.')}</p>
+            )}
+            {chat && (
+              <div className="picker-common">
+                <strong>{t('Model in this chat')}</strong>
+                <Row
+                  size="small"
+                  title={t('Same as Meld Bot')}
+                  note={[common?.name, common?.provider].filter(Boolean).join(' · ')}
+                  pressed={!chat.own}
+                  selected={!chat.own}
+                  trail={!chat.own && <Icon name="check" size={15} />}
+                  onPress={() => {
+                    if (chat.own) chat.onReset()
+                    close()
+                  }}
+                />
+                <p>{t('Applies from the next reply. The chat and the memory stay.')}</p>
+              </div>
             )}
           </div>
         </div>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { COMMON, looksLikeEmoji, USER } from '../../core/reactions.js'
 import { t } from '../i18n'
 import { agentOf, useAgents } from '../lib/agents'
+import { momentOf } from '../lib/sent'
 import { useDismiss } from '../lib/useDismiss'
 import { Field } from '../ui/Field'
 import { Press } from '../ui/Press'
@@ -74,6 +75,7 @@ const GAP = 6
 const EDGE = 8
 
 type PickerProps = Picking & {
+  at?: number
   /** The user's reaction now. */
   current?: string
   /** The bubble is on the right. */
@@ -83,7 +85,7 @@ type PickerProps = Picking & {
 }
 
 /** Six common emoji and a field for any other. */
-export function Picker({ from, touch, current, mine, onPick, onClose }: PickerProps) {
+export function Picker({ at, from, touch, current, mine, onPick, onClose }: PickerProps) {
   const box = useRef<HTMLDivElement>(null)
   const [typing, setTyping] = useState(false)
   const [, redraw] = useState(0)
@@ -152,6 +154,7 @@ export function Picker({ from, touch, current, mine, onPick, onClose }: PickerPr
 
   return createPortal(
     <div ref={box} className="picker-row" role="toolbar" aria-label={t('Reactions')} onKeyDown={onKeyDown}>
+      {touch && at && <time dateTime={new Date(at).toISOString()}>{momentOf(at)}</time>}
       {typing ? (
         <Field
           size="small"

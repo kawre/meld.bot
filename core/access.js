@@ -51,6 +51,7 @@ export const COMMANDS = {
   picture: never('Lets a picture from a stranger\'s site load, which only the user decides. An agent has its own tool, `show_image`.'),
   answer: never("Gives the user's permission."),
   access: never('Decides how freely agents work in a chat, so an agent could give itself more.'),
+  'chat-model': never('The user picks which subscription one chat uses up. An agent changes only the model for all chats, with `set_model`.'),
   'browser-control': never("The user's own hand in the agents' browser."),
   'desktop-input': never("The user's own hand on the agents' computer."),
   adopt: never('Moves chats saved on a device by an old version.'),

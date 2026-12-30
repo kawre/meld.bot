@@ -279,13 +279,13 @@ export function createMemory({ store, chat, files, limits: extra }) {
     if (cursors.delete(chatId)) saveCursors()
   }
 
-  async function revise({ title, named, gist, texts, said, signal }) {
+  async function revise({ job, title, named, gist, texts, said, signal }) {
     const room = { memory: limits.maxChars, chat: limits.briefChars }
     const sources = { memory: OWN, chat: [...OWN, 'Assistant', 'App'] }
     for (const again of [false, true]) {
       const limit = AbortSignal.timeout(limits.timeout)
       const raw = await chat().complete(
-        { profile: 'meldbot-memory', instructions: INSTRUCTIONS, text: buildPrompt({ title, named, gist, texts, room, said, again }) },
+        { profile: 'meldbot-memory', instructions: INSTRUCTIONS, job, text: buildPrompt({ title, named, gist, texts, room, said, again }) },
         signal ? AbortSignal.any([signal, limit]) : limit,
       )
       if (raw === null) return null
@@ -318,6 +318,7 @@ export function createMemory({ store, chat, files, limits: extra }) {
     if (existing === null) return false
     const recap = behind && store.readRecap(chatId)?.text
     const next = await revise({
+      job: snapshot.job,
       title: snapshot.title, named: !snapshot.former || snapshot.title !== snapshot.former, gist: brief?.gist, signal,
       texts: { ...(shares && { memory: existing }), chat: brief?.text ?? '' },
       said: [...(recap ? [{ speaker: NOTES, text: recap }] : []), ...part.map((message) => ({ speaker: speakerOf(message), text: wordsOf(message, limits), at: message.at, from: { chat: chatId, message: message.id, ...(message.at !== undefined && { at: message.at }) } }))],

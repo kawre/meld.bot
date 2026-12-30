@@ -42,13 +42,3 @@ export function when(at: number, now = Date.now()) {
   if (days < 7) return date.toLocaleDateString(locale(), { weekday: 'long' })
   return date.toLocaleDateString(locale(), { day: 'numeric', month: 'numeric', year: 'numeric' })
 }
-
-/** When this part of the chat began, e.g. "Today 18:53". */
-export function stamp(at: number) {
-  const date = new Date(at)
-  const midnight = new Date().setHours(0, 0, 0, 0)
-  const hour = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
-  if (at >= midnight) return t('Today {hour}', { hour })
-  if (at >= midnight - 86_400_000) return t('Yesterday {hour}', { hour })
-  return `${date.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, ${hour}`
-}

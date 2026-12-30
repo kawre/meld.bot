@@ -579,6 +579,23 @@ test('a report has separate scrollable blocks but one message and one set of act
   assert.deepEqual(parts(draw(Prose, { text })), [])
 })
 
+test('a chat names each day once, also above a notice, and every message keeps its own time', async () => {
+  const { from } = await load()
+  const { Thread } = await from('components/Thread.tsx')
+  const day = new Date().setHours(12, 0, 0, 0)
+  const yesterday = new Date(day).setDate(new Date(day).getDate() - 1)
+  const messages = [
+    { id: 'q', role: 'user', text: 'Hi', at: yesterday },
+    { id: 'a', role: 'assistant', text: 'Hello', at: yesterday + 7200e3 },
+    { id: 'n', role: 'user', by: 'thread', text: 'Trip', at: day },
+    { id: 'b', role: 'assistant', text: 'All done', at: day + 60e3 },
+  ]
+  const html = draw(Thread, { chat: { id: 'c', messages }, react() {}, onRetry() {} })
+  assert.deepEqual([...html.matchAll(/class="stamp"[^>]*>([^<]+)</g)].map(([, name]) => name), ['Yesterday', 'Today'])
+  assert.match(html, /class="stamp"[^>]*>Today<\/time><p id="message-n"/)
+  assert.equal(html.match(/class="sent"/g).length, 3)
+})
+
 test('a thread has a way back, its own name and optional purpose, and keeps the source passage', async () => {
   const { from } = await load()
   const { Origin } = await from('components/Origin.tsx')

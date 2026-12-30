@@ -10,6 +10,7 @@ import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
 import { isNotice, noticeIcon, noticeTask, noticeText } from '../../src/lib/background'
 import { taskId } from '../../src/lib/chatTasks'
+import { dayName, momentOf, opensDay } from '../../src/lib/sent'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -45,11 +46,10 @@ import { Receipt } from './Receipt'
 import { arriving, easeOut, opening } from './replyMotion'
 import { Scroller } from './Scroller'
 import type { ScrollHandle } from './scroller-types'
-import { stamp } from './summary'
 import { colors, isIOS } from './theme'
 import type { Rise } from './useRise'
 
-/** After a break this long the chat gets a new timestamp. */
+/** After a break this long the bubbles no longer sit close together. */
 const PAUSE = 3_600_000
 /** A message this fresh still gets its entrance, in milliseconds. */
 const JUST_NOW = 1000
@@ -307,11 +307,12 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
     />
   ), [rise?.floor, rise?.lift, held, follow])
 
-  const startsAt = (index: number) => {
+  const dayAt = (index: number) => {
     const at = rows[index]?.at
-    return at && at - (rows[index - 1]?.at ?? 0) > PAUSE ? at : undefined
+    return opensDay(at, rows[index - 1]?.at) ? at : undefined
   }
-  const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && rows[index].id !== fresh && !startsAt(index)
+  const paused = (index: number) => (rows[index].at ?? 0) - (rows[index - 1].at ?? 0) > PAUSE
+  const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && rows[index].id !== fresh && !dayAt(index) && !paused(index)
   const bubbled = (index: number) => Boolean(rows[index] && !rows[index].deeds && !isNotice(rows[index]))
   const retry = canRetry ? onRetry : undefined
   const failed = tail && (tail.error || tail.role === 'user')
@@ -340,7 +341,6 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
         onReact={react && finished && !item.choice && (item.text || item.files) ? toggle : undefined}
         pending={delivered === 'pending'}
         animate={!still && Date.now() - (arrivals.current.get(item.id) ?? 0) < JUST_NOW}
-        time={startsAt(index)}
         // Messages from the same person sit close together and turn their smaller corners towards each other.
         above={joined(index)}
         below={joined(index + 1)}
@@ -411,6 +411,7 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
         renderItem={({ item, index }) => (
           <>
             {item.id === fresh && <NewLine />}
+            <Day at={dayAt(start + index)} />
             {draw(item, start + index)}
           </>
         )}
@@ -452,6 +453,8 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
   )
 }
 
+const Day = ({ at }: { at?: number }) => at !== undefined && <Label kind="caption1" muted style={styles.day}>{dayName(at)}</Label>
+
 const NewLine = () => (
   <View style={styles.newLine} accessible accessibilityLabel={t('New messages')}>
     <View style={styles.newRule} />
@@ -476,9 +479,9 @@ const Reply = memo(function Reply({ text, top, bottom }: { text: string; top: nu
   ))
 })
 
-type BubbleProps = { message: Message; found: boolean; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; time?: number; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
+type BubbleProps = { message: Message; found: boolean; pending: boolean; /** Only for a message with a team. */ doing?: Turn['doing']; animate: boolean; above: boolean; below: boolean; tightAbove: boolean; tightBelow: boolean; onPicture: Props['onPicture']; onChoose: Props['onChoose']; onRetry?(): void; onEdit?(message: Message): void; onBranch?(message: Message): void; onThread?(message: Message): void; onReact?(message: Message, emoji: string): void }
 
-const Bubble = memo(function Bubble({ message, found, pending, doing, animate, time, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
+const Bubble = memo(function Bubble({ message, found, pending, doing, animate, above, below, tightAbove, tightBelow, onPicture, onChoose, onRetry, onEdit, onBranch, onThread, onReact }: BubbleProps) {
   const { role, text, files, team, error } = message
   const mine = role === 'user'
   const { name: asker } = useAgent(message.by)
@@ -487,6 +490,7 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, t
   const [had] = useState(message.reactions)
   const aloud = useReadAloud(message.id, message.text || (files ? captionOf(files, message.text) : ''))
   const actions: HeldAction[] = []
+  const heading = message.at ? momentOf(message.at) : undefined
   const caption = !mine && files ? captionOf(files, text) : ''
   const copyText = text || caption
   // A message of files alone has no bubble to hold.
@@ -540,10 +544,10 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, t
     </View>
   ) : (
     <View style={[mine ? styles.right : styles.left, above ? styles.near : styles.far]}>
-      {files && !mine && <Pictures files={files} caption={caption} actions={actions} onLoad={onPicture && ((index) => onPicture(message, index))} />}
+      {files && !mine && <Pictures files={files} caption={caption} actions={actions} heading={heading} onLoad={onPicture && ((index) => onPicture(message, index))} />}
       {files && !mine && caption ? (
         actions.length > 0 ? (
-          <Held actions={actions} style={[styles.reply, styles.pictureCaption]}>
+          <Held actions={actions} heading={heading} style={[styles.reply, styles.pictureCaption]}>
             <Reply text={caption} top={top} bottom={bottom} />
           </Held>
         ) : (
@@ -554,18 +558,13 @@ const Bubble = memo(function Bubble({ message, found, pending, doing, animate, t
       ) : null}
       {files && mine && <View style={styles.files}><Files files={files} size={files.length > 1 ? 120 : 200} /></View>}
       {/* A team card alone has nothing to copy, so its rows only react to taps. */}
-      {files && !mine ? null : actions.length > 0 ? <Held actions={actions} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
+      {files && !mine ? null : actions.length > 0 ? <Held actions={actions} heading={heading} style={look} accessible={!team}>{body}</Held> : text || !files ? <View style={look}>{body}</View> : null}
       {message.reactions && <Pills reactions={message.reactions} had={had} onRemove={onReact && ((emoji) => onReact(message, emoji))} />}
       {!mine && <ReadingState id={message.id} />}
       {!mine && !flat && !files && failure}
     </View>
   )
-  return (
-    <View>
-      {time && <Label kind="caption1" muted style={styles.time}>{stamp(time)}</Label>}
-      {enter ? <Reveal mine={mine}>{row}</Reveal> : row}
-    </View>
-  )
+  return enter ? <Reveal mine={mine}>{row}</Reveal> : row
 })
 
 /**
@@ -663,7 +662,7 @@ const styles = StyleSheet.create({
   fromRight: { transformOrigin: 'right top' },
   near: { paddingTop: 4 },
   far: { paddingTop: 14 },
-  time: { marginTop: 14, marginBottom: 2, textAlign: 'center', fontWeight: '500', fontVariant: ['tabular-nums'] },
+  day: { marginTop: 14, marginBottom: 2, textAlign: 'center', fontWeight: '500' },
   newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
   newRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: fade(colors.accent, 0.6) },
   newMark: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.accent },
@@ -681,8 +680,8 @@ const styles = StyleSheet.create({
   error: { color: colors.error },
   flat: { maxWidth: '88%' },
   news: { alignSelf: 'center', marginTop: 24, marginBottom: 4 },
-  doing: { flex: 1, paddingRight: 14 },
-  seat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, marginTop: 3 },
+  doing: { flex: 1, paddingLeft: 5, paddingRight: 14 },
+  seat: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, marginTop: 3 },
   member: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, minWidth: '100%' },
   asker: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   askerName: { flexShrink: 1 },
