@@ -1,8 +1,7 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
-import Animated, { cancelAnimation, FadeIn, interpolate, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
-import { fade } from '../../src/design/tokens'
+import Animated, { FadeIn, interpolate, type SharedValue, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated'
 import { t } from '../../src/i18n'
 import { useAgent } from '../../src/lib/agents'
 import { isLocked, isUnread } from '../../src/lib/pdf'
@@ -21,7 +20,7 @@ import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
-import { useDictationStatus } from '../../src/lib/useDictationStatus'
+import { useDictationStatus, useWaveform } from '../../src/lib/useDictationStatus'
 import { Label } from './ui/Label'
 import { colors, isIOS } from './theme'
 
@@ -36,19 +35,12 @@ const STRIP = 10
 /** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 110 }
 
-function Recording() {
-  const still = useReducedMotion()
-  const pulse = useSharedValue(1)
-  useEffect(() => {
-    if (still) return
-    pulse.value = withRepeat(withTiming(0.35, { duration: 800 }), -1, true)
-    return () => cancelAnimation(pulse)
-  }, [still, pulse])
-  const glow = useAnimatedStyle(() => ({ opacity: pulse.value }))
+function Waveform({ level, message }: { level: RefObject<number | null>; message: string }) {
+  const bars = useWaveform(level, 64)
+  if (!bars) return <Label kind="subheadline" style={styles.status} numberOfLines={1}>{message}</Label>
   return (
-    <View style={styles.indicator}>
-      <Animated.View style={[styles.glow, glow]} />
-      <View style={styles.recording} />
+    <View accessible accessibilityLabel={message} style={styles.wave}>
+      {bars.map((value, i) => <View key={i} style={[styles.bar, { height: 3 + value * 23, opacity: 0.4 + value * 0.6 }]} />)}
     </View>
   )
 }
@@ -58,6 +50,7 @@ type Props = {
   busy: boolean
   think: boolean
   onThink(): void
+  slot: string
   draft: Draft
   /** What the agent thinks the user may want to write next. */
   suggestion?: string
@@ -84,14 +77,19 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, think, onThink, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onFiles, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, slot, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onFiles, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const job = agent === EDITOR ? status?.editor : status?.agents[agent ?? '']
   const choices = offeredSkills(agent === EDITOR ? [] : status?.shared?.skills ?? [], text)
-  const dictation = useDictation(onSpeech)
+  const dictation = useDictation(onSpeech, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
-  const ready = (text.trim() !== '' || files.length > 0) && !files.some(isUnread) && !dictation.holding
+  const ready = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
+  function submit() {
+    if (!ready) return
+    if (dictation.listening) return dictation.stop(true)
+    onSend()
+  }
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
   const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
   const still = useReducedMotion()
@@ -99,8 +97,8 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
   const inline = !open && dictation.listening && !busy
   const speech = message && (
     <Animated.View entering={still ? undefined : FadeIn.duration(150)} style={inline ? styles.inline : styles.speech} pointerEvents={separateStop ? 'auto' : 'none'}>
-      {dictation.listening && <Recording />}
-      <Label accessibilityLiveRegion="polite" kind="subheadline" numberOfLines={inline ? 1 : undefined} style={styles.status}>{message}</Label>
+      {dictation.listening ? <Waveform level={dictation.level} message={message} /> :
+        <Label accessibilityLiveRegion="polite" kind="subheadline" style={styles.status}>{message}</Label>}
       {elapsed !== '' && <Label kind="subheadline" style={styles.elapsed}>{elapsed}</Label>}
       {separateStop && <Round kind="strong" style={styles.stop} icon="stop" label={t('Stop dictating')} onPress={dictation.toggle} />}
     </Animated.View>
@@ -138,7 +136,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
     return () => listener.remove()
   }, [])
 
-  const trailing = busy && canDictate && !separateStop ? BUTTON + EDGE : hint ? 32 : 0
+  const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : hint ? 32 : 0
   const place = useAnimatedStyle(() => {
     const side = interpolate(spread.value, [0, 1], [BUTTON + EDGE, 0])
     return {
@@ -217,7 +215,7 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
           />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
           {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
-          {!dictation.holding && (!busy || ready) && !hint && (open || !canDictate) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={onSend} />}
+          {(dictation.listening || (!dictation.holding && (!busy || ready) && !hint && (open || !canDictate))) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={submit} />}
         </View>
       </Glass>
     </View>
@@ -226,13 +224,12 @@ export function Composer({ agent, busy, think, onThink, draft: { text, files }, 
 
 const styles = StyleSheet.create({
   speech: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 8, backgroundColor: colors.raised, borderRadius: 18, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
-  inline: { position: 'absolute', left: BUTTON + EDGE, right: BUTTON + EDGE, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
+  inline: { position: 'absolute', left: BUTTON + EDGE, right: 2 * (BUTTON + EDGE), top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   status: { flex: 1, fontWeight: '500' },
   elapsed: { color: colors.danger, fontWeight: '600', fontVariant: ['tabular-nums'] },
   stop: { backgroundColor: colors.danger },
-  indicator: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
-  glow: { ...StyleSheet.absoluteFill, borderRadius: 9, backgroundColor: fade(colors.danger, 0.18) },
-  recording: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.danger },
+  wave: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, height: 26, overflow: 'hidden' },
+  bar: { width: 3, borderRadius: 2, backgroundColor: colors.tint },
   root: { paddingHorizontal: 12, paddingTop: 8 },
   box: { borderCurve: 'continuous' },
   skills: { gap: 8, paddingBottom: 8 },

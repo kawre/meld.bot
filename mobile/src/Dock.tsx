@@ -75,6 +75,7 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     <Animated.View style={[styles.root, riding]} pointerEvents="box-none">
       <Composer
         {...props}
+        slot={slot}
         draft={draft}
         bottom={bottom}
         open={open}

@@ -625,6 +625,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               input={input}
               insertRef={draft}
               suggestion={active?.next}
+              slot={active?.id}
               dictation={status?.dictation}
               skills={status?.shared?.skills}
               onSkills={status?.editable && status.shared ? () => setTuning('skills') : undefined}

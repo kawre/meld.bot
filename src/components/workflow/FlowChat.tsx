@@ -62,6 +62,7 @@ export function FlowChat({ chat, onModel, onStatus, accounts, open, insertRef, o
             insertRef={insertRef}
             agent={EDITOR}
             suggestion={active?.next}
+            slot={active?.id}
             dictation={status?.dictation}
             skills={status?.shared?.skills ?? []}
             think={think}

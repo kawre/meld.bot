@@ -5,34 +5,40 @@ import { Alert, AppState, Linking } from 'react-native'
 import { LIMITS } from '../../core/dictation'
 import { t } from '../../src/i18n'
 import { transcribe } from '../../src/lib/api'
+import { voiceLevel } from '../../src/lib/dictation'
+import { useDictationSession } from '../../src/lib/useDictationStatus'
 import { RATE } from '../../src/lib/wav'
 import { useConversations } from './chats'
 import { haptics } from './haptics'
 
-type State = 'idle' | 'starting' | 'listening' | 'working'
-
-export function useDictation(onText: (text: string) => void) {
+export function useDictation(onText: (text: string) => void, slot: string, onSend: () => void) {
   const { connection } = useConversations()
-  const { stream } = useAudioStream({ sampleRate: RATE, channels: 1, encoding: 'int16' })
-  const [state, setState] = useState<State>('idle')
+  const session = useDictationSession(slot, onSend)
+  const level = useRef<number | null>(null)
+  const { stream } = useAudioStream({
+    sampleRate: RATE, channels: 1, encoding: 'int16',
+    onBuffer: ({ data }) => {
+      level.current = Math.max(level.current ?? 0, voiceLevel(new Int16Array(data)))
+    },
+  })
   const [problem, setProblem] = useState('')
-  const finish = useRef<(() => void) | null>(null)
   const present = useRef(true)
   useEffect(() => {
     present.current = true
     const watching = AppState.addEventListener('change', (next) => {
-      if (next === 'background') finish.current?.()
+      if (next === 'background') session.stop()
     })
     return () => {
       present.current = false
       watching.remove()
-      finish.current?.()
+      session.stop()
     }
   }, [])
 
   const active = () => present.current && AppState.currentState !== 'background'
 
   async function record() {
+    level.current = null
     await stream.start()
     try {
       if (!active()) return null
@@ -45,18 +51,15 @@ export function useDictation(onText: (text: string) => void) {
           return null
         }
         await new Promise<void>((resolve) => {
-          finish.current = resolve
-          limit = setTimeout(resolve, LIMITS.seconds * 1000)
-          setState('listening')
+          session.listen(resolve)
+          limit = setTimeout(() => session.stop(), LIMITS.seconds * 1000)
           haptics.lifted()
         })
-        if (present.current) setState('working')
-        await stream.stopFileRecordingAsync()
-        if (!present.current) return null
+        const { duration } = await stream.stopFileRecordingAsync()
+        if (!present.current || duration <= 0) return null
         return await file.base64()
       } finally {
         clearTimeout(limit)
-        finish.current = null
         if (file.exists) file.delete()
       }
     } finally {
@@ -68,7 +71,8 @@ export function useDictation(onText: (text: string) => void) {
 
   async function start() {
     setProblem('')
-    setState('starting')
+    session.start()
+    let recognized = false
     try {
       const { granted } = await requestRecordingPermissionsAsync()
       if (!active()) return
@@ -82,24 +86,24 @@ export function useDictation(onText: (text: string) => void) {
       const data = await record().catch(() => {
         throw new Error(t('Dictation is unavailable right now'))
       })
-      if (!data || !present.current) return
-      const text = await transcribe(data, connection)
+      if (!present.current) return
+      const text = data ? (await transcribe(data, connection)).trim() : ''
       if (!present.current) return
       if (!text) throw new Error(t('No speech was recognized'))
+      recognized = true
       onText(text)
     } catch (error) {
       if (present.current) setProblem((error as Error).message)
     } finally {
-      if (present.current) setState('idle')
+      if (present.current) session.complete(recognized)
     }
   }
 
   return {
     problem,
     dismiss: () => setProblem(''),
-    listening: state === 'listening',
-    working: state === 'working',
-    holding: state !== 'idle',
-    toggle: () => (state === 'idle' ? void start() : finish.current?.()),
+    ...session,
+    level,
+    toggle: () => (session.holding ? session.stop() : void start()),
   }
 }

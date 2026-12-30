@@ -11,6 +11,7 @@ import { createBackend } from '../server/backend.js'
 import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
+import { dictationControl, voiceLevel } from '../src/lib/dictation.ts'
 import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
 
 const docs = () => {
@@ -217,4 +218,38 @@ test('sound becomes a WAV file, and words join the draft', () => {
   assert.equal(file.getUint32(40, true), 8)
   assert.deepEqual([0, 1, 2, 3].map((index) => file.getInt16(44 + index * 2, true)), [0, 32767, -32768, 32767])
   assert.deepEqual([addSpoken('', 'a'), addSpoken('a', 'b'), addSpoken('a\n', 'b')], ['a', 'a b', 'a\nb'])
+})
+
+test('microphone levels track speech equally for browser and phone samples', () => {
+  assert.equal(voiceLevel(new Float32Array()), 0)
+  assert.equal(voiceLevel(new Int16Array(1024)), 0)
+  const quiet = voiceLevel(new Float32Array([0.015625, -0.015625]))
+  assert.ok(quiet > 0 && quiet < voiceLevel(new Float32Array([0.1, -0.1])))
+  assert.equal(quiet, voiceLevel(new Int16Array([512, -512])))
+  assert.equal(voiceLevel(new Int16Array([-32768])), 1)
+})
+
+test('Send stops once and submits once only after speech was recognized', () => {
+  const session = dictationControl()
+  let stops = 0
+  session.listen(() => stops++)
+  session.stop(true)
+  session.stop(true)
+  session.stop()
+  assert.equal(stops, 1)
+  assert.equal(session.complete(true), true)
+  assert.equal(session.complete(true), false)
+})
+
+test('empty speech, failure and manual Stop leave the draft unsent', () => {
+  const session = dictationControl()
+  session.listen(() => {})
+  session.stop(true)
+  assert.equal(session.complete(false), false)
+  session.listen(() => {})
+  session.stop()
+  session.stop(true)
+  assert.equal(session.complete(true), false)
+  session.listen(() => {})
+  assert.equal(session.complete(true), false)
 })
