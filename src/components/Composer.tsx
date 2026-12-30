@@ -9,7 +9,7 @@ import { drawWaveform } from '../lib/dictation.ts'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import { useUnsaved } from '../lib/unsaved'
-import { addSpoken } from '../lib/wav'
+import { addSpoken, dropSpoken } from '../lib/wav'
 import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -119,7 +119,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), onNotice, slot, submit)
+  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), (heard) => setText((now) => dropSpoken(now, heard)), onNotice, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
