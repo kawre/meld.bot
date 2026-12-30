@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { t, type Text } from '../../i18n'
-import { useAgents } from '../../lib/agents'
-import { inLine, managed, nextRun, progress, rhythm } from '../../lib/schedules'
+import { LEAD } from '../../lib/agents'
+import { inLine, isByBot, managed, nextRun, progress, rhythm } from '../../lib/schedules'
 import type { Answer, Ask, FlowRun, Schedule, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Icon } from '../../ui/Icon'
@@ -43,10 +43,9 @@ type Props = {
 /** All workflows, the latest first, with an option to add a new one. */
 export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, status, asks, onAnswer, onOpen, onCreate, onRemove }: Props) {
   const [asked, ask] = useState<string | null>(null)
-  const agents = useAgents()
   const flows = workflows.toSorted((a, b) => b.updatedAt - a.updatedAt)
   const nameOf = (id: string) => workflows.find((one) => one.id === id)?.name
-  const face = (by?: string) => <span className="flow-crew-faces">{by && agents[by] ? <Avatar agent={by} size={26} /> : <Icon name={by === 'user' ? 'user' : 'workflow'} size={18} />}</span>
+  const face = (by?: string) => <span className="flow-crew-faces">{isByBot(by) ? <Avatar agent={LEAD} size={26} /> : <Icon name={by === 'user' ? 'user' : 'workflow'} size={18} />}</span>
   const running = runs.filter(({ state }) => state === 'working').toReversed()
   const planned = schedules.filter(({ on }) => on).toSorted((a, b) => (a.next ?? 0) - (b.next ?? 0))
   return (
@@ -65,7 +64,7 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
             <ul className="flow-list" aria-label={t('Running now')}>
               {running.map((run) => (
                 <li key={run.id}>
-                  <Row lead={face(run.by)} title={nameOf(run.workflow)} note={[managed(agents, run.by), inLine(run) ? t('Waits in line') : progress(run), whenOf(run.startedAt)].filter(Boolean).join(' · ')} trail={inLine(run) ? <Icon name="clock" size={15} /> : <Spinner />} onPress={() => onOpen(run.workflow)} />
+                  <Row lead={face(run.by)} title={nameOf(run.workflow)} note={[managed(run.by), inLine(run) ? t('Waits in line') : progress(run), whenOf(run.startedAt)].filter(Boolean).join(' · ')} trail={inLine(run) ? <Icon name="clock" size={15} /> : <Spinner />} onPress={() => onOpen(run.workflow)} />
                 </li>
               ))}
             </ul>
@@ -77,7 +76,7 @@ export function Home({ narrow, nav, loaded = true, workflows, runs, schedules, s
             <ul className="flow-list" aria-label={t('Scheduled')}>
               {planned.map((schedule) => (
                 <li key={schedule.id}>
-                  <Row lead={face(schedule.by)} title={nameOf(schedule.id)} note={[managed(agents, schedule.by), rhythm(schedule), nextRun(schedule)].filter(Boolean).join(' · ')} trail={schedule.last && schedule.last.state !== 'started' ? <Icon name="warning" size={15} /> : undefined} onPress={() => onOpen(schedule.id)} />
+                  <Row lead={face(schedule.by)} title={nameOf(schedule.id)} note={[managed(schedule.by), rhythm(schedule), nextRun(schedule)].filter(Boolean).join(' · ')} trail={schedule.last && schedule.last.state !== 'started' ? <Icon name="warning" size={15} /> : undefined} onPress={() => onOpen(schedule.id)} />
                 </li>
               ))}
             </ul>

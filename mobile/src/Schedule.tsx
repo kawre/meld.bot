@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { LIMITS } from '../../core/flow'
 import { HOURS } from '../../core/schedule'
 import { t } from '../../src/i18n'
-import { dayName, DAYS, newTiming, nextRun, readClock, type Timing, timingOf, toggleDay, trouble } from '../../src/lib/schedules'
+import { dayName, DAYS, newTiming, nextRun, placeOf, readClock, type Timing, timingOf, toggleDay, trouble } from '../../src/lib/schedules'
 import type { Schedule, Workflow } from '../../src/types'
 import { useConversations } from './chats'
 import { servers } from './connection'
@@ -16,7 +16,7 @@ import { Switch } from './ui/Switch'
 const line = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const
 
 export function ScheduleEditor({ flow, schedule }: { flow: Workflow; schedule?: Schedule }) {
-  const { mirror, server, online } = useConversations()
+  const { mirror, server, online, chats } = useConversations()
   const place = useSyncExternalStore(servers.subscribe, () => servers.titleOf(server.id))
   const [draft, set] = useState<Timing>()
   const timing = draft ?? (schedule ? timingOf(schedule) : { ...newTiming(), on: false })
@@ -45,6 +45,7 @@ export function ScheduleEditor({ flow, schedule }: { flow: Workflow; schedule?: 
       </View>
       <Field above multiline label={flow.steps.find(s => s.kind === 'start')?.text || t('What to work on (optional)')} value={input} onChangeText={input => change({ input })} maxLength={LIMITS.input} />
       <Label kind="footnote" muted>
+        {`${placeOf(schedule, chats)} `}
         {t('It runs on {server}, only while Meldbot is working there.', { server: place || t('the server') })}
         {zone !== newTiming().zone && ` ${t('Time zone: {zone}.', { zone })}`}
       </Label>

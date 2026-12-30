@@ -34,7 +34,7 @@ test('main.py is read as a board without running it', async () => {
   const { steps, links } = await pipeline.plan({ 'main.py': `${NEWS}\nraise SystemExit("ran")\n` })
   assert.deepEqual(steps.map(({ id, kind }) => `${id}:${kind}`), ['start:start', 'fetch:script', 'count:script', 'good:check', 'summary:agent', 'more:ask', 'result:end'])
   assert.deepEqual(links.map(({ from, to, when }) => [from, to, when].filter(Boolean).join(' ')), ['start fetch', 'fetch count', 'count good', 'good summary yes', 'good more no', 'summary result', 'more result'])
-  assert.deepEqual([steps[0].text, steps[1].retries, steps[1].takes, steps[4].agent, steps[4].text, steps[4].title], ['Topic', 2, ['input'], 'luna', 'Summarize https://example.com', 'Write summary'])
+  assert.deepEqual([steps[0].text, steps[1].retries, steps[1].takes, 'agent' in steps[4], steps[4].text, steps[4].title], ['Topic', 2, ['input'], false, 'Summarize https://example.com', 'Write summary'])
   assert.match(steps[1].text, /^@step\(retries=2\)\ndef fetch/)
 })
 

@@ -199,6 +199,8 @@
 .flow-panel .ui-input { background: var(--paper); border-radius: var(--radius-small); padding-inline: 12px; }
 .flow-panel .ui-input:not([data-size='small']) { resize: none; field-sizing: content; min-height: 74px; max-height: 220px; }
 .flow-panel-body > .ui-button { justify-self: start; }
+.flow-step-model { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: var(--text-footnote); }
+.flow-step-model > div { display: flex; align-items: center; gap: 4px; min-width: 0; padding-left: 6px; }
 .flow-crew { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .flow-crew > .ui-press { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; }
 .flow-crew > [aria-pressed='true'] { background: var(--firm); }

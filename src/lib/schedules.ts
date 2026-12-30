@@ -1,6 +1,6 @@
 import { fromServer, locale, t } from '../i18n/index.ts'
-import type { FlowRun, Schedule } from '../types.ts'
-import type { Agent } from './agents.ts'
+import type { Chat, FlowRun, Schedule } from '../types.ts'
+import { mainOf, nameOf } from './threads.ts'
 
 export type Timing = Pick<Schedule, 'on' | 'every' | 'hours' | 'time' | 'days' | 'zone' | 'input'>
 
@@ -27,9 +27,18 @@ export function rhythm({ every, hours = 1, time, days }: Schedule) {
   return `${when || t('Every day')}, ${time}`
 }
 
-export function managed(agents: Record<string, Agent>, by?: string) {
+export const isByBot = (by?: string) => Boolean(by) && by !== 'user' && by !== 'editor'
+
+export function managed(by?: string) {
   if (by === 'user') return t('Managed by you')
-  return by && agents[by] ? t('Managed by {name}', { name: agents[by].name }) : ''
+  return isByBot(by) ? t('Managed by {name}', { name: 'Meld Bot' }) : ''
+}
+
+export function placeOf(schedule: Schedule | undefined, chats: Chat[]) {
+  if (!schedule?.chat) return t('The results show here, on the board.')
+  const chat = chats.find(({ id }) => id === schedule.chat) ?? mainOf(chats)
+  if (!chat || chat.main) return t('The results go to the main chat.')
+  return t('The results go to the thread "{title}".', { title: nameOf(chat) })
 }
 
 export function progress({ steps }: FlowRun) {

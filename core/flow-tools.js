@@ -99,7 +99,7 @@ result = end("Result", after=remember)
 
 - start(text): what the user may give to a run. Optional; a run without it must work too, unless the workflow makes no sense without it.
 - @step or @step(title=, after=, retries=, minutes=): a Python function. Its parameters are \`input\` (text of the user) and names of earlier steps, whose results it gets; a branch that was not taken gives None. It returns text or anything that JSON can hold, up to 40,000 characters.
-- agent(title, prompt, after=, retries=, each=, returns=): a model does a task. It gets the results of the steps right before it, and nothing else.
+- agent(title, prompt, after=, retries=, each=, returns=): a model does a task. It gets the results of the steps right before it, and nothing else. Only the user picks the account and model of a step, by pressing it on the board.
   returns= is an example of the answer, such as {"title": "text", "score": 1} or [{"name": "text"}]. The answer is then checked JSON of that shape, which the next Python step gets as data. Use it whenever code works on with the answer.
   each= names an earlier step that returned a list. The model is asked once for every item, a few at a time, and the result is the list of answers in the same order. At most 50 items, each one a model call, so filter in Python first. Every finished item is saved. An empty list asks no model at all and gives an empty list. So give an agent that looks at everything together a list with that one thing in it, or an empty list when there is nothing to do, as news and stories do above: then a run without news costs nothing.
 - check(title, question, after=): a model answers yes or no. What follows says after=name.yes or after=name.no.
@@ -268,7 +268,7 @@ function describe(workflow, status, { files, run, memory = {} } = {}) {
   return JSON.stringify({
     name,
     ...(files && { files: workflow.files }),
-    board: steps.map(({ id, kind, title, agent }) => ({ id, title, kind, ...(agent && agent !== LEAD && { by: agent }), next: links.filter(({ from }) => from === id).map(({ to, when }) => (when ? `${when}: ${to}` : to)) })),
+    board: steps.map(({ id, kind, title, job }) => ({ id, title, kind, ...(job && { account: job }), next: links.filter(({ from }) => from === id).map(({ to, when }) => (when ? `${when}: ${to}` : to)) })),
     ...(missing.length > 0 ? { wrong: missing.map(({ step, text }) => (step ? `${step}: ${text}` : text)) } : { readyToRun: true }),
     ...(run && { lastRun: traceOf(run, workflow) }),
     ...(Object.keys(memory).length > 0 && { memory }),
@@ -329,7 +329,7 @@ export function createFlowTools({ flows, hub, store, schedules, status, ask, new
   const begin = (job, answering) => background.begin(job, answering?.catch(({ message }) => ({ text: '', error: message })))
   if (schedules) {
     schedules.onFired = ({ id, chat }, fired) => {
-      if (chat) begin({ chat, workflow: id, scheduled: true, ...fired })
+      if (chat) begin({ chat: hub().has(chat) ? chat : hub().titles().find(({ main }) => main).id, workflow: id, scheduled: true, ...fired })
     }
   }
 

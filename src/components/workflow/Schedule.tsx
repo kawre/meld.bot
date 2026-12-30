@@ -15,6 +15,7 @@ import { Switch } from '../../ui/Switch'
 type Props = {
   workflow: Workflow
   schedule?: Schedule
+  place: string
   ready: boolean
   server?: string
   onSave(timing: Timing): Promise<unknown>
@@ -38,7 +39,7 @@ export function ScheduleButton(props: Props) {
   )
 }
 
-function Form({ workflow, schedule, ready, server, onSave, onRemove, onClose }: Props & { onClose(): void }) {
+function Form({ workflow, schedule, place, ready, server, onSave, onRemove, onClose }: Props & { onClose(): void }) {
   const [timing, set] = useState<Timing>(() => (schedule ? timingOf(schedule) : newTiming()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -91,6 +92,7 @@ function Form({ workflow, schedule, ready, server, onSave, onRemove, onClose }: 
         </div>
         <Field above multiline rows={2} maxLength={LIMITS.input} label={workflow.steps.find(({ kind }) => kind === 'start')?.text || t('What to work on (optional)')} value={input} onChange={({ target }) => change({ input: target.value })} />
         <small className="flow-schedule-note">
+          {`${place} `}
           {t('It runs on {server}, only while Meldbot is working there.', { server: server || t('the server') })}
           {zone !== newTiming().zone && ` ${t('Time zone: {zone}.', { zone })}`}
         </small>

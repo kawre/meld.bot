@@ -20,7 +20,7 @@ export function toCode({ steps, links }) {
   }
   for (const { id } of steps) put(id)
   const lines = ['from meldbot import *']
-  for (const { kind, title, text, agent, id } of order.map((id) => steps.find((step) => step.id === id))) {
+  for (const { kind, title, text, id } of order.map((id) => steps.find((step) => step.id === id))) {
     if (kind === 'start') {
       if (text) lines.push(`start(${quote(text)})`)
       continue
@@ -31,7 +31,20 @@ export function toCode({ steps, links }) {
     if (kind === 'script') {
       const takes = into.map(({ from }) => names.get(from)).map((name) => (name === 'start' ? 'input' : name))
       lines.push(`@step(title=${quote(title)}, ${after})\ndef ${names.get(id)}(${[...new Set(takes)].join(', ')}):\n    return sh(${quote(text)}, "\\n\\n".join(str(one) for one in [${[...new Set(takes)].join(', ')}] if one))`)
-    } else lines.push(`${names.get(id)} = ${kind}(${[quote(title), quote(text), ...(agent && agent !== 'meldbot' ? [`by=${quote(agent)}`] : []), after].join(', ')})`)
+    } else lines.push(`${names.get(id)} = ${kind}(${[quote(title), quote(text), after].join(', ')})`)
   }
   return { 'main.py': `${lines.join('\n\n')}\n` }
+}
+
+export function withoutAgents(workflow) {
+  const ids = [...new Set(workflow.steps.flatMap(({ agent }) => agent ?? []))]
+  if (ids.length === 0) return workflow
+  const steps = workflow.steps.map(({ agent, ...step }) => step)
+  const main = workflow.files?.['main.py']
+  if (main === undefined) return { ...workflow, steps }
+  const by = `by=(["'])(?:${ids.join('|')})`
+  const text = main
+    .replace(new RegExp(`^([ \\t]*)${by}\\2,?[ \\t]*`, 'gm'), '$1')
+    .replace(new RegExp(`,[ \\t]*${by}\\1`, 'g'), '')
+  return { ...workflow, steps, files: { ...workflow.files, 'main.py': text } }
 }

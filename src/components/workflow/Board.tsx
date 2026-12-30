@@ -8,7 +8,8 @@ import { noHistory, record, redo, undo } from '../../lib/flow/history'
 import { arrive, begin, grab, own, played, settle, upcoming, USER } from '../../lib/flow/show'
 import { beside, between, fit, look, moveBy, pinch, sees, type Size, toBoard, toScreen, type View, wheel, zoomAt } from '../../lib/flow/view'
 import type { Mirror } from '../../lib/mirror'
-import type { FlowEdit, FlowOp, FlowRun, FlowStep, StepKind, Workflow } from '../../types'
+import type { FlowEdit, FlowOp, FlowRun, FlowStep, Status, StepKind, Workflow } from '../../types'
+import type { Account } from '../../lib/useAccounts'
 import { Button } from '../../ui/Button'
 import { Round } from '../../ui/Round'
 import { useReducedMotion } from '../Agents'
@@ -35,6 +36,8 @@ type Props = {
   /** The run shown on the board. */
   run?: FlowRun
   problems: Map<string, string[]>
+  status: Status | null
+  accounts: Account[]
   narrow: boolean
   /** Who works beside the board, and whether it is answering now. */
   agent: AgentId
@@ -50,7 +53,7 @@ type Props = {
 }
 
 /** The board: steps to drag, links between them, and the agents' cursor that plays what they change. */
-export function Board({ mirror, workflow, edits, run, problems, narrow, agent, working, reply, selected, onSelect, onCode, onNotice, invitation }: Props) {
+export function Board({ mirror, workflow, edits, run, problems, status, accounts, narrow, agent, working, reply, selected, onSelect, onCode, onNotice, invitation }: Props) {
   const agents = useAgents()
   const still = useReducedMotion()
   const area = useRef<HTMLElement>(null)
@@ -512,6 +515,8 @@ export function Board({ mirror, workflow, edits, run, problems, narrow, agent, w
           step={workflow.steps.find(({ id }) => id === open.id) ?? open}
           run={run}
           problems={problems.get(open.id) ?? []}
+          status={status}
+          accounts={accounts}
           onCode={() => onCode(open.id)}
           onNotice={onNotice}
           onClose={() => {

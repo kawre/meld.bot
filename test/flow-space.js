@@ -54,8 +54,8 @@ export function space(t) {
     const calls = []
     const provider = {
       id: 'a', label: 'A', fields: [{ name: 'model', label: 'Model', type: 'select' }],
-      async reply(request, _config, signal) {
-        calls.push(request)
+      async reply(request, { model }, signal) {
+        calls.push({ ...request, model })
         const use = async (name, input) => {
           const response = await fetch(request.tools.url, {
             method: 'POST', headers: { 'content-type': 'application/json' }, signal,

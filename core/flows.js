@@ -1,6 +1,6 @@
 // The workflows of the server: what is saved, what changes and what runs. The rules of a board are in flow.js, one run in flow-run.js.
 import { applyOp, applyOps, EDITOR, latestRuns, LIMITS, newRun, newWorkflow, problems, putFile, redraw } from './flow.js'
-import { toCode } from './flow-code.js'
+import { toCode, withoutAgents } from './flow-code.js'
 import { askStep, readVerdict, resumed, retried, startFlowRun } from './flow-run.js'
 import { ChatError } from './ports.js'
 
@@ -65,8 +65,11 @@ export function createQueue(limit) {
  * @param {Partial<typeof import('./flow-run.js').RUN_LIMITS>} [ports.limits]
  */
 export function createFlows({ store, chat, pipeline, limits, running = RUNNING, newId = () => crypto.randomUUID(), now = Date.now }) {
+  const saved = store.readDoc('workflows') ?? []
+  const united = saved.map(withoutAgents)
+  if (united.some((workflow, at) => workflow !== saved[at])) store.writeDoc('workflows', united)
   /** @type {Map<string, Workflow>} */
-  const all = new Map((store.readDoc('workflows') ?? []).map((workflow) => [workflow.id, workflow.files ? workflow : { ...workflow, files: toCode(workflow), old: true }]))
+  const all = new Map(united.map((workflow) => [workflow.id, workflow.files ? workflow : { ...workflow, files: toCode(workflow), old: true }]))
   const writing = new Map()
   let trusted = new Set(store.readDoc('trusted') ?? [])
   function trust(id, yes) {
@@ -134,9 +137,8 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
   }
 
   async function ask(plan, run, step, question, signal) {
-    const { agent } = step
     const did = []
-    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], agent, task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
+    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], ...(step.job && { job: step.job }), task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
     let text = ''
     let pictures = false
     for await (const part of reply) {
@@ -323,9 +325,9 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
     edit({ id, rev, ops }, by = 'user') {
       const workflow = get(id)
       if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_OPS) throw invalid()
-      if (ops.some((op) => !['move', 'rename'].includes(op?.op))) throw invalid('Workflows are changed in their code now. Update the app to see it.')
+      if (ops.some((op) => !['move', 'rename', 'assign'].includes(op?.op))) throw invalid('Workflows are changed in their code now. Update the app to see it.')
       if (rev !== workflow.rev) throw new ChatError('conflict', 'Someone has just changed this workflow. Try again.')
-      return commit(workflow, ops, by)
+      return commit(workflow, ops.map((op) => (op.op === 'assign' && op.job !== null ? { ...op, job: chat().readJob(op.job) } : op)), by)
     },
     write,
     trusts: (id) => pipeline.sandboxed || trusted.has(id) || !all.get(id)?.steps.some(({ kind }) => kind === 'script'),

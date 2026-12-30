@@ -60,7 +60,7 @@ test('the editor beside the board writes the code, tries it, and every change of
   assert.equal(asks.list.length, 0)
   const workflow = flows.get('w')
   assert.deepEqual([workflow.files['main.py'], workflow.error.line], ['def', 1])
-  assert.deepEqual(workflow.steps.map(({ id, agent }) => [id, agent]), [['start', undefined], ['fetch', undefined], ['count', undefined], ['good', 'meldbot'], ['write', 'luna'], ['result', undefined]])
+  assert.deepEqual(workflow.steps.map(({ id }) => id), ['start', 'fetch', 'count', 'good', 'write', 'result'])
   assert.deepEqual(workflow.steps.map(({ x }) => x), [0, 280, 560, 840, 1120, 1400])
   assert.deepEqual([workflow.code.fetch.line, workflow.code.count.takes], [3, ['fetch']])
   const edits = events.flatMap((event) => event.edits?.w ?? [])
@@ -653,6 +653,23 @@ test('a run of a schedule shows a whole report in the chat, keeps quiet without 
   const told = async () => (await run('memory.fresh(["a", "b", "c", "d", "e"], limit=4)', cut)).slice(1)
   assert.deepEqual([await told(), await told(), await told(), await told()], [['a, b'], ['c, d'], ['e'], []])
   assert.equal(woken.length, 1)
+})
+
+test('a result for a deleted thread comes to the main chat', async (t) => {
+  let now = Date.parse('2026-12-26T00:30:00Z')
+  const { make, schedules, hub, say } = space(t)(async (request, use) => {
+    if (taskOf(request)) return 'The report'
+    await use('schedule_workflow', { workflow: 'News', time: '02:00', zone: 'Europe/Warsaw' })
+    return 'Set.'
+  }, { clock: () => now })
+  await make([add('a'), link('start', 'a')])
+  await say('Every night', { chat: 'side' })
+  assert.equal(schedules.list[0].chat, 'side')
+  hub.remove({ chat: 'side' })
+  now = Date.parse('2026-12-26T01:00:05Z')
+  schedules.check()
+  const main = () => hub.snapshot().chats.find(({ main }) => main)
+  await until(() => main().messages.at(-1)?.text === 'The report')
 })
 
 test('a run of a schedule that ends without a result wakes nobody', async (t) => {

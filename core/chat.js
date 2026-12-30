@@ -101,7 +101,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
   const made = (id) => settings.load().agents?.[id]?.custom
   /** The user's instructions and skills, which hold everywhere. */
   const shared = () => ({ notes: '', skills: [], rev: 0, ...settings.load().shared })
-  /** The account and settings to work with. A step of an older workflow can still name a former agent and gets its model and notes. */
+  /** The account and settings to work with. A chat and a step of a workflow can have an account of their own. */
   const jobOf = (id, own) => {
     const job = savedJobOf(id)
     const provider = id === LEAD ? find(own?.provider) : undefined
@@ -112,16 +112,11 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
   const savedJobOf = (id) => {
     const saved = settings.load().agents?.[id]
     const own = saved && find(saved.provider)
-    if (id !== LEAD && (!saved || (id !== EDITOR && !isReady(own)))) return { ...savedJobOf(LEAD), assigned: false, think: saved?.think ?? false, notes: saved?.notes ?? '', rev: saved?.rev ?? 0 }
+    if (id !== LEAD && !saved) return { ...savedJobOf(LEAD), assigned: false, think: false, notes: '', rev: 0 }
     const provider = own ?? active()
     const config = configOf(provider)
     if (own && saved.model) config.model = saved.model
     return { provider, config, assigned: Boolean(own), think: saved?.think ?? false, notes: id === LEAD ? '' : saved?.notes ?? '', rev: saved?.rev ?? 0 }
-  }
-  const profileOf = (id) => {
-    if (id === EDITOR) return EDITING
-    const one = id !== LEAD && former()[id]
-    return one ? `${PROFILE} In this task you take the part of ${one.name}: ${one.role}.` : PROFILE
   }
   /** What the agent knows about the user from all chats. */
   function remembered() {
@@ -307,9 +302,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const thread = typeof chat === 'string' ? chat : ''
       const editing = agent === EDITOR && Boolean(flows) && thread !== ''
       const id = editing ? EDITOR : LEAD
-      /** Whose model and notes to use. */
-      const part = task && Object.hasOwn(former(), agent ?? '') ? agent : id
-      const { provider, config, notes, think: always } = jobOf(part, task ? undefined : job)
+      const { provider, config, notes, think: always } = jobOf(id, job)
       if (!isReady(provider)) throw new ChatError('setup', 'No model is connected yet. Complete the settings.')
       const { notes: common, skills } = shared()
       const history = withSkill(withPapers(readMessages(messages)), skills)
@@ -332,7 +325,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
       })
       const instructions = [
-        `${profileOf(part)}\n${task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,
+        `${editing ? EDITING : PROFILE}\n${task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,
         thread && !editing && (main ? MAIN : THREAD),
         goal && !main && !editing && `The user made this thread for one purpose, which holds for every message in it: ${goal}`,
         local && !main && !editing && KEPT,
@@ -352,7 +345,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         ? (used, limit, exact, window) => reportContext({ provider: provider.id, model: config.model || '', used, limit, ...(exact && { exact }), ...(window > limit && { window }) })
         : undefined
       const place = { chat: thread || (task?.chat ?? ''), agent: id, ...(editing && { browser: false }) }
-      const opening = thread && !editing ? [remembered(), recall?.list?.(thread)].filter(Boolean) : []
+      const opening = editing ? [] : [remembered(), thread && recall?.list?.(thread)].filter(Boolean)
       let count = 0
       const ask = async (messages, signal) => {
         // A vault that is down does not stop an ordinary reply.
@@ -375,7 +368,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         reportPrompt?.(measurePrompt({ instructions: [full, provider.rereads && reminder, ...(provider.keeps ? opening : [])].filter(Boolean).join('\n'), messages: said, older: Boolean(older) }))
         return provider.reply({
           chat: thread, place, messages: mask.hide(said), ...(provider.rereads && { reminder: mask.hide(reminder) }), ...(provider.keeps && { opening: mask.hide(opening) }),
-          think: Boolean(think) || always, profile: part, instructions: full, tools: address, guard, mark, onContext, onUsage: reportUsage, onAction, onPicture: desk?.onPicture,
+          think: Boolean(think) || always, profile: id, instructions: full, tools: address, guard, mark, onContext, onUsage: reportUsage, onAction, onPicture: desk?.onPicture,
         }, config, signal)
       }
       const talk = createTalk(ask, history, signal)

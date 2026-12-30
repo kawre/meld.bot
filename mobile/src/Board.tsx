@@ -4,15 +4,15 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { boundsOf, into, linkPath, linkRoutes, outOf } from '../../src/lib/flow/geometry'
-import { ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { SIZE, snap } from '../../core/flow'
+import { SIZE, snap, usesModel } from '../../core/flow'
 import { radius } from '../../src/design/tokens'
-import { t } from '../../src/i18n'
-import { useAgents } from '../../src/lib/agents'
+import { fromServer, t } from '../../src/i18n'
 import type { FlowLink, FlowRun, FlowStep, Workflow } from '../../src/types'
 import { useConversations } from './chats'
 import { kinds, states } from './flow'
+import { OwnModel } from './OwnModel'
 import { Group, Problem } from './Panel'
 import { colors } from './theme'
 import { Label } from './ui/Label'
@@ -25,7 +25,6 @@ const way = (when?: FlowLink['when']) => when ? t(when === 'yes' ? 'Yes' : 'No')
 /** Keep the desktop coordinates. The list below also exposes overlapped nodes and branch destinations. */
 export function Board({ flow, run, edit }: { flow: Workflow; run?: FlowRun; edit(id: string): void }) {
   const { steps, links } = flow
-  const agents = useAgents()
   const { mirror } = useConversations()
   const [scale, zoom] = useState(1)
   const [error, report] = useState('')
@@ -55,7 +54,7 @@ export function Board({ flow, run, edit }: { flow: Workflow; run?: FlowRun; edit
             report('')
             void mirror.editWorkflow(flow.id, [{ op: 'move', id: s.id, x: snap(s.x + x + dx), y: snap(s.y + y + dy) }]).catch(e => report(e.message))
           }}>
-            <Label kind="footnote" muted numberOfLines={1}>{[t(kinds[s.kind]), s.agent && agents[s.agent]?.name].filter(Boolean).join(' · ')}</Label>
+            <Label kind="footnote" muted numberOfLines={1}>{[t(kinds[s.kind]), usesModel(s) && 'Meld Bot'].filter(Boolean).join(' · ')}</Label>
             <Label kind="headline" numberOfLines={1}>{s.title}</Label>
             {run?.steps[s.id] && <Label kind="footnote" numberOfLines={1}>{t(states[run.steps[s.id].state])}</Label>}
           </Movable>)}
@@ -102,13 +101,16 @@ function Movable({ step, scale, move, edit, children }: {
 }
 
 export function StepDetails({ flow, id }: { flow: Workflow; id: string }) {
-  const agents = useAgents()
+  const { mirror, status } = useConversations()
   const step = flow.steps.find(s => s.id === id)
   if (!step) return <Problem message={t('This step no longer exists.')} />
   const next = flow.links.filter(l => l.from === id)
   return <>
-    <Label muted>{[t(kinds[step.kind]), step.agent && agents[step.agent]?.name].filter(Boolean).join(' · ')}</Label>
+    <Label muted>{[t(kinds[step.kind]), usesModel(step) && 'Meld Bot'].filter(Boolean).join(' · ')}</Label>
     {!!step.text && <Label selectable>{step.text}</Label>}
+    {usesModel(step) && status?.stepModels && <OwnModel status={status} chosen={step.job} title={t('Model in this step')}
+      note={t('Applies from the next run. The memory and instructions of Meld Bot stay.')}
+      apply={job => void mirror.editWorkflow(flow.id, [{ op: 'assign', id, job }]).catch((error: Error) => Alert.alert(t('Something went wrong'), fromServer(error.message)))} />}
     {next.length > 0 && <Group title={t('What comes next')}>
       {next.map(l => <Row key={l.to + l.when} title={flow.steps.find(s => s.id === l.to)?.title} note={l.when && t(l.when === 'yes' ? 'Yes' : 'No')}
         onPress={() => router.push({ pathname: '/workflows', params: { id: flow.id, step: l.to } })} />)}

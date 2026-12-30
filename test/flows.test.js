@@ -19,7 +19,7 @@ test('steps run in order, side by side where they can, and each gets the results
   })
   await make([
     { op: 'change', id: 'start', change: { text: 'a topic' } },
-    add('a'), add('b', { agent: 'luna' }), add('c', { agent: 'byte' }), add('d'), add('e', { kind: 'end', text: 'As a list' }),
+    add('a'), add('b'), add('c'), add('d'), add('e', { kind: 'end', text: 'As a list' }),
     link('start', 'a'), link('start', 'b'), link('a', 'c'), link('b', 'c'), link('c', 'd'), link('d', 'e'),
   ])
   flows.start({ id: 'w', run: 'r', input: ' Space ' })
@@ -43,7 +43,7 @@ test('steps run in order, side by side where they can, and each gets the results
   // Nobody remembers a run as a chat, and the browser shows beside the board.
   assert.ok(calls.every(({ chat, place }) => chat === '' && place.chat === 'flow-w'))
   assert.ok(calls.every(({ place }) => place.agent === 'meldbot'))
-  assert.deepEqual(calls.map(({ profile }) => profile).sort(), ['byte', 'luna', 'meldbot', 'meldbot', 'meldbot'], 'a step of an older workflow still takes the part it was given')
+  assert.deepEqual(calls.map(({ profile }) => profile).sort(), Array(5).fill('meldbot'))
 })
 
 test('a check picks one way, the other is skipped, and what was checked goes on with the verdict', async (t) => {
@@ -227,7 +227,7 @@ test('a step has the connected apps, whoever does it, and nothing for the app it
     assert.ok(!names.some((name) => ['run_workflow', 'edit_workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'change_app', 'rename_chat'].includes(name)))
     return use('use_app', {})
   }, { connected })
-  await make([add('a', { agent: 'byte' }), add('b', { agent: 'luna' }), link('start', 'a'), link('a', 'b')])
+  await make([add('a'), add('b'), link('start', 'a'), link('a', 'b')])
   flows.start({ id: 'w', run: 'r' })
   const { steps } = await ended('r')
   assert.deepEqual([steps.a.text, steps.b.text], ['mail', 'mail'])
@@ -326,15 +326,62 @@ test('a workflow from before there was code gets its code by itself and still ru
   const start = space(t)
   const first = start()
   const old = applyOps(newWorkflow({ id: 'w', name: 'Old', now: 0 }), [add('find-it', { title: 'Find it', agent: 'luna' }), add('big', { kind: 'script', title: 'Class', text: 'echo "a\\b"' }), link('start', 'find-it'), link('find-it', 'big')])
+  old.steps[1].agent = 'luna'
   const { files, code, ...before } = old
   first.store.writeDoc('workflows', [before])
   first.close()
   const second = start()
   await until(() => second.flows.get('w').steps.some(({ id }) => id === 'find_it'))
-  assert.deepEqual(second.flows.get('w').steps.map(({ id, agent }) => [id, agent]), [['start', undefined], ['find_it', 'luna'], ['step_class', undefined]])
+  assert.deepEqual(second.flows.get('w').steps.map(({ id, agent }) => [id, agent]), [['start', undefined], ['find_it', undefined], ['step_class', undefined]])
+  assert.doesNotMatch(second.flows.get('w').files['main.py'], /by=|luna/)
   second.flows.start({ id: 'w', run: 'r' })
   const run = await second.ended('r')
   assert.deepEqual([run.state, run.steps.step_class.text], ['done', 'a\\b'])
+})
+
+test('steps of former agents go to Meld Bot, on the board and in the code, and nothing else changes', async (t) => {
+  const start = space(t)
+  const first = start()
+  const code = [
+    'from meldbot import *', '',
+    'find = agent("Find", "Look for by=\\"luna\\"", by="luna", after=start)',
+    'good = check(', '    "Good?",', '    "Is it good?",', '    by="agent-spark",', '    after=find,', ')',
+    "tell = agent('Tell', 'Tell it', by='gone', after=good.yes)", '',
+  ].join('\n')
+  const made = await (first.hub.addWorkflow({ id: 'w', name: 'Old' }), first.flows.write({ id: 'w', files: { 'main.py': code } }, 'user'))
+  const former = { find: 'luna', good: 'agent-spark', tell: 'gone' }
+  first.store.writeDoc('workflows', [{ ...made, steps: made.steps.map((step) => ({ ...step, ...(former[step.id] && { agent: former[step.id] }) })) }])
+  first.close()
+
+  const second = start(async (request) => (taskOf(request) === 'Good?' ? 'YES' : 'ok'))
+  const now = second.flows.get('w')
+  assert.deepEqual([now.steps, now.links, now.code, now.rev], [made.steps, made.links, made.code, made.rev])
+  assert.deepEqual(second.store.readDoc('workflows'), [now])
+  const lines = now.files['main.py'].split('\n')
+  assert.equal(lines.length, code.split('\n').length)
+  assert.equal(lines[2], 'find = agent("Find", "Look for by=\\"luna\\"", after=start)')
+  assert.equal(lines[9], "tell = agent('Tell', 'Tell it', after=good.yes)")
+  assert.doesNotMatch(lines.join(), /spark|gone/)
+  const written = await second.flows.write({ id: 'w', files: { 'main.py': now.files['main.py'] } }, 'user')
+  assert.deepEqual([written.error, written.steps, written.code], [undefined, made.steps, made.code])
+  second.flows.start({ id: 'w', run: 'r' })
+  assert.equal((await second.ended('r')).state, 'done')
+  assert.deepEqual(second.calls.map(({ profile }) => profile), ['meldbot', 'meldbot', 'meldbot'])
+})
+
+test('the user picks the account of one step, the others follow Meld Bot, and an unknown account is refused', async (t) => {
+  const { make, flows, ended, calls, api } = space(t)()
+  await make([add('a'), add('b'), link('start', 'a'), link('a', 'b')])
+  const assign = (job) => post(api, 'workflow-edit', { id: 'w', rev: flows.get('w').rev, ops: [{ op: 'assign', id: 'b', job }] })
+  assert.equal((await assign({ provider: 'gone', model: 'x' })).status, 400)
+  assert.equal(flows.get('w').steps[2].job, undefined)
+  assert.equal((await assign({ provider: 'a', model: 'a2' })).status, 200)
+  flows.start({ id: 'w', run: 'one' })
+  assert.equal((await ended('one')).state, 'done')
+  await assign(null)
+  flows.start({ id: 'w', run: 'two' })
+  assert.equal((await ended('two')).state, 'done')
+  assert.deepEqual(calls.map((call) => [taskOf(call), call.model]), [['a', ''], ['b', 'a2'], ['a', ''], ['b', '']])
 })
 
 test('removing a workflow deletes its runs and memory docs, and stopping cancels retry backoff promptly', { timeout: 10_000 }, async (t) => {

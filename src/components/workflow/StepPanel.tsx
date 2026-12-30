@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { LIMITS } from '../../../core/flow.js'
+import { LIMITS, usesModel } from '../../../core/flow.js'
 import { fromServer, t } from '../../i18n'
-import { agentOf, useAgents } from '../../lib/agents'
+import { LEAD, useAgent } from '../../lib/agents'
 import type { Mirror } from '../../lib/mirror'
-import type { FlowRun, FlowStep, Workflow } from '../../types'
+import type { Account } from '../../lib/useAccounts'
+import type { FlowRun, FlowStep, Status, Workflow } from '../../types'
 import { Button } from '../../ui/Button'
 import { Field } from '../../ui/Field'
 import { Icon } from '../../ui/Icon'
@@ -14,6 +15,7 @@ import { Prose } from '../Thread'
 import { lasted } from '../../lib/flow/time'
 import { plainProblem } from '../../lib/technical'
 import { kinds, runTexts } from './Step'
+import { StepModel } from './StepModel'
 
 const GAP = 12
 /** The tools at the bottom of the board stay free. */
@@ -27,6 +29,8 @@ type Props = {
   step: FlowStep
   run?: FlowRun
   problems: string[]
+  status: Status | null
+  accounts: Account[]
   onCode(): void
   onNotice(text: string): void
   onClose(): void
@@ -121,20 +125,25 @@ function Outcome({ mirror, step, run, onNotice, onAbout, onClose }: Props & { ru
   )
 }
 
-function Details({ workflow, step, problems, onCode }: Props) {
-  const agents = useAgents()
+function Details({ mirror, workflow, step, problems, status, accounts, onCode, onNotice }: Props) {
+  const { name } = useAgent(LEAD)
   const { id, kind, text } = step
-  const works = kind === 'agent' || kind === 'check'
+  const works = usesModel(step)
   const { retries } = workflow.code[id] ?? {}
   return (
     <div className="flow-panel-body">
       <div className="flow-panel-content">
         {problems.map((problem) => <p key={problem} className="flow-problem"><Icon name="warning" size={14} />{fromServer(problem)}</p>)}
-        {works && <div className="flow-crew"><Avatar agent={step.agent} size={26} glance="off" /><span>{agentOf(agents, step.agent).name}</span></div>}
+        {works && <div className="flow-crew"><Avatar agent={LEAD} size={26} glance="off" /><span>{name}</span></div>}
         {text && <div className={kind === 'script' ? 'flow-said command' : 'flow-said'} tabIndex={0}>{text}</div>}
         {!text && <p><small>{kind === 'end' ? t('Shows what came out') : t('What you give at the beginning')}</small></p>}
         {retries ? <p><small>{t('Tries again when it fails, up to {count} times', { count: retries })}</small></p> : null}
       </div>
+      {works && status?.stepModels && (
+        <StepModel status={status} accounts={accounts} job={step.job} onJob={(job) => {
+          mirror.editWorkflow(workflow.id, [{ op: 'assign', id, job }]).catch((error: Error) => onNotice(fromServer(error.message)))
+        }} />
+      )}
       <Button kind="soft" size="tiny" icon="command" label={t('Show in the code')} onPress={onCode} />
     </div>
   )
