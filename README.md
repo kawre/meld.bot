@@ -4,7 +4,7 @@ A minimalist chat with the models from your ChatGPT, Claude and Google Antigravi
 
 One Meldbot server holds everything: chats, memory, settings and work in progress. The computer, the browser and the phone show its state live, so every screen shows the same.
 
-There is one agent, Meld Bot, and it does everything: it answers, searches, writes, runs commands, uses your apps and keeps its own files. Bigger work it hands to [other programs](#custom-adapters) with coding agents, such as T3 Code, or to workflows. It knows the same about you everywhere: one memory, one set of instructions and skills, one model.
+There is one agent, Meld Bot, and it does everything: it answers, searches, writes, runs commands, uses your apps and keeps its own files. Bigger work it hands to [other programs](#custom-adapters) with coding agents, such as T3 Code, or to workflows. It knows the same about you everywhere: one memory, one set of instructions and skills, and one model unless you pick another for a chat.
 
 ## The main chat and threads
 
@@ -23,6 +23,8 @@ A **thread** is a chat for one matter you come back to, e.g. your investments, a
 You do not have to set a thread up yourself. Tell Meld Bot what you want to take up, e.g. "I want to start investing, let's keep it in a thread of its own": it opens the thread with a name, an icon and a purpose, starts the work there at once, and leaves a link in the chat you are in, with the latest that was said there. When a thread is only its idea, it asks first. A purpose always needs your yes, because it holds for every message in the thread. It can start work in up to five new threads in one reply, and only when you have just written to it; a thread it opens from a chat that asks about everything asks about everything too, and full access never goes along.
 
 Pick the account and the model on the page "Model" of the Meld Bot settings (the button beside the main chat), or in the panel above a chat. The workflow editor can have a model of its own.
+
+A single chat can also have its own account, model and effort: press the name of the model below its message field, or on the phone open the sheet of the chat. Chats without a choice of their own follow Meld Bot. You can switch in the middle of a chat: from the next reply on the other account answers and gets the same history, notes and memory. The replies of such a chat, its notes and its summaries use up the limits of that account; workflows started from it still use the model of Meld Bot.
 
 
 While working, Meld Bot writes what it is doing, e.g. what it is looking for. You can add something then: it takes it into account right away, without starting over. If the reply has already ended, the follow-up becomes the next question. Chats work at the same time, so one long task does not hold up the others.

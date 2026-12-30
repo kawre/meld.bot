@@ -155,7 +155,7 @@ function ModelPage({ status, online, accounts, onStatus }: { status: Status; onl
       onStatus(next)
       setSeen(next.agents[LEAD])
     }}>
-      <p>{t('The model that answers in the main chat, in threads and in workflows.')}</p>
+      <p>{t('The model that answers in the main chat, in threads and in workflows. A chat can also have one of its own.')}</p>
       <div className="ui-field">
         {t('Model')}
         <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />

@@ -287,9 +287,12 @@ export type Chat = {
   /** What the agent thinks the user may want to write next. */
   next?: string
   access?: Access
+  job?: ChatJob
   filled?: number
   messages: Message[]
 }
+
+export type ChatJob = { provider: string; model: string; effort?: string }
 
 /** What the user decides about a thread: before it begins or at any time later. */
 export type ThreadLook = Partial<Pick<Chat, 'title' | 'icon' | 'color' | 'goal' | 'local'>>
@@ -394,6 +397,7 @@ export type Status = {
   reactions?: boolean
   notes?: boolean
   modes?: boolean
+  chatModels?: boolean
   /** The server can install a new release when asked. */
   updates?: boolean
   build?: string

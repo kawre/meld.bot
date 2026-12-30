@@ -11,6 +11,8 @@ export type HeldAction = Command | Named & { items: HeldAction[]; /** Android sh
 export type HeldProps = {
   /** Actions in the long-press menu. */
   actions: HeldAction[]
+  /** A small line above the actions. */
+  heading?: string
   /** Where a tap leads; a long press then shows a preview of that screen. */
   href?: Href
   /** What a tap that leads nowhere does. */

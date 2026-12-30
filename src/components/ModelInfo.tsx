@@ -2,16 +2,17 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import { locale, t } from '../i18n'
 import { analyzeContext, contextTone, formatTokens } from '../lib/context'
 import type { Account } from '../lib/useAccounts'
-import type { Assignment, Message, Status } from '../types'
+import type { Assignment, ChatJob, Message, Status } from '../types'
 import { Icon } from '../ui/Icon'
 import { Press } from '../ui/Press'
 import { ContextSheet } from './ContextSheet'
 import { EffortPicker } from './EffortPicker'
 import { ModelIcon } from './ModelIcon'
+import { ModelPicker } from './ModelPicker'
 
-type Props = { job?: Assignment; accounts: Account[]; messages?: Message[]; filled?: number; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
+type Props = { job?: Assignment; own?: ChatJob; common?: Assignment; onJob?(job: ChatJob | null): void; accounts: Account[]; messages?: Message[]; filled?: number; status?: Status | null; think?: boolean; onStatus?(status: Status): void }
 
-export function ModelInfo({ job, accounts, messages, filled, status, think = false, onStatus }: Props) {
+export function ModelInfo({ job, own, common, onJob, accounts, messages, filled, status, think = false, onStatus }: Props) {
   const [open, setOpen] = useState(false)
   const report = useMemo(() => analyzeContext({ messages, job, accounts, status }), [messages, job, accounts, status])
 
@@ -41,10 +42,22 @@ export function ModelInfo({ job, accounts, messages, filled, status, think = fal
   return (
     <>
       <div className="model-info">
-        <ModelIcon provider={job.provider} model={model} size={13} />
-        <span title={name}>{name}</span>
+        {status && onJob ? (
+          <ModelPicker
+            status={status}
+            accounts={accounts}
+            value={{ provider: job.provider, model }}
+            onChange={({ provider, model }) => onJob({ provider, model, ...(own?.effort && { effort: own.effort }) })}
+            chat={{ name, common, own: Boolean(own), onReset: () => onJob(null) }}
+          />
+        ) : (
+          <>
+            <ModelIcon provider={job.provider} model={model} size={13} />
+            <span title={name}>{name}</span>
+          </>
+        )}
         {status && onStatus && (
-          <EffortPicker key={job.provider} provider={status.providers.find(({ id }) => id === job.provider)} status={status} think={think || Boolean(job.think)} onStatus={onStatus} />
+          <EffortPicker key={`${job.provider} ${Boolean(own)}`} provider={status.providers.find(({ id }) => id === job.provider)} status={status} think={think || Boolean(job.think)} onStatus={onStatus} own={own && onJob && { effort: own.effort, onPick: (effort) => onJob({ ...own, effort }) }} shared={Boolean(onJob)} />
         )}
         <Press
           className="context-info"

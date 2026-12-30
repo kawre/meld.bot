@@ -104,7 +104,7 @@ function ModelPage({ status }: { status: Status }) {
   const [think, setThink] = useState(saved.think ?? false)
   const note = status.providers.find(({ id }) => id === job.provider)?.note
   return <>
-    <Label muted>{t('The model that answers in the main chat, in threads and in workflows.')}</Label>
+    <Label muted>{t('The model that answers in the main chat, in threads and in workflows. A chat can also have one of its own.')}</Label>
     <ModelPicker status={status} accounts={accounts} value={job} onChange={setJob} />
     {note && <Label kind="footnote" muted>{fromServer(note)}</Label>}
     <Switch label={t('Always think longer')} note={t('More careful replies, but slower and heavier on the limit')} value={think} onChange={setThink} />
