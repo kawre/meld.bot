@@ -10,6 +10,7 @@ import { EDITOR } from '../../../core/flow'
 import { round } from '../../../src/design/tokens'
 import { t } from '../../../src/i18n'
 import { nameOfMode } from '../../../src/lib/access'
+import type { Goal } from '../../../src/lib/pending'
 import { type Focus, useChatTasks } from '../../../src/lib/chatTasks'
 import { useChats } from '../../../src/lib/useChats'
 import { LEAD, useAgent } from '../../../src/lib/agents'
@@ -38,6 +39,7 @@ import { TokenRequest } from '../TokenRequest'
 import { useConsent } from '../useConsent'
 import { useRise } from '../useRise'
 import { Origin } from '../Origin'
+import { PendingChoice } from '../PendingChoice'
 import { NewThread, ThreadStart, Welcome } from '../Welcome'
 
 /** Ties the keyboard-dismiss gesture to the message field. */
@@ -86,8 +88,10 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   const slot = `${server.id}/${draftId}`
   const [shown, setShown] = useState(slot)
   const [away, setAway] = useState(false)
+  const [goal, setGoal] = useState<Goal>()
   if (shown !== slot) {
     setShown(slot)
+    setGoal(undefined)
     setAway(false)
   }
   const thread = useRef<ThreadHandle>(null)
@@ -106,7 +110,13 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
   }
   const closeTask = () => {
     setAway(false)
+    setGoal(undefined)
     setFocus(null)
+  }
+  const showChoice = (id: string) => {
+    Keyboard.dismiss()
+    if (focus) closeTask()
+    setGoal({ id })
   }
   const openFlow = (id: string) => router.push({ pathname: '/workflows', params: { id } })
   const top = use(HeaderHeightContext) ?? 0
@@ -188,7 +198,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
         {chat && (chat.messages.length > 0 || current) ? (
           <HeaderHeightContext value={focused ? 0 : top}>
             {focused && <TaskBar task={focused} top={isIOS ? top : 0} onWorkflow={openFlow} onClose={closeTask} />}
-            <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
+            <Thread showBrowser={status?.browser} key={`${chat.id} ${focused?.id ?? ''}`} ref={thread} onAway={setAway} chat={chat} turn={current} line={chat === active ? line : undefined} only={focusedMessages} goal={focused ? undefined : goal} references={references} onTask={board ? undefined : openTask} rise={rise} onRetry={() => {
               closeTask()
               retry(think)
             }} onPicture={loadPicture} onChoose={(message, answer, reply) => answerChoice(message, answer, reply, think).then(closeTask)} changes={changes} onThread={board ? undefined : openThread} threadOf={board ? undefined : threadOf} head={side && <Origin chat={side} {...source(side)} onEdit={() => shape(side.id)} />} react={canReact && chat === active ? react : undefined} />
@@ -218,6 +228,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           background={
             <>
               {token && <TokenRequest key={token.id} ask={token} onCancel={() => answer(token.id, false)} />}
+              <PendingChoice messages={chat?.messages} turn={current} onShow={showChoice} />
               {!board && <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={chat?.id} onOpen={openFlow} onTask={openTask} />}
               {canSetAccess && access !== 'normal' && (
                 <Button kind="raised" size="small" icon="consent" label={t(nameOfMode(access))} about={t('Permissions in this chat: {mode}', { mode: t(nameOfMode(access)) })} style={styles.mode} onPress={settle} />

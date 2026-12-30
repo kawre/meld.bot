@@ -21,6 +21,7 @@ import { LiveAvatar } from './components/LiveAvatar'
 import { ModelInfo } from './components/ModelInfo'
 import { Origin } from './components/Origin'
 import { Pairing } from './components/Pairing'
+import { PendingChoice } from './components/PendingChoice'
 import { ServerIsland } from './components/ServerIsland'
 import { ServerSettings, type SettingsPage } from './components/ServerSettings'
 import { Sidebar } from './components/Sidebar'
@@ -58,6 +59,7 @@ import { useUnsaved } from './lib/unsaved'
 import { useTrail } from './lib/useTrail'
 import { useUpdate } from './lib/useUpdate'
 import { useUpdateOffer } from './lib/useUpdateOffer'
+import type { Goal } from './lib/pending'
 import type { Chat, Message, Theme } from './types'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
@@ -93,7 +95,8 @@ export function App({ mirror }: { mirror: Mirror }) {
   const [settings, setSettings] = useState<SettingsPage | 'user' | null>(null)
   const [pairing, setPairing] = useState(false)
   /** The message found in the search, in the chat opened from it. */
-  const [goal, setGoal] = useState<string>()
+  const [goal, setGoal] = useState<Goal>()
+  const aim = (id?: string) => setGoal(id ? { id } : undefined)
   const [focus, setFocus] = useState<Focus | null>(null)
   /** The window with what concerns the agent. */
   const [tuning, setTuning] = useState<BotPage | null>(null)
@@ -153,7 +156,7 @@ export function App({ mirror }: { mirror: Mirror }) {
     setSearching(true)
   }
   function closeTask(from?: string) {
-    setGoal(from)
+    aim(from)
     setFocus(null)
   }
   /** Nothing has been said yet, in the main chat or in a new thread. */
@@ -559,7 +562,7 @@ export function App({ mirror }: { mirror: Mirror }) {
               <Thread blocked={blocked} showBrowser={status?.browser} key={`${active?.id} ${focused?.id ?? ''}`} only={focusedMessages} chat={active ?? { id: '', title: '', updatedAt: 0, messages: [] }}
                 head={side && <Origin chat={side} source={source && nameOf(source)} onSource={source && (() => {
                   go(source.id)
-                  setGoal(side.origin?.message)
+                  aim(side.origin?.message)
                 })} onEdit={() => setShaping(side.id)} />}
                 onThread={online === false ? undefined : openThread}
                 threadOf={({ thread }) => {
@@ -600,6 +603,7 @@ export function App({ mirror }: { mirror: Mirror }) {
                 onPress={() => go(elsewhere.id)}
               />
             )}
+            <PendingChoice messages={active?.messages} turn={turn} onShow={closeTask} />
             <Background workflows={workflows} runs={runs} jobs={jobs} turns={turns} tasks={tasks} chat={active?.id} onOpen={goToFlows} onTask={openTask} />
             <Composer
               busy={Boolean(turn)}
@@ -680,7 +684,7 @@ export function App({ mirror }: { mirror: Mirror }) {
           busy={replying}
           onOpen={(id, message) => {
             go(id)
-            setGoal(message)
+            aim(message)
           }}
           onRemove={remove}
           onRestore={restore}

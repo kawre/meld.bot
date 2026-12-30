@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PAGE, startOf, useRecent, useThreadWindow } from '../src/lib/useRecent.ts'
 
@@ -43,8 +43,9 @@ test('older messages come a page at a time, down to the first one', () => {
 test('old search hits stay bounded across paging, another search and a return to live messages', () => {
   const rows = chat(100_000)
   const windows = []
+  const [early, first] = [{ id: 'm100' }, { id: 'm2' }]
   function Thread() {
-    const goal = windows.length < 4 ? 'm100' : 'm2'
+    const goal = windows.length < 4 ? early : first
     const { start, end, showOlder, showNewer, showLatest } = useThreadWindow(rows, goal, 'm50000')
     windows.push([start, end])
     const action = [showOlder, showOlder, showNewer, showNewer, showLatest][windows.length - 1]
@@ -58,8 +59,9 @@ test('old search hits stay bounded across paging, another search and a return to
 test('paging uses filtered message IDs and keeps the overlap through the last partial page', () => {
   const rows = chat(210).filter((_, i) => i % 2)
   const windows = []
+  const goal = { id: 'm1' }
   function Thread() {
-    const { start, end, showNewer } = useThreadWindow(rows, 'm1')
+    const { start, end, showNewer } = useThreadWindow(rows, goal)
     windows.push([rows[start].id, rows[end - 1].id])
     if (end < rows.length) showNewer()
     return null
@@ -70,10 +72,27 @@ test('paging uses filtered message IDs and keeps the overlap through the last pa
 
 test('a missing search hit falls back to unread context or the latest page', () => {
   const rows = chat(1000)
+  const goal = { id: 'gone' }
   function Thread({ fresh }) {
-    const { start, end } = useThreadWindow(rows, 'gone', fresh)
+    const { start, end } = useThreadWindow(rows, goal, fresh)
     return `${start}-${end}`
   }
   assert.equal(renderToStaticMarkup(createElement(Thread)), '960-1000')
   assert.equal(renderToStaticMarkup(createElement(Thread, { fresh: 'm100' })), '80-120')
+})
+
+test('going to a message already on the page keeps the page, and going there again brings it back', () => {
+  const rows = chat(1000)
+  const near = { id: 'm970' }
+  const goals = [undefined, { id: 'm990' }, near, near, { id: 'm961' }, { id: 'm100' }, { id: 'm970' }]
+  const windows = []
+  function Thread() {
+    const { start, end } = useThreadWindow(rows, goals[Math.min(windows.length, goals.length - 1)])
+    windows.push([start, end])
+    const [, next] = useState(0)
+    if (windows.length < goals.length) next(windows.length)
+    return null
+  }
+  renderToStaticMarkup(createElement(Thread))
+  assert.deepEqual(windows.slice(0, 7), [[960, 1000], [960, 1000], [950, 1000], [950, 1000], [941, 1000], [80, 120], [950, 990]])
 })

@@ -681,6 +681,14 @@ ul { list-style: none; }
 .context-menu[role='dialog'] { padding: 12px; background: var(--paper); box-shadow: var(--shadow-high); }
 .context-menu form { display: flex; align-items: center; gap: 6px; }
 .context-menu .ui-input { width: min(210px, 60vw); background: var(--soft); }
+.pending-choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--control-medium); margin-bottom: 8px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--edge)); border-radius: 16px; background: color-mix(in srgb, var(--accent) 10%, var(--raised)); font-size: var(--text-subheadline); text-align: left; animation: background-in 0.24s var(--ease); }
+.pending-choice > svg { flex: none; color: var(--muted); }
+.pending-choice > svg:first-child { color: var(--accent); }
+.pending-choice-text { flex: 1; display: flex; align-items: baseline; gap: 2px 8px; min-width: 0; line-height: 1.35; }
+.pending-choice-text > strong { flex: none; font-weight: 600; }
+.pending-choice-text > span { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .pending-choice:hover { background: color-mix(in srgb, var(--accent) 16%, var(--raised)); } }
+@media (max-width: 520px) { .pending-choice-text { flex-direction: column; align-items: stretch; } }
 /* What runs in the background: a card tucked behind the message field */
 .background { margin: 0 14px; padding: 5px 5px 6px; border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--paper); font-size: var(--text-subheadline); animation: background-in 0.24s var(--ease); }
 @keyframes background-in { from { opacity: 0; translate: 0 8px; } }
@@ -739,7 +747,7 @@ ul { list-style: none; }
 
 /* Chat */
 /* Bubbles scroll under the field's rounding. The full gap remains at the end of the chat. */
-:is(.main, .flow-talk):has(.dock :is(.consent, .background)) { --thread-overlap: 0px; }
+:is(.main, .flow-talk):has(.dock :is(.consent, .background, .pending-choice)) { --thread-overlap: 0px; }
 .thread {
   /* The animated avatar's layers stay below the gradient and the message field. */
   position: relative;
@@ -937,7 +945,7 @@ ul { list-style: none; }
   .reaction[data-new='true'] { animation: reaction 0.3s var(--ease) backwards; }
   @keyframes reaction { from { opacity: 0; transform: scale(0.6); } }
 }
-.row[data-found] > :is(.from-user, .reply, .failed) { border-radius: 19px; animation: found 2.4s ease-out; }
+.row[data-found] > :is(.from-user, .reply, .failed), .row[data-found] .choice-card { border-radius: 19px; animation: found 2.4s ease-out; }
 @keyframes found { from, 40% { box-shadow: 0 0 0 3px var(--agent); } to { box-shadow: 0 0 0 3px transparent; } }
 .rewrite { align-self: flex-end; width: min(100%, 560px); padding: 10px 10px 8px 14px; border: 1px solid var(--edge); border-radius: 19px; background: var(--raised); }
 .rewrite .ui-input { display: block; width: 100%; max-height: 40vh; field-sizing: content; }
