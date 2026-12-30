@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.36.0](https://github.com/kawre/meld.bot/compare/v1.35.0...v1.36.0) (2026-12-30)
+
+
+### Features
+
+* give Meld Bot a plush animated avatar ([#195](https://github.com/kawre/meld.bot/issues/195)) ([6bf3ec0](https://github.com/kawre/meld.bot/commit/6bf3ec062320b11b29f8e2c027752274235e531e))
+* one main agent with side threads ([#193](https://github.com/kawre/meld.bot/issues/193)) ([39b0e4c](https://github.com/kawre/meld.bot/commit/39b0e4ce87f3f3db83434ac4038815b333778182))
+
 ## [1.35.0](https://github.com/kawre/meld.bot/compare/v1.34.1...v1.35.0) (2026-12-29)
 
 
