@@ -421,7 +421,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
           {more && <Button className="older" kind="quiet" size="tiny" label={t('Show newer messages')} onPress={() => loadPage(false)} />}
           {!more && showBrowser && browser && <Browser key={browser.inline.agent} chat={chat.id} open {...browser} available />}
           {!more && <div className="reply-seat">
-            {(working || agent !== EDITOR) && <Companion agent={agent} working={working} />}
+            {(working || agent !== EDITOR) && <Companion agent={agent} working={working} failed={Boolean(tail?.error || delivery === 'failed')} />}
             <span className="sr-only" role="status">
               {turn ? turn.accepted ? t('{name} is replying', { name }) : t('Sending') : isOpen(tail?.choice) ? t('{name} is waiting for your answer', { name }) : ''}
             </span>

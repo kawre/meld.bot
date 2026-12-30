@@ -2,6 +2,7 @@ import { BloubBot, type BotLayerContext } from '@meowsora/bloub'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { Direction, FigureProps, Skin } from '../contract'
 import './bloub.css'
+import { MeldBot } from './MeldBot'
 import { Drops } from './Drops'
 import { ahead, dress, fits, glances, PAPER, shapes, toward, up } from './values'
 
@@ -76,7 +77,10 @@ export const characterSkin = (layer: Layer): Skin => ({
   shapes,
   newShape: 'droplet',
   glances,
-  Figure: (props) => <Figure {...props} layer={layer} />,
+  Figure: (props) => {
+    const figure = <Figure {...props} layer={layer} />
+    return props.lead ? <MeldBot {...props} fallback={figure} /> : figure
+  },
   Working: Drops,
 })
 
