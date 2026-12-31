@@ -261,7 +261,7 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
       const link = await tools.open(`${thread}|${agent}`, { list, call }, { once })
       links.push(link)
       if (signal.aborted) end()
-      return { url: link.url }
+      return { url: link.url, list }
     },
     /** A picture from the model's program itself. */
     onPicture: album?.add,

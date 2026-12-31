@@ -4,6 +4,8 @@ import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { createApps } from '../core/apps.js'
+import { createChat } from '../core/chat.js'
 import { createAcpProvider } from '../providers/acp.js'
 import { createAntigravity } from '../providers/antigravity.js'
 import { createTools } from '../server/tools.js'
@@ -382,4 +384,53 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', as
   const other = await tools.open('other|a', { list: [], call: async () => 'ok' })
   other.close()
   assert.equal(await say('three'), 's2 200')
+})
+
+test('Gemini: an app connected in the middle of a chat brings its tools, though agy asks each server for its list only once', async (t) => {
+  const program = `
+const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+let count = 0
+const lists = new Map(), sessions = new Map()
+require('node:readline').createInterface({ input: process.stdin }).on('line', async (line) => {
+  const { id, method, params } = JSON.parse(line)
+  if (method === 'session/new') {
+    const [{ name, url }] = params.mcpServers
+    if (!lists.has(name)) {
+      const answer = await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })
+      lists.set(name, (await answer.json()).result.tools.map((tool) => tool.name))
+    }
+    sessions.set('s' + ++count, name)
+    send({ id, result: { sessionId: 's' + count } })
+  } else if (method === 'session/prompt') {
+    const text = JSON.stringify({ session: params.sessionId, tools: lists.get(sessions.get(params.sessionId)) })
+    send({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: '1', content: { type: 'text', text } } } })
+    send({ id, result: { stopReason: 'end_turn' } })
+  } else if (id !== undefined) send({ id, result: {} })
+})`
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'meldbot-acp-apps-'))
+  const tools = createTools()
+  const provider = createAntigravity({ folder, ask: () => assert.fail(), command: () => process.execPath, args: ['-e', program], pictures: () => folder })
+  t.after(() => {
+    provider.stop()
+    tools.close()
+    return rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  })
+  let held = []
+  const connected = createApps({ apps: { held: async () => held }, ask: () => assert.fail() })
+  const chat = createChat({ providers: [provider], tools, connected, settings: { load: () => ({ values: {} }) } })
+  const messages = []
+  const say = async (text) => {
+    messages.push(user(text))
+    let answer = ''
+    for await (const part of await chat.reply({ chat: 'chat', messages: [...messages], agent: 'meldbot' }, new AbortController().signal)) if (typeof part === 'string') answer += part
+    messages.push(bot(answer))
+    const { session, tools } = JSON.parse(answer)
+    return [session, ['find_app_action', 'use_app'].filter((name) => tools.includes(name))]
+  }
+  assert.deepEqual(await say('one'), ['s1', []])
+  held = [{ id: 'gmail', name: 'Gmail' }]
+  assert.deepEqual(await say('two'), ['s2', ['find_app_action', 'use_app']])
+  assert.deepEqual(await say('three'), ['s2', ['find_app_action', 'use_app']])
+  held = []
+  assert.deepEqual(await say('four'), ['s3', []])
 })
