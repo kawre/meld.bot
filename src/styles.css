@@ -67,13 +67,7 @@ ul { list-style: none; }
 .topbar-end { display: flex; gap: 8px; margin-left: auto; }
 .topbar-end .ui-menu { top: calc(100% + 4px); right: calc(-1 * var(--round-large)); width: min(300px, 100cqw - 32px); }
 .topbar-end .ui-row-title { white-space: normal; }
-.topbar .thread-back { padding-inline: 8px; color: var(--ink); }
-.topbar[data-thread] .island[data-open='false'] .island-trigger { max-width: calc(100cqw - var(--thread-controls, 208px)); }
-.thread-back ~ .island { --thread-controls: 300px; }
-@container (max-width: 460px) {
-  .thread-back ~ .island { --thread-controls: 208px; }
-  .topbar .thread-back span { display: none; }
-}
+.topbar[data-thread] .island[data-open='false'] .island-trigger { max-width: calc(100cqw - 208px); }
 
 /* The panel on the right: the same as the chat, and it takes no space when closed. */
 .aside {
