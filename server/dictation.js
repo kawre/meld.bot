@@ -76,10 +76,10 @@ function listRefusal(status) {
   return new ChatError('missing', `The speech recognition service did not give its list of models (${status}).`)
 }
 
-function beside(raw, name) {
-  const url = new URL(readEndpoint(raw))
-  if (!url.pathname.endsWith(ENDPOINT)) return
-  url.pathname = url.pathname.slice(0, -ENDPOINT.length) + name
+export function beside(raw, name, endpoint = ENDPOINT) {
+  const url = new URL(readEndpoint(raw, endpoint))
+  if (!url.pathname.endsWith(endpoint)) return
+  url.pathname = url.pathname.slice(0, -endpoint.length) + name
   return url
 }
 

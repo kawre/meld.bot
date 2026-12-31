@@ -523,11 +523,13 @@ Browsers and the desktop app give access to the microphone only over HTTPS or on
 
 ### Reading aloud
 
-The speaker under a reply reads it aloud, and pressing it again stops. In the phone app it is in the menu of a held reply. Only one message plays at a time. Markdown marks, code blocks, addresses and emoji are left out. Who reads depends on the "Reading aloud" part of the "Dictation" page:
+The speaker under a reply reads it aloud, and pressing it again stops. In the phone app it is in the menu of a held reply. Only one message plays at a time. Markdown marks, code blocks, addresses and emoji are left out. Who reads depends on the "Reading aloud" page of the server settings:
 
 - **Nothing set**: if the dictation service is in a private network and its address ends with `/audio/transcriptions`, Meldbot also tries `/audio/speech` next to it. When nothing speaks there, or dictation is elsewhere, each device reads with its own voice.
 - **Your own choice**: any service with OpenAI's `POST /audio/speech`. An empty address means the one next to dictation, with the same key unless you enter another. The model and the voice are sent only when filled in. Errors of a service you chose are shown instead of switching voices.
 - **The voice of the device**: turns the service off for all devices.
+
+The page lists the voices from `GET /audio/voices` and the speech models from `GET /models` next to the address of the service. When the list does not load, it says why and lets you try again or type the name. "Listen to a sample" reads a short text with the chosen voice before you save it.
 
 The server sends JSON with `input`, `response_format: "mp3"`, `model` and `voice`, in pieces of up to 400 characters, and expects sound back. It does not keep the sound. The device's own voice follows the language of the interface; some browsers, e.g. on Linux, have none.
 

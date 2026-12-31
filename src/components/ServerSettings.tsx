@@ -11,11 +11,12 @@ import { AccountsSettings } from './AccountsSettings'
 import { AppsSettings } from './AppsSettings'
 import { DictationSettings } from './DictationSettings'
 import { Pages } from './Pages'
+import { ReadingSettings } from './ReadingSettings'
 import type { ServerUpdate } from '../lib/useUpdateOffer'
 import { ServerNotice, Update } from './Update'
 import { VaultSettings } from './VaultSettings'
 
-export type SettingsPage = 'general' | 'accounts' | 'vault' | 'apps' | 'dictation' | 'devices'
+export type SettingsPage = 'general' | 'accounts' | 'vault' | 'apps' | 'dictation' | 'speech' | 'devices'
 
 const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'server' },
@@ -23,6 +24,7 @@ const pages: { id: SettingsPage; label: Text; icon: IconName }[] = [
   { id: 'vault', label: 'Vault', icon: 'token' },
   { id: 'apps', label: 'Connected apps', icon: 'connections' },
   { id: 'dictation', label: 'Dictation', icon: 'mic' },
+  { id: 'speech', label: 'Reading aloud', icon: 'speaker' },
   { id: 'devices', label: 'Devices', icon: 'qr' },
 ]
 
@@ -50,7 +52,7 @@ type Props = {
 /** Settings of the server itself, shared by all devices connected to it. What concerns the agent is in its own window. */
 export function ServerSettings({ updates, onReconnect, page, name, status, online, accounts, check, onStatus, onPair, onClose }: Props) {
   const offered = pages.filter((one) =>
-    one.id === 'accounts' ? status?.editable : one.id === 'vault' ? status?.editable && status.vault : one.id === 'apps' ? status?.editable && status.apps : one.id === 'dictation' ? status?.editable && status.dictation !== undefined : true,
+    one.id === 'accounts' ? status?.editable : one.id === 'vault' ? status?.editable && status.vault : one.id === 'apps' ? status?.editable && status.apps : one.id === 'dictation' ? status?.editable && status.dictation !== undefined : one.id === 'speech' ? status?.editable && status.speech !== undefined : true,
   )
   const content: Record<SettingsPage, (shown: boolean) => ReactNode> = {
     general: () => <General updates={updates} onReconnect={onReconnect} name={name} status={status} online={online} />,
@@ -59,6 +61,8 @@ export function ServerSettings({ updates, onReconnect, page, name, status, onlin
     // Only when it is open: the state of the apps comes from Composio.
     apps: (shown) => <AppsSettings place={status!.apps!} online={online} open={shown} modes={status!.modes} />,
     dictation: () => <DictationSettings status={status!} online={online} />,
+    // Only when it is open: its address may come from the dictation page.
+    speech: (shown) => shown && <ReadingSettings status={status!} online={online} />,
     devices: (shown) => <Devices status={status} online={online} onPair={onPair} open={shown} />,
   }
 

@@ -21,6 +21,7 @@ import { Dictation } from '../Dictation'
 import { chooseLanguage, chooseLook, look, readLanguage, technicalShown } from '../look'
 import { Action, Group, Panel, Problem } from '../Panel'
 import { canPush, forget, pendingMessage, push, turnOff, turnOn } from '../push'
+import { ReadingSettings } from '../ReadingSettings'
 import { Subscriptions } from '../Subscriptions'
 import { colors } from '../theme'
 import { Card } from '../ui/Card'
@@ -40,6 +41,7 @@ export default function Settings() {
     { id: 'vault', title: t('Vault'), icon: 'token', body: status.editable && status.vault && <Vault status={status} /> },
     { id: 'apps', title: t('Connected apps'), icon: 'workflow', body: status.editable && status.apps && <Apps status={status} /> },
     { id: 'dictation', title: t('Dictation'), icon: 'mic', body: status.editable && status.dictation !== undefined && <Dictation status={status} /> },
+    { id: 'speech', title: t('Reading aloud'), icon: 'speaker', body: status.editable && status.speech !== undefined && <ReadingSettings status={status} /> },
     { id: 'devices', title: t('Devices'), icon: 'qr', body: (status.protected || status.devices) && <Devices /> },
     { id: 'updates', title: t('Updates'), icon: 'retry', body: status.updates && <Updates /> },
   ] as const).filter(p => p.body)
