@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.44.0](https://github.com/kawre/meld.bot/compare/v1.43.0...v1.44.0) (2026-12-31)
+
+
+### Features
+
+* pick the voice that reads aloud from a list and listen to a sample ([#235](https://github.com/kawre/meld.bot/issues/235)) ([765a2df](https://github.com/kawre/meld.bot/commit/765a2dfc8a0398747e130e4114bcc1d5d7f1bc22))
+
 ## [1.43.0](https://github.com/kawre/meld.bot/compare/v1.42.0...v1.43.0) (2026-12-31)
 
 
