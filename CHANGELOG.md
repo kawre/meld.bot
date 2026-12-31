@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.42.0](https://github.com/kawre/meld.bot/compare/v1.41.0...v1.42.0) (2026-12-31)
+
+
+### Features
+
+* pick the dictation model and language from lists and show words while speaking ([#230](https://github.com/kawre/meld.bot/issues/230)) ([bef1681](https://github.com/kawre/meld.bot/commit/bef1681378905566de071d62353fa3743f62c9f4))
+
+
+### Bug Fixes
+
+* show actions in the chat as plain text, apart from message bubbles ([#228](https://github.com/kawre/meld.bot/issues/228)) ([71f5fa1](https://github.com/kawre/meld.bot/commit/71f5fa13fe0f5b1df279c28e5499fc90b8749221))
+* tell the agent that thread actions belong to change_app ([#227](https://github.com/kawre/meld.bot/issues/227)) ([c2ab21d](https://github.com/kawre/meld.bot/commit/c2ab21dd9edc58953f3d18c66fb80e06a3a238ec))
+
 ## [1.41.0](https://github.com/kawre/meld.bot/compare/v1.40.0...v1.41.0) (2026-12-30)
 
 
