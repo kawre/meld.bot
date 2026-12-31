@@ -983,7 +983,7 @@ export const ui = {
   'What should we get done?': 'Co dziś zrobimy?',
   'Look something up': 'Poszukaj w sieci',
   'Search the web and answer briefly, with sources: ': 'Poszukaj w internecie i odpowiedz krótko, podając źródła: ',
-  'Use the suggested message': 'Użyj podpowiedzianej wiadomości',
+  'Use': 'Użyj', 'Use the suggested message': 'Użyj podpowiedzianej wiadomości',
   Delete: 'Usuń',
   'Delete chat': 'Usuń rozmowę',
   'Delete: {title}': 'Usuń: {title}',

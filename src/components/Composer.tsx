@@ -390,7 +390,10 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
               submit()
             }}
           />
-          {hint && (
+          {hint && isTouch && (
+            <Press className="suggestion-touch" onPress={() => accept(hint)}>{hint}</Press>
+          )}
+          {hint && !isTouch && (
             <div className="composer-suggestion" ref={suggestionRef}>
               {split > 0 && <span aria-hidden="true">{hint.slice(0, split)}</span>}
               <div>
@@ -411,6 +414,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           </div>
         )}
         <div className="composer-end" ref={endRef}>
+          {hint && isTouch && <Button kind="soft" size="tiny" label={t('Use')} onPress={() => accept(hint)} />}
           {dictation.supported && (
             <Round
               kind="soft"

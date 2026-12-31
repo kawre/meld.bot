@@ -526,6 +526,18 @@ test('a long suggestion appears beside the empty textarea without becoming its p
   assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
 })
 
+test('touch composers offer the suggestion and a Use button before the microphone', async (t) => {
+  const match = globalThis.matchMedia
+  t.after(() => { globalThis.matchMedia = match })
+  globalThis.matchMedia = query => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} })
+  const { from } = await load()
+  const { Composer } = await from('components/Composer.tsx')
+  const html = draw(Composer, { suggestion: 'Show prices', dictation: true, input: { current: null }, insertRef: { current: null } })
+  assert.match(html, /<button[^>]*suggestion-touch[^>]*>Show prices<\/button>/)
+  assert.match(html, /<span>Use<\/span><\/button><button[^>]*dictation-toggle/)
+  assert.doesNotMatch(html, /<kbd>|type="submit"/)
+})
+
 test('suggestion wraps before a word or at a whole grapheme for unbroken text', async () => {
   const { from } = await load()
   const { suggestionBreak } = await from('components/Composer.tsx')

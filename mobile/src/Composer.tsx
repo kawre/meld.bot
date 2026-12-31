@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, interpolate, type SharedValue, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated'
@@ -35,29 +35,7 @@ const STRIP = 10
 /** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 110 }
 const WAVE_HEIGHT = 24
-
-const TAB_WIDTH = 42
-
-function Suggestion({ hint, field, accept }: { hint: string; field: number; accept(): void }) {
-  const [split, setSplit] = useState(0)
-  return (
-    <View pointerEvents="box-none" style={[styles.input, { minHeight: field }]}>
-      <Label
-        accessible={false}
-        pointerEvents="none"
-        style={styles.measure}
-        onTextLayout={({ nativeEvent: { lines } }) => setSplit(lines.length > 1 ? lines[0].text.length : 0)}
-      >{hint}</Label>
-      {split > 0 && <Label accessible={false} pointerEvents="none" muted numberOfLines={1}>{hint.slice(0, split).trimEnd()}</Label>}
-      <View pointerEvents="box-none" style={styles.lastLine}>
-        <Label accessible={false} pointerEvents="none" muted numberOfLines={1} ellipsizeMode="tail" style={styles.tail}>{hint.slice(split).trimStart()}</Label>
-        <Press style={styles.tab} hitSlop={6} label={`${t('Use the suggested message')}: ${hint}`} onPress={accept}>
-          <Label kind="caption1" muted maxFontSizeMultiplier={1.2} style={styles.key}>Tab</Label>
-        </Press>
-      </View>
-    </View>
-  )
-}
+const USE_WIDTH = 60
 
 function Waveform({ level, message }: { level: RefObject<number | null>; message: string }) {
   const bars = useWaveform(level, 64)
@@ -131,6 +109,11 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
     attend(null)
   }
   useEffect(() => stopWatching, [])
+  function accept() {
+    if (!hint) return
+    onText(hint)
+    input.current?.focus()
+  }
   function write(next: string) {
     if (hint && next === '\t') return onText(hint)
     onText(next)
@@ -159,16 +142,18 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
 
   const showThink = open && !message && !job?.think
   const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : 0
+  const hintRight = USE_WIDTH + EDGE + (canDictate ? BUTTON + EDGE : 0)
+  const hintGap = (row - field) / 2
   const place = useAnimatedStyle(() => {
     const inset = hint && spread.value < 1 ? 1 : 1 - spread.value
     const side = (BUTTON + EDGE) * inset
     return {
       marginLeft: hint && showThink ? side * 2 : side,
-      marginRight: hint && !canDictate ? EDGE : side + trailing * inset,
-      marginTop: interpolate(spread.value, [0, 1], [above, 0]),
-      marginBottom: interpolate(spread.value, [0, 1], [below, row]),
+      marginRight: hint ? hintRight * inset : side + trailing * inset,
+      marginTop: interpolate(spread.value, [0, 1], [hint ? hintGap : above, 0]),
+      marginBottom: interpolate(spread.value, [0, 1], [hint ? hintGap : below, row]),
     }
-  }, [above, below, row, trailing, hint, showThink, canDictate])
+  }, [above, below, hintGap, row, trailing, hint, showThink, hintRight])
   return (
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
       {/* The chat text fades under the card but stays visible beneath the glass. */}
@@ -224,9 +209,15 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
           >
             {spoken.length > 0 ? <Text>{splitSpoken(text, spoken).map((piece, index) => <Text key={index} style={piece.spoken && styles.spoken}>{piece.text}</Text>)}</Text> : undefined}
           </Field>
-          {hint && <Suggestion key={hint} hint={hint} field={field} accept={() => { onText(hint); input.current?.focus() }} />}
+          {hint && (
+            <View pointerEvents="box-none" style={[styles.suggestion, { minHeight: field }]}>
+              <Press style={styles.preview} label={hint} onPress={accept}>
+                <Label muted numberOfLines={2} ellipsizeMode="tail" style={styles.centered}>{hint}</Label>
+              </Press>
+            </View>
+          )}
         </Animated.View>
-        <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
+        <View style={[styles.controls, hint && !open ? { top: 0 } : { height: row }]} pointerEvents="box-none">
           <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
           {showThink && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t(think ? 'Turn off longer thinking' : 'Think longer')} onPress={onThink} />}
           {message ? (
@@ -236,6 +227,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
               {elapsed !== '' && <Label kind="footnote" muted style={styles.elapsed}>{elapsed}</Label>}
             </Animated.View>
           ) : <View pointerEvents="none" style={styles.space} />}
+          {hint && <Button kind="soft" size="tiny" style={styles.use} label={t('Use')} onPress={accept} />}
           {canDictate && <Round
             kind="soft"
             icon={dictation.listening ? 'stop' : 'mic'}
@@ -264,11 +256,10 @@ const styles = StyleSheet.create({
   files: { gap: 10, paddingHorizontal: 10, paddingTop: 10 },
   /** The folded field has room for one line. */
   input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
-  measure: { position: 'absolute', top: 0, left: 16, right: 16 + TAB_WIDTH, opacity: 0 },
-  lastLine: { flexDirection: 'row', alignItems: 'center' },
-  tail: { flexShrink: 1 },
-  tab: { width: TAB_WIDTH - 6, marginLeft: 6, borderWidth: 1, borderColor: colors.edge, borderRadius: 5, paddingVertical: 1, alignItems: 'center' },
-  key: { fontWeight: '500' },
+  suggestion: { justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 6 },
+  use: { width: USE_WIDTH, paddingLeft: 6, paddingRight: 6, flexShrink: 0 },
+  preview: { alignSelf: 'flex-start', maxWidth: '100%' },
+  centered: { includeFontPadding: false },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },
   voice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },

@@ -462,13 +462,14 @@ ul { list-style: none; }
 /* A long suggestion shows only its beginning on a phone until it is accepted. */
 .composer-row[data-suggestion] { align-items: center; }
 .composer-row[data-suggestion] .composer-text { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
-.composer-row[data-suggestion] .ui-input, .composer-suggestion { grid-area: 1 / 1; }
+.composer-row[data-suggestion] .ui-input, .composer-suggestion, .suggestion-touch { grid-area: 1 / 1; }
 .composer-row[data-suggestion] .ui-input { align-self: stretch; }
+.suggestion-touch { position: relative; justify-self: start; min-width: 0; max-width: 100%; padding-inline: 4px; color: var(--muted); text-align: left; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .composer-suggestion { position: relative; min-width: 0; margin-inline: 4px; color: var(--muted); pointer-events: none; }
 .composer-suggestion > div { display: flex; align-items: center; }
-.composer-suggestion span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.composer-suggestion .ui-press { flex: none; padding-left: 6px; height: 1lh; pointer-events: auto; }
-.composer-suggestion kbd { display: block; padding: 1px 6px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 5px; font-family: inherit; font-size: var(--text-caption1); font-weight: 500; line-height: 1.3; }
+.composer-suggestion span { display: block; translate: 0 -1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-suggestion .ui-press { display: inline-flex; align-items: center; flex: none; padding-left: 6px; height: 1lh; pointer-events: auto; }
+.composer-suggestion kbd { display: inline-flex; align-items: center; height: 20px; padding-inline: 6px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 5px; font-family: inherit; font-size: var(--text-caption1); font-weight: 500; line-height: 1; }
 @media (hover: hover) { .composer-suggestion .ui-press:hover { color: var(--ink); } }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
