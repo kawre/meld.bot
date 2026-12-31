@@ -50,7 +50,7 @@ const REACT = {
 const RENAME_CHAT = {
   name: 'rename_chat',
   description:
-    'Gives this thread a short title. A new one gets one by itself, so use it only when the thread has moved on to another topic or the user asks, not for a passing question. It works once in a reply, and not when the user has named the thread.',
+    'Gives this thread a short title. A new one gets one by itself, so use it only when the user asks or the main topic of the thread has changed for good, never for a passing question or a side errand. A thread with a purpose keeps its title as long as that purpose holds. It works once in a reply, and not when the user has named the thread.',
   inputSchema: {
     type: 'object',
     properties: { title: { type: 'string', description: `Only ${NAMING}.` } },

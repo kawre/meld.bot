@@ -38,7 +38,7 @@ const EXPRESSION =
 const PICTURES = 'To show the user a picture, call the show_image tool. A Markdown image does not load in this app; the user sees only a link.'
 /** Only for a thread. The title itself stays out, because changed instructions restart a kept session. */
 const TITLE =
-  'When this thread has moved on to another topic, give it a new title with rename_chat.'
+  'Keep the title of this thread. Give it a new one with rename_chat only when the user asks, or when its main topic has changed for good, never for a passing question or a side errand. A thread with a purpose keeps its title as long as that purpose holds.'
 const CHOICE = 'When you need a decision of the user and there are a few clear answers, show them with show_choice instead of asking in words.'
 /** Rules at the computer; other places, e.g. the phone, pass their own. */
 const DESKTOP =

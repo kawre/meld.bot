@@ -121,7 +121,7 @@ export function createHub({ chat, store, asks, papers, media, files, pictures, f
   function isAgentName(title) {
     return Object.values(chat.status().former ?? {}).some((name) => name.toLowerCase() === title.toLowerCase())
   }
-  const isProvisional = (chat) => isUnnamed(chat) || (chat.former !== undefined && [chat.former, topicOf(chat.goal)].includes(chat.title))
+  const isProvisional = (chat) => isUnnamed(chat) || (chat.former !== undefined && chat.title === chat.former)
   function threads() {
     return [...rows.values()].flatMap(({ chat, removed }) => (chat && !removed && isThread(chat) ? [chat] : []))
   }

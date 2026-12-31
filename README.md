@@ -107,7 +107,7 @@ What the modes cannot reach, because the program of the account does not ask Mel
 
 An agent can show how it feels about its work: for a few seconds the dots beside its reply move differently, e.g. bounce when it is happy or tremble when it is worried. There are seven feelings: happy, excited, curious, surprised, focused, worried and sad. With reduced motion in the system, the dots only change their spacing.
 
-Meld Bot usually gives a new thread a short title too, and another one when the topic changes, at most once in a reply. Until then the title is the beginning of your first message. When it changes the name of a chat you already know, a line above the message field tells you, with "Undo", until you write there again. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
+Meld Bot usually gives a new thread a short title too, and another one when you ask or when the main topic changes for good, at most once in a reply. A passing question does not change it, and a thread with a purpose keeps its title as long as that purpose holds. Until then the title is the beginning of your first message. When it changes the name of a chat you already know, a line above the message field tells you, with "Undo", until you write there again. After a reply it may suggest your next message: it shows in grey in the empty message field, and Tab puts it there to send or change. A title you gave yourself always stays.
 
 The interface is in English and Polish. It follows the system language by default. Change it in "User settings" on the computer or in "Servers" → "Settings" on the phone. Agents reply in the language you write in.
 
