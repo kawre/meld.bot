@@ -87,7 +87,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const control = createControl({ app: () => reach({ chat, hub, facts }), ask })
   const flows = createFlows({ store, chat: () => chat, pipeline: createPipeline({ computer }) })
   const schedules = createScheduler({ store, jobs: { workflow: flows.job } })
-  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask })
+  const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), reach: () => chat.reach(), ask })
   const links = openAdapters({ store, vault })
   const dictation = openDictation({ store, vault, env })
   const speech = openSpeech({ store, vault, dictation })
