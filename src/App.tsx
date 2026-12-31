@@ -561,9 +561,6 @@ export function App({ mirror }: { mirror: Mirror }) {
         <>
         <main className="main" data-empty={first || undefined}>
           <header className="topbar" data-thread={side ? true : undefined}>
-            {backToMain && (narrow
-              ? <Round kind="floating" size="large" icon="back" label={t('Main chat')} onPress={backToMain} />
-              : <Button className="thread-back" kind="quiet" size="small" icon="back" label={t('Main chat')} about={t('Main chat')} onPress={backToMain} />)}
             {narrow && (
               <>
                 <Round
