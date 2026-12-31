@@ -3,8 +3,15 @@ import { locale, t } from '../i18n/index.ts'
 const DAY = 86_400_000
 const dayOf = (time: number) => new Date(time).setHours(0, 0, 0, 0)
 
-/** Whether a message opens a new day of the chat. */
-export const opensDay = (at?: number, before?: number) => at !== undefined && (before === undefined || dayOf(at) !== dayOf(before))
+/** The time of a message that opens a new day of the chat. Messages without a time do not count. */
+export function openedDay(rows: readonly { at?: number }[], index: number) {
+  const at = rows[index]?.at
+  if (at === undefined) return
+  let last = index - 1
+  while (last >= 0 && rows[last].at === undefined) last--
+  const before = rows[last]?.at
+  return before === undefined || dayOf(at) !== dayOf(before) ? at : undefined
+}
 
 const dateOf = (at: number, now: number, weekday?: 'long') => {
   const date = new Date(at)

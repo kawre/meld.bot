@@ -867,7 +867,10 @@ ul { list-style: none; }
   padding-bottom: calc(24px + var(--thread-overlap));
 }
 .messages > .older { align-self: center; }
-.stamp { align-self: center; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); font-weight: 500; }
+.stamp { display: flex; align-items: center; gap: 12px; padding: 8px 0 2px; color: var(--muted); font-size: var(--text-caption1); font-weight: 500; }
+.stamp::before, .stamp::after { content: ''; flex: 1; height: 1px; background: var(--edge); }
+.new-line + .stamp { justify-content: center; margin-top: -8px; padding-top: 0; }
+.new-line + .stamp::before, .new-line + .stamp::after { display: none; }
 .new-line { display: flex; align-items: center; gap: 10px; color: var(--on-accent); font-size: var(--text-caption2); font-weight: 600; line-height: 1; animation: new-line 0.3s ease-out; }
 .new-line::before, .new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent); }
 .new-line > span { padding: 3px 8px; border-radius: 9px; background: var(--accent); }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { setLanguage } from '../src/i18n/index.ts'
-import { dayName, hourOf, momentOf, opensDay } from '../src/lib/sent.ts'
+import { dayName, hourOf, momentOf, openedDay } from '../src/lib/sent.ts'
 
 const at = (year, month, day, hour = 12, minute = 0) => new Date(year, month - 1, day, hour, minute).getTime()
 const now = at(2026, 12, 30, 0, 10)
@@ -9,10 +9,12 @@ const now = at(2026, 12, 30, 0, 10)
 afterEach(() => setLanguage('en'))
 
 test('only the first message of a day opens it', () => {
-  assert.equal(opensDay(at(2026, 12, 30, 0, 1), at(2026, 12, 29, 23, 59)), true)
-  assert.equal(opensDay(at(2026, 12, 30, 23), at(2026, 12, 30, 1)), false)
-  assert.equal(opensDay(now), true)
-  assert.equal(opensDay(undefined, now), false)
+  const days = (...times) => times.map((time) => ({ at: time })).map((_, index, rows) => openedDay(rows, index))
+  const late = at(2026, 12, 29, 23, 59)
+  assert.deepEqual(days(late, now), [late, now])
+  assert.deepEqual(days(at(2026, 12, 30, 1), at(2026, 12, 30, 23)), [at(2026, 12, 30, 1), undefined])
+  assert.deepEqual(days(undefined, now), [undefined, now])
+  assert.deepEqual(days(late, undefined, late, undefined, now), [late, undefined, undefined, undefined, now])
 })
 
 test('a day is named after the calendar, in the language of the app', () => {
