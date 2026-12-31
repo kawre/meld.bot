@@ -69,6 +69,21 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
   return measure(content.replaceAll('\t', '        ')) > inlineBudget
 }
 
+export function suggestionBreak(text: string, width: number, measure: (value: string) => number) {
+  if (width <= 0 || measure(text) <= width) return 0
+  const parts = Array.from(new Intl.Segmenter().segment(text))
+  let low = 0
+  let high = parts.length
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (measure(text.slice(0, parts[mid].index)) <= width) low = mid
+    else high = mid
+  }
+  const end = parts[low].index
+  const space = text.lastIndexOf(' ', end)
+  return space > 0 ? space : end
+}
+
 function Waveform({ level }: { level: React.RefObject<number | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -159,6 +174,8 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   if (Boolean(message) !== Boolean(dictating)) setDictating(message ? (stacked ? 'open' : 'opening') : undefined)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
+  const suggestionRef = useRef<HTMLDivElement>(null)
+  const [split, setSplit] = useState(0)
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
   const placeholder = message ? message : hint ? '' : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
@@ -178,6 +195,12 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
     if (!row || !start || !end || !field || row.clientWidth === 0) return
     const gap = parseFloat(getComputedStyle(row).columnGap) || 6
     const budget = row.clientWidth - start.offsetWidth - end.offsetWidth - 2 * gap - INLINE_PAD - CARET_BUFFER
+    const preview = suggestionRef.current
+    if (hint && preview) {
+      const font = fontOf(preview)
+      const width = preview.clientWidth - (preview.querySelector('button')?.offsetWidth ?? 0)
+      setSplit(suggestionBreak(hint, width, value => measureText(value, font)))
+    }
     setStacked(hint ? budget < MIN_SUGGESTION_WIDTH : shouldStackComposer(text, placeholder, budget, (value) => measureText(value, fontOf(field))))
   })
 
@@ -193,7 +216,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
 
   useLayoutEffect(() => {
     measureLayout()
-  }, [text, placeholder, think, hint, busy, canSend, dictation.supported, dictation.listening, dictation.working])
+  }, [text, placeholder, think, hint, stacked, busy, canSend, dictation.supported, dictation.listening, dictation.working])
 
   useEffect(() => {
     const row = rowRef.current
@@ -366,7 +389,15 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
               submit()
             }}
           />
-          {hint && <span className="composer-suggestion" aria-hidden="true">{hint}</span>}
+          {hint && (
+            <div className="composer-suggestion" ref={suggestionRef}>
+              {split > 0 && <span aria-hidden="true">{hint.slice(0, split)}</span>}
+              <div>
+                <span aria-hidden="true">{hint.slice(split).trimStart()}</span>
+                <Round icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} hint={`Tab · ${hint}`} onPress={() => accept(hint)} />
+              </div>
+            </div>
+          )}
           {spoken.length > 0 && <SpokenInk ref={inkRef} text={text} spoken={spoken} settling={dictation.working} />}
         </div>
         {message && (
@@ -377,7 +408,6 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           </div>
         )}
         <div className="composer-end" ref={endRef}>
-          {hint && <Round icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} hint={`Tab · ${hint}`} onPress={() => accept(hint)} />}
           {dictation.supported && (
             <Round
               kind="soft"

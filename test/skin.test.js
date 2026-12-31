@@ -520,10 +520,20 @@ test('a long suggestion appears beside the empty textarea without becoming its p
   const suggestion = 'W'.repeat(120)
   const props = { suggestion, input: { current: null }, insertRef: { current: null } }
   const html = draw(Composer, props)
-  assert.match(html, /<textarea[^>]*placeholder=""[^>]*><\/textarea><span class="composer-suggestion"[^>]*>W{120}<\/span>/)
+  assert.match(html, /<textarea[^>]*placeholder=""[^>]*><\/textarea><div class="composer-suggestion"><div><span[^>]*>W{120}<\/span>/)
   assert.match(html, /<button[^>]*type="button"[^>]*title="Tab · W{120}"/)
   assert.doesNotMatch(html, /type="submit"/)
   assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
+})
+
+test('suggestion wraps before a word or at a whole grapheme for unbroken text', async () => {
+  const { from } = await load()
+  const { suggestionBreak } = await from('components/Composer.tsx')
+  const measure = value => value.length
+  assert.equal(suggestionBreak('Show more', 9, measure), 0)
+  assert.equal(suggestionBreak('Show more', 8, measure), 4)
+  assert.equal(suggestionBreak('Show more', 4, measure), 4)
+  assert.equal(suggestionBreak('ab👩‍💻cd', 5, measure), 2)
 })
 
 test('composer stacks input above actions when text or placeholder overflows inline width', async () => {

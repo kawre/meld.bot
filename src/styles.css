@@ -464,7 +464,10 @@ ul { list-style: none; }
 .composer-row[data-suggestion] .composer-text { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 .composer-row[data-suggestion] .ui-input, .composer-suggestion { grid-area: 1 / 1; }
 .composer-row[data-suggestion] .ui-input { align-self: stretch; }
-.composer-suggestion { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; padding-inline: 4px; color: var(--muted); pointer-events: none; }
+.composer-suggestion { position: relative; min-width: 0; margin-inline: 4px; color: var(--muted); pointer-events: none; }
+.composer-suggestion > div { display: flex; align-items: center; }
+.composer-suggestion span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-suggestion .ui-round { width: 32px; height: 1lh; pointer-events: auto; }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
 .dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }

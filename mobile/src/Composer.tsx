@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, interpolate, type SharedValue, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated'
@@ -34,6 +34,27 @@ const STRIP = 10
 /** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 110 }
 const WAVE_HEIGHT = 24
+
+const TAB_WIDTH = 32
+
+function Suggestion({ hint, field, accept }: { hint: string; field: number; accept(): void }) {
+  const [split, setSplit] = useState(0)
+  return (
+    <View pointerEvents="box-none" style={[styles.input, { minHeight: field }]}>
+      <Label
+        accessible={false}
+        pointerEvents="none"
+        style={styles.measure}
+        onTextLayout={({ nativeEvent: { lines } }) => setSplit(lines.length > 1 ? lines[0].text.length : 0)}
+      >{hint}</Label>
+      {split > 0 && <Label accessible={false} pointerEvents="none" muted numberOfLines={1}>{hint.slice(0, split).trimEnd()}</Label>}
+      <View pointerEvents="box-none" style={styles.lastLine}>
+        <Label accessible={false} pointerEvents="none" muted numberOfLines={1} ellipsizeMode="tail" style={styles.tail}>{hint.slice(split).trimStart()}</Label>
+        <Round kind="plain" size="medium" style={styles.tab} icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} onPress={accept} />
+      </View>
+    </View>
+  )
+}
 
 function Waveform({ level, message }: { level: RefObject<number | null>; message: string }) {
   const bars = useWaveform(level, 64)
@@ -134,17 +155,17 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
   }, [])
 
   const showThink = open && !message && !job?.think
-  const trailing = dictation.listening || ((busy || hint) && canDictate) ? BUTTON + EDGE : 0
+  const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : 0
   const place = useAnimatedStyle(() => {
     const inset = hint && spread.value < 1 ? 1 : 1 - spread.value
     const side = (BUTTON + EDGE) * inset
     return {
       marginLeft: hint && showThink ? side * 2 : side,
-      marginRight: side + trailing * inset,
+      marginRight: hint && !canDictate ? EDGE : side + trailing * inset,
       marginTop: interpolate(spread.value, [0, 1], [above, 0]),
       marginBottom: interpolate(spread.value, [0, 1], [below, row]),
     }
-  }, [above, below, row, trailing, hint, showThink])
+  }, [above, below, row, trailing, hint, showThink, canDictate])
   return (
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
       {/* The chat text fades under the card but stays visible beneath the glass. */}
@@ -184,7 +205,6 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             measured()
           }}
         >
-          {hint && <Label accessible={false} pointerEvents="none" muted numberOfLines={2} ellipsizeMode="tail" style={[styles.input, { minHeight: field }]}>{hint}</Label>}
           <Field
             bare
             ref={input}
@@ -201,6 +221,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
           >
             {spoken.length > 0 ? <Text>{splitSpoken(text, spoken).map((piece, index) => <Text key={index} style={piece.spoken && styles.spoken}>{piece.text}</Text>)}</Text> : undefined}
           </Field>
+          {hint && <Suggestion key={hint} hint={hint} field={field} accept={() => { onText(hint); input.current?.focus() }} />}
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
           <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
@@ -212,7 +233,6 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
               {elapsed !== '' && <Label kind="footnote" muted style={styles.elapsed}>{elapsed}</Label>}
             </Animated.View>
           ) : <View pointerEvents="none" style={styles.space} />}
-          {hint && <Round kind="plain" icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} onPress={() => { onText(hint); input.current?.focus() }} />}
           {canDictate && <Round
             kind="soft"
             icon={dictation.listening ? 'stop' : 'mic'}
@@ -241,6 +261,10 @@ const styles = StyleSheet.create({
   files: { gap: 10, paddingHorizontal: 10, paddingTop: 10 },
   /** The folded field has room for one line. */
   input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
+  measure: { position: 'absolute', top: 0, left: 16, right: 16 + TAB_WIDTH, opacity: 0 },
+  lastLine: { flexDirection: 'row', alignItems: 'center' },
+  tail: { flexShrink: 1 },
+  tab: { width: TAB_WIDTH, height: 22 },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },
   voice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
