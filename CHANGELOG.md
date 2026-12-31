@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.2](https://github.com/kawre/meld.bot/compare/v1.47.1...v1.47.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* stop touch momentum when jumping to the latest message ([#252](https://github.com/kawre/meld.bot/issues/252)) ([388d1c9](https://github.com/kawre/meld.bot/commit/388d1c937c068c8979e35e37f4320218235f8b7a))
+
 ## [1.47.1](https://github.com/kawre/meld.bot/compare/v1.47.0...v1.47.1) (2026-12-31)
 
 
