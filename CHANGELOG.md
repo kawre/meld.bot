@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.0](https://github.com/kawre/meld.bot/compare/v1.46.0...v1.47.0) (2026-12-31)
+
+
+### Features
+
+* build workflows that use connected apps and locked files ([#246](https://github.com/kawre/meld.bot/issues/246)) ([eb00b92](https://github.com/kawre/meld.bot/commit/eb00b9201dd5dbfc5d9e54f8e09ef5d97f32c758))
+
 ## [1.46.0](https://github.com/kawre/meld.bot/compare/v1.45.1...v1.46.0) (2026-12-31)
 
 
