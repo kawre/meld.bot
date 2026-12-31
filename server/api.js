@@ -129,6 +129,14 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
         hub.refresh()
         return saved
       },
+      'speech-voices'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        return speech.voices(body)
+      },
+      'speech-sample'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        return speech.sample(body)
+      },
       'speech-remove'() {
         const saved = speech.remove()
         hub.refresh()

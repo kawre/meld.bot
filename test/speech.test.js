@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { describeSettings } from '../core/catalog.js'
 import { SPEECH } from '../core/dictation.js'
+import { createApi } from '../server/api.js'
 import { openDictation } from '../server/dictation.js'
 import { openSpeech } from '../server/speech.js'
 import { createReader, passages, speakable } from '../src/lib/speech.ts'
@@ -124,6 +125,76 @@ test('the voice of the device can be chosen despite the service', async (t) => {
   assert.equal(speech.remove().on, false)
   assert.deepEqual(await speech.speak({ text: 'Hi' }), {})
   assert.equal(speech.save({ url: '' }).on, true)
+})
+
+test('voices and speech models come from the lists of the service', async () => {
+  const asked = []
+  const answers = {
+    '/v1/audio/voices': { voices: ['ola', 'mikolai', { id: 'af_sky', name: 'Sky' }, { voice_id: 'v1', name: 'Rachel' }, 'ola', ' bad', '', 7, null, 'x'.repeat(SPEECH.voice + 1)] },
+    '/v1/models': { data: [{ id: 'piper', task: 'text-to-speech' }, { id: 'tinyasr', task: 'automatic-speech-recognition' }, { id: 'tts-1' }, { id: 'gpt-6' }, { id: 'whisper-1' }] },
+  }
+  const { dictation, speech } = open({ request: async (url, { headers }) => { asked.push([url, headers.authorization]); return Response.json(answers[new URL(url).pathname]) } })
+  const expected = {
+    voices: [{ id: 'ola', name: 'ola' }, { id: 'mikolai', name: 'mikolai' }, { id: 'af_sky', name: 'Sky' }, { id: 'v1', name: 'Rachel' }],
+    models: ['piper', 'tts-1'],
+  }
+  await assert.rejects(speech.voices({ url: '' }), /whole address/)
+  dictation.save({ url: 'https://one.example.com/v1', key: 'sk-hear' })
+  assert.deepEqual(await speech.voices({ url: '' }), expected)
+  assert.deepEqual(await speech.voices({ url: 'https://two.example.com/v1' }), expected)
+  assert.deepEqual(await speech.voices({ url: 'https://two.example.com/v1/audio/speech', key: 'sk-new' }), expected)
+  assert.deepEqual(await speech.voices({ url: 'https://two.example.com/say' }), { voices: [], models: [] })
+  assert.deepEqual(asked, [
+    ['https://one.example.com/v1/audio/voices', 'Bearer sk-hear'], ['https://one.example.com/v1/models', 'Bearer sk-hear'],
+    ['https://two.example.com/v1/audio/voices', undefined], ['https://two.example.com/v1/models', undefined],
+    ['https://two.example.com/v1/audio/voices', 'Bearer sk-new'], ['https://two.example.com/v1/models', 'Bearer sk-new'],
+  ])
+})
+
+test('a list of voices that does not load says why, and one that is not there is empty', async () => {
+  let answer
+  const { speech } = open({ listPatience: 20, request: async (url, options) => (url.endsWith('/models') ? new Response('', { status: 500 }) : answer(options)) })
+  const url = 'https://a.example.com/v1'
+  for (const [status, says] of [[401, /refused access \(401\)/], [429, /busy/], [500, /did not give its list of voices \(500\)/]]) {
+    answer = () => new Response('', { status })
+    await assert.rejects(speech.voices({ url }), says)
+  }
+  answer = () => { throw new TypeError('fetch failed') }
+  await assert.rejects(speech.voices({ url }), /not responding/)
+  const alive = setTimeout(() => {}, 5000)
+  answer = ({ signal }) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  await assert.rejects(speech.voices({ url }), /not responding/)
+  clearTimeout(alive)
+  for (const quiet of [() => new Response('', { status: 404 }), () => new Response('<p>'), () => Response.json({})]) {
+    answer = quiet
+    assert.deepEqual(await speech.voices({ url }), { voices: [], models: [] })
+  }
+  answer = () => Response.json(['ola'])
+  assert.deepEqual(await speech.voices({ url }), { voices: [{ id: 'ola', name: 'ola' }], models: [] })
+})
+
+test('a sample uses the settings on the screen and leaves the saved ones alone', async (t) => {
+  const { seen, url } = await service(t)
+  const { speech } = open()
+  speech.save({ url, key: 'sk-read', voice: 'wilga' })
+  assert.deepEqual(await speech.sample({ text: 'Hi', url, voice: 'mikolai', model: '' }), { data: Buffer.from('mp3!').toString('base64'), type: 'audio/mpeg' })
+  assert.equal(speech.show().voice, 'wilga')
+  await speech.speak({ text: 'Hi' })
+  assert.deepEqual(seen.map(({ key, body }) => [key, body.voice]), [['Bearer sk-read', 'mikolai'], ['Bearer sk-read', 'wilga']])
+  const other = await service(t, (res) => res.writeHead(503).end())
+  await assert.rejects(speech.sample({ text: 'Hi', url: other.url }), /busy/)
+  assert.equal(other.seen[0].key, undefined, 'a key is not sent to another address')
+  await assert.rejects(speech.sample({ text: ' ', url }), /Invalid data/)
+})
+
+test('voices and samples are commands of the server, and a new key needs a safe network', async (t) => {
+  const { url } = await service(t)
+  const { speech } = open()
+  const api = createApi({ hub: { refresh() {} }, chat: { status: () => ({}) }, speech })
+  const post = async (name, body, door) => (await api(new Request(`http://localhost/api/${name}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), door)).json()
+  assert.equal((await post('speech-sample', { text: 'Hi', url, voice: 'ola' })).type, 'audio/mpeg')
+  assert.deepEqual(await post('speech-voices', { url: `${url}/say` }), { voices: [], models: [] })
+  for (const name of ['speech-voices', 'speech-sample']) assert.equal((await post(name, { text: 'Hi', url, key: 'k' }, { safe: false })).code, 'forbidden')
 })
 
 test('agents hear only whether a speech service is set', () => {

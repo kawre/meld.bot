@@ -38,7 +38,7 @@ const FIXED = [
     value: ({ facts }) => `service: ${isSet(facts.dictation)}`,
   },
   {
-    name: 'Reading aloud', does: 'The speech service behind the speaker button that reads messages aloud: its address, API key, model and voice. Without it the device reads with its own voice.', where: ['Server settings', 'Dictation'],
+    name: 'Reading aloud', does: 'The speech service behind the speaker button that reads messages aloud: its address, API key, model and voice. Without it the device reads with its own voice.', where: ['Server settings', 'Reading aloud'],
     value: ({ facts }) => `service: ${isSet(facts.speech)}`,
   },
   {

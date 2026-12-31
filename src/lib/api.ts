@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, DictationModel, FoundApp, HubEvent, LiveSpeech, Memory, ProviderDetails, Quota, Shared, SpeechSettings, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, DictationModel, FoundApp, HubEvent, LiveSpeech, Memory, ProviderDetails, Quota, Shared, SpeechSettings, Status, ThreadNotes, Token, Tokens, Update, Voices } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -203,6 +203,15 @@ export const sendSpeech = (chunk: { id: string; seq: number; data?: string; end?
 export const transcribe = async (data: string, to?: Connection) => (await command<{ text: string }>('transcribe', { data }, to, 180_000)).text
 export const getSpeech = async (to?: Connection): Promise<SpeechSettings> => (await call('/api/speech', undefined, AbortSignal.timeout(PATIENCE), to)).json()
 export const saveSpeech = (settings: { url: string; key: string; model: string; voice: string }, to?: Connection) => command<SpeechSettings>('speech-save', settings, to)
+export async function getVoices(service: { url: string; key: string }, to?: Connection): Promise<Voices> {
+  try {
+    return await command<Voices>('speech-voices', service, to)
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'not-found') return { voices: [], models: [] }
+    throw error
+  }
+}
+export const sampleSpeech = (settings: { text: string; url: string; key: string; model: string; voice: string }, to?: Connection) => command<{ data: string; type: string }>('speech-sample', settings, to, 120_000)
 export const removeSpeech = (to?: Connection) => command<SpeechSettings>('speech-remove', {}, to)
 /** Nothing when the service cannot speak, so the device has to. */
 export async function speak(text: string, to?: Connection) {

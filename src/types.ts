@@ -179,6 +179,7 @@ export type TaskReference = {
 export type DictationModel = { id: string; live: boolean; languages?: string[] }
 export type LiveSpeech = { live: boolean; text?: string }
 export type Dictation = { url: string; model: string; language: string; key: boolean }
+export type Voices = { voices: { id: string; name: string }[]; models: string[] }
 /** `shared` is the address next to the one of dictation, used when `url` is empty. */
 export type SpeechSettings = { on: boolean; shared: string; url: string; model: string; voice: string; key: boolean }
 export type Adapters = { kinds: AdapterKind[]; adapters: Adapter[] }

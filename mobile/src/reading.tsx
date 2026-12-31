@@ -16,7 +16,7 @@ let files = 0
 /** Recording leaves the phone in a mode without sound, so this has to be set every time. */
 const listenAloud = () => setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix' }).catch(() => {})
 
-const player: Player = {
+export const player: Player = {
   async play({ data, type }, signal, onStart) {
     await listenAloud()
     if (signal.aborted) return
