@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.45.0](https://github.com/kawre/meld.bot/compare/v1.44.0...v1.45.0) (2026-12-31)
+
+
+### Features
+
+* separate the days of a chat with a line and the date ([#238](https://github.com/kawre/meld.bot/issues/238)) ([b227561](https://github.com/kawre/meld.bot/commit/b2275617513558038d85c36bc0814ae18f9f31b7))
+
+
+### Bug Fixes
+
+* keep live dictation going after a late or lost piece of sound ([#237](https://github.com/kawre/meld.bot/issues/237)) ([881c608](https://github.com/kawre/meld.bot/commit/881c608cec525c344729fdb3e0e5ae8722e199de))
+
 ## [1.44.0](https://github.com/kawre/meld.bot/compare/v1.43.0...v1.44.0) (2026-12-31)
 
 
