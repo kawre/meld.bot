@@ -125,6 +125,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     jumpingUntil.current = 0
   }
   const [away, setAway] = useState(false)
+  const [touchingJump, setTouchingJump] = useState(false)
 
   function toEnd(panel: HTMLElement) {
     const start = held.current?.isConnected && held.current
@@ -145,6 +146,15 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     showLatest()
     setAway(false)
     toEnd(panel)
+  }
+
+  function stopMomentum() {
+    const panel = scroller.current!
+    panel.style.overflowY = 'hidden'
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      panel.style.overflowY = ''
+      if (pinned.current) toEnd(panel)
+    }))
   }
 
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null)
@@ -323,7 +333,10 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
         }}
         onScroll={({ currentTarget: el }) => {
           if (pinned.current && !held.current && !more && performance.now() < jumpingUntil.current) {
-            if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) toEnd(el)
+            if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
+              jumpingUntil.current = performance.now() + motion.arrive.duration
+              toEnd(el)
+            }
             return
           }
           const up = el.scrollTop < seen.current
@@ -494,7 +507,7 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
         />
       )}
       <div className="thread-end">
-        {(more || away) && (
+        {(more || away || touchingJump) && (
           <Round
             kind="floating"
             size="medium"
@@ -503,8 +516,17 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0) return
               event.preventDefault()
+              if (event.pointerType === 'touch') {
+                setTouchingJump(true)
+                stopMomentum()
+              }
               jumpToLatest()
             }}
+            onTouchEnd={(event) => {
+              event.preventDefault()
+              setTouchingJump(false)
+            }}
+            onTouchCancel={() => setTouchingJump(false)}
             onPress={jumpToLatest}
           />
         )}
