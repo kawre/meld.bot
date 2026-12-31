@@ -1,10 +1,12 @@
 import type { LiveSpeech } from '../types.ts'
-import { RATE } from './wav.ts'
+import { addSpoken, RATE } from './wav.ts'
 
 const CHUNK = RATE * 0.4
+const RETRY = RATE * 2
+const KEPT = RATE * 20
 
 type Options = {
-  id: string
+  newId(): string
   send(chunk: { id: string; seq: number; data?: string; end?: boolean }): Promise<LiveSpeech>
   onText(text: string): void
 }
@@ -18,13 +20,18 @@ function encode(parts: Int16Array[]) {
   return btoa(bytes)
 }
 
-export function liveDictation({ id, send, onText }: Options) {
+export function liveDictation({ newId, send, onText }: Options) {
+  let id = newId()
   let waiting: Int16Array[] = []
   let size = 0
+  let pause = 0
   let seq = 0
   let busy = false
   let over = false
   let open = false
+  let worked = false
+  let before = ''
+  let shown = ''
 
   const release = () => {
     if (!open || busy) return
@@ -32,24 +39,35 @@ export function liveDictation({ id, send, onText }: Options) {
     void send({ id, seq, end: true }).catch(() => {})
   }
 
+  function restart(unheard: Int16Array[]) {
+    release()
+    id = newId()
+    seq = 0
+    before = shown
+    waiting = [...unheard, ...waiting]
+    size = waiting.reduce((sum, { length }) => sum + length, 0)
+    pause = RETRY
+  }
+
   async function flush() {
-    if (busy || over || size < CHUNK) return
-    const data = encode(waiting)
+    if (busy || over || pause > 0 || size < CHUNK) return
+    const sent = waiting
     waiting = []
     size = 0
     busy = true
+    let live = false
     try {
-      const { live, text } = await send({ id, seq: seq++, data })
-      open = live
-      if (!live) over = true
-      else if (!over && text) onText(text)
-    } catch {
-      over = true
-    } finally {
-      busy = false
-    }
+      const answer = await send({ id, seq: seq++, data: encode(sent) })
+      live = answer.live
+      if (live && !over && answer.text) onText(shown = addSpoken(before, answer.text))
+    } catch {}
+    busy = false
+    worked ||= live
+    open = worked
+    if (!worked) over = true
     if (over) release()
-    else void flush()
+    else if (live) void flush()
+    else restart(sent)
   }
 
   return {
@@ -57,6 +75,8 @@ export function liveDictation({ id, send, onText }: Options) {
       if (over || !samples.length) return
       waiting.push(samples)
       size += samples.length
+      pause -= samples.length
+      while (size > KEPT) size -= waiting.shift()!.length
       void flush()
     },
     stop() {

@@ -89,8 +89,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
 function service(answer) {
   const seen = []
   const texts = []
+  let made = 0
   const live = liveDictation({
-    id: 'dictation-1',
+    newId: () => `dictation-${++made}`,
     onText: (text) => texts.push(text),
     send: async (chunk) => {
       seen.push(chunk)
@@ -144,4 +145,36 @@ test('a model without live text, or a broken service, is asked only once', async
     assert.equal(seen.length, 1)
     assert.deepEqual(texts, [])
   }
+})
+
+test('live words go on after one late or lost piece, without losing its sound', async () => {
+  for (const failure of [() => ({ live: false }), () => { throw new Error('offline') }]) {
+    const answers = [() => ({ live: true, text: 'One' }), failure, failure, () => ({ live: true, text: 'two' }), () => ({ live: true, text: 'two three' })]
+    const { live, seen, texts } = service(() => answers.shift()())
+    for (let pushed = 0; pushed < 7; pushed++) {
+      live.push(second())
+      await settle()
+    }
+    live.stop()
+    await settle()
+    assert.deepEqual(texts, ['One', 'One two', 'One two three'])
+    assert.deepEqual(seen.map(({ id, seq, data, end }) => [id, seq, end ? 'end' : Buffer.from(data, 'base64').length / 2 / RATE]), [
+      ['dictation-1', 0, 1], ['dictation-1', 1, 1], ['dictation-1', 2, 'end'],
+      ['dictation-2', 0, 3], ['dictation-2', 1, 'end'],
+      ['dictation-3', 0, 5], ['dictation-3', 1, 1], ['dictation-3', 2, 'end'],
+    ])
+  }
+})
+
+test('a long break keeps only the newest sound for the live words', async () => {
+  const answers = [() => ({ live: true, text: 'One' }), () => new Promise((resolve) => setTimeout(resolve, 20, { live: false }))]
+  const { live, seen } = service(() => (answers.shift() ?? (() => ({ live: true, text: 'later' })))())
+  live.push(second())
+  await settle()
+  for (let pushed = 0; pushed < 40; pushed++) live.push(second())
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  live.push(second())
+  live.push(second())
+  await settle()
+  assert.equal(Buffer.from(seen.at(-1).data, 'base64').length / 2 / RATE, 20)
 })
