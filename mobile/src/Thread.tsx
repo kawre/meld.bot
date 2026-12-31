@@ -3,7 +3,7 @@ import { HeaderHeightContext } from 'expo-router/react-navigation'
 import { memo, type ReactNode, type Ref, use, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Browser } from './Browser'
 import { useChatBrowser } from '../../src/lib/useBrowser'
-import { FlatList, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
+import { FlatList, type NativeScrollEvent, type ScrollViewProps, StyleSheet, View, type ViewProps } from 'react-native'
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { COMMON, USER } from '../../core/reactions.js'
 import { fromServer, t } from '../../src/i18n'
@@ -154,6 +154,8 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
   const inset = useRef(0)
   /** How much content is still below the screen. */
   const left = useRef(0)
+  const remaining = ({ contentInset, contentOffset, contentSize, layoutMeasurement }: NativeScrollEvent) =>
+    contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
   const still = useReducedMotion()
   const top = use(HeaderHeightContext) ?? 0
   const { color, name } = useAgent(chat.agent)
@@ -228,10 +230,10 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
       stopSeeking()
       holding.current = false
       pin(true)
-      follow(!still)
+      follow()
       onAway?.(false)
     },
-  }), [follow, still, onAway])
+  }), [follow, onAway])
   useEffect(() => {
     const timer = setTimeout(() => {
       follow()
@@ -379,13 +381,17 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
           seekIn(50)
         }}
         // Only a finger detaches it; a growing reply triggers scrolling too.
-        onScrollBeginDrag={() => {
+        onScrollBeginDrag={({ nativeEvent }) => {
+          left.current = remaining(nativeEvent)
           stopSeeking()
           holding.current = false
           pin(false)
           rise?.touch(true)
         }}
         onScrollEndDrag={() => rise?.touch(false)}
+        onMomentumScrollEnd={({ nativeEvent }) => {
+          if (pinned.current && remaining(nativeEvent) > 1) follow()
+        }}
         // Tapping the status bar scrolls to the top without dragging.
         onScrollToTop={() => {
           stopSeeking()
@@ -394,11 +400,12 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
           onAway?.(left.current > 160)
           loadOlder()
         }}
-        onScroll={({ nativeEvent: { contentInset, contentOffset, contentSize, layoutMeasurement } }) => {
-          left.current = contentSize.height + (isIOS ? contentInset.bottom : inset.current) - contentOffset.y - layoutMeasurement.height
-          if (left.current < 24 && !seeking.current) pin(true)
+        onScroll={({ nativeEvent }) => {
+          const before = left.current
+          left.current = remaining(nativeEvent)
+          if (left.current < 24 && left.current < before && !seeking.current) pin(true)
           onAway?.(!pinned.current && left.current > 160)
-          if (!pinned.current && !holding.current && !seeking.current && contentOffset.y < layoutMeasurement.height) loadOlder()
+          if (!pinned.current && !holding.current && !seeking.current && nativeEvent.contentOffset.y < nativeEvent.layoutMeasurement.height) loadOlder()
         }}
         onContentSizeChange={(_, height) => {
           size.current.content = height
