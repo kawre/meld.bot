@@ -514,6 +514,40 @@ test('saved sidebar width is applied without transition when reopening the chats
   assert.match(css, /\[data-sidebar-anim\]\s+\.scrim\s*\{[^}]*transition:\s*opacity/)
 })
 
+test('a long suggestion appears beside the empty textarea without becoming its placeholder', async () => {
+  const { from } = await load()
+  const { Composer } = await from('components/Composer.tsx')
+  const suggestion = 'W'.repeat(120)
+  const props = { suggestion, input: { current: null }, insertRef: { current: null } }
+  const html = draw(Composer, props)
+  assert.match(html, /<textarea[^>]*placeholder=""[^>]*><\/textarea><div class="composer-suggestion"><div><span[^>]*>W{120}<\/span>/)
+  assert.match(html, /<button[^>]*type="button"[^>]*title="Tab · W{120}"[^>]*><kbd>Tab<\/kbd><\/button>/)
+  assert.doesNotMatch(html, /type="submit"/)
+  assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
+})
+
+test('touch composers offer the suggestion and a Use button before the microphone', async (t) => {
+  const match = globalThis.matchMedia
+  t.after(() => { globalThis.matchMedia = match })
+  globalThis.matchMedia = query => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} })
+  const { from } = await load()
+  const { Composer } = await from('components/Composer.tsx')
+  const html = draw(Composer, { suggestion: 'Show prices', dictation: true, input: { current: null }, insertRef: { current: null } })
+  assert.match(html, /<button[^>]*suggestion-touch[^>]*>Show prices<\/button>/)
+  assert.match(html, /<span>Use<\/span><\/button><button[^>]*dictation-toggle/)
+  assert.doesNotMatch(html, /<kbd>|type="submit"/)
+})
+
+test('suggestion wraps before a word or at a whole grapheme for unbroken text', async () => {
+  const { from } = await load()
+  const { suggestionBreak } = await from('components/Composer.tsx')
+  const measure = value => value.length
+  assert.equal(suggestionBreak('Show more', 9, measure), 0)
+  assert.equal(suggestionBreak('Show more', 8, measure), 4)
+  assert.equal(suggestionBreak('Show more', 4, measure), 4)
+  assert.equal(suggestionBreak('ab👩‍💻cd', 5, measure), 2)
+})
+
 test('composer stacks input above actions when text or placeholder overflows inline width', async () => {
   const { from } = await load()
   const { shouldStackComposer } = await from('components/Composer.tsx')
