@@ -60,19 +60,18 @@ export function Deeds({ deeds, chat, talker, technical, references, onTask, thre
           <View key={key}>
             <View style={styles.line}>
               <Press
-                style={[styles.row, go && styles.leads]}
+                style={styles.row}
                 label={[name, subject, t(deedStates[state])].filter(Boolean).join('. ')}
                 expanded={go ? undefined : expanded}
                 onPress={go ?? toggle}
               >
-                {program !== undefined ? <ToolIcon kind={program} />
-                  : place?.chat.main ? <Face agent={LEAD} size={28} variant="flat" />
-                    : place ? <ThreadIcon look={place.chat} size={28} />
-                      : <View style={styles.tile}><Icon name={iconOf(deed)} size={15} color={colors.muted} /></View>}
-                <View style={styles.text}>
-                  <Label kind="footnote" muted numberOfLines={1}>{name}</Label>
-                  {subject ? <Label kind="footnote" numberOfLines={1} style={styles.subject}>{subject}</Label> : null}
-                </View>
+                {program !== undefined ? <ToolIcon kind={program} size={18} />
+                  : place?.chat.main ? <Face agent={LEAD} size={20} variant="flat" />
+                    : place ? <ThreadIcon look={place.chat} size={18} />
+                      : <Icon name={iconOf(deed)} size={18} color={colors.muted} />}
+                <Label kind="footnote" muted numberOfLines={2} style={styles.text}>
+                  {name}{subject ? <Label kind="footnote" style={styles.subject}> {subject}</Label> : null}
+                </Label>
                 {state === 'working' ? <ActivityIndicator size="small" color={colors.muted} /> : state !== 'done' && (
                   <>
                     <Icon name={signs[state]} size={14} color={bad ? colors.error : colors.ink} />
@@ -107,15 +106,13 @@ export function Deeds({ deeds, chat, talker, technical, references, onTask, thre
 }
 
 const styles = StyleSheet.create({
-  root: { alignSelf: 'stretch', gap: 4, paddingHorizontal: 8 },
-  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 8 },
+  root: { alignSelf: 'stretch', paddingHorizontal: 15 },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 },
   line: { flexDirection: 'row', alignItems: 'center' },
-  row: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 8, paddingRight: 12, paddingVertical: 5, borderRadius: 15, borderCurve: 'continuous' },
-  leads: { backgroundColor: colors.raised },
-  tile: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 8.4, borderCurve: 'continuous', backgroundColor: colors.active },
+  row: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingVertical: 6 },
   text: { flexShrink: 1 },
   subject: { fontWeight: '500' },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   bad: { color: colors.error },
-  work: { gap: 10, paddingHorizontal: 8, paddingBottom: 12 },
+  work: { gap: 10, paddingLeft: 26, paddingBottom: 12 },
 })
