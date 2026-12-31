@@ -2,12 +2,14 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useSt
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { withStarter } from '../../src/lib/skills'
+import { markSpoken } from '../../src/lib/spokenText'
 import { swapSpoken } from '../../src/lib/wav'
 import type { Attachment } from '../../src/types'
 import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
 
-const EMPTY: Draft = { text: '', files: [] }
+const EMPTY: Draft = { text: '', files: [], spoken: [] }
+const rewrite = (draft: Draft, text: string, heard = false): Draft => ({ ...draft, text, spoken: markSpoken(draft.spoken, draft.text, text, heard) })
 /** Unsent messages wait until the user returns to the chat. */
 const drafts = new Map<string, Draft>()
 const filled = ({ text, files }: Draft) => text !== '' || files.length > 0
@@ -55,27 +57,28 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     if (left) drafts.set(slot, { ...left, files: change(left.files) })
   }
   function speak(heard: string, before: string) {
-    const add = (now: Draft) => ({ ...now, text: swapSpoken(now.text, before, heard) })
+    const add = (now: Draft) => rewrite(now, swapSpoken(now.text, before, heard), true)
     if (place.current === slot) setDraft(add)
     else drafts.set(slot, add(drafts.get(slot) ?? EMPTY))
   }
   function unsay(heard: string) {
     const left = drafts.get(slot)
     if (!left) return
-    const next = { ...left, text: swapSpoken(left.text, heard, '') }
+    const next = rewrite(left, swapSpoken(left.text, heard, ''))
     if (filled(next)) drafts.set(slot, next)
     else drafts.delete(slot)
   }
-  const write = (text: string) => setDraft((now) => ({ ...now, text }))
+  const write = (text: string) => setDraft((now) => rewrite(now, text))
   const starter = useRef('')
   useEffect(() => { starter.current = '' }, [slot])
   useImperativeHandle(ref, () => ({ write(next) {
     const previous = starter.current
-    setDraft(now => ({ ...now, text: withStarter(now.text, previous, next) }))
+    setDraft(now => rewrite(now, withStarter(now.text, previous, next)))
     starter.current = next
   } }), [])
 
-  const [open, onFocus] = useOpen(rise, filled(draft))
+  const [dictating, setDictating] = useState(false)
+  const [open, onFocus] = useOpen(rise, filled(draft) || dictating)
   const { y } = rise
   const riding = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
   return (
@@ -92,6 +95,7 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
         onText={write}
         onSpeech={speak}
         onUnsaid={unsay}
+        onDictating={setDictating}
         onFiles={edit}
         onSend={() => {
           onSend(draft)

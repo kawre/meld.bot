@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { KeyboardEvents } from 'react-native-keyboard-controller'
 import Animated, { FadeIn, interpolate, type SharedValue, useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated'
 import { t } from '../../src/i18n'
@@ -7,6 +7,7 @@ import { useAgent } from '../../src/lib/agents'
 import { isLocked, isUnread } from '../../src/lib/pdf'
 import type { Attachment } from '../../src/types'
 import { attend, LASTS } from '../../src/lib/gaze'
+import { type Span, splitSpoken } from '../../src/lib/spokenText'
 import { offeredSkills, callOf } from '../../src/lib/skills'
 import { useConversations } from './chats'
 import { attach } from './attach'
@@ -27,7 +28,7 @@ import { colors, isIOS } from './theme'
 /** The folded field has room for one line. */
 const short = (text: string) => (text.length > 26 ? `${text.slice(0, 25).trimEnd()}…` : text)
 
-export type Draft = { text: string; files: Attachment[] }
+export type Draft = { text: string; files: Attachment[]; spoken: readonly Span[] }
 
 /** The strip of thumbnails above the text. */
 const THUMB = 72
@@ -69,6 +70,7 @@ type Props = {
   onText(text: string): void
   onSpeech(text: string, before: string): void
   onUnsaid(text: string): void
+  onDictating(dictating: boolean): void
   onFiles(change: (files: Attachment[]) => Attachment[]): void
   onSend(): void
   onStop(): void
@@ -78,7 +80,7 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, think, onThink, slot, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onUnsaid, onFiles, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, slot, draft: { text, files, spoken }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onUnsaid, onDictating, onFiles, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const job = agent === EDITOR ? status?.editor : status?.agents[agent ?? '']
@@ -94,16 +96,10 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
   const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
   const still = useReducedMotion()
-  const separateStop = busy && dictation.listening
-  const inline = !open && dictation.listening && !busy
-  const speech = message && (
-    <Animated.View entering={still ? undefined : FadeIn.duration(150)} style={inline ? styles.inline : styles.speech} pointerEvents={separateStop ? 'auto' : 'none'}>
-      {dictation.listening ? <Waveform level={dictation.level} message={message} /> :
-        <Label accessibilityLiveRegion="polite" kind="subheadline" style={styles.status}>{message}</Label>}
-      {elapsed !== '' && <Label kind="subheadline" style={styles.elapsed}>{elapsed}</Label>}
-      {separateStop && <Round kind="strong" style={styles.stop} icon="stop" label={t('Stop dictating')} onPress={dictation.toggle} />}
-    </Animated.View>
-  )
+  useEffect(() => {
+    onDictating(dictation.holding)
+    return () => onDictating(false)
+  }, [dictation.holding])
   const { field, row, above, below } = useCard()
   const input = useRef<FieldHandle>(null)
   const leave = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -166,7 +162,6 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
           <Label accessibilityRole="alert" kind="subheadline" style={{ flex: 1, color: colors.error }}>{dictation.problem}</Label>
           <Round kind="plain" icon="close" label={t('Close')} onPress={dictation.dismiss} />
         </View>}
-        {!inline && speech}
         {choices.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.skills}>
           {choices.map(skill => <Button key={skill.id} kind="raised" size="medium" icon="skill" label={skill.name} onPress={() => onText(callOf(skill))} />)}
         </ScrollView>}
@@ -183,7 +178,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             ref={input}
             multiline
             nativeID={inputId}
-            value={text}
+            value={spoken.length > 0 ? undefined : text}
             onChangeText={write}
             onFocus={() => onFocus(true)}
             onBlur={() => { stopWatching(); onFocus(false) }}
@@ -194,20 +189,26 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
               typed.current = height
               measured()
             }}
-            placeholder={inline ? '' : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
+            placeholder={message ? message : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
-          />
+          >
+            {spoken.length > 0 ? <Text>{splitSpoken(text, spoken).map((piece, index) => <Text key={index} style={piece.spoken && styles.spoken}>{piece.text}</Text>)}</Text> : undefined}
+          </Field>
         </Animated.View>
-        {inline && speech}
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
           <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
-          {open && !job?.think && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t(think ? 'Turn off longer thinking' : 'Think longer')} onPress={onThink} />}
-          <View pointerEvents="none" style={styles.space} />
-          {canDictate && !separateStop && <Round
+          {open && !message && !job?.think && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t(think ? 'Turn off longer thinking' : 'Think longer')} onPress={onThink} />}
+          {message ? (
+            <Animated.View entering={still ? undefined : FadeIn.duration(150)} pointerEvents="none" style={styles.voice}>
+              {dictation.listening ? <Waveform level={dictation.level} message={message} /> :
+                <Label accessibilityLiveRegion="polite" kind="footnote" muted style={styles.status} numberOfLines={1}>{text ? message : ''}</Label>}
+              {elapsed !== '' && <Label kind="footnote" muted style={styles.elapsed}>{elapsed}</Label>}
+            </Animated.View>
+          ) : <View pointerEvents="none" style={styles.space} />}
+          {canDictate && <Round
             kind={dictation.listening ? 'strong' : 'soft'}
-            style={dictation.listening && styles.stop}
             icon={dictation.listening ? 'stop' : 'mic'}
             busy={dictation.holding && !dictation.listening}
             selected={dictation.listening}
@@ -225,12 +226,10 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
 
 const styles = StyleSheet.create({
   speech: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 8, backgroundColor: colors.raised, borderRadius: 18, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
-  inline: { position: 'absolute', left: BUTTON + EDGE, right: 2 * (BUTTON + EDGE), top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
   status: { flex: 1, fontWeight: '500' },
-  elapsed: { color: colors.danger, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  stop: { backgroundColor: colors.danger },
+  elapsed: { fontWeight: '500', fontVariant: ['tabular-nums'] },
   wave: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, height: 26, overflow: 'hidden' },
-  bar: { width: 3, borderRadius: 2, backgroundColor: colors.tint },
+  bar: { width: 3, borderRadius: 2, backgroundColor: colors.muted },
   root: { paddingHorizontal: 12, paddingTop: 8 },
   box: { borderCurve: 'continuous' },
   skills: { gap: 8, paddingBottom: 8 },
@@ -238,4 +237,6 @@ const styles = StyleSheet.create({
   input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },
+  voice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  spoken: { color: colors.tint },
 })
