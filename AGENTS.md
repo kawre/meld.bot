@@ -13,6 +13,7 @@
 
 ## Tests
 
-- Do not run tests locally on the VPS: no `npm test`, `npm run coverage` or `node --test`, not even for a single file. Several threads share its disk and CPU, and parallel test runs stall all of them.
-- Verify changes through CI on GitHub instead: commit, push the branch and read the checks on its pull request. CI runs for pull requests and for `main`, so a push to a branch without a pull request tests nothing. For such a branch, start it with `gh workflow run ci.yml --ref <branch>`.
-- Follow the checks of the latest commit until they finish. If one fails, read its log, fix the cause and push again. Do not report a change as tested before CI has passed.
+- On the VPS, run only the test files that cover your change, one at a time: `node --test test/<name>.test.js`.
+- Do not run the whole suite there: no `npm test` and no `npm run coverage`. Several threads share its disk and CPU, and parallel full runs stall all of them.
+- Leave the full run to CI on GitHub: commit, push the branch and read the checks on its pull request. CI runs for pull requests and for `main`, so a push to a branch without a pull request tests nothing. For such a branch, start it with `gh workflow run ci.yml --ref <branch>`.
+- Follow the checks of the latest commit until they finish. If one fails, read its log, fix the cause and push again. Do not report a change as fully tested before CI has passed.
