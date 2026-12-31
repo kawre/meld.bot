@@ -655,6 +655,55 @@ test('a run of a schedule shows a whole report in the chat, keeps quiet without 
   assert.equal(woken.length, 1)
 })
 
+test('an agent sends the results of a schedule to a chat it names, and a later change keeps them there', async (t) => {
+  let now = Date.parse('2026-12-26T00:30:00Z')
+  let input
+  let said
+  const { make, schedules, hub, say } = space(t)(async (request, use) => {
+    if (taskOf(request)) return 'The report'
+    if (request.messages.at(-1).text === 'Hi') return 'Hello.'
+    said = await use('schedule_workflow', { workflow: 'News', ...input })
+    return 'Set.'
+  }, { clock: () => now })
+  await make([add('a'), link('start', 'a')])
+  for (const chat of ['coins', 'twin1', 'twin2', 'gone']) await say('Hi', { chat })
+  hub.rename({ chat: 'coins', title: 'Crypto news' })
+  for (const chat of ['twin1', 'twin2']) hub.rename({ chat, title: 'Twin' })
+  hub.remove({ chat: 'gone' })
+  const main = hub.titles().find((one) => one.main).id
+  let count = 0
+  const ask = async (next, chat = main) => {
+    input = next
+    await say(`Ask ${++count}`, { chat })
+    return said
+  }
+  const time = '02:00'
+  const zone = 'Europe/Warsaw'
+  for (const [chat, why] of [['Nowhere', /no chat "Nowhere".*read_app/], ['gone', /no chat "gone"/], ['Twin', /more than one chat "Twin".*twin1, twin2/]]) {
+    assert.match(await ask({ time, zone, chat }), why)
+    assert.deepEqual(schedules.list, [])
+  }
+  assert.match(await ask({ time, zone, chat: 'Crypto news' }), /^Done.*comes to the thread "Crypto news" \(id coins\).*deleted.*main chat/)
+  assert.equal(schedules.list[0].chat, 'coins')
+  await ask({ days: ['sat', 'sun'] })
+  assert.equal(schedules.list[0].chat, 'coins')
+  assert.match(await ask({}), /comes to the thread "Crypto news"/)
+  const before = schedules.list[0]
+  assert.match(await ask({ chat: 'Nowhere' }), /ERROR/)
+  assert.equal(schedules.list[0], before)
+  assert.match(await ask({ chat: 'main' }, 'coins'), /comes to the main chat as it is/)
+  assert.deepEqual([schedules.list[0].chat, schedules.list[0].time], [main, time])
+  assert.match(await ask({ chat: 'this' }, 'coins'), /comes to this chat/)
+  assert.match(await ask({ chat: 'twin1' }), /id twin1/)
+  await ask({ chat: 'coins' })
+
+  now = Date.parse('2026-12-26T01:00:05Z')
+  schedules.check()
+  const last = (chat) => hub.snapshot().chats.find(({ id }) => id === chat).messages.at(-1).text
+  await until(() => last('coins') === 'The report')
+  assert.equal(last(main), 'Set.')
+})
+
 test('a result for a deleted thread comes to the main chat', async (t) => {
   let now = Date.parse('2026-12-26T00:30:00Z')
   const { make, schedules, hub, say } = space(t)(async (request, use) => {

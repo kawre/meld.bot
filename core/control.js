@@ -32,6 +32,19 @@ const clean = (text) => text.normalize('NFC').replace(/\r\n?/g, '\n').replace(HI
 const inLine = (text) => clean(text).replace(/\s+/g, ' ')
 const key = (text) => String(text ?? '').toLowerCase().replace(/[\s_-]+/g, '')
 
+function pick(list, wanted, what) {
+  const exact = list.find(({ id }) => id === String(wanted).trim())
+  const found = exact ? [exact] : list.filter(({ id, name }) => [key(id), key(name)].includes(key(wanted)))
+  if (found.length === 1) return found[0]
+  if (found.length > 1) throw refuse(`There is more than one ${what} "${wanted}". Give the id: ${found.map(({ id }) => id).join(', ')}.`)
+  throw refuse(`There is no ${what} "${wanted}". Look it up with read_app.`)
+}
+export function findChat(chats, wanted, here, removed = false) {
+  const list = chats.filter((chat) => chat.removed === removed).map((chat) => ({ ...chat, name: chat.title }))
+  const id = key(wanted) === 'main' && !removed ? list.find(({ main }) => main)?.id : key(wanted) === 'this' ? here : wanted
+  return pick(list, id ?? wanted, removed ? 'removed chat' : 'chat')
+}
+
 const text = (description) => ({ type: 'string', ...(description && { description }) })
 const FIELDS = {
   name: text('A new name of the skill, a few words.'),
@@ -150,18 +163,7 @@ export const reach = ({ chat, hub, facts = () => ({}) }) => ({
 export function createControl({ app, ask, newId = () => crypto.randomUUID() }) {
   const shortId = () => newId().replace(/[^a-z0-9]/g, '').slice(0, 12)
 
-  function pick(list, wanted, what) {
-    const exact = list.find(({ id }) => id === String(wanted).trim())
-    const found = exact ? [exact] : list.filter(({ id, name }) => [key(id), key(name)].includes(key(wanted)))
-    if (found.length === 1) return found[0]
-    if (found.length > 1) throw refuse(`There is more than one ${what} "${wanted}". Give the id: ${found.map(({ id }) => id).join(', ')}.`)
-    throw refuse(`There is no ${what} "${wanted}". Look it up with read_app.`)
-  }
-  const chatOf = (wanted, here, removed = false) => {
-    const list = app().chats().filter((chat) => chat.removed === removed).map((chat) => ({ ...chat, name: chat.title }))
-    const id = key(wanted) === 'main' && !removed ? list.find(({ main }) => main)?.id : key(wanted) === 'this' ? here : wanted
-    return pick(list, id ?? wanted, removed ? 'removed chat' : 'chat')
-  }
+  const chatOf = (wanted, here, removed) => findChat(app().chats(), wanted, here, removed)
   const threadOf = (wanted, here) => {
     const chat = chatOf(wanted, here)
     if (chat.main) throw refuse('This is the main chat, which always stays. Only threads can be renamed, archived or deleted.')
