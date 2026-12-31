@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.47.1](https://github.com/kawre/meld.bot/compare/v1.47.0...v1.47.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* jump to the latest chat message during momentum scrolling ([#249](https://github.com/kawre/meld.bot/issues/249)) ([48b6097](https://github.com/kawre/meld.bot/commit/48b6097482dbea400243a49abe3a634dbc25d6c7))
+* keep next-message suggestions clear of composer controls ([#248](https://github.com/kawre/meld.bot/issues/248)) ([9efc122](https://github.com/kawre/meld.bot/commit/9efc1223deb1c0559c8e95450f94e4090f6b6f39))
+* remove the main chat shortcut from side thread headers ([#250](https://github.com/kawre/meld.bot/issues/250)) ([e13088e](https://github.com/kawre/meld.bot/commit/e13088ec49afc4ae24192232e08f1faf150288ad))
+
 ## [1.47.0](https://github.com/kawre/meld.bot/compare/v1.46.0...v1.47.0) (2026-12-31)
 
 
