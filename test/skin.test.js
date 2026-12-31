@@ -530,7 +530,7 @@ test('composer stacks input above actions when text or placeholder overflows inl
   assert.equal(shouldStackComposer('', '', 0, measure), false)
 
   const css = readFileSync(path.join(root, 'src/styles.css'), 'utf8')
-  assert.match(css, /\.composer\[data-stacked='true'\]\s+\.ui-input\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
+  assert.match(css, /\.composer\[data-stacked='true'\]\s+\.composer-text\s*\{[^}]*order:\s*-1;[^}]*flex:\s*0 0 100%;/)
 })
 
 test('repeating a feeling restarts the gesture while the dots keep working', async () => {

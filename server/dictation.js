@@ -4,6 +4,9 @@ import { ChatError } from '../core/ports.js'
 
 const DOC = 'dictation'
 const PATIENCE = 120_000
+const LIST_PATIENCE = 10_000
+const LIVE_PATIENCE = 10_000
+const LIST_AGE = 60_000
 const ENDPOINT = '/audio/transcriptions'
 
 const near = new BlockList()
@@ -68,6 +71,48 @@ function refusal(status) {
   return new ChatError('missing', `The speech recognition service returned error ${status}. Check the model and the language in the server settings.`)
 }
 
+function listRefusal(status) {
+  if (status === 401 || status === 403 || status === 429 || status === 503) return refusal(status)
+  return new ChatError('missing', `The speech recognition service did not give its list of models (${status}).`)
+}
+
+function beside(raw, name) {
+  const url = new URL(readEndpoint(raw))
+  if (!url.pathname.endsWith(ENDPOINT)) return
+  url.pathname = url.pathname.slice(0, -ENDPOINT.length) + name
+  return url
+}
+
+const SPEECH_TASK = /speech-recognition|speech-to-text|transcri/i
+const SPEECH_NAME = /whisper|transcri|speech-to-text|parakeet|canary|voxtral|asr|stt/i
+
+const isLanguage = (code) => typeof code === 'string' && code.length <= LIMITS.language && /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(code)
+
+function readLanguages(item) {
+  const list = [item?.languages, item?.language].find(Array.isArray) ?? []
+  return [...new Set(list.filter(isLanguage))].slice(0, LIMITS.languages)
+}
+
+function readModels(body) {
+  let answer
+  try {
+    answer = JSON.parse(body)
+  } catch {
+    return []
+  }
+  const list = [answer, answer?.data, answer?.models].find(Array.isArray) ?? []
+  const found = new Map()
+  for (const item of list) {
+    if (typeof item?.task === 'string' && !SPEECH_TASK.test(item.task)) continue
+    const id = typeof item === 'string' ? item : item?.id ?? item?.name
+    if (typeof id !== 'string' || !id || id !== id.trim() || id.length > LIMITS.model || /[\x00-\x1f\x7f]/.test(id)) continue
+    const languages = readLanguages(item)
+    found.set(id, { id, live: item.streaming === true, ...(languages.length && { languages }) })
+  }
+  const models = [...found.values()]
+  return [...models.filter(({ id }) => SPEECH_NAME.test(id)), ...models.filter(({ id }) => !SPEECH_NAME.test(id))].slice(0, LIMITS.models)
+}
+
 function readAnswer(body, type) {
   let text
   try {
@@ -86,14 +131,17 @@ function readAnswer(body, type) {
  * @param {Record<string, string | undefined>} [options.env]
  * @param {typeof fetch} [options.request]
  * @param {number} [options.patience]
+ * @param {number} [options.listPatience]
  */
-export function openDictation({ store, vault, env = {}, request = fetch, patience = PATIENCE }) {
+export function openDictation({ store, vault, env = {}, request = fetch, patience = PATIENCE, listPatience = LIST_PATIENCE }) {
   const preset = readPreset(env)
   const stored = store.readDoc(DOC)
   let saved = stored === undefined ? preset?.settings ?? null : stored
+  let known = null
   const put = (next) => {
     store.writeDoc(DOC, next)
     saved = next
+    known = null
   }
   const presetKey = ({ url }) => (preset && new URL(preset.settings.url).origin === new URL(url).origin ? preset.key : '')
   const show = () => (saved ? { url: saved.url, model: saved.model, language: saved.language, key: Boolean(saved.secret || presetKey(saved)) } : { url: '', model: '', language: '', key: false })
@@ -105,6 +153,40 @@ export function openDictation({ store, vault, env = {}, request = fetch, patienc
       if (vault?.kind === secret.kind) return vault.open(secret.text)
     } catch {}
     throw new ChatError('setup', 'The saved key for speech recognition cannot be opened. Enter it again in the server settings.')
+  }
+
+  async function list({ url, key }) {
+    const from = beside(url, '/models')
+    const fresh = readKey(key)
+    if (!from) return []
+    const same = saved && new URL(saved.url).origin === from.origin
+    const secret = fresh || (same ? keyOf(saved) : presetKey({ url: from }))
+    let response
+    let body
+    try {
+      response = await request(from.href, {
+        redirect: 'error', signal: AbortSignal.timeout(listPatience),
+        headers: { accept: 'application/json', ...(secret && { authorization: `Bearer ${secret}` }) },
+      })
+      body = await response.text()
+    } catch {
+      throw new ChatError('missing', 'The speech recognition service is not responding. Check that it is running and that this server can reach its address.')
+    }
+    if ([404, 405, 501].includes(response.status)) return []
+    if (!response.ok) throw listRefusal(response.status)
+    return readModels(body)
+  }
+
+  async function canListen() {
+    if (!saved?.model) return false
+    if (!known || known.until < Date.now()) known = { until: Date.now() + LIST_AGE, models: list({ url: saved.url }) }
+    const { models } = known
+    try {
+      return (await models).some(({ id, live }) => live && id === saved?.model)
+    } catch {
+      if (known?.models === models) known = null
+      return false
+    }
   }
 
   return {
@@ -123,6 +205,28 @@ export function openDictation({ store, vault, env = {}, request = fetch, patienc
     remove() {
       put(null)
       return show()
+    },
+    models: async ({ url, key }) => ({ models: await list({ url, key }) }),
+    async live({ id, seq, data, end }) {
+      if (typeof id !== 'string' || !/^[\w-]{8,64}$/.test(id) || !Number.isInteger(seq) || seq < 0) throw new ChatError('invalid', 'Invalid data.')
+      const sound = Buffer.from(typeof data === 'string' ? data : '', 'base64')
+      if (sound.length > LIMITS.live || sound.length % 2) throw new ChatError('invalid', 'Invalid data.')
+      if (!await canListen() || !saved) return { live: false }
+      const { url, model, language } = saved
+      const to = beside(url, `${ENDPOINT}/live`)
+      for (const [name, value] of Object.entries({ id, seq, model, language, end: end ? 1 : '' })) if (value !== '') to.searchParams.set(name, String(value))
+      try {
+        const key = keyOf(saved)
+        const response = await request(to.href, {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(LIVE_PATIENCE),
+          headers: { accept: 'application/json', 'content-type': 'application/octet-stream', ...(key && { authorization: `Bearer ${key}` }) },
+          body: sound,
+        })
+        const body = await response.text()
+        return response.ok ? { live: true, text: readAnswer(body, response.headers.get('content-type')) } : { live: false }
+      } catch {
+        return { live: false }
+      }
     },
     async transcribe({ data }) {
       if (!saved) throw new ChatError('setup', 'Dictation is not set up on this server.')

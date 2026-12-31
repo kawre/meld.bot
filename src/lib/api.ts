@@ -1,5 +1,5 @@
 import { fromServer, t } from '../i18n/index.ts'
-import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, FoundApp, HubEvent, Memory, ProviderDetails, Quota, Shared, SpeechSettings, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
+import type { Adapters, Apps, Assignment, BotLook, BrowserEvent, DesktopEvent, DesktopInput, Dictation, DictationModel, FoundApp, HubEvent, LiveSpeech, Memory, ProviderDetails, Quota, Shared, SpeechSettings, Status, ThreadNotes, Token, Tokens, Update } from '../types.ts'
 
 const PASSWORD = 'meldbot.password'
 const PATIENCE = 60_000
@@ -191,6 +191,15 @@ export const finishAdapter = (id: string, answer: string, to?: Connection) => co
 export const getDictation = async (to?: Connection): Promise<Dictation> => (await call('/api/dictation', undefined, AbortSignal.timeout(PATIENCE), to)).json()
 export const saveDictation = (settings: { url: string; key: string; model: string; language: string }, to?: Connection) => command<Dictation>('dictation-save', settings, to)
 export const removeDictation = (to?: Connection) => command<Dictation>('dictation-remove', {}, to)
+export async function getDictationModels(service: { url: string; key: string }, to?: Connection): Promise<DictationModel[]> {
+  try {
+    return (await command<{ models: DictationModel[] }>('dictation-models', service, to)).models
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'not-found') return []
+    throw error
+  }
+}
+export const sendSpeech = (chunk: { id: string; seq: number; data?: string; end?: boolean }, to?: Connection) => command<LiveSpeech>('dictation-live', chunk, to, 15_000)
 export const transcribe = async (data: string, to?: Connection) => (await command<{ text: string }>('transcribe', { data }, to, 180_000)).text
 export const getSpeech = async (to?: Connection): Promise<SpeechSettings> => (await call('/api/speech', undefined, AbortSignal.timeout(PATIENCE), to)).json()
 export const saveSpeech = (settings: { url: string; key: string; model: string; voice: string }, to?: Connection) => command<SpeechSettings>('speech-save', settings, to)

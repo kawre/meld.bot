@@ -189,6 +189,10 @@
 .ui-input::placeholder { color: var(--muted); opacity: 1; }
 .ui-input:disabled { opacity: 0.4; cursor: default; }
 textarea.ui-input { padding-block: 10px; line-height: 1.5; resize: vertical; }
+.ui-select { position: relative; display: block; }
+.ui-select > .ui-input { appearance: none; padding-right: 40px; text-overflow: ellipsis; cursor: pointer; }
+.ui-select option { color: var(--ink); background: var(--raised); }
+.ui-select > svg { position: absolute; top: 50%; right: 14px; translate: 0 -50%; color: var(--muted); pointer-events: none; }
 .ui-input[data-size='small'] { min-height: var(--control-tiny); padding-inline: 12px; border-radius: var(--radius-small); font-size: var(--text-subheadline); }
 .ui-input[data-bare='true'] { min-height: 0; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; font-size: inherit; resize: none; }
 

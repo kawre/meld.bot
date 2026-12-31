@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { LIMITS } from '../../core/dictation.js'
 import { t } from '../i18n/index.ts'
-import { transcribe } from './api.ts'
+import { sendSpeech, transcribe } from './api.ts'
 import { voiceLevel } from './dictation.ts'
 import { useDictationSession } from './useDictationStatus.ts'
 import { encode } from './files.ts'
-import { addSpoken, RATE, toWav } from './wav.ts'
+import { newId } from './ids.ts'
+import { liveDictation, type LiveDictation } from './liveDictation.ts'
+import { addSpoken, RATE, toSamples, toWav } from './wav.ts'
 
 type Recognition = {
   lang: string
@@ -23,6 +25,7 @@ const { SpeechRecognition, webkitSpeechRecognition } = window as unknown as Reco
 const Engine = window.desktop ? undefined : (SpeechRecognition ?? webkitSpeechRecognition)
 
 type Listener = (text: string) => void
+type Hearer = (text: string, before: string) => void
 
 async function convert(recording: Blob) {
   const decoded = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await recording.arrayBuffer())
@@ -39,6 +42,23 @@ const reasonOf = (error: unknown) => {
   if (name === 'NotAllowedError') return t('Allow microphone access in the browser settings')
   if (name === 'NotFoundError') return t('No microphone was found')
   return t('Dictation is unavailable right now')
+}
+
+async function tap(stream: MediaStream, live: LiveDictation, signal: AbortSignal) {
+  const context = new AudioContext()
+  const close = () => void context.close().catch(() => {})
+  try {
+    await context.audioWorklet.addModule('/dictation-worklet.js')
+    if (signal.aborted) return close()
+    signal.addEventListener('abort', close)
+    const node = new AudioWorkletNode(context, 'dictation-tap', { numberOfOutputs: 0 })
+    const convert = toSamples(context.sampleRate)
+    node.port.onmessage = ({ data }) => live.push(convert(data))
+    context.createMediaStreamSource(stream).connect(node)
+    await context.resume()
+  } catch {
+    close()
+  }
 }
 
 function monitor(stream: MediaStream, level: RefObject<number | null>) {
@@ -66,7 +86,7 @@ function monitor(stream: MediaStream, level: RefObject<number | null>) {
   return close
 }
 
-export function useDictation(service: boolean, onText: Listener, onDiscard: Listener, onError: Listener, slot: string | undefined, onSend: () => void) {
+export function useDictation(service: boolean, onText: Hearer, onDiscard: Listener, onError: Listener, slot: string | undefined, onSend: () => void) {
   const session = useDictationSession(slot, onSend)
   const level = useRef<number | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
@@ -89,13 +109,14 @@ export function useDictation(service: boolean, onText: Listener, onDiscard: List
     session.complete(recognized)
   }
 
-  async function record(signal: AbortSignal) {
+  async function record(signal: AbortSignal, live: LiveDictation) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
     const release = () => stream.getTracks().forEach((track) => track.stop())
     if (signal.aborted) {
       release()
       return null
     }
+    const over = new AbortController()
     try {
       const engine = new MediaRecorder(stream)
       const pieces: Blob[] = []
@@ -109,6 +130,7 @@ export function useDictation(service: boolean, onText: Listener, onDiscard: List
       })
       engine.start()
       recorder.current = engine
+      void tap(stream, live, over.signal)
       signal.addEventListener('abort', () => {
         if (engine.state === 'recording') engine.stop()
         release()
@@ -119,6 +141,8 @@ export function useDictation(service: boolean, onText: Listener, onDiscard: List
       const limit = setTimeout(() => session.stop(), LIMITS.seconds * 1000)
       return await done.finally(() => clearTimeout(limit))
     } finally {
+      over.abort()
+      live.stop()
       if (recorder.current?.stream === stream) recorder.current = null
       release()
     }
@@ -128,16 +152,26 @@ export function useDictation(service: boolean, onText: Listener, onDiscard: List
     if (!navigator.mediaDevices) return onError(t('The microphone works only over HTTPS. Open Meldbot at an address that starts with https://.'))
     const signal = begin()
     let recognized = false
+    let heard = ''
+    const show = (text: string) => {
+      onText(text, heard)
+      heard = text
+    }
+    const live = liveDictation({ id: newId(), send: sendSpeech, onText: show })
+    signal.addEventListener('abort', () => {
+      live.stop()
+      if (heard) onDiscard(heard)
+    })
     try {
-      const wav = await record(signal).then((recording) => (recording?.size && !signal.aborted ? convert(recording) : null)).catch((error) => {
+      const wav = await record(signal, live).then((recording) => (recording?.size && !signal.aborted ? convert(recording) : null)).catch((error) => {
         throw new Error(reasonOf(error))
       })
       if (signal.aborted) return
       const text = wav ? (await transcribe(await encode(wav))).trim() : ''
       if (signal.aborted) return
-      recognized = Boolean(text)
-      if (text) onText(text)
-      else onError(t('No speech was recognized'))
+      if (text) show(text)
+      recognized = Boolean(heard)
+      if (!heard) onError(t('No speech was recognized'))
     } catch (error) {
       if (!signal.aborted) onError((error as Error).message)
     } finally {
@@ -159,7 +193,7 @@ export function useDictation(service: boolean, onText: Listener, onDiscard: List
         const text = results[i][0].transcript.trim()
         if (!results[i].isFinal || !text) continue
         heard = addSpoken(heard, text)
-        onText(text)
+        onText(text, '')
       }
     }
     engine.onerror = ({ error }) => {

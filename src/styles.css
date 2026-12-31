@@ -456,10 +456,9 @@ ul { list-style: none; }
 /* Message field */
 .dock { position: relative; z-index: 1; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
-.dictation-status { display: flex; align-items: center; gap: 9px; padding: 8px 12px 10px; color: var(--ink); font-size: var(--text-footnote); font-weight: 500; }
-.dictation-wave { flex: 1; min-width: 0; height: 26px; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
-.composer .dictation-toggle[aria-pressed='true'] { background: var(--error); color: var(--paper); }
-.dictation-status time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.dictation-voice { display: flex; flex: 1 1 0; align-items: center; gap: 9px; min-width: 0; min-height: var(--round-medium); padding: 0 6px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; white-space: nowrap; }
+.dictation-wave { flex: 1; min-width: 0; height: 24px; color: var(--ink); mask-image: linear-gradient(to right, transparent, black 40%); }
+.dictation-voice time { font-variant-numeric: tabular-nums; }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
 .dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }
@@ -707,6 +706,7 @@ ul { list-style: none; }
   .context-turn > :last-child { grid-column: 3; grid-row: 1; }
   .context-more table { font-size: var(--text-caption1); }
 }
+.composer-text { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
 .composer .ui-input {
   flex: 1 1 0;
   max-height: min(40vh, 280px);
@@ -715,7 +715,19 @@ ul { list-style: none; }
 }
 .composer[data-stacked='true'] { border-radius: 20px; }
 .composer[data-stacked='true'] .composer-row { flex-wrap: wrap; align-items: center; }
-.composer[data-stacked='true'] .ui-input { order: -1; flex: 0 0 100%; padding: 6px 8px 2px; }
+.composer[data-stacked='true'] .composer-text { order: -1; flex: 0 0 100%; }
+.composer[data-stacked='true'] :is(.ui-input, .composer-ink) { padding: 6px 8px 2px; }
+.composer-text[data-spoken] .ui-input { color: transparent; caret-color: var(--ink); }
+.composer-ink { position: absolute; inset: 0 auto 0 0; padding: calc((var(--round-medium) - 1lh) / 2) 4px; overflow: hidden; line-height: 1.5; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.composer-ink [data-spoken] { color: color-mix(in srgb, var(--accent) 50%, var(--ink)); }
+@media (prefers-reduced-motion: no-preference) {
+  .composer[data-dictating='opening'] .composer-text { interpolate-size: allow-keywords; animation: composer-open 0.26s var(--ease); }
+  .composer[data-dictating] .composer-ink [data-spoken] { animation: spoken-word 0.45s var(--ease); }
+  .composer[data-dictating] .composer-ink[data-settling] [data-spoken] { animation: spoken-settle 0.7s ease-in-out infinite alternate; }
+}
+@keyframes composer-open { from { height: 0; margin-bottom: -6px; opacity: 0; } }
+@keyframes spoken-word { from { opacity: 0; } }
+@keyframes spoken-settle { to { opacity: 0.45; } }
 .composer[data-stacked='true'] .composer-end { margin-left: auto; }
 /* A long suggestion shows only its beginning on a phone until it is accepted. */
 .composer .ui-input:placeholder-shown { max-height: calc(var(--round-medium) + 2lh); overflow: clip; overflow-clip-margin: content-box; }
@@ -1532,6 +1544,8 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 /* The window fits below the system buttons. */
 [data-desktop] .ui-sheet { inset-block: var(--titlebar) 0; max-height: calc(100dvh - var(--titlebar) - 14px); }
 .inline-form, .inline-actions { display: grid; gap: 16px; }
+.dictation-choice { display: grid; gap: 8px; }
+.dictation-choice > .ui-button { justify-self: start; }
 .ui-sheet details form { padding-top: 12px; }
 .ui-sheet summary { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--text-subheadline); list-style: none; cursor: pointer; }
 .ui-sheet p { font-size: var(--text-subheadline); line-height: 1.55; }

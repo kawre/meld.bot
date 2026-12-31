@@ -1,15 +1,16 @@
-import { useDictationStatus, useWaveform } from '../lib/useDictationStatus.ts'
+import { useDictationStatus } from '../lib/useDictationStatus.ts'
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
 import { encode, readAttachment } from '../lib/files'
 import { addAttachments, isPdf, isUnread } from '../lib/pdf'
-import { drawWaveform } from '../lib/dictation.ts'
+import { drawWaveform, nextBar, WAVE } from '../lib/dictation.ts'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import { useUnsaved } from '../lib/unsaved'
-import { addSpoken, dropSpoken } from '../lib/wav'
+import { markSpoken, type Span, splitSpoken } from '../lib/spokenText'
+import { swapSpoken } from '../lib/wav'
 import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -67,30 +68,56 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
   return measure(content.replaceAll('\t', '        ')) > inlineBudget
 }
 
-function Waveform({ level, message }: { level: React.RefObject<number | null>; message: string }) {
-  const bars = useWaveform(level, 88)
+function Waveform({ level }: { level: React.RefObject<number | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const element = canvas.current
     const context = element?.getContext('2d')
-    if (!element || !context || !bars) return
-    const { clientWidth, clientHeight } = element
-    const width = Math.round(clientWidth * devicePixelRatio)
-    const height = Math.round(clientHeight * devicePixelRatio)
-    if (element.width !== width) element.width = width
-    if (element.height !== height) element.height = height
-    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
-    context.fillStyle = getComputedStyle(element).color
-    drawWaveform(context, bars, clientWidth, clientHeight)
-  }, [bars])
-  return <>
-    <span role="status" className={bars ? 'sr-only' : undefined}>{message}</span>
-    {bars && <canvas ref={canvas} className="dictation-wave" aria-hidden="true" />}
-  </>
+    if (!element || !context) return
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let bars: number[] = []
+    let since = performance.now()
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw)
+      const { clientWidth, clientHeight } = element
+      if (now - since >= WAVE.step) {
+        since = now - since > 4 * WAVE.step ? now : since + WAVE.step
+        bars = [...bars, nextBar(bars, level.current ?? 0)].slice(-clientWidth)
+        if (level.current !== null) level.current = 0
+      }
+      const width = Math.round(clientWidth * devicePixelRatio)
+      const height = Math.round(clientHeight * devicePixelRatio)
+      if (element.width !== width) element.width = width
+      if (element.height !== height) element.height = height
+      context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      context.fillStyle = getComputedStyle(element).color
+      drawWaveform(context, bars, clientWidth, clientHeight, still ? 1 : Math.min(1, (now - since) / WAVE.step), devicePixelRatio)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [level])
+  return <canvas ref={canvas} className="dictation-wave" aria-hidden="true" />
+}
+
+function SpokenInk({ ref, text, spoken, settling }: { ref: React.Ref<HTMLDivElement>; text: string; spoken: readonly Span[]; settling: boolean }) {
+  let word = 0
+  return (
+    <div ref={ref} className="composer-ink" data-settling={settling || undefined} aria-hidden="true">
+      {splitSpoken(text, spoken).map((piece, index) => piece.spoken
+        ? piece.text.split(/(\s+)/).filter(Boolean).map((part) => /\s/.test(part) ? part : <span key={`word-${word++}`} data-spoken>{part}</span>)
+        : <span key={`typed-${index}`}>{piece.text}</span>)}
+      {text.endsWith('\n') && '\u200b'}
+    </div>
+  )
 }
 
 export function Composer({ busy, input, agent, insertRef, skills = [], onSkills, suggestion, slot, dictation: service = false, think, onThink, onSend, onStop, onNotice }: Props) {
-  const [text, setText] = useState('')
+  const [{ text, spoken }, setDraft] = useState<{ text: string; spoken: readonly Span[] }>({ text: '', spoken: [] })
+  function setText(change: string | ((text: string) => string), heard = false) {
+    setDraft((now) => {
+      const next = typeof change === 'string' ? change : change(now.text)
+      return { text: next, spoken: markSpoken(now.spoken, now.text, next, heard) }
+    })
+  }
   const [files, setFiles] = useState<Attachment[]>([])
   const latestFiles = useRef(files)
   function editFiles(change: (files: Attachment[]) => Attachment[]) {
@@ -111,6 +138,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   const picker = useRef<HTMLInputElement>(null)
   const menuArea = useRef<HTMLDivElement>(null)
   const rowRef = useRef<HTMLDivElement>(null)
+  const inkRef = useRef<HTMLDivElement>(null)
   const startRef = useRef<HTMLDivElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
   useDismiss(menu, menuArea, () => setMenu(false))
@@ -119,13 +147,29 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
   const hint = !busy && !text && files.length === 0 ? suggestion : undefined
-  const dictation = useDictation(service, (heard) => setText((now) => addSpoken(now, heard)), (heard) => setText((now) => dropSpoken(now, heard)), onNotice, slot, submit)
+  const caret = useRef<number | null>(null)
+  function hear(heard: string, before: string) {
+    const field = input.current
+    caret.current = field && document.activeElement === field && field.selectionEnd < field.value.length ? field.selectionEnd : null
+    setText((now) => swapSpoken(now, before, heard), true)
+  }
+  const dictation = useDictation(service, hear, (heard) => setText((now) => swapSpoken(now, heard, '')), onNotice, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
+  const [dictating, setDictating] = useState<'opening' | 'open'>()
+  if (Boolean(message) !== Boolean(dictating)) setDictating(message ? (stacked ? 'open' : 'opening') : undefined)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
-  const placeholder = message ? '' : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+  const placeholder = message ? message : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+
+  function alignInk() {
+    const [ink, field] = [inkRef.current, input.current]
+    if (!ink || !field) return
+    ink.style.width = `${field.clientWidth}px`
+    ink.scrollTop = field.scrollTop
+  }
 
   const measureLayout = useEffectEvent(() => {
+    alignInk()
     const row = rowRef.current
     const start = startRef.current
     const end = endRef.current
@@ -135,6 +179,16 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
     const budget = row.clientWidth - start.offsetWidth - end.offsetWidth - 2 * gap - INLINE_PAD - CARET_BUFFER
     setStacked(shouldStackComposer(text, placeholder, budget, (value) => measureText(value, fontOf(field))))
   })
+
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!dictation.listening || !field) return
+    if (caret.current === null) field.scrollTop = field.scrollHeight
+    else field.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [text, stacked])
+
+  useLayoutEffect(alignInk)
 
   useLayoutEffect(() => {
     measureLayout()
@@ -210,7 +264,8 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   return (
     <form
       className="composer"
-      data-stacked={stacked || undefined}
+      data-stacked={stacked || Boolean(message) || undefined}
+      data-dictating={dictating}
       style={{ '--accent': color } as CSSProperties}
       onSubmit={(event) => {
         event.preventDefault()
@@ -232,10 +287,6 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
-      {message && <div className="dictation-status">
-        {elapsed ? <Waveform level={dictation.level} message={message} /> : <span role="status">{message}</span>}
-        {elapsed && <time>{elapsed}</time>}
-      </div>}
       <div className="composer-row" ref={rowRef}>
         <div className="composer-start" ref={startRef}>
           <div className="menu-area" ref={menuArea}>
@@ -285,40 +336,51 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
             />
           )}
         </div>
-        <Field
-          bare
-          multiline
-          ref={input}
-          rows={1}
-          value={text}
-          placeholder={placeholder}
-          label={t('Message')}
-          enterKeyHint={isTouch ? 'enter' : 'send'}
-          onChange={(event) => setText(event.target.value)}
-          onPaste={(event) => {
-            if (event.clipboardData.files.length === 0) return
-            event.preventDefault()
-            void attach([...event.clipboardData.files])
-          }}
-          onKeyDown={(event) => {
-            if (!event.nativeEvent.isComposing && skillMenu.current?.onKey(event)) return
-            // Tab moves on as usual once the hint is in the field.
-            if (hint && event.key === 'Tab' && !event.shiftKey) {
+        <div className="composer-text" data-spoken={spoken.length > 0 || undefined}>
+          <Field
+            bare
+            multiline
+            ref={input}
+            rows={1}
+            value={text}
+            placeholder={placeholder}
+            label={t('Message')}
+            enterKeyHint={isTouch ? 'enter' : 'send'}
+            onChange={(event) => setText(event.target.value)}
+            onScroll={alignInk}
+            onPaste={(event) => {
+              if (event.clipboardData.files.length === 0) return
               event.preventDefault()
-              return accept(hint)
-            }
-            if (event.key !== 'Enter' || event.shiftKey || isTouch || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            submit()
-          }}
-        />
+              void attach([...event.clipboardData.files])
+            }}
+            onKeyDown={(event) => {
+              if (!event.nativeEvent.isComposing && skillMenu.current?.onKey(event)) return
+              // Tab moves on as usual once the hint is in the field.
+              if (hint && event.key === 'Tab' && !event.shiftKey) {
+                event.preventDefault()
+                return accept(hint)
+              }
+              if (event.key !== 'Enter' || event.shiftKey || isTouch || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              submit()
+            }}
+          />
+          {spoken.length > 0 && <SpokenInk ref={inkRef} text={text} spoken={spoken} settling={dictation.working} />}
+        </div>
+        {message && (
+          <div className="dictation-voice">
+            <span role="status" className={elapsed || !text ? 'sr-only' : undefined}>{message}</span>
+            {elapsed && <Waveform level={dictation.level} />}
+            {elapsed && <time>{elapsed}</time>}
+          </div>
+        )}
         <div className="composer-end" ref={endRef}>
           {hint && !dictation.listening && !dictation.holding && (
             <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
           )}
           {dictation.supported && (
             <Round
-              kind={dictation.listening ? 'strong' : 'soft'}
+              kind="soft"
               className="dictation-toggle"
               icon={dictation.listening ? 'stop' : 'mic'}
               label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
@@ -331,7 +393,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
             <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
           )}
           {(!busy || canSend) && (
-            <Round key="send" submit kind="accent" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
+            <Round key="send" submit kind={dictation.listening ? 'strong' : 'accent'} icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
           )}
         </div>
       </div>

@@ -176,6 +176,8 @@ export type TaskReference = {
   number: number; title: string; program: string; kind?: string; project?: string; model?: string; chats: string[]
   state: 'idle' | 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'archived' | 'unknown'
 }
+export type DictationModel = { id: string; live: boolean; languages?: string[] }
+export type LiveSpeech = { live: boolean; text?: string }
 export type Dictation = { url: string; model: string; language: string; key: boolean }
 /** `shared` is the address next to the one of dictation, used when `url` is empty. */
 export type SpeechSettings = { on: boolean; shared: string; url: string; model: string; voice: string; key: boolean }

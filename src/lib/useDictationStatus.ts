@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { t } from '../i18n/index.ts'
-import { dictationControl } from './dictation.ts'
+import { dictationControl, nextBar, WAVE } from './dictation.ts'
 import { reader } from './speech.ts'
 
 type State = 'idle' | 'starting' | 'listening' | 'working' | 'send'
@@ -43,8 +43,11 @@ export function useWaveform(level: RefObject<number | null>, count: number) {
       const next = level.current
       if (next === null) return setBars(null)
       level.current = 0
-      setBars((previous) => [...(previous ?? Array(count).fill(0)).slice(1), next])
-    }, 75)
+      setBars((previous) => {
+        const bars = previous ?? Array<number>(count).fill(0)
+        return [...bars.slice(1), nextBar(bars, next)]
+      })
+    }, WAVE.step)
     return () => clearInterval(timer)
   }, [level, count])
   return bars
