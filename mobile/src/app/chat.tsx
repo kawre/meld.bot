@@ -97,6 +97,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
     setAway(false)
   }
   const thread = useRef<ThreadHandle>(null)
+  const jumpToLatest = () => thread.current?.toEnd()
   const dock = useRef<DockHandle>(null)
 
   const [aside, setAside] = useState(false)
@@ -219,7 +220,7 @@ function Conversation({ board, own }: { board?: ReturnType<typeof useChats>; own
           <Animated.View style={[styles.jump, above]} pointerEvents="box-none">
             {/* Glass cannot stand transparency, so the button grows instead of fading in. */}
             <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(120)}>
-              <Round size="large" icon="chevronDown" label={t('Scroll to the end')} onPress={() => thread.current?.toEnd()} />
+              <Round size="large" icon="chevronDown" label={t('Scroll to the end')} onPressIn={jumpToLatest} onPress={jumpToLatest} />
             </Animated.View>
           </Animated.View>
         )}

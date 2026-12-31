@@ -120,13 +120,18 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
   const seen = useRef(0)
   const opened = useRef(false)
   const gliding = useRef(false)
+  const jumpingUntil = useRef(0)
+  const interruptJump = () => {
+    jumpingUntil.current = 0
+  }
   const [away, setAway] = useState(false)
 
   function toEnd(panel: HTMLElement) {
     const start = held.current?.isConnected && held.current
-    panel.scrollTop = start
+    const top = start
       ? Math.min(panel.scrollHeight, start.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - parseFloat(getComputedStyle(column.current!).paddingTop))
       : panel.scrollHeight
+    panel.scrollTo({ top, behavior: 'instant' })
     seen.current = panel.scrollTop
   }
 
@@ -134,6 +139,9 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
     const panel = scroller.current!
     pinned.current = true
     held.current = null
+    anchor.current = null
+    gliding.current = false
+    jumpingUntil.current = performance.now() + motion.arrive.duration
     showLatest()
     setAway(false)
     toEnd(panel)
@@ -303,6 +311,9 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
       <div
         className="thread"
         ref={scroller}
+        onPointerDownCapture={interruptJump}
+        onWheelCapture={interruptJump}
+        onKeyDownCapture={interruptJump}
         onClickCapture={({ target }) => {
           // An expanded result is read from the top, so we do not scroll to the end.
           if ((target as Element).closest('summary, .deeds-more')) {
@@ -311,6 +322,10 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
           }
         }}
         onScroll={({ currentTarget: el }) => {
+          if (pinned.current && !held.current && !more && performance.now() < jumpingUntil.current) {
+            if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) toEnd(el)
+            return
+          }
           const up = el.scrollTop < seen.current
           const far = more || el.scrollHeight - el.scrollTop - el.clientHeight >= 40
           if (held.current && Math.abs(el.scrollTop - seen.current) >= 1) {
@@ -480,7 +495,18 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
       )}
       <div className="thread-end">
         {(more || away) && (
-          <Round kind="floating" size="medium" icon="down" label={t('Scroll to the latest message')} onPress={jumpToLatest} />
+          <Round
+            kind="floating"
+            size="medium"
+            icon="down"
+            label={t('Scroll to the latest message')}
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0) return
+              event.preventDefault()
+              jumpToLatest()
+            }}
+            onPress={jumpToLatest}
+          />
         )}
       </div>
     </Feelings>
