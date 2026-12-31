@@ -94,7 +94,7 @@ export function useDictation(onText: (text: string, before: string) => void, onD
       onText(text, heard)
       heard = text
     }
-    const speech = liveDictation({ id: newId(), send: (chunk) => sendSpeech(chunk, connection), onText: show })
+    const speech = liveDictation({ newId, send: (chunk) => sendSpeech(chunk, connection), onText: show })
     signal.addEventListener('abort', () => {
       speech.stop()
       if (heard) onDiscard(heard)
