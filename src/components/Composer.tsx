@@ -1,11 +1,11 @@
-import { useDictationStatus, useWaveform } from '../lib/useDictationStatus.ts'
+import { useDictationStatus } from '../lib/useDictationStatus.ts'
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../i18n'
 import { type AgentId, useAgent } from '../lib/agents'
 import { useWriting } from '../lib/attention'
 import { encode, readAttachment } from '../lib/files'
 import { addAttachments, isPdf, isUnread } from '../lib/pdf'
-import { drawWaveform } from '../lib/dictation.ts'
+import { drawWaveform, nextBar, WAVE } from '../lib/dictation.ts'
 import { useDictation } from '../lib/useDictation'
 import { useDismiss } from '../lib/useDismiss'
 import { useUnsaved } from '../lib/unsaved'
@@ -69,21 +69,32 @@ export function shouldStackComposer(text: string, placeholder: string, inlineBud
 }
 
 function Waveform({ level }: { level: React.RefObject<number | null> }) {
-  const bars = useWaveform(level, 88)
   const canvas = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
+  useEffect(() => {
     const element = canvas.current
     const context = element?.getContext('2d')
-    if (!element || !context || !bars) return
-    const { clientWidth, clientHeight } = element
-    const width = Math.round(clientWidth * devicePixelRatio)
-    const height = Math.round(clientHeight * devicePixelRatio)
-    if (element.width !== width) element.width = width
-    if (element.height !== height) element.height = height
-    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
-    context.fillStyle = getComputedStyle(element).color
-    drawWaveform(context, bars, clientWidth, clientHeight)
-  }, [bars])
+    if (!element || !context) return
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let bars: number[] = []
+    let since = performance.now()
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw)
+      const { clientWidth, clientHeight } = element
+      if (now - since >= WAVE.step) {
+        since = now - since > 4 * WAVE.step ? now : since + WAVE.step
+        bars = [...bars, nextBar(bars, level.current ?? 0)].slice(-clientWidth)
+        if (level.current !== null) level.current = 0
+      }
+      const width = Math.round(clientWidth * devicePixelRatio)
+      const height = Math.round(clientHeight * devicePixelRatio)
+      if (element.width !== width) element.width = width
+      if (element.height !== height) element.height = height
+      context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      context.fillStyle = getComputedStyle(element).color
+      drawWaveform(context, bars, clientWidth, clientHeight, still ? 1 : Math.min(1, (now - since) / WAVE.step), devicePixelRatio)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [level])
   return <canvas ref={canvas} className="dictation-wave" aria-hidden="true" />
 }
 
@@ -369,7 +380,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           )}
           {dictation.supported && (
             <Round
-              kind={dictation.listening ? 'strong' : 'soft'}
+              kind="soft"
               className="dictation-toggle"
               icon={dictation.listening ? 'stop' : 'mic'}
               label={dictation.working ? t('Turning speech into text…') : dictation.listening ? t('Stop dictating') : t('Dictate')}
@@ -382,7 +393,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
             <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
           )}
           {(!busy || canSend) && (
-            <Round key="send" submit kind="accent" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
+            <Round key="send" submit kind={dictation.listening ? 'strong' : 'accent'} icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
           )}
         </div>
       </div>

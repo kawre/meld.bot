@@ -21,6 +21,7 @@ import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
+import { WAVE, waveHeight, waveOpacity } from '../../src/lib/dictation'
 import { useDictationStatus, useWaveform } from '../../src/lib/useDictationStatus'
 import { Label } from './ui/Label'
 import { colors, isIOS } from './theme'
@@ -35,13 +36,14 @@ const THUMB = 72
 const STRIP = 10
 /** The card grows by a line right away, and the chat catches up with it. */
 const GROW = { duration: 110 }
+const WAVE_HEIGHT = 24
 
 function Waveform({ level, message }: { level: RefObject<number | null>; message: string }) {
   const bars = useWaveform(level, 64)
   if (!bars) return <Label kind="subheadline" style={styles.status} numberOfLines={1}>{message}</Label>
   return (
     <View accessible accessibilityLabel={message} style={styles.wave}>
-      {bars.map((value, i) => <View key={i} style={[styles.bar, { height: 3 + value * 23, opacity: 0.4 + value * 0.6 }]} />)}
+      {bars.map((value, i) => <View key={i} style={[styles.bar, { height: waveHeight(value, WAVE_HEIGHT), opacity: waveOpacity(value) * Math.min(1, (i + 1) / (bars.length * 0.4)) }]} />)}
     </View>
   )
 }
@@ -208,7 +210,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             </Animated.View>
           ) : <View pointerEvents="none" style={styles.space} />}
           {canDictate && <Round
-            kind={dictation.listening ? 'strong' : 'soft'}
+            kind="soft"
             icon={dictation.listening ? 'stop' : 'mic'}
             busy={dictation.holding && !dictation.listening}
             selected={dictation.listening}
@@ -228,8 +230,8 @@ const styles = StyleSheet.create({
   speech: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, paddingHorizontal: 14, paddingVertical: 6, marginBottom: 8, backgroundColor: colors.raised, borderRadius: 18, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.edge },
   status: { flex: 1, fontWeight: '500' },
   elapsed: { fontWeight: '500', fontVariant: ['tabular-nums'] },
-  wave: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, height: 26, overflow: 'hidden' },
-  bar: { width: 3, borderRadius: 2, backgroundColor: colors.muted },
+  wave: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: WAVE.gap, height: WAVE_HEIGHT, overflow: 'hidden' },
+  bar: { width: WAVE.bar, borderRadius: WAVE.bar / 2, backgroundColor: colors.ink },
   root: { paddingHorizontal: 12, paddingTop: 8 },
   box: { borderCurve: 'continuous' },
   skills: { gap: 8, paddingBottom: 8 },

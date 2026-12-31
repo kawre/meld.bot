@@ -457,7 +457,7 @@ ul { list-style: none; }
 .dock { position: relative; z-index: 1; flex: none; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 .composer { padding: 6px; border: 1px solid var(--edge); border-radius: var(--composer-radius); background: var(--raised); }
 .dictation-voice { display: flex; flex: 1 1 0; align-items: center; gap: 9px; min-width: 0; min-height: var(--round-medium); padding: 0 6px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; white-space: nowrap; }
-.dictation-wave { flex: 1; min-width: 0; height: 26px; color: var(--muted); }
+.dictation-wave { flex: 1; min-width: 0; height: 24px; color: var(--ink); mask-image: linear-gradient(to right, transparent, black 40%); }
 .dictation-voice time { font-variant-numeric: tabular-nums; }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }

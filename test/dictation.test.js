@@ -11,7 +11,7 @@ import { createBackend } from '../server/backend.js'
 import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
-import { dictationControl, drawWaveform, voiceLevel } from '../src/lib/dictation.ts'
+import { dictationControl, drawWaveform, nextBar, voiceLevel } from '../src/lib/dictation.ts'
 import { languageChoices, speaks } from '../src/lib/spokenLanguages.ts'
 import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
 
@@ -365,12 +365,24 @@ test('sound waves are redrawn on one canvas, with the newest sound at the right 
     roundRect: (left, top, width, height) => shapes.push({ left, top, width, height }),
     fill() {},
   }
-  const bars = [...Array(87).fill(0), 1]
-  for (let frame = 0; frame < 100; frame++) drawWaveform(context, bars, 90, 26)
-  assert.equal(shapes.length, 15)
-  assert.deepEqual(shapes[0], { left: 87, top: 0, width: 3, height: 26 })
-  assert.deepEqual(shapes[1], { left: 81, top: 11.5, width: 3, height: 3 })
-  drawWaveform(context, bars, 1000, 26)
-  assert.equal(shapes.length, 88)
-  assert.ok(Math.abs(shapes.at(-1).left) < 1e-6)
+  for (let frame = 0; frame < 100; frame++) drawWaveform(context, [0.5, 0, 1], 90, 26)
+  assert.equal(shapes.length, 23)
+  assert.deepEqual(shapes[0], { left: 88, top: 0, width: 2, height: 26 })
+  assert.deepEqual(shapes[1], { left: 84, top: 12, width: 2, height: 2 })
+  assert.ok(shapes[2].height > 2 && shapes[2].height < 13)
+  assert.deepEqual(shapes.at(-1), { left: 0, top: 12, width: 2, height: 2 })
+})
+
+test('sound waves glide by whole pixels and fall gently after a loud moment', () => {
+  const lefts = []
+  const context = { clearRect() {}, beginPath() {}, fill() {}, roundRect: (left) => lefts.push(left) }
+  for (const entered of [0, 0.3, 0.6, 1]) {
+    lefts.length = 0
+    drawWaveform(context, [1], 40, 24, entered, 2)
+    assert.equal(lefts[0], 38 + Math.round((1 - entered) * 8) / 2)
+  }
+  const bars = [1]
+  for (let step = 0; step < 4; step++) bars.push(nextBar(bars, 0))
+  assert.ok(bars.every((bar, index) => index === 0 || (bar > 0 && bar < bars[index - 1])))
+  assert.equal(nextBar(bars, 0.9), 0.9)
 })

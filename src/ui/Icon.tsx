@@ -7,7 +7,9 @@ import {
 import type { ComponentType } from 'react'
 import type { IconName as AnyIcon } from '../design/icons'
 
-const Stop = (props: LucideProps) => <Square {...props} fill="currentColor" />
+const Stop = ({ size, 'aria-label': label }: LucideProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-label={label} aria-hidden={label ? undefined : true}><rect x="2" y="2" width="20" height="20" rx="6" /></svg>
+)
 const FullPlay = (props: LucideProps) => <Play {...props} fill="currentColor" />
 const FullStar = (props: LucideProps) => <Star {...props} fill="currentColor" strokeWidth={0} />
 
@@ -33,11 +35,11 @@ const glyphs = {
   unarchive: [ArchiveRestore],
   toMain: [CornerUpLeft],
   fromMain: [CornerDownRight],
-  send: [ArrowUp, 1.12],
+  send: [ArrowUp, 1.25],
   stop: [Stop, 0.75],
   insert: [ArrowUpLeft],
   attach: [Paperclip],
-  mic: [Mic],
+  mic: [Mic, 1.12],
   speaker: [Volume2, 1.06],
   think: [Lightbulb],
   copy: [Copy],
