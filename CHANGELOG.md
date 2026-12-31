@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.43.0](https://github.com/kawre/meld.bot/compare/v1.42.0...v1.43.0) (2026-12-31)
+
+
+### Features
+
+* let the agent send the results of a scheduled workflow to a chosen thread ([#231](https://github.com/kawre/meld.bot/issues/231)) ([d98f375](https://github.com/kawre/meld.bot/commit/d98f3753adb6f6590937e4d68769a596824340e5))
+* offer to fix problems in Meldbot itself through T3 Code ([#233](https://github.com/kawre/meld.bot/issues/233)) ([4b9b113](https://github.com/kawre/meld.bot/commit/4b9b11362f2573587c46c6c30794bd497dd61da7))
+
+
+### Bug Fixes
+
+* keep dictated text in order when the draft is edited while speaking ([#232](https://github.com/kawre/meld.bot/issues/232)) ([c8d8211](https://github.com/kawre/meld.bot/commit/c8d8211b60e3ca48d092531c5434f2706325c996))
+
 ## [1.42.0](https://github.com/kawre/meld.bot/compare/v1.41.0...v1.42.0) (2026-12-31)
 
 
