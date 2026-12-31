@@ -24,7 +24,8 @@ import { Files } from './Files'
 import { statusOf } from '../lib/activity'
 import { isNotice, noticeIcon, noticeTask, noticeText } from '../lib/background'
 import { taskId } from '../lib/chatTasks'
-import { dayName, hourOf, momentOf, opensDay } from '../lib/sent'
+import { dayName, hourOf, momentOf, openedDay } from '../lib/sent'
+import { useMinute } from '../lib/useMinute'
 import { agentOf, useAgent, useAgents } from '../lib/agents'
 import { AdapterIcon } from './AdapterIcon'
 import { useStopReading } from '../lib/speech'
@@ -41,7 +42,7 @@ import { Feelings } from '../lib/feelings'
 import { markMentions, mayMention, TaskReferences } from '../lib/taskReferences'
 import { TaskMention } from './TaskMention'
 
-const Day = ({ at }: { at: number }) => <time className="stamp" dateTime={new Date(at).toISOString()}>{dayName(at)}</time>
+const Day = ({ at }: { at: number }) => <time className="stamp" dateTime={new Date(at).toISOString()}>{dayName(at, useMinute())}</time>
 const Sent = ({ at }: { at?: number }) => at && <time className="sent" dateTime={new Date(at).toISOString()} title={momentOf(at)}>{hourOf(at)}</time>
 
 const receipts = { pending: 'clock', received: 'received', failed: 'warning', cancelled: 'cancelled' } as const
@@ -342,10 +343,11 @@ export function Thread({ blocked, chat, showBrowser, turn, line, onRetry, onPict
             const isLast = message === tail
             const { deeds } = message
             const mine = message.role === 'user'
+            const day = openedDay(rows, start + index)
             const separator = (
               <>
                 {message.id === fresh && <NewLine ref={divider} />}
-                {message.at !== undefined && opensDay(message.at, rows[start + index - 1]?.at) && <Day at={message.at} />}
+                {day !== undefined && <Day at={day} />}
               </>
             )
             if (isNotice(message)) {

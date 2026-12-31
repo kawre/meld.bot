@@ -10,7 +10,8 @@ import { fromServer, t } from '../../src/i18n'
 import { statusOf } from '../../src/lib/activity'
 import { isNotice, noticeIcon, noticeTask, noticeText } from '../../src/lib/background'
 import { taskId } from '../../src/lib/chatTasks'
-import { dayName, momentOf, opensDay } from '../../src/lib/sent'
+import { dayName, momentOf, openedDay } from '../../src/lib/sent'
+import { useMinute } from '../../src/lib/useMinute'
 import { agentOf, useAgent, useAgents } from '../../src/lib/agents'
 import { fade, motion } from '../../src/design/tokens'
 import { Feelings, useFeeling } from '../../src/lib/feelings'
@@ -309,10 +310,7 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
     />
   ), [rise?.floor, rise?.lift, held, follow])
 
-  const dayAt = (index: number) => {
-    const at = rows[index]?.at
-    return opensDay(at, rows[index - 1]?.at) ? at : undefined
-  }
+  const dayAt = (index: number) => openedDay(rows, index)
   const paused = (index: number) => (rows[index].at ?? 0) - (rows[index - 1].at ?? 0) > PAUSE
   const joined = (index: number) => index > 0 && rows[index]?.role === rows[index - 1].role && rows[index].id !== fresh && !dayAt(index) && !paused(index)
   const bubbled = (index: number) => Boolean(rows[index] && !rows[index].deeds && !isNotice(rows[index]))
@@ -411,13 +409,16 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
           size.current.view = nativeEvent.layout.height
           follow()
         }}
-        renderItem={({ item, index }) => (
-          <>
-            {item.id === fresh && <NewLine />}
-            <Day at={dayAt(start + index)} />
-            {draw(item, start + index)}
-          </>
-        )}
+        renderItem={({ item, index }) => {
+          const day = dayAt(start + index)
+          return (
+            <>
+              {item.id === fresh && <NewLine />}
+              {day !== undefined && <Day at={day} bare={item.id === fresh} />}
+              {draw(item, start + index)}
+            </>
+          )
+        }}
         ListHeaderComponent={start > 0 ? (
           <View style={styles.older}>
             <Button
@@ -456,7 +457,13 @@ export function Thread({ chat, showBrowser, turn, line, only, goal, references =
   )
 }
 
-const Day = ({ at }: { at?: number }) => at !== undefined && <Label kind="caption1" muted style={styles.day}>{dayName(at)}</Label>
+const Day = ({ at, bare }: { at: number; bare: boolean }) => (
+  <View style={[styles.day, bare && styles.dayBare]}>
+    {!bare && <View style={styles.dayRule} />}
+    <Label kind="caption1" muted style={styles.dayText}>{dayName(at, useMinute())}</Label>
+    {!bare && <View style={styles.dayRule} />}
+  </View>
+)
 
 const NewLine = () => (
   <View style={styles.newLine} accessible accessibilityLabel={t('New messages')}>
@@ -670,7 +677,10 @@ const styles = StyleSheet.create({
   fromRight: { transformOrigin: 'right top' },
   near: { paddingTop: 4 },
   far: { paddingTop: 14 },
-  day: { marginTop: 14, marginBottom: 2, textAlign: 'center', fontWeight: '500' },
+  day: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 20, marginBottom: 2 },
+  dayBare: { justifyContent: 'center', marginTop: 8 },
+  dayRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.edge },
+  dayText: { flexShrink: 1, textAlign: 'center', fontWeight: '500' },
   newLine: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
   newRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: fade(colors.accent, 0.6) },
   newMark: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: colors.accent },
