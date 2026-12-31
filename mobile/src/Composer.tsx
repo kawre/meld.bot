@@ -19,6 +19,7 @@ import { LOCKED } from './PdfCard'
 import { Glass } from './ui/Glass'
 import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
+import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { WAVE, waveHeight, waveOpacity } from '../../src/lib/dictation'
@@ -35,7 +36,7 @@ const STRIP = 10
 const GROW = { duration: 110 }
 const WAVE_HEIGHT = 24
 
-const TAB_WIDTH = 32
+const TAB_WIDTH = 42
 
 function Suggestion({ hint, field, accept }: { hint: string; field: number; accept(): void }) {
   const [split, setSplit] = useState(0)
@@ -50,7 +51,9 @@ function Suggestion({ hint, field, accept }: { hint: string; field: number; acce
       {split > 0 && <Label accessible={false} pointerEvents="none" muted numberOfLines={1}>{hint.slice(0, split).trimEnd()}</Label>}
       <View pointerEvents="box-none" style={styles.lastLine}>
         <Label accessible={false} pointerEvents="none" muted numberOfLines={1} ellipsizeMode="tail" style={styles.tail}>{hint.slice(split).trimStart()}</Label>
-        <Round kind="plain" size="medium" style={styles.tab} icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} onPress={accept} />
+        <Press style={styles.tab} hitSlop={6} label={`${t('Use the suggested message')}: ${hint}`} onPress={accept}>
+          <Label kind="caption1" muted maxFontSizeMultiplier={1.2} style={styles.key}>Tab</Label>
+        </Press>
       </View>
     </View>
   )
@@ -264,7 +267,8 @@ const styles = StyleSheet.create({
   measure: { position: 'absolute', top: 0, left: 16, right: 16 + TAB_WIDTH, opacity: 0 },
   lastLine: { flexDirection: 'row', alignItems: 'center' },
   tail: { flexShrink: 1 },
-  tab: { width: TAB_WIDTH, height: 22 },
+  tab: { width: TAB_WIDTH - 6, marginLeft: 6, borderWidth: 1, borderColor: colors.edge, borderRadius: 5, paddingVertical: 1, alignItems: 'center' },
+  key: { fontWeight: '500' },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },
   voice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },

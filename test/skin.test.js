@@ -521,7 +521,7 @@ test('a long suggestion appears beside the empty textarea without becoming its p
   const props = { suggestion, input: { current: null }, insertRef: { current: null } }
   const html = draw(Composer, props)
   assert.match(html, /<textarea[^>]*placeholder=""[^>]*><\/textarea><div class="composer-suggestion"><div><span[^>]*>W{120}<\/span>/)
-  assert.match(html, /<button[^>]*type="button"[^>]*title="Tab · W{120}"/)
+  assert.match(html, /<button[^>]*type="button"[^>]*title="Tab · W{120}"[^>]*><kbd>Tab<\/kbd><\/button>/)
   assert.doesNotMatch(html, /type="submit"/)
   assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
 })

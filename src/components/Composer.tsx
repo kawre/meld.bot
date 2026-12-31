@@ -15,6 +15,7 @@ import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
+import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { slugOf } from '../../core/skills.js'
@@ -394,7 +395,9 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
               {split > 0 && <span aria-hidden="true">{hint.slice(0, split)}</span>}
               <div>
                 <span aria-hidden="true">{hint.slice(split).trimStart()}</span>
-                <Round icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} hint={`Tab · ${hint}`} onPress={() => accept(hint)} />
+                <Press label={`${t('Use the suggested message')}: ${hint}`} title={`Tab · ${hint}`} onPress={() => accept(hint)}>
+                  <kbd>Tab</kbd>
+                </Press>
               </div>
             </div>
           )}

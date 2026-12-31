@@ -19,7 +19,6 @@ const glyphs = {
   chevronRight: both('chevron.right', 'chevron_right'),
   chats: both('bubble.left.and.bubble.right', 'forum'),
   newChat: both('square.and.pencil', 'edit_square'),
-  acceptSuggestion: both('arrow.right.to.line', 'keyboard_tab'),
   send: both('arrow.up', 'arrow_upward'),
   stop: both('stop.fill', 'stop'),
   file: both('doc.text', 'description'),
