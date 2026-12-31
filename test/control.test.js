@@ -514,7 +514,9 @@ test('work for a thread that is already there goes to it with its purpose, both 
     back = [await pass(use, 'other'), await use('change_app', { action: 'open_thread', title: 'Deeper', task: 'Go on' })]
   }, { chat: main })
   await until(() => back && threads().every(({ working }) => !working))
-  assert.match(calls[0].instructions, /Keep this chat light[\s\S]*message_thread, without asking/)
+  assert.match(calls[0].instructions, /Keep this chat light[\s\S]*the message_thread action of change_app, without asking/)
+  assert.match(calls[0].instructions, /open_thread and message_thread are actions of change_app, not tools of their own\./)
+  assert.doesNotMatch(calls[0].instructions, /with (?:the )?(?:open_thread|message_thread)(?! action of change_app)/)
   assert.doesNotMatch(calls[1].instructions, /Keep this chat light/)
   const [asked, ...rest] = hub.look('trips').messages
   assert.deepEqual([asked.role, asked.by, asked.thread, asked.text, rest.at(-1).text], ['user', 'meldbot', main, 'Find a hotel in Oslo.', 'Done'])
