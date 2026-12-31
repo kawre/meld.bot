@@ -33,6 +33,44 @@ test('live words the user has corrected are left alone, and only new ones are ad
   assert.equal(swapSpoken('Ring Ann', 'Call An', ''), 'Ring Ann')
 })
 
+const HEARD = [
+  'Buy milk', 'Buy milk and bred', 'Buy milk and bread.', 'Buy milk and bread. Then col', 'Buy milk and bread. Then call and',
+  'Buy milk and bread. Then call Ann', 'Buy milk and bread. Then call Ann at too', 'Buy milk and bread. Then call Ann at 2 pm.',
+]
+const FINAL = 'Buy milk and bread, then call Anna at 2 pm.'
+
+function dictate(edits, last = FINAL) {
+  let draft = 'Note:'
+  let before = ''
+  for (const [step, heard] of [...HEARD, last].entries()) {
+    draft = swapSpoken(draft, before, heard)
+    before = heard
+    if (edits[step]) draft = edits[step](draft)
+  }
+  return draft
+}
+
+test('live words keep being corrected after the user edits the draft while speaking', () => {
+  assert.equal(dictate({}), `Note: ${FINAL}`)
+  assert.equal(dictate({ 2: (draft) => draft.replace('milk', 'oat milk') }), 'Note: Buy oat milk and bread, then call Anna at 2 pm.')
+  assert.equal(dictate({ 2: (draft) => draft.replace('Buy ', '') }), 'Note: milk and bread, then call Anna at 2 pm.')
+  assert.equal(dictate({ 2: (draft) => draft.replace('bread.', 'butter.') }), 'Note: Buy milk and butter. then call Anna at 2 pm.')
+  assert.equal(dictate({ 5: (draft) => `${draft} please` }), `Note: ${FINAL} please`)
+})
+
+test('a draft cleared while speaking gets only the words spoken later', () => {
+  assert.equal(dictate({ 2: () => '' }), 'then call Anna at 2 pm.')
+  assert.equal(dictate({ 2: () => 'New note:' }), 'New note: then call Anna at 2 pm.')
+  assert.equal(dictate({ 7: () => '' }), '')
+  assert.equal(dictate({ 2: () => '' }, ''), '')
+})
+
+test('the final text may be shorter or longer than the live one without repeating edited words', () => {
+  const edits = { 2: (draft) => draft.replace('Buy', 'Get') }
+  assert.equal(dictate(edits, 'Milk and bread, then call Anna.'), 'Note: Get Milk and bread, then call Anna.')
+  assert.equal(dictate(edits, 'So, buy milk and bread, then call Anna at 2 pm. Thanks.'), 'Note: Get milk and bread, then call Anna at 2 pm. Thanks.')
+})
+
 test('sound of any device becomes 16 kHz samples without gaps between pieces', () => {
   for (const rate of [RATE, 44_100, 48_000]) {
     const convert = toSamples(rate)
