@@ -459,6 +459,11 @@ ul { list-style: none; }
 .dictation-voice { display: flex; flex: 1 1 0; align-items: center; gap: 9px; min-width: 0; min-height: var(--round-medium); padding: 0 6px; overflow: hidden; color: var(--muted); font-size: var(--text-footnote); font-weight: 500; white-space: nowrap; }
 .dictation-wave { flex: 1; min-width: 0; height: 24px; color: var(--ink); mask-image: linear-gradient(to right, transparent, black 40%); }
 .dictation-voice time { font-variant-numeric: tabular-nums; }
+/* A long suggestion shows only its beginning on a phone until it is accepted. */
+.composer-suggestion { display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: var(--round-medium); margin-bottom: 6px; padding: 4px 12px; border-radius: 18px; background: var(--soft); font-size: var(--text-subheadline); text-align: left; }
+.composer-suggestion span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-suggestion strong { flex: none; font-size: var(--text-footnote); font-weight: 600; color: var(--muted); }
+@media (hover: hover) { .composer-suggestion:hover { background: var(--hover); } }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
 .dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }
@@ -729,7 +734,6 @@ ul { list-style: none; }
 @keyframes spoken-word { from { opacity: 0; } }
 @keyframes spoken-settle { to { opacity: 0.45; } }
 .composer[data-stacked='true'] .composer-end { margin-left: auto; }
-/* A long suggestion shows only its beginning on a phone until it is accepted. */
 .composer .ui-input:placeholder-shown { max-height: calc(var(--round-medium) + 2lh); overflow: clip; overflow-clip-margin: content-box; }
 .menu-area { position: relative; }
 .composer .ui-menu { bottom: 44px; left: -6px; }

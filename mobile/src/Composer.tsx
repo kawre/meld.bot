@@ -19,15 +19,13 @@ import { LOCKED } from './PdfCard'
 import { Glass } from './ui/Glass'
 import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
+import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { WAVE, waveHeight, waveOpacity } from '../../src/lib/dictation'
 import { useDictationStatus, useWaveform } from '../../src/lib/useDictationStatus'
 import { Label } from './ui/Label'
 import { colors, isIOS } from './theme'
-
-/** The folded field has room for one line. */
-const short = (text: string) => (text.length > 26 ? `${text.slice(0, 25).trimEnd()}…` : text)
 
 export type Draft = { text: string; files: Attachment[]; spoken: readonly Span[] }
 
@@ -96,7 +94,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
     onSend()
   }
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
-  const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || (!busy && !hint)))
+  const canDictate = dictation.holding || (Boolean(status?.dictation) && (open || !busy))
   const still = useReducedMotion()
   useEffect(() => {
     onDictating(dictation.holding)
@@ -135,7 +133,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
     return () => listener.remove()
   }, [])
 
-  const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : hint ? 32 : 0
+  const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : 0
   const place = useAnimatedStyle(() => {
     const side = interpolate(spread.value, [0, 1], [BUTTON + EDGE, 0])
     return {
@@ -160,6 +158,12 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
         }}
       >
         {background}
+        {hint && (
+          <Press style={styles.suggestion} label={`${t('Use the suggested message')}: ${hint}`} onPress={() => { onText(hint); input.current?.focus() }}>
+            <Label kind="subheadline" style={styles.space} numberOfLines={1}>{hint}</Label>
+            <Label kind="footnote" muted style={styles.use}>{t('Use')}</Label>
+          </Press>
+        )}
         {dictation.problem !== '' && <View style={styles.speech}>
           <Label accessibilityRole="alert" kind="subheadline" style={{ flex: 1, color: colors.error }}>{dictation.problem}</Label>
           <Round kind="plain" icon="close" label={t('Close')} onPress={dictation.dismiss} />
@@ -191,7 +195,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
               typed.current = height
               measured()
             }}
-            placeholder={message ? message : busy ? t('Add something…') : hint ? short(hint) : t('Ask {name}', { name })}
+            placeholder={message ? message : hint ? t('Write…') : busy ? t('Add something…') : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
             style={[styles.input, { minHeight: field }]}
@@ -218,8 +222,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             onPress={dictation.toggle}
           />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
-          {hint && <Button kind="soft" size="small" label={t('Use')} accessibilityHint={hint} hitSlop={4} onPress={() => onText(hint)} />}
-          {(dictation.listening || (!dictation.holding && (!busy || ready) && !hint && (open || !canDictate))) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={submit} />}
+          {(dictation.listening || (!dictation.holding && (!busy || ready) && (open || !canDictate))) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={submit} />}
         </View>
       </Glass>
     </View>
@@ -236,6 +239,9 @@ const styles = StyleSheet.create({
   box: { borderCurve: 'continuous' },
   skills: { gap: 8, paddingBottom: 8 },
   files: { gap: 10, paddingHorizontal: 10, paddingTop: 10 },
+  /** The folded field has room for one line. */
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 18, backgroundColor: colors.raised },
+  use: { fontWeight: '600' },
   input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },

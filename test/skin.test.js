@@ -514,6 +514,17 @@ test('saved sidebar width is applied without transition when reopening the chats
   assert.match(css, /\[data-sidebar-anim\]\s+\.scrim\s*\{[^}]*transition:\s*opacity/)
 })
 
+test('a long suggestion stays available outside the message field until accepted', async () => {
+  const { from } = await load()
+  const { Composer } = await from('components/Composer.tsx')
+  const suggestion = 'W'.repeat(120)
+  const props = { suggestion, input: { current: null }, insertRef: { current: null } }
+  const html = draw(Composer, props)
+  assert.match(html, /<button[^>]*type="button"[^>]*composer-suggestion[^>]*><span>W{120}<\/span>/)
+  assert.doesNotMatch(html.slice(html.indexOf('class="composer-row"')), /W{120}/)
+  assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
+})
+
 test('composer stacks input above actions when text or placeholder overflows inline width', async () => {
   const { from } = await load()
   const { shouldStackComposer } = await from('components/Composer.tsx')

@@ -15,6 +15,7 @@ import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
+import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { slugOf } from '../../core/skills.js'
@@ -146,7 +147,6 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   /** The text for which the skill menu was closed with Esc. */
   const [closed, setClosed] = useState<string | null>(null)
   const slash = text === closed ? undefined : /^\/(\S*)$/.exec(text)?.[1]
-  const hint = !busy && !text && files.length === 0 ? suggestion : undefined
   const caret = useRef<number | null>(null)
   function hear(heard: string, before: string) {
     const field = input.current
@@ -159,7 +159,8 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   if (Boolean(message) !== Boolean(dictating)) setDictating(message ? (stacked ? 'open' : 'opening') : undefined)
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
-  const placeholder = message ? message : hint ? hint : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+  const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
+  const placeholder = message ? message : hint ? t('Write…') : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
   function alignInk() {
     const [ink, field] = [inkRef.current, input.current]
@@ -192,7 +193,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
 
   useLayoutEffect(() => {
     measureLayout()
-  }, [text, placeholder, think, hint, busy, canSend, dictation.listening, dictation.working])
+  }, [text, placeholder, think, busy, canSend, dictation.listening, dictation.working])
 
   useEffect(() => {
     const row = rowRef.current
@@ -287,6 +288,12 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
+      {hint && (
+        <Press className="composer-suggestion" title={hint} label={`${t('Use the suggested message')}: ${hint}`} onPress={() => accept(hint)}>
+          <span>{hint}</span>
+          <strong>{isTouch ? t('Use') : 'Tab'}</strong>
+        </Press>
+      )}
       <div className="composer-row" ref={rowRef}>
         <div className="composer-start" ref={startRef}>
           <div className="menu-area" ref={menuArea}>
@@ -375,9 +382,6 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           </div>
         )}
         <div className="composer-end" ref={endRef}>
-          {hint && !dictation.listening && !dictation.holding && (
-            <Button className="accept" kind="soft" size="tiny" label={isTouch ? t('Use') : 'Tab'} about={t('Use the suggested message')} onPress={() => accept(hint)} />
-          )}
           {dictation.supported && (
             <Round
               kind="soft"

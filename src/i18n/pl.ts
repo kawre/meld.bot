@@ -1358,6 +1358,7 @@ export const ui = {
   '{name} is replying': '{name} odpowiada',
   '{name} is working · Add something…': '{name} pracuje · Dopisz…',
   '{name} with an API key': '{name} na klucz API',
+  'Write…': 'Napisz…',
   '{name} · Write…': '{name} · Napisz…',
   '{name}, chat settings': '{name}, ustawienia rozmowy',
   '{title}, new reply': '{title}, nowa odpowiedź',
