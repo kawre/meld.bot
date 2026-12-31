@@ -1536,6 +1536,8 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
 /* The window fits below the system buttons. */
 [data-desktop] .ui-sheet { inset-block: var(--titlebar) 0; max-height: calc(100dvh - var(--titlebar) - 14px); }
 .inline-form, .inline-actions { display: grid; gap: 16px; }
+.dictation-model { display: grid; gap: 8px; }
+.dictation-model > .ui-button { justify-self: start; }
 .ui-sheet details form { padding-top: 12px; }
 .ui-sheet summary { display: flex; align-items: center; gap: 6px; min-height: 32px; font-size: var(--text-subheadline); list-style: none; cursor: pointer; }
 .ui-sheet p { font-size: var(--text-subheadline); line-height: 1.55; }

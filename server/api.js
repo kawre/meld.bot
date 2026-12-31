@@ -110,12 +110,17 @@ export function createApi({ hub, chat, memory, papers, media, view, updates, fil
         hub.refresh()
         return saved
       },
+      'dictation-models'(body, { safe = true }) {
+        if (body.key && !safe && vaulted?.place !== 'apart') throw new ChatError('forbidden', 'This network is not encrypted, so add the key in the app on your computer.')
+        return dictation.models(body)
+      },
       'dictation-remove'() {
         const saved = dictation.remove()
         hub.refresh()
         return saved
       },
       transcribe: ({ data }) => dictation.transcribe({ data }),
+      'dictation-live': ({ id, seq, data, end }) => dictation.live({ id, seq, data, end }),
     }),
     ...(speech && {
       'speech-save'(body, { safe = true }) {

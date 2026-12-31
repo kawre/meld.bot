@@ -2,7 +2,7 @@ import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useSt
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { withStarter } from '../../src/lib/skills'
-import { addSpoken } from '../../src/lib/wav'
+import { swapSpoken } from '../../src/lib/wav'
 import type { Attachment } from '../../src/types'
 import { Composer, type Draft } from './Composer'
 import { useOpen, type useRise } from './useRise'
@@ -54,10 +54,17 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
     const left = drafts.get(slot)
     if (left) drafts.set(slot, { ...left, files: change(left.files) })
   }
-  function speak(heard: string) {
-    const add = (now: Draft) => ({ ...now, text: addSpoken(now.text, heard) })
+  function speak(heard: string, before: string) {
+    const add = (now: Draft) => ({ ...now, text: swapSpoken(now.text, before, heard) })
     if (place.current === slot) setDraft(add)
     else drafts.set(slot, add(drafts.get(slot) ?? EMPTY))
+  }
+  function unsay(heard: string) {
+    const left = drafts.get(slot)
+    if (!left) return
+    const next = { ...left, text: swapSpoken(left.text, heard, '') }
+    if (filled(next)) drafts.set(slot, next)
+    else drafts.delete(slot)
   }
   const write = (text: string) => setDraft((now) => ({ ...now, text }))
   const starter = useRef('')
@@ -84,6 +91,7 @@ export function Dock({ ref, slot, rise, bottom, onSend, ...props }: Props) {
         onFocus={onFocus}
         onText={write}
         onSpeech={speak}
+        onUnsaid={unsay}
         onFiles={edit}
         onSend={() => {
           onSend(draft)

@@ -67,7 +67,8 @@ type Props = {
   content: SharedValue<number>
   onFocus(focused: boolean): void
   onText(text: string): void
-  onSpeech(text: string): void
+  onSpeech(text: string, before: string): void
+  onUnsaid(text: string): void
   onFiles(change: (files: Attachment[]) => Attachment[]): void
   onSend(): void
   onStop(): void
@@ -77,12 +78,12 @@ type Props = {
  * A floating card: text at full width with the buttons below. When empty it folds into a capsule with the text
  * between the buttons. The field is the same one all along and the buttons stick to the bottom, so the card only grows upwards.
  */
-export function Composer({ agent, busy, think, onThink, slot, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onFiles, onSend, onStop }: Props) {
+export function Composer({ agent, busy, think, onThink, slot, draft: { text, files }, suggestion, background, inputId, bottom, open, spread, content, onFocus, onText, onSpeech, onUnsaid, onFiles, onSend, onStop }: Props) {
   const { name, color } = useAgent(agent)
   const { status } = useConversations()
   const job = agent === EDITOR ? status?.editor : status?.agents[agent ?? '']
   const choices = offeredSkills(agent === EDITOR ? [] : status?.shared?.skills ?? [], text)
-  const dictation = useDictation(onSpeech, slot, submit)
+  const dictation = useDictation(onSpeech, onUnsaid, slot, submit)
   const { message, elapsed } = useDictationStatus(dictation)
   const ready = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
   function submit() {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addSpoken, dropSpoken } from '../src/lib/wav.ts'
+import { liveDictation } from '../src/lib/liveDictation.ts'
+import { addSpoken, dropSpoken, RATE, swapSpoken, toSamples } from '../src/lib/wav.ts'
 
 test('words of a cancelled dictation leave the draft, and the rest of it stays', () => {
   assert.equal(dropSpoken(addSpoken('typed', 'spoken words'), 'spoken words'), 'typed')
@@ -8,4 +9,101 @@ test('words of a cancelled dictation leave the draft, and the rest of it stays',
   assert.equal(dropSpoken('spoken', 'spoken'), '')
   assert.equal(dropSpoken('spoken and edited', 'spoken'), 'spoken and edited')
   assert.equal(dropSpoken('typed ', ''), 'typed ')
+})
+
+test('live words replace the ones shown before, and what the user typed stays', () => {
+  let draft = 'typed'
+  let before = ''
+  for (const heard of ['Tomorrow', 'Tomorrow at ate', 'Tomorrow at eight']) {
+    draft = swapSpoken(draft, before, heard)
+    before = heard
+  }
+  assert.equal(draft, 'typed Tomorrow at eight')
+  assert.equal(swapSpoken(`${draft} and more`, before, 'Tomorrow at nine.'), 'typed Tomorrow at nine. and more')
+  assert.equal(swapSpoken(draft, before, ''), 'typed')
+  assert.equal(swapSpoken('typed', '', ''), 'typed')
+})
+
+test('live words the user has corrected are left alone, and only new ones are added', () => {
+  assert.equal(swapSpoken('Call Ann', 'Call An', 'Call An tomorrow'), 'Call Ann tomorrow')
+  assert.equal(swapSpoken('auto to', 'to', 'two'), 'auto two')
+  assert.equal(swapSpoken('auto', 'to', 'to'), 'auto')
+  assert.equal(swapSpoken('Ring Ann', 'Call An', 'Call An tomorrow'), 'Ring Ann tomorrow')
+  assert.equal(swapSpoken('Ring Ann', 'Call An', 'Call Anne'), 'Ring Ann')
+  assert.equal(swapSpoken('Ring Ann', 'Call An', ''), 'Ring Ann')
+})
+
+test('sound of any device becomes 16 kHz samples without gaps between pieces', () => {
+  for (const rate of [RATE, 44_100, 48_000]) {
+    const convert = toSamples(rate)
+    const all = []
+    for (let piece = 0; piece < rate / 100; piece++) all.push(...convert(new Float32Array(100).fill(0.5)))
+    assert.ok(Math.abs(all.length - RATE) <= 1, `${rate}: ${all.length}`)
+    assert.ok(all.every((sample) => Math.abs(sample - 16_384) <= 1))
+  }
+  assert.deepEqual([...toSamples(RATE, 2)(new Int16Array([1, 9, 2, 9, 3, 9]))], [1, 2, 3])
+  assert.deepEqual([...toSamples(RATE)(new Float32Array([2, -2]))], [32_767, -32_768])
+})
+
+const second = () => new Int16Array(RATE).fill(7)
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+function service(answer) {
+  const seen = []
+  const texts = []
+  const live = liveDictation({
+    id: 'dictation-1',
+    onText: (text) => texts.push(text),
+    send: async (chunk) => {
+      seen.push(chunk)
+      return chunk.end ? { live: true, text: '' } : answer(chunk)
+    },
+  })
+  return { live, seen, texts }
+}
+
+test('live sound goes out one piece at a time, in order, and the session is closed', async () => {
+  let answer
+  const { live, seen, texts } = service(() => new Promise((resolve) => { answer = resolve }))
+  live.push(new Int16Array(100))
+  assert.equal(seen.length, 0)
+  live.push(second())
+  live.push(second())
+  live.push(second())
+  assert.equal(seen.length, 1)
+  answer({ live: true, text: 'One' })
+  await settle()
+  assert.equal(seen.length, 2)
+  assert.equal(Buffer.from(seen[1].data, 'base64').length, 4 * RATE)
+  answer({ live: true, text: 'One two' })
+  await settle()
+  live.stop()
+  live.push(second())
+  await settle()
+  assert.deepEqual(texts, ['One', 'One two'])
+  assert.deepEqual(seen.map(({ seq, end }) => [seq, Boolean(end)]), [[0, false], [1, false], [2, true]])
+})
+
+test('words that arrive after the end never reach the draft', async () => {
+  let answer
+  const { live, seen, texts } = service(() => new Promise((resolve) => { answer = resolve }))
+  live.push(second())
+  live.stop()
+  answer({ live: true, text: 'late' })
+  await settle()
+  assert.deepEqual(texts, [])
+  assert.equal(seen.at(-1).end, true)
+})
+
+test('a model without live text, or a broken service, is asked only once', async () => {
+  for (const answer of [() => ({ live: false }), () => { throw new Error('offline') }]) {
+    const { live, seen, texts } = service(answer)
+    live.push(second())
+    await settle()
+    live.push(second())
+    live.stop()
+    await settle()
+    assert.equal(seen.length, 1)
+    assert.deepEqual(texts, [])
+  }
 })

@@ -4,21 +4,28 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, AppState, Linking } from 'react-native'
 import { LIMITS } from '../../core/dictation'
 import { t } from '../../src/i18n'
-import { transcribe } from '../../src/lib/api'
+import { sendSpeech, transcribe } from '../../src/lib/api'
 import { voiceLevel } from '../../src/lib/dictation'
+import { newId } from '../../src/lib/ids'
+import { liveDictation, type LiveDictation } from '../../src/lib/liveDictation'
 import { useDictationSession } from '../../src/lib/useDictationStatus'
-import { RATE } from '../../src/lib/wav'
+import { RATE, toSamples } from '../../src/lib/wav'
 import { useConversations } from './chats'
 import { haptics } from './haptics'
 
-export function useDictation(onText: (text: string) => void, slot: string, onSend: () => void) {
+export function useDictation(onText: (text: string, before: string) => void, onDiscard: (text: string) => void, slot: string, onSend: () => void) {
   const { connection } = useConversations()
   const session = useDictationSession(slot, onSend)
   const level = useRef<number | null>(null)
+  const live = useRef<{ speech: LiveDictation; convert?: ReturnType<typeof toSamples> } | null>(null)
   const { stream } = useAudioStream({
     sampleRate: RATE, channels: 1, encoding: 'int16',
-    onBuffer: ({ data }) => {
-      level.current = Math.max(level.current ?? 0, voiceLevel(new Int16Array(data)))
+    onBuffer: ({ data, sampleRate, channels }) => {
+      const sound = new Int16Array(data)
+      level.current = Math.max(level.current ?? 0, voiceLevel(sound))
+      if (!live.current) return
+      live.current.convert ??= toSamples(sampleRate, channels)
+      live.current.speech.push(live.current.convert(sound))
     },
   })
   const [problem, setProblem] = useState('')
@@ -41,7 +48,7 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
 
   const active = (signal: AbortSignal) => !signal.aborted && AppState.currentState !== 'background'
 
-  async function record(signal: AbortSignal) {
+  async function record(signal: AbortSignal, speech: LiveDictation) {
     if (!active(signal)) return null
     level.current = null
     await stream.start()
@@ -57,6 +64,7 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
         }
         await new Promise<void>((resolve) => {
           session.listen(resolve)
+          live.current = { speech }
           limit = setTimeout(() => session.stop(), LIMITS.seconds * 1000)
           haptics.lifted()
         })
@@ -65,6 +73,8 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
         return await file.base64()
       } finally {
         clearTimeout(limit)
+        live.current = null
+        speech.stop()
         if (file.exists) file.delete()
       }
     } finally {
@@ -79,6 +89,16 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
     const { signal } = (current.current = new AbortController())
     session.start()
     let recognized = false
+    let heard = ''
+    const show = (text: string) => {
+      onText(text, heard)
+      heard = text
+    }
+    const speech = liveDictation({ id: newId(), send: (chunk) => sendSpeech(chunk, connection), onText: show })
+    signal.addEventListener('abort', () => {
+      speech.stop()
+      if (heard) onDiscard(heard)
+    })
     try {
       const { granted } = await requestRecordingPermissionsAsync()
       if (!active(signal)) return
@@ -89,16 +109,16 @@ export function useDictation(onText: (text: string) => void, slot: string, onSen
         ])
         return
       }
-      recording.current = recording.current.catch(() => null).then(() => record(signal))
+      recording.current = recording.current.catch(() => null).then(() => record(signal, speech))
       const data = await recording.current.catch(() => {
         throw new Error(t('Dictation is unavailable right now'))
       })
       if (signal.aborted) return
       const text = data ? (await transcribe(data, connection)).trim() : ''
       if (signal.aborted) return
-      if (!text) throw new Error(t('No speech was recognized'))
+      if (text) show(text)
+      if (!heard) throw new Error(t('No speech was recognized'))
       recognized = true
-      onText(text)
     } catch (error) {
       if (!signal.aborted) setProblem((error as Error).message)
     } finally {

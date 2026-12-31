@@ -93,11 +93,13 @@ export const COMMANDS = {
   'adapter-finish': never('A setting: other programs with coding agents.'),
   'dictation-save': never('A setting: where the voice of the user is sent, and the key to it.'),
   'dictation-remove': never('A setting: where the voice of the user is sent, and the key to it.'),
+  'dictation-models': never('A part of the settings of dictation. It may carry the key to the service.'),
   'speech-save': never('A setting: where the replies are sent to be read aloud, and the key to it.'),
   'speech-remove': never('A setting: where the replies are sent to be read aloud, and the key to it.'),
   'push-save': never('A setting: notifications on a device of the user.'),
   'push-remove': never('A setting: notifications on a device of the user.'),
   transcribe: never('Only the user speaks to the message field.'),
+  'dictation-live': never('Only the user speaks to the message field.'),
   speak: never('Only the user listens to messages.'),
 }
 
