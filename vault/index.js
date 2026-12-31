@@ -10,7 +10,7 @@ import { createSeal, openStorage } from './storage.js'
 import { createVault } from './vault.js'
 
 const MAX_BODY = 8 * 1024 * 1024
-const CALLS = ['show', 'save', 'remove', 'reset', 'held', 'use', 'reveal']
+const CALLS = ['show', 'save', 'remove', 'reset', 'held', 'use', 'reveal', 'unlock']
 /** Of the connected apps; their addresses start with `apps-`. */
 const APP_CALLS = ['show', 'names', 'key', 'search', 'connect', 'disconnect', 'allow', 'held', 'find', 'prepare', 'drop', 'run']
 

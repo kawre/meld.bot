@@ -69,6 +69,7 @@ const THREAD = `This is a side thread about one topic. You do not see the main c
  * @param {ReturnType<import('./papers.js').createPapers>} [ports.papers] the PDFs attached to messages
  * @param {ReturnType<import('./files.js').createFiles>} [ports.files]
  * @param {import('./ports.js').TokenVault} [ports.tokens]
+ * @param {ReturnType<import('./locked.js').createLocked>} [ports.locked]
  * @param {ReturnType<import('./apps.js').createApps>} [ports.connected] the user's apps outside Meldbot
  * @param {ReturnType<import('./adapters.js').createAdapters>} [ports.adapters] other programs with coding agents
  * @param {ReturnType<import('./control.js').createControl>} [ports.control] what the agent can do in the app itself
@@ -76,7 +77,7 @@ const THREAD = `This is a side thread about one topic. You do not see the main c
  * @param {ReturnType<import('./flow-tools.js').createFlowTools>} [ports.flows] tools for workflows
  * @param {string} [ports.setting] where the user is writing from and what is not possible there
  */
-export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, connected, adapters, control, flows, pictures, recall, contained = false, setting = contained ? OWN_COMPUTER : DESKTOP }) {
+export function createChat({ ask: askUser, providers, settings, tools, papers, files, tokens, locked, connected, adapters, control, flows, pictures, recall, contained = false, setting = contained ? OWN_COMPUTER : DESKTOP }) {
   const withPapers = (messages) => papers?.open(messages) ?? messages
   /** Tokens whose text an agent was given. The agent may remember them, so they stay hidden until the server stops. */
   const mask = createMask()
@@ -323,7 +324,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
         app: together(app, board),
         permit: (request, signal) => permit({ ...request, title: `${editing ? 'The workflow editor' : 'Meld Bot'} ${request.title}` }, signal),
         onRecord: record, onAction: reportAction, onFeeling, onStatus, onTitle, onReact, onChoice,
-        tokens: editing ? undefined : tokens, onSecret: mask.add, hide: mask.hide,
+        tokens: editing ? undefined : tokens, locked, onSecret: mask.add, hide: mask.hide,
       })
       const instructions = [
         `${editing ? EDITING : PROFILE}\n${task ? `${TASK} ` : `${PLAIN}\n${DECIDE}\n`}${desk ? STEPS_AND_STATUS : STEPS} ${PROGRESS} ${editing && setting === OWN_COMPUTER ? OWN_SHELL : setting}`,

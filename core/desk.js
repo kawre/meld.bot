@@ -5,11 +5,12 @@ import { readChoice, SHOW_CHOICE } from './choice.js'
 import { readEmoji } from './emoji.js'
 import { isMemory } from './files.js'
 import { createAlbum } from './pictures.js'
+import { isPlain } from './plain.js'
 import { ChatError } from './ports.js'
 import { findSkill } from './skills.js'
 import { NAMING } from './title.js'
 import { describeOwn, isRoutine, showGiven, titleOf } from './trail.js'
-import { readTokenRequest, REQUEST_TOKEN, REVEAL_TOKEN, showTokenRequest, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
+import { isPassword, OPEN_FILE, readTokenRequest, REQUEST_TOKEN, REVEAL_TOKEN, showTokenRequest, toolsFor, USE_TOKEN, writeAnswer } from './tokens.js'
 
 /** Longer ones do not fit in the sidebar. */
 const MAX_TITLE = 32
@@ -17,6 +18,7 @@ const MAX_STATUS = 80
 /** Enough for real work, too few for a loop to fill the vault's log. */
 const MAX_TOKEN_USES = 100
 const MAX_TOKEN_REQUESTS = 5
+const MAX_WRONG_PASSWORDS = 5
 
 const READ_SKILL = {
   name: 'read_skill',
@@ -60,6 +62,7 @@ const RENAME_CHAT = {
 
 /** Tells the agent why a tool did nothing. The user does not see it, so it is not translated. */
 const refuse = (text) => new Error(text)
+const heldName = (held, given) => held.find(({ name }) => name.toLowerCase() === String(given).trim().toLowerCase())?.name ?? ''
 
 /**
  * @param {object} options
@@ -76,19 +79,21 @@ const refuse = (text) => new Error(text)
  * @param {ReturnType<import('./files.js').createFiles>} [options.files] missing when files cannot be kept here
  * @param {import('./ports.js').TokenVault} [options.tokens]
  * @param {{tools(linked: object[][]): object[], call(linked: object[][], name: string, input: object, stop: AbortSignal): Promise<string>}} [options.outside] the user's connected apps and other programs
+ * @param {ReturnType<import('./locked.js').createLocked>} [options.locked]
  * @param {(value: string) => void} [options.onSecret] a token whose text the agent has just been given
  * @param {(text: string) => string} [options.hide] takes such tokens out of what goes elsewhere
  * @param {ReturnType<ReturnType<import('./control.js').createControl>['open']>} [options.app] tools for the app itself
  * @param {(title: string) => boolean} [options.onTitle] false when the user has named the chat; missing where the title stays
  * @param {(agent: string, emoji: string) => void} [options.onReact] puts a reaction on the user's latest message
  */
-export function createDesk({ tools, thread, chat, local, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
+export function createDesk({ tools, thread, chat, local, once, agent, skills, signal, onAction, onFeeling, onStatus, onTitle, onReact, onChoice, app, outside, files, recall, pictures, tokens, locked, onSecret, onRecord = () => {}, permit = async () => true, guard, hide = (text) => text }) {
   const links = []
   let reads = 0
   let named = false
   let saves = 0
   let uses = 0
   let requested = 0
+  let wrong = 0
   let calls = 0
   const over = new AbortController()
   let hang = () => {}
@@ -119,7 +124,7 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
     const id = `token-${++uses}`
     const { token, url, method, headers, body } = Object(input)
     // Only a name from the user, because the agent can write anything here.
-    const detail = held.find(({ name }) => name.toLowerCase() === String(token).trim().toLowerCase())?.name ?? ''
+    const detail = heldName(held, token)
     const report = (state) => onAction({ id, agent, kind: 'token', detail, state })
     const claim = { agent, token }
     report('working')
@@ -137,25 +142,55 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
     }
   }
 
+  async function openFile(held, input, stop) {
+    if (uses >= MAX_TOKEN_USES || wrong >= MAX_WRONG_PASSWORDS) throw refuse('No more locked files in this reply. Finish with what you have.')
+    const id = `token-${++uses}`
+    const place = locked.where(input)
+    const claim = { agent, token: input.password, file: place.name }
+    const name = heldName(held.filter(isPassword), input.password)
+    if (!name) {
+      await tokens.unlock(claim)
+      throw refuse('You have no such password.')
+    }
+    if (!isPlain(place.shown)) throw refuse('The path has invisible characters, which the user could not see.')
+    const changes = [{ label: 'Password', value: name }, { label: 'File', value: place.shown }]
+    const agreed = await permit({ title: titleOf(OPEN_FILE.name), detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes }, stop)
+    if (stop.aborted) throw refuse('The reply has ended.')
+    if (!agreed) throw refuse('The user did not agree. Do not try again unless the user asks for it.')
+    const report = (state) => onAction({ id, agent, kind: OPEN_FILE.name, detail: place.name, state })
+    report('working')
+    try {
+      const opened = await locked.open(agent, place, input, async () => (await tokens.unlock(claim)).value, stop)
+      report('done')
+      return opened
+    } catch (error) {
+      report('failed')
+      if (error.code !== 'wrong-password') throw error
+      wrong++
+      throw refuse(`The saved password "${name}" does not open this file. If the user has another one, ask for it with request_token under a new name.`)
+    }
+  }
+
   async function requestToken(held, input, stop) {
     const asked = readTokenRequest(input)
-    const { name, about, hosts } = asked
-    if (held.some((one) => one.name.toLowerCase() === name.toLowerCase())) throw refuse('You already have a token with this name. If it no longer works, the user can replace it in the server settings, on the page "Vault".')
+    const { kind, name, about, hosts } = asked
+    if (held.some((one) => one.name.toLowerCase() === name.toLowerCase())) throw refuse('You already have a token or a password with this name. If it no longer works, the user can replace it in the server settings, on the page "Vault".')
     if (++requested > MAX_TOKEN_REQUESTS) throw refuse('No more requests for tokens in this reply. Finish with what you have.')
     if ((await tokens.show()).state !== 'on') throw refuse('The vault cannot be opened now. The user can check it in the server settings, on the page "Vault".')
     let saved = false
     const enter = async (value) => {
       const { rev } = await tokens.show()
       await tokens.save({ ...asked, agents: [agent], reveal: false, value, rev })
-      held.push({ name, about, hosts, reveal: false })
+      held.push({ ...(kind && { kind }), name, about, hosts, reveal: false })
       saved = true
     }
     const changes = showTokenRequest(asked)
     await permit({
       title: titleOf(REQUEST_TOKEN.name, input), detail: changes.map(({ label, value }) => `${label}: ${value}`).join('\n\n'), once: true, changes, enter,
-      note: 'The token goes straight to the vault. Meld Bot can use it, but neither it nor the chat gets its text.',
+      ...(kind && { password: true }),
+      note: kind ? 'The password goes straight to the vault. Meld Bot can open files with it, but neither it nor the chat gets its text.' : 'The token goes straight to the vault. Meld Bot can use it, but neither it nor the chat gets its text.',
     }, stop)
-    if (saved) return `The user saved it in the vault as ${JSON.stringify(name)}. Use it with use_token.`
+    if (saved) return `The user saved it in the vault as ${JSON.stringify(name)}. Use it with ${kind ? OPEN_FILE.name : USE_TOKEN.name}.`
     if (stop.aborted) throw refuse('The reply has ended.')
     throw refuse('The user did not enter it, so nothing was saved. Do not ask again unless the user wants it.')
   }
@@ -213,7 +248,7 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
     async open(held = [], linked = []) {
       const own = app?.tools ?? []
       const apart = outside?.tools(linked) ?? []
-      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(onReact ? [REACT] : []), ...(onTitle ? [RENAME_CHAT] : []), ...(onChoice ? [SHOW_CHOICE] : []), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...(tokens ? toolsFor(held) : []), ...apart, ...own]
+      const list = [READ_SKILL, SHOW_STATUS, EXPRESS, ...(onReact ? [REACT] : []), ...(onTitle ? [RENAME_CHAT] : []), ...(onChoice ? [SHOW_CHOICE] : []), ...(recall ? [recall.tool] : []), ...(files?.tools ?? []), ...(album ? [album.tool] : []), ...(tokens ? toolsFor(held, Boolean(locked)) : []), ...apart, ...own]
       async function answer(name, input, stop, note) {
         if (name === READ_SKILL.name) return readSkill(input)
         if (name === SHOW_STATUS.name) return showStatus(input)
@@ -226,6 +261,7 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
         if (album && name === album.tool.name) return album.show(agent, hide(Object(input)), stop)
         if (files?.tools.some((tool) => tool.name === name)) return useFiles(name, input)
         if (tokens && [USE_TOKEN.name, REVEAL_TOKEN.name].includes(name)) return useToken(held, name, input, stop)
+        if (tokens && locked && name === OPEN_FILE.name) return openFile(held, hide(Object(input)), stop)
         if (tokens && name === REQUEST_TOKEN.name) return requestToken(held, hide(Object(input)), stop)
         // Without tokens the agent has read: the user could not see them in what is sent.
         if (apart.some((tool) => tool.name === name)) return outside.call(linked, name, hide(Object(input)), stop)
@@ -251,7 +287,7 @@ export function createDesk({ tools, thread, chat, local, once, agent, skills, si
             if (!agreed) throw refuse('The user did not agree. Do not try again unless the user asks for it.')
           }
           const result = await answer(name, input, only, (more) => onRecord({ id, agent, ...more }))
-          onRecord({ id, agent, state: 'done', result: name === REVEAL_TOKEN.name || result?.image ? undefined : result })
+          onRecord({ id, agent, state: 'done', result: name === REVEAL_TOKEN.name || result?.image ? undefined : result?.parts ? result.parts.map(({ text }) => text).filter(Boolean).join('\n') : result })
           return result
         } catch (error) {
           onRecord({ id, agent, state: 'failed', result: error.message })

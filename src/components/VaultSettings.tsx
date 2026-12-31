@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { HEADER, LIMITS } from '../../core/tokens.js'
+import { HEADER, isPassword, LIMITS } from '../../core/tokens.js'
 import { t } from '../i18n'
 import { agentOf, LEAD, useAgents } from '../lib/agents'
 import { removeToken } from '../lib/api'
@@ -48,7 +48,7 @@ export function VaultSettings({ place, online }: Props) {
                     icon="token"
                     label={t('Edit: {name}', { name: token.name })}
                     title={token.name}
-                    note={[token.hosts.join(', '), mayUse(token.agents)].join(' · ')}
+                    note={[isPassword(token) ? t('Opens locked files') : token.hosts.join(', '), mayUse(token.agents)].filter(Boolean).join(' · ')}
                     trail={<Icon name="chevronRight" size={15} />}
                     onPress={() => setDraft(token)}
                   />
@@ -56,7 +56,10 @@ export function VaultSettings({ place, online }: Props) {
               ))}
             </ul>
             {vault.tokens.length < LIMITS.tokens && (
-              <div className="skill-actions"><Button kind="soft" size="tiny" icon="add" disabled={!online} label={t('New token')} onPress={() => setDraft({})} /></div>
+              <div className="skill-actions">
+                <Button kind="soft" size="tiny" icon="add" disabled={!online} label={t('New token')} onPress={() => setDraft({})} />
+                <Button kind="soft" size="tiny" icon="add" disabled={!online} label={t('New password')} onPress={() => setDraft({ kind: 'password' })} />
+              </div>
             )}
           </div>
           {vault.log.length > 0 && (
@@ -86,6 +89,7 @@ function Use({ title, end, note }: Used) {
 type EditorProps = { token: Partial<Token>; rev: number; onChange(vault: Tokens): void; onClose(): void }
 
 function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
+  const password = isPassword(token)
   const [allowed, setAllowed] = useState(!token.id || (token.agents ?? []).includes(LEAD))
   const [reveal, setReveal] = useState(token.reveal ?? false)
   const [sure, setSure] = useState(false)
@@ -102,40 +106,40 @@ function TokenEditor({ token, rev, onChange, onClose }: EditorProps) {
   }
 
   return (
-    <Sheet title={token.name ?? t('New token')} onClose={onClose}>
+    <Sheet title={token.name ?? t(password ? 'New password' : 'New token')} onClose={onClose}>
       <SaveForm
         action={token.id ? t('Save') : t('Add')}
         onSave={async (field) => {
           const [name, about, header, hosts, value] = ['name', 'about', 'header', 'hosts', 'value'].map(field)
-          onChange(await sendToken({ id: token.id, name, about, header, hosts, value, reveal, agents: allowed ? [LEAD] : [] }, rev))
+          onChange(await sendToken({ id: token.id, ...(password && { kind: 'password' }), name, about, header, hosts, value, reveal, agents: allowed ? [LEAD] : [] }, rev))
           onClose()
         }}
         message={error || (sure ? t('Are you sure? It cannot be undone') : '')}
         extra={token.id && (
-          <Button kind="quiet" size="small" danger label={sure ? t('Confirm') : t('Delete token')} onPress={() => void remove(token.id!)} />
+          <Button kind="quiet" size="small" danger label={sure ? t('Confirm') : t(password ? 'Delete password' : 'Delete token')} onPress={() => void remove(token.id!)} />
         )}
       >
-        <Field above label={t('Token name')} name="name" defaultValue={token.name} maxLength={LIMITS.name} required autoComplete="off" placeholder={t('E.g. GitHub')} />
-        <Field above label={t('What it is for')} name="about" defaultValue={token.about} maxLength={LIMITS.about} autoComplete="off" placeholder={t('E.g. Issues in my repositories')} />
+        <Field above label={t(password ? 'Password name' : 'Token name')} name="name" defaultValue={token.name} maxLength={LIMITS.name} required autoComplete="off" placeholder={t(password ? 'E.g. Bank statements' : 'E.g. GitHub')} />
+        <Field above label={t('What it is for')} name="about" defaultValue={token.about} maxLength={LIMITS.about} autoComplete="off" placeholder={t(password ? 'E.g. PDF files my bank sends by e-mail' : 'E.g. Issues in my repositories')} />
         <Field
           above
           type="password"
-          label={t('Token')}
+          label={t(password ? 'Password' : 'Token')}
           name="value"
-          maxLength={LIMITS.value}
+          maxLength={password ? LIMITS.password : LIMITS.value}
           required={!token.id}
           autoComplete="new-password"
-          placeholder={token.id ? t('Saved. Paste a new one to replace it') : undefined}
+          placeholder={token.id ? t(password ? 'Saved. Enter a new one to change it' : 'Saved. Paste a new one to replace it') : undefined}
         />
-        <Field above label={t('Addresses it may be sent to')} name="hosts" defaultValue={token.hosts?.join(', ')} required autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="api.github.com" />
+        {!password && <Field above label={t('Addresses it may be sent to')} name="hosts" defaultValue={token.hosts?.join(', ')} required autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="api.github.com" />}
         <Switch label={t('Meld Bot may use it')} note={t('In the main chat, in threads and in workflows.')} checked={allowed} onChange={({ target }) => setAllowed(target.checked)} />
-        <Field above label={t('Header it is sent in')} name="header" defaultValue={token.header ?? HEADER} autoComplete="off" autoCapitalize="none" spellCheck={false} />
-        <Switch
+        {!password && <Field above label={t('Header it is sent in')} name="header" defaultValue={token.header ?? HEADER} autoComplete="off" autoCapitalize="none" spellCheck={false} />}
+        {!password && <Switch
           label={t('Meld Bot may read its text')}
           note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, because it works on that computer.')}
           checked={reveal}
           onChange={({ target }) => setReveal(target.checked)}
-        />
+        />}
       </SaveForm>
     </Sheet>
   )

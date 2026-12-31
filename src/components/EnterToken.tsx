@@ -5,9 +5,9 @@ import { enterToken } from '../lib/api'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 
-type Props = { id: string; onCancel(): void }
+type Props = { id: string; password?: boolean; onCancel(): void }
 
-export function EnterToken({ id, onCancel }: Props) {
+export function EnterToken({ id, password, onCancel }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -30,7 +30,7 @@ export function EnterToken({ id, onCancel }: Props) {
         if (!busy) void save(new FormData(event.currentTarget))
       }}
     >
-      <Field type="password" label={t('Token')} placeholder={t('Paste the token here')} name="value" required maxLength={LIMITS.value} readOnly={busy} autoComplete="new-password" autoCapitalize="none" spellCheck={false} />
+      <Field type="password" label={t(password ? 'Password' : 'Token')} placeholder={t(password ? 'Enter the password here' : 'Paste the token here')} name="value" required maxLength={password ? LIMITS.password : LIMITS.value} readOnly={busy} autoComplete="new-password" autoCapitalize="none" spellCheck={false} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="consent-actions">
         <Button kind="soft" size="small" label={t('Cancel')} disabled={busy} onPress={onCancel} />

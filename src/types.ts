@@ -160,9 +160,9 @@ export type ThreadNotes = { gist: string; text: string; made: boolean; on: boole
 /** A file the agent keeps. `by` is who saved it last. */
 export type AgentFile = { id: string; name: string; size: number; kind: 'text' | 'image'; type: string; at: number; by: 'agent' | 'user' }
 /** A private token in the vault, without its text. `hosts` are the only places it can be sent to; `reveal` lets agents read it. */
-export type Token = { id: string; name: string; about: string; hosts: string[]; header: string; agents: string[]; reveal: boolean; at: number }
+export type Token = { id: string; kind?: 'password'; name: string; about: string; hosts: string[]; header: string; agents: string[]; reveal: boolean; at: number }
 /** An agent used a token or tried to. `asker` is the agent it was working for. */
-export type TokenUse = { at: number; agent: string; asker?: string; token: string; kind: 'request' | 'reveal'; host?: string; allowed: boolean }
+export type TokenUse = { at: number; agent: string; asker?: string; token: string; kind: 'request' | 'reveal' | 'unlock'; host?: string; allowed: boolean }
 /** `sealed` means that the saved tokens cannot be opened, because their key is gone. The newest use is first. */
 export type Tokens = { state: 'on' | 'sealed'; rev: number; tokens: Token[]; log: TokenUse[] }
 
@@ -201,7 +201,7 @@ export type Change = { label: string; value?: string; before?: string | boolean;
  * An agent asks for permission for a command or, with `changes`, for a change in the app itself.
  * With `once` it cannot be allowed until the reply ends.
  */
-export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean }
+export type Ask = { id: string; title: string; detail: string; once?: boolean; changes?: Change[]; note?: string; until?: number; chat?: string; run?: string; secret?: boolean; password?: boolean }
 export type Notice = { face?: import('./skin/contract').Appearance | import('./skin/contract').Mark; kind: 'reply' | 'failed' | 'question' | 'permission' | 'token'; title: string; chat?: string; text?: string; quiet?: boolean; again?: boolean }
 export type FlowJob = { chat: string; workflow: string; run?: string }
 /** `once` allows this one, `all` every one until the reply ends. */

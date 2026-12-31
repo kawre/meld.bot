@@ -31,7 +31,7 @@ export function TokenRequest({ ask, onCancel }: { ask: Ask; onCancel(): void }) 
         <Label kind="headline">{askTitle(ask)} · {fromServer(ask.title)}</Label>
         <Label kind="footnote">{writeAsk(ask)}</Label>
       </ScrollView>
-      <Field code secureTextEntry label={t('Token')} placeholder={t('Paste the token here')} maxLength={LIMITS.value}
+      <Field code secureTextEntry label={t(ask.password ? 'Password' : 'Token')} placeholder={t(ask.password ? 'Enter the password here' : 'Paste the token here')} maxLength={ask.password ? LIMITS.password : LIMITS.value}
         editable={!busy} value={value} onChangeText={setValue} onSubmitEditing={save} />
       <Problem message={problem} />
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>

@@ -19,7 +19,7 @@ const icons = {
   files: 'file', list_files: 'file', read_file: 'file', write_file: 'file', delete_file: 'file', show_image: 'file', show_task_pictures: 'file', make_image: 'file',
   skill: 'skill', save_skill: 'skill', remove_skill: 'skill',
   agent: 'agent', message_agent: 'agent', message_task: 'agent',
-  token: 'token', reveal_token: 'token', request_token: 'token',
+  token: 'token', reveal_token: 'token', request_token: 'token', request_password: 'token', open_locked_file: 'file',
   app: 'connections', list_tasks: 'connections', start_task: 'connections', read_task: 'connections', stop_task: 'connections', archive_task: 'connections',
   open_thread: 'newChat', message_thread: 'fromMain', tell_main_chat: 'toMain', archive_chat: 'archive',
   title: 'rename', set_chat_title: 'rename', set_thread: 'edit',
@@ -30,12 +30,12 @@ export const iconOf = ({ kind }: Pick<Deed, 'kind'>) =>
 
 const CHANGES = ['open_thread', 'message_thread', 'tell_main_chat', 'archive_chat', 'set_model', 'set_thread', 'create_agent', 'edit_agent', 'remove_agent', 'set_instructions', 'save_skill', 'remove_skill', 'new_chat', 'set_chat_title', 'branch_chat', 'remove_chat', 'restore_chat', 'stop_reply', 'place_agent', 'edit_group', 'remove_group']
 const NEWS = new Set([
-  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'delete_file',
+  ...CHANGES, 'agent', 'message_agent', 'start_task', 'message_task', 'stop_task', 'archive_task', 'app', 'reveal_token', 'request_token', 'request_password', 'open_locked_file', 'delete_file',
   'workflow', 'create_workflow', 'request_workflow_edit', 'schedule_workflow', 'clear_memory',
 ])
 export const isNews = ({ kind, thread }: Pick<Deed, 'kind' | 'thread'>) => NEWS.has(kind) || Boolean(thread)
 
-const PLAIN = new Set(['open_thread', 'message_thread', 'archive_chat', 'set_model', 'set_thread', 'search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
+const PLAIN = new Set(['open_thread', 'message_thread', 'archive_chat', 'set_model', 'set_thread', 'search', 'search_chat', 'skill', 'title', 'read_file', 'write_file', 'delete_file', 'reveal_token', 'request_token', 'request_password', 'create_workflow', 'create_agent', 'set_chat_title', 'workflow', 'schedule_workflow'])
 const ABOUT_AGENT = new Set(['edit_agent', 'remove_agent', 'set_instructions', 'place_agent'])
 const hostOf = (address: string) => /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?([^/?#:]+)/i.exec(address)?.[1] ?? ''
 const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
@@ -43,7 +43,7 @@ const fileOf = (path: string) => path.split(/[\\/]/).at(-1)!
 export function plainDetail({ kind, detail }: Pick<Deed, 'kind' | 'detail'>, nameOf = (id: string): string | undefined => id) {
   if (PLAIN.has(kind)) return detail
   if (kind === 'browser') return hostOf(detail)
-  if (kind === 'show_image') return hostOf(detail) || fileOf(detail)
+  if (kind === 'show_image' || kind === 'open_locked_file') return hostOf(detail) || fileOf(detail)
   if (kind === 'files') return detail.split(', ').map(fileOf).join(', ')
   if (ABOUT_AGENT.has(kind)) return nameOf(detail) ?? ''
   const [name, ...rest] = detail.split(': ')

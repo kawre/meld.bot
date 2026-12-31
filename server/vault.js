@@ -39,7 +39,7 @@ function connect({ address, access }) {
 /** @returns {import('../core/ports.js').TokenVault} */
 export function connectVault(to) {
   const call = connect(to)
-  return { show: call('show'), save: call('save'), remove: call('remove'), reset: call('reset'), held: call('held'), use: call('use', PATIENCE), reveal: call('reveal') }
+  return { show: call('show'), save: call('save'), remove: call('remove'), reset: call('reset'), held: call('held'), use: call('use', PATIENCE), reveal: call('reveal'), unlock: call('unlock') }
 }
 
 const APP_CALLS = ['show', 'names', 'key', 'search', 'connect', 'disconnect', 'allow', 'held', 'find', 'prepare', 'drop', 'run']

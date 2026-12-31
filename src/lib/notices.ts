@@ -14,5 +14,5 @@ export const noticeWords = (): Words => ({
   failed: t('The reply could not be finished'),
   question: t('Asks you a question'),
   permission: t('Waits for your permission'),
-  token: t('Asks for a private token'),
+  token: t('Asks for a token or a password'),
 })

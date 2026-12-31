@@ -1,8 +1,8 @@
-// Gives the Meldbot server one file from this computer, for a picture an agent shows in the chat.
+// Gives the Meldbot server one file from this computer, for a picture an agent shows in the chat or a locked file it opens.
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 
-const MAX_FILE = 4 * 1024 * 1024
+const MAX_FILE = 25_000_000
 
 /** The agent may read everything here anyway, so the path needs no checking. Only a regular file, because a pipe or a device might never end. */
 export async function sendFile(path, res) {

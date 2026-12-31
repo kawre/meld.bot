@@ -2,7 +2,7 @@
 // Who is asking comes from the Meldbot server; everything else is decided here, and a saved token never goes back to the user.
 import { ChatError } from '../core/ports.js'
 import { createMask } from '../core/secrets.js'
-import { headerOf, LIMITS, readToken } from '../core/tokens.js'
+import { headerOf, isPassword, LIMITS, readToken } from '../core/tokens.js'
 import { readRequest } from './request.js'
 
 const MAX_LOG = 500
@@ -14,7 +14,7 @@ const refuse = (text) => new ChatError('forbidden', text)
 const same = (a, b) => a.toLowerCase() === b.toLowerCase()
 
 /**
- * @typedef {{id: string, name: string, about: string, hosts: string[], header: string, agents: string[], reveal: boolean, value: string, at: number}} Token
+ * @typedef {{id: string, kind?: 'password', name: string, about: string, hosts: string[], header: string, agents: string[], reveal: boolean, value: string, at: number}} Token
  * @param {object} options
  * @param {{read(name: string): string | undefined, write(name: string, text: string): void}} options.storage encrypts what it keeps; `read` throws when it cannot open it
  * @param {ReturnType<import('./request.js').createSender>} options.send
@@ -60,7 +60,7 @@ export function createVault({ storage, send, newId = () => crypto.randomUUID(), 
     return {
       state: 'on',
       rev: data.rev,
-      tokens: data.tokens.map(({ id, name, about, hosts, header, agents, reveal, at }) => ({ id, name, about, hosts, header, agents, reveal, at })),
+      tokens: data.tokens.map(({ id, kind, name, about, hosts, header, agents, reveal, at }) => ({ id, ...(kind && { kind }), name, about, hosts, header, agents, reveal, at })),
       log: log.slice(-SHOWN).reverse(),
     }
   }
@@ -88,12 +88,12 @@ export function createVault({ storage, send, newId = () => crypto.randomUUID(), 
       const old = id === undefined ? undefined : data.tokens.find((one) => one.id === id)
       if (id !== undefined && !old) throw new ChatError('not-found', 'This token no longer exists.')
       const next = readToken(raw)
-      const fresh = value ? readValue(value) : undefined
+      const fresh = value ? (isPassword(next) ? readPassword : readValue)(value) : undefined
       if (data.tokens.some((one) => one !== old && same(one.name, next.name))) throw invalid(`There is already a token named "${next.name}".`)
-      if (!old && !fresh) throw invalid('Paste the token.')
+      if (!old && !fresh) throw invalid(isPassword(next) ? 'Enter the password.' : 'Paste the token.')
       if (!old && data.tokens.length >= LIMITS.tokens) throw new ChatError('limit', 'The vault is full. Delete a token first.')
       // Otherwise whoever gets into the app could send a saved token to themselves.
-      const wider = old && (next.hosts.some((host) => !old.hosts.includes(host)) || next.header !== old.header || (next.reveal && !old.reveal))
+      const wider = old && (isPassword(next) !== isPassword(old) || next.hosts.some((host) => !old.hosts.includes(host)) || next.header !== old.header || (next.reveal && !old.reveal))
       if (wider && !fresh) throw invalid('Paste the token again to change where it goes or who can read it.')
       const token = { ...next, id: old?.id ?? newId(), value: fresh ?? old.value, at: fresh ? now() : old.at }
       keep(old ? data.tokens.map((one) => (one === old ? token : one)) : [...data.tokens, token])
@@ -113,11 +113,12 @@ export function createVault({ storage, send, newId = () => crypto.randomUUID(), 
     },
 
     held: ({ agent }) =>
-      open() ? data.tokens.filter(({ agents }) => agents.includes(agent)).map(({ name, about, hosts, reveal }) => ({ name, about, hosts, reveal })) : [],
+      open() ? data.tokens.filter(({ agents }) => agents.includes(agent)).map(({ kind, name, about, hosts, reveal }) => ({ ...(kind && { kind }), name, about, hosts, reveal })) : [],
     async use(raw, signal) {
       const request = readRequest(raw)
       const { url } = request
-      const token = allow(raw, 'request', ({ hosts, header }) => {
+      const token = allow(raw, 'request', ({ kind, hosts, header }) => {
+        if (isPassword({ kind })) return 'This is a password to files. Use it with open_locked_file.'
         if (url?.protocol !== 'https:' || url.username || url.password || !hosts.includes(url.host)) return `This token works only with addresses starting with ${hosts.map((host) => `https://${host}/`).join(' or ')}.`
         return request.headers[headerOf(header).name] !== undefined && 'Leave out the header with the token. The vault adds it.'
       }, url?.host)
@@ -125,7 +126,14 @@ export function createVault({ storage, send, newId = () => crypto.randomUUID(), 
       return send({ ...request, headers: { ...request.headers, [name]: text.replace('{token}', () => token.value) } }, token.value, signal)
     },
     reveal: (raw) => ({ value: allow(raw, 'reveal', ({ reveal }) => !reveal && 'The user does not let agents read this token. Use it with use_token.').value }),
+    unlock: (raw) => ({ value: allow(raw, 'unlock', (one) => !isPassword(one) && 'This is not a password to files. Use it with use_token.', String(raw.file ?? '')).value }),
   }
+}
+
+function readPassword(raw) {
+  const value = typeof raw === 'string' ? raw.trim().normalize('NFC') : ''
+  if (!value || value.length > LIMITS.password || !value.isWellFormed() || /\p{Cc}/u.test(value)) throw invalid('This does not look like a password. It is one line of at most 500 characters.')
+  return value
 }
 
 function readValue(raw) {

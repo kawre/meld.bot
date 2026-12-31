@@ -149,8 +149,8 @@ export function createUnion({ store, settings, shelf, memory, tokens, apps, adap
     const { state, tokens: list = [], rev } = await tokens.show()
     if (state !== 'on') return false
     let now = rev
-    for (const { id, name, about, hosts, header, reveal, agents } of list.filter(lost)) {
-      ;({ rev: now } = await tokens.save({ id, name, about, hosts, header, reveal, agents: [LEAD, ...agents].slice(0, 100), rev: now }))
+    for (const { id, kind, name, about, hosts, header, reveal, agents } of list.filter(lost)) {
+      ;({ rev: now } = await tokens.save({ id, ...(kind && { kind }), name, about, hosts, header, reveal, agents: [LEAD, ...agents].slice(0, 100), rev: now }))
     }
     keep({ tokens: true })
     return true

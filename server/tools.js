@@ -42,8 +42,8 @@ export function createTools({ beat = BEAT, maxDesks = 200 } = {}) {
     if (method !== 'tools/call') return undefined
     try {
       const result = await desk.call(params?.name, params?.arguments ?? {}, stop)
-      const { image } = result
-      return { content: [image ? { type: 'image', mimeType: image.type, data: Buffer.from(image.data).toString('base64') } : { type: 'text', text: result }] }
+      const parts = result?.parts ?? [result?.image ? result : { text: result }]
+      return { content: parts.map(({ image, text }) => (image ? { type: 'image', mimeType: image.type, data: Buffer.from(image.data).toString('base64') } : { type: 'text', text })) }
     } catch (error) {
       return { content: [{ type: 'text', text: error.message }], isError: true }
     }
