@@ -56,9 +56,9 @@ function Line({ deed, place, helper, technical }: { deed: Deed; place?: Place; h
   const go = !leads ? undefined : id ? openTask && focused !== id && ((from: HTMLElement) => openTask(id, from.closest('[id^="message-"]')?.id.slice('message-'.length))) : place?.open
   const toggle = () => setOpen(!open)
   const face: ReactNode = program !== undefined ? <AdapterIcon kind={program} />
-    : place?.chat.main ? <Avatar size={24} glance="off" />
-      : place ? <ThreadIcon look={place.chat} size={24} />
-        : <span className="deed-tile"><Icon name={iconOf(deed)} size={14} /></span>
+    : place?.chat.main ? <Avatar size={20} glance="off" />
+      : place ? <ThreadIcon look={place.chat} size={18} />
+        : <Icon name={iconOf(deed)} size={16} />
   return (
     <li className="deed" data-state={state} data-leads={Boolean(go)}>
       <div className="deed-line">
@@ -68,8 +68,8 @@ function Line({ deed, place, helper, technical }: { deed: Deed; place?: Place; h
             {face}
           </span>
           <span className="deed-said">
-            <span className="deed-name">{nameDeed(deed)}</span>
-            {subject && <strong title={subject}>{subject}</strong>}
+            {nameDeed(deed)}
+            {subject && <>{' '}<strong title={subject}>{subject}</strong></>}
           </span>
           {state === 'done' ? <span className="sr-only">{t(deedStates.done)}</span> : (
             <span className="deed-state">

@@ -1045,30 +1045,26 @@ ul { list-style: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .from-user p { transition: background-color .24s, box-shadow .24s; }
 .from-user[data-pending='true'] p { background: var(--raised); box-shadow: inset 0 0 0 1px var(--edge); }
-.deeds { display: grid; gap: 1px; margin-bottom: 4px; width: min(560px, 100%); max-width: min(100% - 76px, 640px); color: var(--muted); font-size: var(--text-footnote); }
-.deeds ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.deeds .deeds-more { min-height: 32px; margin-inline: 5px; padding-inline: 9px; justify-content: flex-start; color: var(--muted); }
+.deeds { display: grid; gap: 1px; margin-block: 2px 6px; padding-left: 15px; width: min(560px, 100%); max-width: min(100% - 76px, 640px); color: var(--muted); font-size: var(--text-footnote); }
+.deeds ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.deeds .deeds-more { min-height: 28px; margin-inline: 0; padding-inline: 2px; gap: 10px; background: none; justify-content: flex-start; color: var(--muted); }
 .deeds-more svg { transition: transform 0.18s var(--ease); }
 .deeds-more[aria-expanded='true'] svg { transform: rotate(90deg); }
-.deed-line { display: flex; align-items: center; gap: 2px; }
-.deed-row { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; min-height: 36px; padding: 5px 12px 5px 6px; border-radius: 13px; color: var(--muted); font-size: var(--text-footnote); text-align: left; }
-.deed[data-leads='true'] .deed-row { background: var(--raised); }
-.deed-row > svg:last-child { flex: none; transition: transform 0.18s var(--ease); }
+.deed-line { display: flex; align-items: flex-start; gap: 4px; }
+.deed-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; padding: 5px 0; border-radius: 6px; color: var(--muted); font-size: var(--text-footnote); text-align: left; }
+.deed-row > svg:last-child { flex: none; height: 1lh; opacity: 0.6; transition: transform 0.18s var(--ease), opacity 0.18s var(--ease); }
 .deed-row[aria-expanded='true'] > svg:last-child { transform: rotate(90deg); }
-.deed-face { display: inline-flex; flex: none; align-items: center; gap: 6px; }
-.deed-face .adapter-icon { width: 24px; height: 24px; border-radius: 7px; }
-.deed-face .adapter-icon[data-kind] svg { width: 100%; height: 100%; }
-.deed-face .adapter-icon:not([data-kind]) svg { width: 14px; height: 14px; }
-.deed-tile { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--soft); }
-.deed-said { display: flex; gap: 6px; min-width: 0; }
-.deed-said > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.deed-name { flex: none; max-width: 100%; }
-.deed-said strong { min-width: 0; color: var(--ink); font-weight: 500; }
+.deed-face { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 18px; height: 1lh; }
+.deed-face .adapter-icon { width: 18px; height: 18px; border-radius: 5px; }
+.deed-face .adapter-icon svg { width: 100%; height: 100%; }
+.deed-face .adapter-icon:not([data-kind]) svg { padding: 3px; }
+.deed-said { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deed-said strong { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); font-weight: 500; transition: color 0.18s var(--ease); }
 .deed-state { display: inline-flex; flex: none; align-items: center; gap: 5px; white-space: nowrap; }
 .deed[data-state='waiting'] .deed-state { color: var(--ink); font-weight: 500; }
 .deed:is([data-state='failed'], [data-state='refused']) .deed-state { color: var(--error); }
-.deed-more { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }
-.deed-work { display: grid; gap: 8px; margin: 2px 14px 10px; }
+.deed-more { display: grid; flex: none; place-items: center; width: 28px; height: calc(1lh + 10px); border-radius: 6px; color: var(--muted); font-size: var(--text-footnote); opacity: 0.6; }
+.deed-work { display: grid; gap: 8px; margin: 2px 0 10px 26px; }
 .deed-work :is(p, dl, dd) { margin: 0; }
 .deed-work dl { display: grid; gap: 8px; }
 .deed-work :is(dt, p) { color: var(--muted); font-size: var(--text-footnote); }
@@ -1079,7 +1075,7 @@ details.technical > summary > svg { flex: none; transition: transform 0.18s var(
 details.technical:not([open]) > summary > svg { transform: none; }
 details.technical[open] > summary > svg { transform: rotate(90deg); }
 .technical pre { max-height: min(40vh, 320px); margin: 3px 0 0; padding: 8px 12px; overflow: auto; border-radius: 12px; background: var(--pressed); font: var(--text-footnote)/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (hover: hover) { .deed-row:hover, .deed-more:hover { background: var(--soft); } .deed[data-leads='true'] .deed-row:hover { background: var(--pressed); } }
+@media (hover: hover) { .deed-row:hover { color: var(--ink); } .deed-row:hover strong { color: var(--ink); } .deed-row:hover > svg:last-child, .deed-more:hover { opacity: 1; } .deed[data-leads='true'] .deed-row:hover strong { text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; } }
 
 .receipt {
   display: inline-flex;
@@ -1669,9 +1665,9 @@ details.technical[open] > summary > svg { transform: rotate(90deg); }
   .picture-lightbox[data-many='true'] { grid-template: 'large large large' minmax(0, 1fr) 'caption caption caption' auto 'previous foot next' auto / auto minmax(0, 1fr) auto; }
   .picture-thumb { width: 44px; height: 44px; }
   .deeds { max-width: 100%; }
-  .deed-row { min-height: 44px; }
-  .deed-said { display: grid; gap: 0; }
-  .deed-more { width: 44px; height: 44px; }
+  .deed-row { padding-block: 6px; }
+  .deed-said { display: -webkit-box; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .deed-more { width: 44px; height: calc(1lh + 12px); }
   .row.assistant .actions { padding-top: 0; }
   /* On a line of its own, this button would leave a gap while it is hidden. */
   .row.assistant:has(> .actions[data-lone]) { flex-wrap: nowrap; }
