@@ -86,6 +86,13 @@ function beside(raw, name) {
 const SPEECH_TASK = /speech-recognition|speech-to-text|transcri/i
 const SPEECH_NAME = /whisper|transcri|speech-to-text|parakeet|canary|voxtral|asr|stt/i
 
+const isLanguage = (code) => typeof code === 'string' && code.length <= LIMITS.language && /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(code)
+
+function readLanguages(item) {
+  const list = [item?.languages, item?.language].find(Array.isArray) ?? []
+  return [...new Set(list.filter(isLanguage))].slice(0, LIMITS.languages)
+}
+
 function readModels(body) {
   let answer
   try {
@@ -99,7 +106,8 @@ function readModels(body) {
     if (typeof item?.task === 'string' && !SPEECH_TASK.test(item.task)) continue
     const id = typeof item === 'string' ? item : item?.id ?? item?.name
     if (typeof id !== 'string' || !id || id !== id.trim() || id.length > LIMITS.model || /[\x00-\x1f\x7f]/.test(id)) continue
-    found.set(id, { id, live: item.streaming === true })
+    const languages = readLanguages(item)
+    found.set(id, { id, live: item.streaming === true, ...(languages.length && { languages }) })
   }
   const models = [...found.values()]
   return [...models.filter(({ id }) => SPEECH_NAME.test(id)), ...models.filter(({ id }) => !SPEECH_NAME.test(id))].slice(0, LIMITS.models)

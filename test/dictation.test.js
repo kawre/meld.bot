@@ -12,6 +12,7 @@ import { createApi, guard } from '../server/api.js'
 import { openDictation, readEndpoint } from '../server/dictation.js'
 import { plainVault } from '../server/settings.js'
 import { dictationControl, drawWaveform, voiceLevel } from '../src/lib/dictation.ts'
+import { languageChoices, speaks } from '../src/lib/spokenLanguages.ts'
 import { addSpoken, RATE, toWav } from '../src/lib/wav.ts'
 
 const docs = () => {
@@ -225,12 +226,12 @@ test('models come from the list of the service, speech ones first and other kind
   const dictation = opened(async (url, { headers }) => {
     seen.push([url, headers.authorization])
     return Response.json({ data: [
-      { id: 'gpt-5' }, { id: 'whisper-1' }, { id: 'tinyasr', task: 'automatic-speech-recognition', streaming: true },
+      { id: 'gpt-5' }, { id: 'whisper-1' }, { id: 'tinyasr', task: 'automatic-speech-recognition', streaming: true, languages: ['pl', 'en', 'pl', 'not a code', 7] },
       { id: 'piper', task: 'text-to-speech' }, { id: 'whisper-1' }, { id: 'a\nb' }, { id: '' }, { id: 7 }, null, { id: 'x'.repeat(LIMITS.model + 1) },
     ] })
   })
   assert.deepEqual(await dictation.models({ url: 'https://a.example/v1' }), { models: [
-    { id: 'whisper-1', live: false }, { id: 'tinyasr', live: true }, { id: 'gpt-5', live: false },
+    { id: 'whisper-1', live: false }, { id: 'tinyasr', live: true, languages: ['pl', 'en'] }, { id: 'gpt-5', live: false },
   ] })
   await dictation.models({ url: 'https://a.example/v1/audio/transcriptions', key: 'sk-new' })
   await dictation.models({ url: 'https://b.example/v1' })
@@ -239,6 +240,12 @@ test('models come from the list of the service, speech ones first and other kind
     ['https://a.example/v1/models', 'Bearer sk-new'],
     ['https://b.example/v1/models', undefined],
   ])
+})
+
+test('languages to pick from follow the model, and a region counts as its language', () => {
+  assert.deepEqual(languageChoices(['pl', 'en', 'xx']), [{ value: 'en', label: 'English (en)' }, { value: 'pl', label: 'Polski (pl)' }, { value: 'xx', label: 'xx' }])
+  assert.ok(languageChoices(undefined).length > 50)
+  assert.deepEqual([speaks(['pt'], 'pt-BR'), speaks(['pl'], 'de'), speaks(undefined, 'de'), speaks(['pl'], '')], [true, false, true, true])
 })
 
 test('other shapes of the list are understood, and no list is not an error', async () => {

@@ -10,7 +10,7 @@ import type { Dictation, Status } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Spinner } from '../ui/Spinner'
-import { DictationModel } from './DictationModel'
+import { DictationLanguage, DictationModel } from './DictationModel'
 import { SaveForm } from './SaveForm'
 
 export function DictationSettings({ status, online }: { status: Status; online: boolean }) {
@@ -35,11 +35,13 @@ function ServiceForm({ settings, safe, online, onDone }: { settings: Dictation; 
   const [version, setVersion] = useState(0)
   const [sure, setSure] = useState(false)
   const [model, setModel] = useState(settings.model)
+  const [language, setLanguage] = useState(settings.language)
   const found = useDictationModels(settings.url, online)
   const { busy, problem, run } = useTask()
   const show = (next: Dictation) => {
     onDone(next)
     setModel(next.model)
+    setLanguage(next.language)
     found.ask({ url: next.url, key: '' })
     setSure(false)
   }
@@ -52,7 +54,7 @@ function ServiceForm({ settings, safe, online, onDone }: { settings: Dictation; 
         inline
         action={t('Save')}
         disabled={!online || busy}
-        onSave={async (field) => show(await saveDictation({ url: field('url'), key: field('key'), model, language: field('language') }))}
+        onSave={async (field) => show(await saveDictation({ url: field('url'), key: field('key'), model, language }))}
         extra={settings.url && (
           <Button
             kind="quiet" size="small" danger disabled={!online || busy} label={sure ? t('Remove anyway') : t('Remove')}
@@ -69,7 +71,7 @@ function ServiceForm({ settings, safe, online, onDone }: { settings: Dictation; 
           ? <Field above type="password" label={t('API key (if needed)')} name="key" onBlur={(event) => found.ask({ key: event.target.value })} placeholder={settings.key ? t('Saved. Enter a new one to change it') : undefined} maxLength={LIMITS.key} autoComplete="new-password" />
           : <p>{t('Use HTTPS or Tailscale to send secrets.')}</p>}
         <DictationModel found={found} value={model} onChange={setModel} />
-        <Field above label={t('Language you speak, e.g. en (empty: any)')} name="language" defaultValue={settings.language} maxLength={LIMITS.language} autoComplete="off" spellCheck={false} />
+        <DictationLanguage known={found.models.find(({ id }) => id === model)?.languages} value={language} onChange={setLanguage} />
       </SaveForm>
     </>
   )
