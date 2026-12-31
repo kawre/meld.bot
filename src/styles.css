@@ -461,7 +461,7 @@ ul { list-style: none; }
 .dictation-voice time { font-variant-numeric: tabular-nums; }
 /* A long suggestion shows only its beginning on a phone until it is accepted. */
 .composer-suggestion { display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: var(--round-medium); margin-bottom: 6px; padding: 4px 12px; border-radius: 18px; background: var(--soft); font-size: var(--text-subheadline); text-align: left; }
-.composer-suggestion span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-suggestion span { min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; }
 .composer-suggestion strong { flex: none; font-size: var(--text-footnote); font-weight: 600; color: var(--muted); }
 @media (hover: hover) { .composer-suggestion:hover { background: var(--hover); } }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }

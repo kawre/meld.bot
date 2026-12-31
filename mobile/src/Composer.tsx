@@ -160,7 +160,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
         {background}
         {hint && (
           <Press style={styles.suggestion} label={`${t('Use the suggested message')}: ${hint}`} onPress={() => { onText(hint); input.current?.focus() }}>
-            <Label kind="subheadline" style={styles.space} numberOfLines={1}>{hint}</Label>
+            <Label kind="subheadline" style={styles.space} numberOfLines={2} ellipsizeMode="tail">{hint}</Label>
             <Label kind="footnote" muted style={styles.use}>{t('Use')}</Label>
           </Press>
         )}
