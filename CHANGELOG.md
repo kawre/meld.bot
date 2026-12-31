@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.45.1](https://github.com/kawre/meld.bot/compare/v1.45.0...v1.45.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* give Gemini the tools of an app connected in the middle of a chat ([#242](https://github.com/kawre/meld.bot/issues/242)) ([9e62390](https://github.com/kawre/meld.bot/commit/9e62390bd71ff3bb10979ed658d0270652561f85))
+* keep the title of a thread on a passing question ([#241](https://github.com/kawre/meld.bot/issues/241)) ([305f0de](https://github.com/kawre/meld.bot/commit/305f0dece3fa4e7e27df9f12e9a378b95ea6e035))
+
 ## [1.45.0](https://github.com/kawre/meld.bot/compare/v1.44.0...v1.45.0) (2026-12-31)
 
 
