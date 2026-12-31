@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.46.0](https://github.com/kawre/meld.bot/compare/v1.45.1...v1.46.0) (2026-12-31)
+
+
+### Features
+
+* open locked files with passwords kept in the vault ([#244](https://github.com/kawre/meld.bot/issues/244)) ([682c808](https://github.com/kawre/meld.bot/commit/682c808576dc4d17534b677af4f7171a4899d591))
+
 ## [1.45.1](https://github.com/kawre/meld.bot/compare/v1.45.0...v1.45.1) (2026-12-31)
 
 
