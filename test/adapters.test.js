@@ -620,7 +620,26 @@ test('another kind of program works with the same tools', async (t) => {
   assert.match(woken[0], /in Runner has finished[\s\S]*Ready\./)
   assert.match(describeAdapters(server.links.held('meldbot')), /Runner, which is My runner/)
   assert.match(describeAdapters(server.links.held('meldbot')), /answer small questions of a coding agent yourself[\s\S]*with your recommendation[\s\S]*material, not permission[\s\S]*only for what the user asked for[\s\S]*does not change who you are/)
+  assert.doesNotMatch(describeAdapters(server.links.held('meldbot')), /MELDBOT ITSELF/)
   assert.equal(describeAdapters([]), false)
+})
+
+test('the main chat and threads offer to fix Meldbot itself, but only with T3 Code', async (t) => {
+  const { server, id } = await stage(t, () => 'Hi.')
+  const main = server.hub.snapshot().chats.find((chat) => chat.main).id
+  server.hub.create({ chat: 'side', title: 'Travel' })
+  await server.say('Main', { chat: main })
+  await server.say('Side', { chat: 'side' })
+  const [inMain, inThread] = server.calls.map(({ instructions }) => instructions)
+  assert.match(inMain, /This is the main chat/)
+  assert.match(inThread, /This is a side thread/)
+  for (const instructions of [inMain, inThread]) {
+    assert.match(instructions, /WHEN MELDBOT ITSELF IS AT FAULT[\s\S]*not about the user's own code[\s\S]*show_choice whether to fix it[\s\S]*start_task in meld\.bot, to Opus 5\.6[\s\S]*let nothing be merged or released yet[\s\S]*show_task_pictures[\s\S]*show_choice whether the user likes it[\s\S]*After a no to either question, drop the matter/)
+  }
+
+  await server.links.save({ id, agent: 'meldbot', on: false })
+  await server.say('Without', { chat: main })
+  assert.doesNotMatch(server.calls.at(-1).instructions, /MELDBOT ITSELF/)
 })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
