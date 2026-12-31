@@ -138,7 +138,7 @@ export function createFlows({ store, chat, pipeline, limits, running = RUNNING, 
 
   async function ask(plan, run, step, question, signal) {
     const did = []
-    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], ...(step.job && { job: step.job }), task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push([kind, detail].filter(Boolean).join(': ')) })
+    const reply = await chat().reply({ messages: [{ role: 'user', text: question }], ...(step.job && { job: step.job }), task: { id: `${run}-${step.id}-${++asked}`, run, chat: plan.chat } }, signal, { action: ({ kind, detail, state }) => kind && state !== 'done' && did.push(`${[kind, detail].filter(Boolean).join(': ')}${state === 'failed' ? ' (failed)' : ''}`) })
     let text = ''
     let pictures = false
     for await (const part of reply) {

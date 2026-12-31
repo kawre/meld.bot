@@ -141,11 +141,11 @@ Meld Bot can use your private tokens, e.g. for GitHub, without seeing them. Add 
 - A saved token never comes back to any device. To add an address, change the header or let Meld Bot read the token, paste it again; so somebody who gets into your Meldbot can use the tokens there, but not take them.
 - "Meld Bot may read its text" is off by default. Command-line programs need it, but then the text goes to the model and may stay on the computer that all agents share. Meldbot hides it in chats and steps, nowhere else.
 
-**Passwords to files** are kept in the same vault, e.g. for statements a bank sends as locked PDF files. Choose "New password" on the page, or let Meld Bot ask for one in the chat. With it Meld Bot opens a locked PDF or ZIP, wherever the file is: at a public https address, such as the link a connected app gives for an attachment, or on the computer it works on.
+**Passwords to files** are kept in the same vault, e.g. for statements a bank sends as locked PDF files. Choose "New password" on the page, or let Meld Bot ask for one in the chat. With it Meld Bot opens a locked PDF or ZIP, wherever the file is: at a public https address, such as the link a connected app gives for an attachment, or on the computer it works on. This works in steps of workflows too.
 
 - The vault gives the password only to the part of the server that opens the file. Meld Bot gets what is inside, never the password, and has no switch to read it. It is hidden if the opened text repeats it, unless it is shorter than 8 characters: those could not be told from ordinary words and numbers. A page shown as a picture is not checked.
 - Of a ZIP it gets the list, and then one file at a time: a PDF, a picture or a text. Files up to 25 MB work. Other locked files, such as Office documents, 7z and RAR, do not.
-- On your own computer each file waits for your yes, unless the chat has full access. After five wrong passwords in a reply Meld Bot cannot try any more.
+- On your own computer each file waits for your yes, unless the chat has full access. A step of a workflow always asks there, and after 15 minutes without an answer it counts as a no. After five wrong passwords in a reply Meld Bot cannot try any more.
 - A locked PDF you attach to a message still asks you for its password yourself, and that one is not saved.
 
 What protects the tokens and passwords depends on where Meldbot runs:
@@ -162,6 +162,7 @@ Agents can use your other apps, e.g. Gmail, Google Calendar, Drive or Notion, th
 
 - With usual permissions, and always on a server in containers, reading runs at once. Anything that sends, changes, deletes or cannot be judged needs your yes for that one call, and the request shows the app, the account and the whole content. What you agreed to is exactly what is sent, once. "Until the reply ends" does not apply here.
 - What an action does comes from Composio's marks, which it gives "on a best-effort basis". When there is no mark, or the name does not clearly say that the action only reads, Meldbot asks.
+- Steps of workflows can use the same apps, also on a schedule. Reading needs nobody there; anything else waits for your yes, and after 15 minutes without an answer it counts as a no.
 - The log on the page shows what was done, without contents.
 - Agents get at most 30,000 characters of an answer, marked as material and not instructions. That helps against messages that try to give orders, but does not rule them out: an agent that may read your mail can be deceived by it, and what it read goes to its model.
 
@@ -412,6 +413,8 @@ result = end("Result", after=summary)
 ```
 
 `get`, `feed`, `words` and `parallel` fetch things from the web, `memory` lasts from one run to the next, `returns` makes an agent answer in checked JSON, and `each` asks it once for every item of a list, or not at all when the list is empty. The whole language is in `server/pipeline/meldbot.py`.
+
+Steps done by Meld Bot can also use your [connected apps](#connected-apps), [private tokens and passwords to files](#private-tokens-and-passwords), and Meld Bot's own files, e.g. to read a statement that comes by mail as a locked PDF every morning and update your notes. Name the app and the password in the prompt; the password itself never gets there. The editor sees the names of what is connected and allowed, never what is inside, and builds the steps so that one short question is enough on a day without news. Python steps cannot use apps, tokens or passwords themselves: they get what an earlier step has read. When a sign-in has expired or a file does not open, a workflow the editor builds should fail or say so, not end as if there was nothing new.
 
 Meldbot saves the result of every step and every item. When a step fails or the server restarts, the run goes on from that step, not from the beginning. Each step also keeps its time, its tries and what it printed, with the line and the values where it failed. You see them by tapping the step, and the editor reads the same when it tests its work or when you tell it that a run went wrong. Up to three runs work at once and the others wait in line. Every run gets its own folder on the agents' computer, separate from the app and its data; workflows share that computer. Without it, the code runs on your own computer, and the app asks you first when an agent wrote it, except in a chat with full access.
 

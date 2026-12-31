@@ -12,7 +12,7 @@ import { ChatError } from './ports.js'
 import { createMask } from './secrets.js'
 import { calledSkill, findSkill, MAX_NOTES, readSkills } from './skills.js'
 import { createTalk } from './talk.js'
-import { ASK_FOR_TOKEN, describeTokens } from './tokens.js'
+import { ASK_FOR_TOKEN, describeTokens, isPassword } from './tokens.js'
 
 const TASK = "Reply in the user's language and in Markdown, unless the task says otherwise. The task decides the form and the length: give all it asks for, with the details that matter, and no padding."
 const PLAIN = `HOW YOU TALK
@@ -132,6 +132,9 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
     }
   }
 
+  /** A vault that is down does not stop an ordinary reply. */
+  const heldTokens = async (agent) => (tokens ? await Promise.resolve(tokens.held({ agent })).catch(() => []) : [])
+
   /** Opens a reply and accepts follow-ups to it while it lasts. */
   async function track(chat, talk, signal) {
     const forget = () => talks.get(chat) === talk && talks.delete(chat)
@@ -212,6 +215,16 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
             })),
           }
         }),
+      }
+    },
+
+    async reach() {
+      const [held, apps] = tools ? await Promise.all([heldTokens(LEAD), connected?.held(LEAD) ?? []]) : [[], []]
+      return {
+        apps: apps.map(({ id, name }) => ({ id, name })),
+        passwords: locked ? held.filter(isPassword).map(({ name, about }) => ({ name, about })) : [],
+        tokens: held.filter((one) => !isPassword(one)).map(({ name, about, hosts }) => ({ name, about, hosts })),
+        asks: !contained,
       }
     },
 
@@ -350,8 +363,7 @@ export function createChat({ ask: askUser, providers, settings, tools, papers, f
       const opening = editing ? [] : [remembered(), thread && recall?.list?.(thread)].filter(Boolean)
       let count = 0
       const ask = async (messages, signal) => {
-        // A vault that is down does not stop an ordinary reply.
-        const held = desk && tokens && !editing ? await Promise.resolve(tokens.held({ agent: id })).catch(() => []) : []
+        const held = desk && !editing ? await heldTokens(id) : []
         const linked = desk && outside ? await outside.held(id) : []
         // Programs number their actions anew in every reply.
         const own = ++count

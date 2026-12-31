@@ -72,10 +72,10 @@ export function space(t) {
     const locked = { id: 'b', label: 'B', fields: [{ name: 'key', label: 'Key', type: 'secret', required: true }], reply: () => assert.fail() }
     const flows = createFlows({ store, chat: () => chat, pipeline: { ...createPipeline({ home }), ...(options.trusts && { sandboxed: true }) }, ...options })
     const schedules = createScheduler({ store, jobs: { workflow: flows.job }, ...(options.clock && { now: options.clock }) })
-    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), ask: asks.ask, ...options })
+    const flowTools = createFlowTools({ flows: () => flows, hub: () => hub, store, schedules, status: () => chat.status(), reach: () => chat.reach(), ask: asks.ask, ...options })
     const links = openAdapters({ store, vault: plainVault, ...options })
     const adapters = createAdapters({ adapters: links, ask: asks.ask, hub: () => hub, store, media, ...options })
-    const chat = createChat({ contained: options.contained, ask: asks.ask, providers: [provider, locked], tools, adapters, tokens: options.tokens, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
+    const chat = createChat({ contained: options.contained, ask: asks.ask, providers: [provider, locked], tools, adapters, tokens: options.tokens, locked: options.locked, connected: options.connected, flows: flowTools, settings: createSettings({ store, providers: [provider, locked], vault: plainVault }) })
     const hub = createHub({ chat, store, asks, media, flows, flowTools, schedules, adapters })
     const api = createApi({ hub, chat, media, flows, schedules, adapters: links })
     const server = { adapters, links, media, schedules, store, asks, calls, flows, chat, hub, api, close: () => { adapters.close(); hub.close(); tools.close() } }
