@@ -391,6 +391,12 @@ test('a thread still called by its former agent is renamed by its topic, once, a
   assert.deepEqual(look('own'), ['Stefan i ja', true, 'Stefan'])
   assert.deepEqual(['stocks', 'vague', 'own'].map((id) => hub.look(id).renamed?.from), ['Stefan', undefined, undefined])
 
+  title = 'Dostęp do poczty'
+  say('stocks', 'Can you read my mail')
+  await settled()
+  assert.equal(hub.look('stocks').title, 'Giełda', 'a passing question does not replace a name taken from the purpose')
+  title = 'Stefan'
+
   say('vague', 'Plan my week')
   await settled()
   assert.equal(hub.look('vague').title, 'Ola', 'the name of an agent is not a topic')
