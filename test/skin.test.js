@@ -514,14 +514,15 @@ test('saved sidebar width is applied without transition when reopening the chats
   assert.match(css, /\[data-sidebar-anim\]\s+\.scrim\s*\{[^}]*transition:\s*opacity/)
 })
 
-test('a long suggestion stays available outside the message field until accepted', async () => {
+test('a long suggestion appears beside the empty textarea without becoming its placeholder', async () => {
   const { from } = await load()
   const { Composer } = await from('components/Composer.tsx')
   const suggestion = 'W'.repeat(120)
   const props = { suggestion, input: { current: null }, insertRef: { current: null } }
   const html = draw(Composer, props)
-  assert.match(html, /<button[^>]*type="button"[^>]*composer-suggestion[^>]*><span>W{120}<\/span>/)
-  assert.doesNotMatch(html.slice(html.indexOf('class="composer-row"')), /W{120}/)
+  assert.match(html, /<textarea[^>]*placeholder=""[^>]*><\/textarea><span class="composer-suggestion"[^>]*>W{120}<\/span>/)
+  assert.match(html, /<button[^>]*type="button"[^>]*title="Tab · W{120}"/)
+  assert.doesNotMatch(html, /type="submit"/)
   assert.doesNotMatch(draw(Composer, { ...props, busy: true }), /W{120}/)
 })
 

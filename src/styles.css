@@ -460,10 +460,11 @@ ul { list-style: none; }
 .dictation-wave { flex: 1; min-width: 0; height: 24px; color: var(--ink); mask-image: linear-gradient(to right, transparent, black 40%); }
 .dictation-voice time { font-variant-numeric: tabular-nums; }
 /* A long suggestion shows only its beginning on a phone until it is accepted. */
-.composer-suggestion { display: flex; align-items: center; gap: 10px; max-width: 100%; min-height: var(--round-medium); margin-bottom: 6px; padding: 4px 12px; border-radius: 18px; background: var(--soft); font-size: var(--text-subheadline); text-align: left; }
-.composer-suggestion span { min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; line-height: 1.35; }
-.composer-suggestion strong { flex: none; font-size: var(--text-footnote); font-weight: 600; color: var(--muted); }
-@media (hover: hover) { .composer-suggestion:hover { background: var(--hover); } }
+.composer-row[data-suggestion] { align-items: center; }
+.composer-row[data-suggestion] .composer-text { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.composer-row[data-suggestion] .ui-input, .composer-suggestion { grid-area: 1 / 1; }
+.composer-row[data-suggestion] .ui-input { align-self: stretch; }
+.composer-suggestion { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; padding-inline: 4px; color: var(--muted); pointer-events: none; }
 .composer-row { display: flex; align-items: flex-end; gap: 6px; }
 .composer-start, .composer-end { display: flex; align-items: center; gap: 6px; flex: none; }
 .dock-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin: 3px var(--bubble-inset) 0; }

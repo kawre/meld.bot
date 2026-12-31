@@ -1,5 +1,5 @@
 import {
-  Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Brain, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
+  Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowRight, ArrowRightToLine, ArrowUp, ArrowUpLeft, ArrowUpRight, BookOpen, Brain, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
   CircleAlert, Clock3, Cloud, CloudOff, Copy, CornerDownRight, CornerUpLeft, Ellipsis, FileText, Flag, GitFork, Globe, Info, KeyRound, Layers, LayoutGrid, Lightbulb, ListTodo, type LucideProps, Maximize, MessageCircle, MessageCircleQuestionMark, Mic, Minus,
   Monitor, Moon, PanelLeft, PanelRight, Paperclip, Pencil, Plug, Plus, QrCode, RotateCw, Search, Settings2, Share, ShieldQuestion, SlidersHorizontal, SmilePlus, Square,
   Play, Redo2, SquarePen, SquareTerminal, Star, Sun, Trash2, Undo2, UserRound, Volume2, Workflow, Wrench, X,
@@ -37,6 +37,7 @@ const glyphs = {
   fromMain: [CornerDownRight],
   send: [ArrowUp, 1.25],
   stop: [Stop, 0.75],
+  acceptSuggestion: [ArrowRightToLine],
   insert: [ArrowUpLeft],
   attach: [Paperclip],
   mic: [Mic, 1.12],

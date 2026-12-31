@@ -15,7 +15,6 @@ import type { Attachment, Skill } from '../types'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
-import { Press } from '../ui/Press'
 import { Round } from '../ui/Round'
 import { Row } from '../ui/Row'
 import { slugOf } from '../../core/skills.js'
@@ -46,6 +45,7 @@ type Props = {
 const isTouch = matchMedia('(pointer: coarse)').matches
 const INLINE_PAD = 8
 const CARET_BUFFER = 8
+const MIN_SUGGESTION_WIDTH = 96
 
 let measureCanvas: CanvasRenderingContext2D | null | undefined
 function measureText(value: string, font: string) {
@@ -160,7 +160,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
   useUnsaved(text !== '' || files.length > 0 || dictation.listening || dictation.holding)
   const canSend = !files.some(isUnread) && (dictation.listening || (!dictation.holding && (text.trim() !== '' || files.length > 0)))
   const hint = !busy && !text && files.length === 0 && !dictation.holding ? suggestion : undefined
-  const placeholder = message ? message : hint ? t('Write…') : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
+  const placeholder = message ? message : hint ? '' : busy ? t('{name} is working · Add something…', { name }) : t('{name} · Write…', { name })
 
   function alignInk() {
     const [ink, field] = [inkRef.current, input.current]
@@ -178,7 +178,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
     if (!row || !start || !end || !field || row.clientWidth === 0) return
     const gap = parseFloat(getComputedStyle(row).columnGap) || 6
     const budget = row.clientWidth - start.offsetWidth - end.offsetWidth - 2 * gap - INLINE_PAD - CARET_BUFFER
-    setStacked(shouldStackComposer(text, placeholder, budget, (value) => measureText(value, fontOf(field))))
+    setStacked(hint ? budget < MIN_SUGGESTION_WIDTH : shouldStackComposer(text, placeholder, budget, (value) => measureText(value, fontOf(field))))
   })
 
   useLayoutEffect(() => {
@@ -193,7 +193,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
 
   useLayoutEffect(() => {
     measureLayout()
-  }, [text, placeholder, think, busy, canSend, dictation.listening, dictation.working])
+  }, [text, placeholder, think, hint, busy, canSend, dictation.supported, dictation.listening, dictation.working])
 
   useEffect(() => {
     const row = rowRef.current
@@ -288,13 +288,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
       {files.length > 0 && (
         <Files files={files} onRemove={(index) => editFiles((current) => current.filter((file) => file !== files[index]))} />
       )}
-      {hint && (
-        <Press className="composer-suggestion" title={hint} label={`${t('Use the suggested message')}: ${hint}`} onPress={() => accept(hint)}>
-          <span>{hint}</span>
-          <strong>{isTouch ? t('Use') : 'Tab'}</strong>
-        </Press>
-      )}
-      <div className="composer-row" ref={rowRef}>
+      <div className="composer-row" data-suggestion={Boolean(hint) || undefined} ref={rowRef}>
         <div className="composer-start" ref={startRef}>
           <div className="menu-area" ref={menuArea}>
             <Round kind="soft" icon="add" label={t('Add')} aria-expanded={menu} onPress={() => setMenu(!menu)} />
@@ -372,6 +366,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
               submit()
             }}
           />
+          {hint && <span className="composer-suggestion" aria-hidden="true">{hint}</span>}
           {spoken.length > 0 && <SpokenInk ref={inkRef} text={text} spoken={spoken} settling={dictation.working} />}
         </div>
         {message && (
@@ -382,6 +377,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           </div>
         )}
         <div className="composer-end" ref={endRef}>
+          {hint && <Round icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} hint={`Tab · ${hint}`} onPress={() => accept(hint)} />}
           {dictation.supported && (
             <Round
               kind="soft"
@@ -396,7 +392,7 @@ export function Composer({ busy, input, agent, insertRef, skills = [], onSkills,
           {busy && (
             <Round key="stop" kind={canSend ? 'soft' : 'accent'} icon="stop" label={t('Stop')} onPress={onStop} />
           )}
-          {(!busy || canSend) && (
+          {!hint && (!busy || canSend) && (
             <Round key="send" submit kind={dictation.listening ? 'strong' : 'accent'} icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!canSend} />
           )}
         </div>

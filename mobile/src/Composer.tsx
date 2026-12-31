@@ -19,7 +19,6 @@ import { LOCKED } from './PdfCard'
 import { Glass } from './ui/Glass'
 import { Button } from './ui/Button'
 import { Field, type FieldHandle } from './ui/Field'
-import { Press } from './ui/Press'
 import { Round } from './ui/Round'
 import { Shade } from './ui/Shade'
 import { WAVE, waveHeight, waveOpacity } from '../../src/lib/dictation'
@@ -109,6 +108,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
   }
   useEffect(() => stopWatching, [])
   function write(next: string) {
+    if (hint && next === '\t') return onText(hint)
     onText(next)
     if (!next) return stopWatching()
     input.current?.measureInWindow((x, y, width, height) => {
@@ -133,16 +133,18 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
     return () => listener.remove()
   }, [])
 
-  const trailing = dictation.listening || (busy && canDictate) ? BUTTON + EDGE : 0
+  const showThink = open && !message && !job?.think
+  const trailing = dictation.listening || ((busy || hint) && canDictate) ? BUTTON + EDGE : 0
   const place = useAnimatedStyle(() => {
-    const side = interpolate(spread.value, [0, 1], [BUTTON + EDGE, 0])
+    const inset = hint && spread.value < 1 ? 1 : 1 - spread.value
+    const side = (BUTTON + EDGE) * inset
     return {
-      marginLeft: side,
-      marginRight: side + trailing * (1 - spread.value),
+      marginLeft: hint && showThink ? side * 2 : side,
+      marginRight: side + trailing * inset,
       marginTop: interpolate(spread.value, [0, 1], [above, 0]),
       marginBottom: interpolate(spread.value, [0, 1], [below, row]),
     }
-  }, [above, below, row, trailing])
+  }, [above, below, row, trailing, hint, showThink])
   return (
     <View style={[styles.root, { paddingBottom: bottom }]} pointerEvents="box-none">
       {/* The chat text fades under the card but stays visible beneath the glass. */}
@@ -158,12 +160,6 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
         }}
       >
         {background}
-        {hint && (
-          <Press style={styles.suggestion} label={`${t('Use the suggested message')}: ${hint}`} onPress={() => { onText(hint); input.current?.focus() }}>
-            <Label kind="subheadline" style={styles.space} numberOfLines={2} ellipsizeMode="tail">{hint}</Label>
-            <Label kind="footnote" muted style={styles.use}>{t('Use')}</Label>
-          </Press>
-        )}
         {dictation.problem !== '' && <View style={styles.speech}>
           <Label accessibilityRole="alert" kind="subheadline" style={{ flex: 1, color: colors.error }}>{dictation.problem}</Label>
           <Round kind="plain" icon="close" label={t('Close')} onPress={dictation.dismiss} />
@@ -178,7 +174,17 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             <Files files={files} size={THUMB} onRemove={(index) => onFiles((all) => all.filter((_, i) => i !== index))} />
           </ScrollView>
         )}
-        <Animated.View style={place}>
+        <Animated.View
+          style={place}
+          onLayout={({ nativeEvent }) => {
+            // Folding changes only the width of the field.
+            const height = Math.round(nativeEvent.layout.height)
+            if (height === typed.current) return
+            typed.current = height
+            measured()
+          }}
+        >
+          {hint && <Label accessible={false} pointerEvents="none" muted numberOfLines={2} ellipsizeMode="tail" style={[styles.input, { minHeight: field }]}>{hint}</Label>}
           <Field
             bare
             ref={input}
@@ -188,24 +194,17 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             onChangeText={write}
             onFocus={() => onFocus(true)}
             onBlur={() => { stopWatching(); onFocus(false) }}
-            onLayout={({ nativeEvent }) => {
-              // Folding changes only the width of the field.
-              const height = Math.round(nativeEvent.layout.height)
-              if (height === typed.current) return
-              typed.current = height
-              measured()
-            }}
-            placeholder={message ? message : hint ? t('Write…') : busy ? t('Add something…') : t('Ask {name}', { name })}
+            placeholder={message ? message : hint ? '' : busy ? t('Add something…') : t('Ask {name}', { name })}
             selectionColor={color}
             label={t('Message {name}', { name })}
-            style={[styles.input, { minHeight: field }]}
+            style={[styles.input, { minHeight: field }, hint ? StyleSheet.absoluteFill : undefined]}
           >
             {spoken.length > 0 ? <Text>{splitSpoken(text, spoken).map((piece, index) => <Text key={index} style={piece.spoken && styles.spoken}>{piece.text}</Text>)}</Text> : undefined}
           </Field>
         </Animated.View>
         <View style={[styles.controls, { height: row }]} pointerEvents="box-none">
           <Round kind="soft" icon="add" label={t('Add a photo or a file')} onPress={() => attach(onFiles)} />
-          {open && !message && !job?.think && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t(think ? 'Turn off longer thinking' : 'Think longer')} onPress={onThink} />}
+          {showThink && <Round kind={think ? 'strong' : 'soft'} selected={think} icon="think" label={t(think ? 'Turn off longer thinking' : 'Think longer')} onPress={onThink} />}
           {message ? (
             <Animated.View entering={still ? undefined : FadeIn.duration(150)} pointerEvents="none" style={styles.voice}>
               {dictation.listening ? <Waveform level={dictation.level} message={message} /> :
@@ -213,6 +212,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
               {elapsed !== '' && <Label kind="footnote" muted style={styles.elapsed}>{elapsed}</Label>}
             </Animated.View>
           ) : <View pointerEvents="none" style={styles.space} />}
+          {hint && <Round kind="plain" icon="acceptSuggestion" label={`${t('Use the suggested message')}: ${hint}`} onPress={() => { onText(hint); input.current?.focus() }} />}
           {canDictate && <Round
             kind="soft"
             icon={dictation.listening ? 'stop' : 'mic'}
@@ -222,7 +222,7 @@ export function Composer({ agent, busy, think, onThink, slot, draft: { text, fil
             onPress={dictation.toggle}
           />}
           {busy && <Round kind="soft" icon="stop" label={t('Stop')} onPress={onStop} />}
-          {(dictation.listening || (!dictation.holding && (!busy || ready) && (open || !canDictate))) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={submit} />}
+          {!hint && (dictation.listening || (!dictation.holding && (!busy || ready) && (open || !canDictate))) && <Round kind="strong" icon="send" label={busy ? t('Add to the reply') : t('Send')} disabled={!ready} onPress={submit} />}
         </View>
       </Glass>
     </View>
@@ -240,8 +240,6 @@ const styles = StyleSheet.create({
   skills: { gap: 8, paddingBottom: 8 },
   files: { gap: 10, paddingHorizontal: 10, paddingTop: 10 },
   /** The folded field has room for one line. */
-  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, marginBottom: 6, paddingHorizontal: 14, paddingVertical: 4, borderRadius: 18, backgroundColor: colors.raised },
-  use: { fontWeight: '600' },
   input: { maxHeight: 190, paddingHorizontal: 16, paddingTop: ABOVE, paddingBottom: BELOW },
   controls: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE },
   space: { flex: 1 },
