@@ -9,6 +9,7 @@ import { createFlows } from '../core/flows.js'
 import { createFlowTools } from '../core/flow-tools.js'
 import { createHub } from '../core/hub.js'
 import { createMemory } from '../core/memory.js'
+import { createLocked, MAX_LOCKED } from '../core/locked.js'
 import { createPapers } from '../core/papers.js'
 import { createRecall } from '../core/recall.js'
 import { createScheduler } from '../core/scheduler.js'
@@ -25,7 +26,7 @@ import { openSpeech } from './speech.js'
 import { openShelf } from './files.js'
 import { openMedia, parseMaxBytes } from './media.js'
 import { createPdfReader } from './pdf.js'
-import { createComputerShelf, createPictures } from './pictures.js'
+import { createComputerShelf, createDisk, createDownload, createPictures, LOCKED_FILE } from './pictures.js'
 import { createPush } from './push.js'
 import { createReturns } from './returns.js'
 import { createSettings } from './settings.js'
@@ -35,6 +36,7 @@ import { createTools } from './tools.js'
 import { createUpdates } from './updates.js'
 import { openTokens } from './vault.js'
 import { createViewer } from './viewer.js'
+import { createUnzip } from './zip.js'
 
 /**
  * @param {object} options
@@ -56,7 +58,8 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
         folder: env.MELDBOT_AGENT_WORK || folder, ask, computer, programs: env.MELDBOT_PROGRAMS,
       }) : []
   const tools = createTools()
-  const papers = createPapers({ store, reader: createPdfReader() })
+  const reader = createPdfReader()
+  const papers = createPapers({ store, reader })
   const media = openMedia({ folder, store, maxBytes: parseMaxBytes(env?.MELDBOT_IMAGES_MAX_BYTES) })
   // Without a system vault the key lies next to the files, so agents' programs must run as another user (or the owner accepts the risk).
   const apart = vault?.kind !== 'plain' || env?.MELDBOT_AGENT_HOME || env?.MELDBOT_PLAIN_FILES === '1'
@@ -73,6 +76,10 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
     ],
   })
   const vaulted = openTokens({ folder, vault, env })
+  const locked = createLocked({
+    reader, unzip: createUnzip({ limit: MAX_LOCKED }), load: createDownload({ allow, patience: 60_000 }, LOCKED_FILE),
+    shelves: computer ? [createComputerShelf(computer, undefined, LOCKED_FILE)] : vaulted.place === 'here' ? [createDisk(LOCKED_FILE)] : [],
+  })
   const updates = env?.MELDBOT_UPDATES ? createUpdates({ folder, status: env.MELDBOT_UPDATES }) : undefined
   // Only names, and a vault that is down must not hide the other settings.
   const connected = async () => vaulted.apps && await Promise.resolve(vaulted.apps.names()).catch(() => undefined)
@@ -87,7 +94,7 @@ export function createBackend({ folder, accounts, vault, env, legacy, address, b
   const adapters = createAdapters({ adapters: links, ask, hub: () => hub, store, files, papers, media, address })
   const recall = createRecall({ store, chat: () => chat, read: (id) => hub.look(id), chats: () => hub.titles(), papers })
   const settings = createSettings({ store, providers, vault, env, legacy: legacy?.() })
-  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings })
+  const chat = createChat({ ask, providers, recall, tools, papers, files, tokens: vaulted.tokens, locked, connected: vaulted.apps && createApps({ apps: vaulted.apps, ask }), adapters, control, flows: flowTools, pictures, contained: Boolean(computer), settings })
   const memory = createMemory({ store, chat: () => chat, files })
   const union = createUnion({ store, settings, shelf, memory, tokens: vaulted.tokens, apps: vaulted.apps, adapters: links })
   void union.begin()

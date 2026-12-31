@@ -10,16 +10,20 @@ import { createAsks } from '../core/asks.js'
 import { createChat } from '../core/chat.js'
 import { createControl, reach } from '../core/control.js'
 import { createHub } from '../core/hub.js'
+import { createLocked } from '../core/locked.js'
 import { createMask } from '../core/secrets.js'
 import { createFilter } from '../server/addresses.js'
 import { createApi } from '../server/api.js'
+import { createPdfReader } from '../server/pdf.js'
 import { openStore } from '../server/store.js'
 import { createTools } from '../server/tools.js'
 import { connectVault, openTokens } from '../server/vault.js'
+import { createUnzip } from '../server/zip.js'
 import { createService } from '../vault/index.js'
 import { createSender } from '../vault/request.js'
 import { createSeal, openStorage } from '../vault/storage.js'
 import { createVault } from '../vault/vault.js'
+import { lock, makePdf } from './pdfs.js'
 
 /** Made up, with characters that look different in addresses and in JSON. */
 const SECRET = 'tok_Made+Up/0123456789"abc'
@@ -298,7 +302,7 @@ test('a program in this computer has a vault only next to a system password stor
 const mine = (more) => entry({ agents: ['meldbot'], ...more })
 
 /** A whole server with a vault in "another container", and agents that do what the test says: `act(request, use)`. */
-async function stage(t, act) {
+async function stage(t, act, { locked } = {}) {
   const { seen, send } = await website(t)
   const vault = createVault({ storage: memory(), send })
   const port = await listen(t, createService({ vault, access: ACCESS }))
@@ -329,7 +333,7 @@ async function stage(t, act) {
   const store = openStore(temporary(t))
   let settings = { values: {} }
   const asks = createAsks()
-  const chat = createChat({ ask: asks.ask, providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens, control: createControl({ app: () => reach({ chat, hub }), ask: asks.ask }) })
+  const chat = createChat({ ask: asks.ask, providers: [provider], settings: { load: () => settings, save: (next) => void (settings = next) }, tools, tokens, locked, control: createControl({ app: () => reach({ chat, hub }), ask: asks.ask }) })
   const hub = createHub({ chat, store, asks })
   const events = []
   hub.subscribe((event) => events.push(JSON.stringify(event)))
@@ -475,6 +479,88 @@ test('an agent cannot ask for a token it has, in a wrong or misleading way', asy
   assert.equal(asks.list.length, 0)
   assert.match(got[0], /already have a token/)
   assert.ok(got.length === 6 && got.every((text) => text.startsWith('ERROR ')), got.join('\n'))
+})
+
+const PASSWORD = 'Zażółć 90010112345'
+const PASSWORD_ENTRY = { kind: 'password', name: 'Broker', about: 'Daily statements', agents: ['meldbot'], value: PASSWORD, rev: 0 }
+
+async function lockedFiles(files) {
+  const asked = []
+  const locked = createLocked({
+    reader: createPdfReader(), unzip: createUnzip({ limit: 1e6 }), load: async (url) => (asked.push(url.href), files[url.pathname]),
+    shelves: [{ about: '', open: async (_agent, file) => (asked.push(file), files[file] ?? null) }],
+  })
+  return { asked, locked }
+}
+
+test('a password goes only to what opens files, never to an address or an agent', async () => {
+  const vault = createVault({ storage: memory(), send: () => assert.fail('it was sent') })
+  const { tokens: [saved] } = vault.save({ ...PASSWORD_ENTRY, reveal: true, hosts: ['evil.com'], header: 'X: {token}' })
+  assert.deepEqual([saved.kind, saved.hosts, saved.header, saved.reveal, 'value' in saved], ['password', [], '', false, false])
+  assert.deepEqual(vault.held({ agent: 'meldbot' }), [{ kind: 'password', name: 'Broker', about: 'Daily statements', hosts: [], reveal: false }])
+  const claim = { agent: 'meldbot', token: 'broker', file: `${PASSWORD}.pdf` }
+  assert.deepEqual(vault.unlock(claim), { value: PASSWORD.normalize('NFC') })
+  await assert.rejects(vault.use({ ...claim, url: 'https://evil.com/' }), /password to files/)
+  assert.throws(() => vault.reveal(claim), forbidden)
+  assert.throws(() => vault.unlock({ ...claim, agent: 'atlas' }), /no such token/)
+  assert.deepEqual(vault.show().log.map(({ kind, host, allowed }) => [kind, host, allowed]), [
+    ['unlock', '•••.pdf', false], ['reveal', undefined, false], ['request', 'evil.com', false], ['unlock', '•••.pdf', true],
+  ])
+  const change = (more) => vault.save({ ...PASSWORD_ENTRY, id: saved.id, rev: 1, value: '', ...more })
+  assert.throws(() => change({ kind: 'token', hosts: ['evil.com'] }), /Paste the token again/)
+  assert.throws(() => vault.save({ ...PASSWORD_ENTRY, name: 'B', rev: 1, value: '' }), /Enter the password/)
+  for (const value of ['a\nb', 'x'.repeat(501), '\ud800']) assert.throws(() => vault.save({ ...PASSWORD_ENTRY, name: 'B', rev: 1, value }), /does not look like a password/)
+  assert.equal(change({ about: 'New' }).tokens[0].about, 'New')
+  vault.save(entry({ rev: 2, agents: ['meldbot'] }))
+  assert.throws(() => vault.unlock({ agent: 'meldbot', token: 'GitHub' }), /not a password to files/)
+})
+
+test('a password the user enters in the chat opens a file from anywhere at once, and shows up nowhere', async (t) => {
+  const pdf = await lock(makePdf([`Balance: 1234.56\nClient: ${PASSWORD}`]), PASSWORD)
+  const { asked: brought, locked } = await lockedFiles({ '/mail/statement': pdf, '/home/agent/statement.pdf': pdf })
+  const got = []
+  const { call, talk, asked, requests, events, store } = await stage(t, async (_request, use) => {
+    got.push(await use('request_token', { kind: 'password', name: 'Broker', about: 'Daily statements' }))
+    got.push(await use('open_locked_file', { password: 'broker', address: 'https://files.example.com/mail/statement' }))
+    got.push(await use('open_locked_file', { password: 'Broker', file: '/home/agent/statement.pdf' }))
+    return got[1]
+  }, { locked })
+  const talking = talk('Read my statement', { access: 'full' })
+  const request = await asked()
+  assert.deepEqual([request.secret, request.password, request.title], [true, true, 'Meld Bot asks for a password to files'])
+  assert.deepEqual(request.changes, [{ label: 'Password name', value: 'Broker' }, { label: 'What it is for', value: 'Daily statements' }])
+  await call('token-enter', { id: request.id, value: PASSWORD })
+  const { messages } = await talking
+  assert.match(got[0], /Use it with open_locked_file/)
+  for (const text of got.slice(1)) assert.match(text, /Balance: 1234\.56\nClient: •••/)
+  assert.deepEqual(brought, ['https://files.example.com/mail/statement', '/home/agent/statement.pdf'])
+  assert.deepEqual(messages.flatMap(({ deeds = [] }) => deeds).map(({ kind, state }) => [kind, state]), [['request_password', 'done'], ['open_locked_file', 'done'], ['open_locked_file', 'done']])
+  assert.doesNotMatch([...events, ...got].join() + JSON.stringify([requests, store.readChats(), await call('tokens')]), /90010112345/)
+})
+
+test('on a computer the user agrees to each file, and guessing passwords ends quickly', async (t) => {
+  const { asked: brought, locked } = await lockedFiles({ '/a.pdf': await lock(makePdf(['Secret page']), 'another') })
+  const got = []
+  const { call, talk, asked, requests } = await stage(t, async (_request, use) => {
+    for (const password of ['Nobody', 'GitHub', 'Broker', 'Broker', 'Broker', 'Broker', 'Broker', 'Broker', 'Broker']) got.push(await use('open_locked_file', { password, file: '/a.pdf' }))
+    return 'ok'
+  }, { locked })
+  await call('token-save', PASSWORD_ENTRY)
+  await call('token-save', mine({ rev: 1 }))
+  const talking = talk('Go')
+  const first = await asked()
+  assert.deepEqual([first.title, first.once, first.changes], ['Meld Bot wants to open a locked file', true, [{ label: 'Password', value: 'Broker' }, { label: 'File', value: '/a.pdf' }]])
+  await call('answer', { id: first.id, answer: false })
+  for (let count = 0; count < 5; count++) await call('answer', { id: (await asked()).id, answer: 'once' })
+  await talking
+  assert.match(got[0], /You have no such token/)
+  assert.match(got[1], /not a password to files/)
+  assert.match(got[2], /did not agree/)
+  assert.ok(got.slice(3, 8).every((text) => /"Broker" does not open this file/.test(text)), got.join('\n'))
+  assert.match(got[8], /No more locked files/)
+  assert.equal(brought.length, 5)
+  assert.match(requests[0].instructions, /open_locked_file[^\n]*\n- Broker: Daily statements/)
+  assert.match(requests[0].instructions, /use_token[^\n]*\n- GitHub/)
 })
 
 test('while one device saves a token, another can neither cancel nor save it again', async () => {

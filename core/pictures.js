@@ -19,13 +19,16 @@ const invalid = (text) => new ChatError('invalid', text)
 const refuse = (text) => new Error(text)
 
 /** A full address of a public site. Only its form is checked, because even looking up a name can carry text out. */
-export function readAddress(address) {
-  const url = typeof address === 'string' && address.length <= MAX_ADDRESS ? URL.parse(address) : null
+export function readSite(address, max) {
+  const url = typeof address === 'string' && address.length <= max ? URL.parse(address) : null
   const named = url && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(url.hostname)
-  if (!named || url.protocol !== 'https:' || url.port || url.username || url.password) {
-    throw invalid('A picture needs the full https:// address of a public site.')
-  }
+  if (!named || url.protocol !== 'https:' || url.port || url.username || url.password) return null
   url.hash = ''
+  return url
+}
+export function readAddress(address) {
+  const url = readSite(address, MAX_ADDRESS)
+  if (!url) throw invalid('A picture needs the full https:// address of a public site.')
   return url
 }
 

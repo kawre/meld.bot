@@ -49,11 +49,11 @@ export const changesOf = ({ changes = [] }: Ask): Shown[] =>
 export const deadlineOf = ({ until }: Pick<Ask, 'until'>) =>
   until ? t('Nobody may be watching this work, so without an answer by {hour} it counts as a no.', { hour: new Date(until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }) : undefined
 
-export const askTitle = ({ secret }: Pick<Ask, 'secret'>) => t(secret ? 'Token request' : 'Permission request')
-export const cautionOf = ({ secret }: Pick<Ask, 'secret'>) =>
-  t(secret ? 'Enter it only if you expected this and trust these addresses.' : 'Agree only if you asked for this.')
-export const unsafeOf = ({ secret }: Pick<Ask, 'secret'>) =>
-  t(secret ? 'This network is not encrypted, so enter the token in the app on your computer.' : 'This network is not encrypted, so allow it in the app on your computer.')
+export const askTitle = ({ secret, password }: Pick<Ask, 'secret' | 'password'>) => t(password ? 'Password request' : secret ? 'Token request' : 'Permission request')
+export const cautionOf = ({ secret, password }: Pick<Ask, 'secret' | 'password'>) =>
+  t(password ? 'Enter it only if you expected this.' : secret ? 'Enter it only if you expected this and trust these addresses.' : 'Agree only if you asked for this.')
+export const unsafeOf = ({ secret, password }: Pick<Ask, 'secret' | 'password'>) =>
+  t(password ? 'This network is not encrypted, so enter the password in the app on your computer.' : secret ? 'This network is not encrypted, so enter the token in the app on your computer.' : 'This network is not encrypted, so allow it in the app on your computer.')
 
 /** The whole request as plain text, for a system dialog. */
 export function writeAsk(ask: Ask) {

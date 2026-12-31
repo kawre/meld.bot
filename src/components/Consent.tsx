@@ -23,7 +23,7 @@ export function Consent({ asks, safe, onAnswer }: Props) {
   if (picked?.id !== ask?.id || (ask && picked?.index !== index)) setPicked(ask && { id: ask.id, index })
   if (!ask) return null
   const show = (at: number) => setPicked({ id: asks[at].id, index: at })
-  const { id, title, detail, once, changes, note, secret } = ask
+  const { id, title, detail, once, changes, note, secret, password } = ask
   return (
     <section className="consent" role="alertdialog" aria-labelledby="consent-title" aria-describedby="consent-detail">
       <header>
@@ -52,7 +52,7 @@ export function Consent({ asks, safe, onAnswer }: Props) {
           {deadlineOf(ask) && <p>{deadlineOf(ask)}</p>}
           {!safe && <p>{unsafeOf(ask)}</p>}
         </div>
-        {secret && safe ? <EnterToken id={id} onCancel={() => onAnswer(id, false)} /> : <div className="consent-actions">
+        {secret && safe ? <EnterToken id={id} password={password} onCancel={() => onAnswer(id, false)} /> : <div className="consent-actions">
           <Button kind="soft" size="small" label={t(secret ? 'Cancel' : 'Refuse')} onPress={() => onAnswer(id, false)} />
           {safe && (
             <>

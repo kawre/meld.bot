@@ -120,7 +120,7 @@
  * unless it has not been used for long. With `once` the address ends with the reply.
  * What `call` throws goes to the agent as the tool's error.
  * @typedef {object} Tools
- * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}}>}, options?: {once?: boolean}) => Promise<{url: string, close(): void}>} open
+ * @property {(key: string, desk: {list: object[], call(name: string, input: object, stop: AbortSignal): Promise<string | {image: {type: string, data: Uint8Array}} | {parts: ({text: string} | {image: {type: string, data: Uint8Array}})[]}>}, options?: {once?: boolean}) => Promise<{url: string, close(): void}>} open
  */
 
 /** A file of an agent. `by` is who saved it last. @typedef {{id: string, name: string, size: number, kind: 'text' | 'image', type: string, at: number, by: 'agent' | 'user'}} FileEntry */
@@ -137,7 +137,7 @@
  * @property {(agent: string) => boolean} holds whether the agent has any files
  */
 
-/** A token an agent may use, as the agent sees it. `reveal` lets it read the text too. @typedef {{name: string, about: string, hosts: string[], reveal: boolean}} HeldToken */
+/** A token an agent may use, as the agent sees it. `reveal` lets it read the text too. @typedef {{kind?: 'password', name: string, about: string, hosts: string[], reveal: boolean}} HeldToken */
 /** Who asks for a token: always from the server, never from the agent. `asker` is another agent it works for. @typedef {{agent: string, asker?: string, token: string}} Claim */
 
 /**
@@ -151,6 +151,7 @@
  * @property {(who: {agent: string}) => HeldToken[]} held
  * @property {(request: Claim & {url: string, method?: string, headers?: object, body?: string}, signal?: AbortSignal) => {status: number, headers: Record<string, string>, text: string}} use sends a request with the token
  * @property {(claim: Claim) => {value: string}} reveal
+ * @property {(claim: Claim & {file: string}) => {value: string}} unlock a password to files, for the server's own reader and never for an agent
  */
 
 /** A connected app, as the agents that may use it see it. @typedef {{id: string, name: string}} HeldApp */

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { LIMITS as appLimits, POPULAR } from '../../core/appCatalog'
-import { HEADER, LIMITS } from '../../core/tokens'
+import { HEADER, isPassword, LIMITS } from '../../core/tokens'
 import { t } from '../../src/i18n'
 import { agentOf, LEAD, useAgents } from '../../src/lib/agents'
 import { allowApp, disconnectApp, removeToken, saveAppKey } from '../../src/lib/api'
@@ -39,25 +39,26 @@ export function Vault({ status }: { status: Status }) {
   const [draft, set] = useState<(TokenDraft & { rev: number })>()
   const safe = maySendSecrets(status, place, connection.origin)
   if (draft && safe && vault?.state === 'on') {
+    const password = isPassword(draft)
     const field = (key: 'name' | 'about' | 'value' | 'header' | 'hosts', label: string, maxLength?: number) =>
       <Field above key={key} label={label} code maxLength={maxLength} secureTextEntry={key === 'value'}
-        placeholder={key === 'value' && draft.id ? t('Saved. Paste a new one to replace it') : undefined}
+        placeholder={key === 'value' && draft.id ? t(password ? 'Saved. Enter a new one to change it' : 'Saved. Paste a new one to replace it') : undefined}
         value={draft[key]} onChangeText={value => set({ ...draft, [key]: value })} />
     return <>
-      {field('name', t('Token name'), LIMITS.name)}
+      {field('name', t(password ? 'Password name' : 'Token name'), LIMITS.name)}
       {field('about', t('What it is for'), LIMITS.about)}
-      {field('value', t('Token'), LIMITS.value)}
-      {field('hosts', t('Addresses it may be sent to'))}
-      {field('header', t('Header it is sent in'))}
+      {field('value', t(password ? 'Password' : 'Token'), password ? LIMITS.password : LIMITS.value)}
+      {!password && field('hosts', t('Addresses it may be sent to'))}
+      {!password && field('header', t('Header it is sent in'))}
       <Permission ids={draft.agents} toggle={on => set({ ...draft, agents: on ? [LEAD] : [] })} />
-      <Switch label={t('Meld Bot may read its text')} value={draft.reveal} onChange={reveal => set({ ...draft, reveal })}
-        note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, because it works on that computer.')} />
-      <Action label={t('Save')} disabled={!online || !draft.name.trim() || !draft.hosts.trim() || (!draft.id && !draft.value.trim())} work={async () => {
+      {!password && <Switch label={t('Meld Bot may read its text')} value={draft.reveal} onChange={reveal => set({ ...draft, reveal })}
+        note={t('Only for command-line programs. The text then goes to the model and can leak through anything the agent runs, because it works on that computer.')} />}
+      <Action label={t('Save')} disabled={!online || !draft.name.trim() || (!password && !draft.hosts.trim()) || (!draft.id && !draft.value.trim())} work={async () => {
         setVault(await sendToken(draft, draft.rev, connection))
         set(undefined)
       }} />
       <Button kind="quiet" label={t('Cancel')} onPress={() => set(undefined)} />
-      {draft.id && <Action danger label={t('Delete token')} disabled={!online} work={async () => {
+      {draft.id && <Action danger label={t(password ? 'Delete password' : 'Delete token')} disabled={!online} work={async () => {
         setVault(await removeToken(draft.id!, draft.rev, connection))
         set(undefined)
       }} />}
@@ -73,10 +74,13 @@ export function Vault({ status }: { status: Status }) {
     </>}
     {vault?.state === 'on' && <>
       {!safe && <Problem message={t('Use HTTPS or Tailscale to send secrets.')} />}
-      {vault.tokens.map(token => <Row key={token.id} icon="token" title={token.name} note={mayUse(token.agents) || undefined}
+      {vault.tokens.map(token => <Row key={token.id} icon="token" title={token.name} note={[isPassword(token) && t('Opens locked files'), mayUse(token.agents)].filter(Boolean).join(' · ') || undefined}
         disabled={!safe} onPress={() => set({ ...token, rev: vault.rev, value: '', hosts: token.hosts.join(', ') })} />)}
       <Button icon="add" label={t('New token')} disabled={!safe || !online} onPress={() => set({
         rev: vault.rev, name: '', about: '', value: '', hosts: '', header: HEADER, reveal: false, agents: [LEAD],
+      })} />
+      <Button icon="add" label={t('New password')} disabled={!safe || !online} onPress={() => set({
+        rev: vault.rev, kind: 'password', name: '', about: '', value: '', hosts: '', header: '', reveal: false, agents: [LEAD],
       })} />
       <Log entries={vault.log.map(use => describeTokenUse(use, id => agentOf(agents, id).name))} />
     </>}

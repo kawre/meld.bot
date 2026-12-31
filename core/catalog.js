@@ -26,7 +26,7 @@ const FIXED = [
     where: ['Server settings', 'Devices', 'Connect a device'], value: ({ facts }) => `access code: ${isSet(facts.code)}`,
   },
   {
-    name: 'Vault', does: 'Private tokens, where each may be sent and whether you may use it. Only the user sees the list.', where: ['Server settings', 'Vault'],
+    name: 'Vault', does: 'Private tokens, where each may be sent, passwords to locked files and whether you may use each. Only the user sees the list.', where: ['Server settings', 'Vault'],
     value: ({ facts }) => ({ apart: 'on, in a place you cannot get into', here: 'on, in the app on this computer' })[facts.vault] ?? 'off, because this server has no safe place for tokens',
   },
   {

@@ -3,6 +3,8 @@
 const HIDDEN = '•••'
 /** A shorter beginning of a token says nothing and would match ordinary words. */
 const START = 6
+const SHORTEST = 8
+const binary = (text) => String.fromCharCode(...new TextEncoder().encode(text))
 
 /** In base64 a text looks different depending on what precedes it, so there are three ways to write it down. */
 const base64 = (value) =>
@@ -10,7 +12,7 @@ const base64 = (value) =>
 
 /** The token as other programs may write it down. */
 function formsOf(value) {
-  const encoded = base64(value)
+  const encoded = base64(binary(value))
   const inJson = JSON.stringify(value).slice(1, -1)
   return [
     value, encodeURIComponent(value), inJson, inJson.replaceAll('/', '\\/'),
@@ -18,7 +20,7 @@ function formsOf(value) {
   ]
 }
 
-/** Hides the given tokens in texts, and in lists and objects with texts. Tokens are printable ASCII. */
+/** Hides the given tokens in texts, and in lists and objects with texts. One shorter than `SHORTEST` could not be told from ordinary words, so it stays. */
 export function createMask(tokens = []) {
   const values = new Set()
   let pattern
@@ -26,7 +28,7 @@ export function createMask(tokens = []) {
   let done = new WeakMap()
 
   function add(value) {
-    if (values.has(value)) return
+    if (value.length < SHORTEST || values.has(value)) return
     values.add(value)
     const forms = [...new Set([...values].flatMap(formsOf))].sort((a, b) => b.length - a.length)
     pattern = new RegExp(forms.map(RegExp.escape).join('|'), 'gi')
